@@ -818,6 +818,50 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 		props = appendAppearanceProps(ctx, props, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
 
+	case "Forms$DropDown", "Pages$DropDown":
+		header := fmt.Sprintf("dropdown %s", mdlIdent(w.Name))
+		props := []string{}
+		if w.Caption != "" {
+			props = append(props, fmt.Sprintf("Label: %s", mdlQuote(ctx, w.Caption)))
+		}
+		if w.Content != "" {
+			props = append(props, fmt.Sprintf("Attribute: %s", w.Content))
+		}
+		if w.OnChange != "" {
+			props = append(props, actionProp("OnChange", w.OnChange))
+		}
+		props = appendFocusEventProps(props, w)
+		props = appendAppearanceProps(ctx, props, w)
+		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
+
+	case "Forms$ReferenceSelector", "Pages$ReferenceSelector":
+		// MDL cannot author a reference selector (MDL-WIDGET38), so it is a
+		// comment - but one that lists what it is bound to, not one hiding it.
+		describeDroppedWidget(ctx, w)
+		fmt.Fprintf(ctx.Output, "%s-- %s", prefix, w.Type)
+		if w.Name != "" {
+			fmt.Fprintf(ctx.Output, " (%s)", w.Name)
+		}
+		fmt.Fprint(ctx.Output, "  -- NOT re-executable: mxcli cannot author this widget, so re-running this script would drop it\n")
+		if w.Caption != "" {
+			fmt.Fprintf(ctx.Output, "%s--   Label: %s\n", prefix, mdlQuote(ctx, w.Caption))
+		}
+		if w.SelectorAssociation != "" {
+			fmt.Fprintf(ctx.Output, "%s--   Association: %s\n", prefix, w.SelectorAssociation)
+		}
+		if w.SelectorDisplayAttr != "" {
+			fmt.Fprintf(ctx.Output, "%s--   Attribute: %s\n", prefix, w.SelectorDisplayAttr)
+		}
+		if w.SelectorXPath != "" {
+			fmt.Fprintf(ctx.Output, "%s--   Selectable objects (XPath): %s\n", prefix, w.SelectorXPath)
+		}
+		if w.SelectorMicroflow != "" {
+			fmt.Fprintf(ctx.Output, "%s--   Selectable objects (microflow): %s\n", prefix, w.SelectorMicroflow)
+		}
+		if w.OnChange != "" {
+			fmt.Fprintf(ctx.Output, "%s--   OnChange: %s\n", prefix, w.OnChange)
+		}
+
 	case "CustomWidgets$CustomWidget":
 		widgetType := w.RenderMode // We stored widget type in RenderMode
 		if widgetType == "" {

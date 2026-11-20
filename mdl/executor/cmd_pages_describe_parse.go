@@ -549,6 +549,23 @@ func parseRawWidgetBody(ctx *ExecContext, w map[string]any, parentEntityContext 
 		widget.OnEnter, widget.OnLeave = extractFocusEventActions(ctx, w)
 		return []rawWidget{widget}
 
+	case "Forms$DropDown", "Pages$DropDown":
+		widget.Caption = extractLabelText(ctx, w)
+		widget.Content = extractInputAttribute(ctx, w)
+		widget.Editable = extractEditable(ctx, w)
+		widget.OnChange = extractOnChangeAction(ctx, w)
+		widget.OnEnter, widget.OnLeave = extractFocusEventActions(ctx, w)
+		return []rawWidget{widget}
+
+	case "Forms$ReferenceSelector", "Pages$ReferenceSelector":
+		// No writer (MDL-WIDGET38): read only so the binding is visible in the
+		// describe output, which prints it as a NOT re-executable comment.
+		widget.Caption = extractLabelText(ctx, w)
+		widget.SelectorAssociation, widget.SelectorDisplayAttr = extractReferenceSelectorBinding(w)
+		widget.SelectorXPath, widget.SelectorMicroflow = extractReferenceSelectorSource(w)
+		widget.OnChange = extractOnChangeAction(ctx, w)
+		return []rawWidget{widget}
+
 	case "CustomWidgets$CustomWidget":
 		widget.Caption = extractLabelText(ctx, w)
 		widget.Content = extractCustomWidgetAttribute(ctx, w)
@@ -1782,4 +1799,48 @@ func describeFileManagerProps(ctx *ExecContext, w map[string]any) []string {
 		props = append(props, "ShowFileInBrowser: true")
 	}
 	return props
+}
+
+// extractReferenceSelectorBinding reads what a Forms$ReferenceSelector is bound
+// to. It stores a DomainModels$AttributeRef whose Attribute is the DISPLAY
+// attribute (Module.Entity.Attr, on the associated entity) and whose EntityRef
+// is an IndirectEntityRef holding the association path as EntityRefStep.Association
+// entries.
+func extractReferenceSelectorBinding(w map[string]any) (association, displayAttr string) {
+	attrRef, _ := w["AttributeRef"].(map[string]any)
+	if attrRef == nil {
+		return "", ""
+	}
+	displayAttr = extractString(attrRef["Attribute"])
+	if entityRef, ok := attrRef["EntityRef"].(map[string]any); ok {
+		var steps []string
+		for _, s := range getBsonArrayElements(entityRef["Steps"]) {
+			if step, ok := s.(map[string]any); ok {
+				if assoc := extractString(step["Association"]); assoc != "" {
+					steps = append(steps, assoc)
+				}
+			}
+		}
+		association = strings.Join(steps, "/")
+	}
+	return association, displayAttr
+}
+
+// extractReferenceSelectorSource reads the selectable-objects source of a
+// Forms$ReferenceSelector: Forms$SelectorXPathSource.XPathConstraint, or the
+// microflow of Forms$SelectorMicroflowSource.DataSourceMicroflowSettings.
+func extractReferenceSelectorSource(w map[string]any) (xpath, microflow string) {
+	src, _ := w["SelectorSource"].(map[string]any)
+	if src == nil {
+		return "", ""
+	}
+	switch extractString(src["$Type"]) {
+	case "Forms$SelectorXPathSource", "Pages$SelectorXPathSource":
+		xpath = extractString(src["XPathConstraint"])
+	case "Forms$SelectorMicroflowSource", "Pages$SelectorMicroflowSource":
+		if settings, ok := src["DataSourceMicroflowSettings"].(map[string]any); ok {
+			microflow = extractString(settings["Microflow"])
+		}
+	}
+	return xpath, microflow
 }

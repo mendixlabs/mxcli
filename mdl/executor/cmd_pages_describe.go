@@ -1136,6 +1136,14 @@ type rawWidget struct {
 	// (ako/mxcli#1563). See comboBoxHiddenContent.
 	HiddenContent []rawHiddenContent
 
+	// ReferenceSelector (no writer, MDL-WIDGET38; read only to make the binding
+	// visible): the association path, the display attribute, and the source of
+	// the selectable objects - an XPath constraint or a microflow.
+	SelectorAssociation string
+	SelectorDisplayAttr string
+	SelectorXPath       string
+	SelectorMicroflow   string
+
 	// OmittedProps names properties whose stored value differs from the default
 	// and that DESCRIBE has no spelling for (an attribute reached over
 	// associations, …). Emitted as a comment, like OmittedContainers, so a
