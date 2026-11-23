@@ -145,6 +145,10 @@ type WidgetDefinition struct {
 	// package declares, system ones included; nil when unknown — no project,
 	// or no package for the widget. Validation-only (mendixlabs/mxcli#1618).
 	declaredKeys map[string]bool
+	// declaredTypes is each declared key's value type in the installed
+	// package, lower-cased ("icon", "image", "expression"), keyed like
+	// declaredKeys. Nil without a project package.
+	declaredTypes map[string]string
 	// enumKeys maps each enumeration property's key (lower-cased) to the keys
 	// the project's INSTALLED package declares for it; nil when unknown.
 	// Validation-only (ako/mxcli#854) — exec reads them from the Type it writes.
@@ -750,6 +754,46 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 		// value never stores. MDL-WIDGET06 names the block (ako/mxcli#1744).
 		if entry.ValueType == "Widgets" {
 			continue
+		}
+		// An icon-typed key holds an icon ELEMENT (Value.Icon), never a scalar:
+		// the primitive fallback below stored a collection name as a
+		// PrimitiveValue the widget never reads, and a `glyph`/`image` value had
+		// no shape here at all and was skipped — both with exec reporting success.
+		if entry.ValueType == "Icon" {
+			icon, err := pluggableIconValue(w, propName, propVal)
+			if err != nil {
+				return nil, err
+			}
+			if icon != nil {
+				builder.SetIcon(propName, icon)
+			}
+			continue
+		}
+		// An image-typed key holds an image-collection entry (Value.Image), which
+		// the primitive fallback below wrote as a PrimitiveValue instead — a
+		// Native Rating's `icon`, a Background Image's `image`. Only the static
+		// collection entry is written here; an image bound to the context object
+		// has its own mapping (SetImageEntity).
+		//
+		// Spelled `key: image Mod.Images.x` — the form DESCRIBE prints, and the
+		// only one a key named `icon` can take, since `icon:` is read as a widget
+		// icon — or as the quoted name alone.
+		if entry.ValueType == "Image" {
+			name, ok := "", false
+			switch v := propVal.(type) {
+			case string:
+				name, ok = strings.Trim(strings.TrimSpace(v), "'\""), true
+			case *ast.WidgetIcon:
+				if v != nil && v.Kind == types.MenuIconImage {
+					name, ok = v.Name, true
+				}
+			}
+			if ok {
+				if name != "" {
+					builder.SetImage(propName, name)
+				}
+				continue
+			}
 		}
 		// Convert non-string values (bool, int, float) to string for property setting
 		var strVal string

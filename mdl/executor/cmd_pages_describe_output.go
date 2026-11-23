@@ -1615,26 +1615,60 @@ func extractButtonIcon(w map[string]any) (name, iconType string, code int) {
 // merely parses. The bare form stays the collection icon, so existing output
 // still means what it did.
 func widgetIconMDL(ctx *ExecContext, w rawWidget) string {
-	switch types.MenuIconKindOf(w.IconType) {
+	if v := iconValueMDL(ctx, w.Icon, w.IconType, w.IconCode); v != "" {
+		return "Icon: " + v
+	}
+	return ""
+}
+
+// iconValueMDL renders an icon element as the value an icon property takes —
+// `glyph 57377`, `image 'Mod.Images.x'` or `'Mod.Collection.x'` — or "" when
+// there is nothing CREATE PAGE can reproduce.
+func iconValueMDL(ctx *ExecContext, name, iconType string, code int) string {
+	switch types.MenuIconKindOf(iconType) {
 	case types.MenuIconGlyph:
 		// The code is the whole identity of a glyph. Without it there is nothing
 		// to emit that would rebuild the same icon, so fall through to the note.
-		if w.IconCode == 0 {
+		if code == 0 {
 			return ""
 		}
-		return fmt.Sprintf("Icon: glyph %d", w.IconCode)
+		return fmt.Sprintf("glyph %d", code)
 	case types.MenuIconImage:
-		if w.Icon == "" {
+		if name == "" {
 			return ""
 		}
-		return fmt.Sprintf("Icon: image %s", mdlQuote(ctx, w.Icon))
+		return fmt.Sprintf("image %s", mdlQuote(ctx, name))
 	case types.MenuIconCollection:
-		if w.Icon == "" {
+		if name == "" {
 			return ""
 		}
-		return fmt.Sprintf("Icon: %s", mdlQuote(ctx, w.Icon))
+		return mdlQuote(ctx, name)
 	}
 	return ""
+}
+
+// pluggableImageProp is an image-typed pluggable property's stored
+// image-collection entry, as the `key: image 'Mod.Images.x'` exec writes it
+// back with; ok is false when none is stored (unset, or bound to an object).
+// The kind word is printed because a key named `icon` is otherwise read as an
+// icon-collection reference.
+func pluggableImageProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
+	img, _ := value["Image"].(string)
+	if img == "" {
+		return rawExplicitProp{}, false
+	}
+	return rawExplicitProp{Key: key, Value: "image " + mdlQuote(ctx, img), IsRef: true, ValueType: "Image"}, true
+}
+
+// pluggableIconProp is an icon-typed pluggable property's stored Icon element,
+// as the `key: value` exec writes it back with; ok is false when none is stored.
+func pluggableIconProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
+	name, iconType, code := extractButtonIcon(value)
+	v := iconValueMDL(ctx, name, iconType, code)
+	if v == "" {
+		return rawExplicitProp{}, false
+	}
+	return rawExplicitProp{Key: key, Value: v, IsRef: true, ValueType: "Icon"}, true
 }
 
 // widgetIconNote flags an icon DESCRIBE still cannot round-trip, so re-running

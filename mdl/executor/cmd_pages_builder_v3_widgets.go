@@ -2127,7 +2127,35 @@ func propBool(v any) (bool, error) {
 // meaning. That legacy string form is still accepted here, and not only for
 // scripts: several callers build a WidgetV3 directly.
 func buildWidgetIcon(w *ast.WidgetV3) (*pages.Icon, error) {
-	spec := widgetIconSpec(w)
+	return buildIconElement(w.Name, widgetIconSpec(w))
+}
+
+// pluggableIconValue builds the icon element for a pluggable widget's own
+// icon-typed property from its authored value: the typed `glyph N` / `image X`
+// the visitor produced, or a quoted name, which is the collection icon exactly
+// as on `Icon:`. Nil when the value names nothing.
+func pluggableIconValue(w *ast.WidgetV3, propName string, v any) (*pages.Icon, error) {
+	var spec *ast.WidgetIcon
+	switch x := v.(type) {
+	case *ast.WidgetIcon:
+		spec = x
+	case ast.WidgetIcon:
+		spec = &x
+	case string:
+		if name := strings.Trim(strings.TrimSpace(x), "'\""); name != "" {
+			spec = &ast.WidgetIcon{Kind: types.MenuIconCollection, Name: name}
+		}
+	default:
+		return nil, mdlerrors.NewValidationf(
+			"widget %q: `%s` is an icon — write `%s: 'Module.Collection.Icon'`, `%s: image Module.Images.Name` or `%s: glyph 57377`",
+			w.Name, propName, propName, propName, propName)
+	}
+	return buildIconElement(w.Name, spec)
+}
+
+// buildIconElement turns an icon spec into the icon element it names, or nil
+// when there is no spec.
+func buildIconElement(widgetName string, spec *ast.WidgetIcon) (*pages.Icon, error) {
 	if spec == nil {
 		return nil, nil
 	}
@@ -2149,16 +2177,16 @@ func buildWidgetIcon(w *ast.WidgetV3) (*pages.Icon, error) {
 		if spec.Code == 0 {
 			return nil, mdlerrors.NewValidationf(
 				"widget %q: `Icon: glyph` needs a character code, e.g. `Icon: glyph 57377` — "+
-					"a glyph icon carries no name, so the code is the only thing that identifies it", w.Name)
+					"a glyph icon carries no name, so the code is the only thing that identifies it", widgetName)
 		}
 	default:
 		if spec.Name == "" {
 			return nil, mdlerrors.NewValidationf(
-				"widget %q: `Icon:` needs a qualified name, e.g. `Icon: 'Atlas_Core.Atlas_Filled.pencil'`", w.Name)
+				"widget %q: `Icon:` needs a qualified name, e.g. `Icon: 'Atlas_Core.Atlas_Filled.pencil'`", widgetName)
 		}
 	}
 	if icon.TypeName == "" {
-		return nil, mdlerrors.NewValidationf("widget %q: unsupported icon kind %q", w.Name, spec.Kind)
+		return nil, mdlerrors.NewValidationf("widget %q: unsupported icon kind %q", widgetName, spec.Kind)
 	}
 	return icon, nil
 }
