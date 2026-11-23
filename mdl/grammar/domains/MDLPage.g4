@@ -624,6 +624,14 @@ widgetPropertyV3
     | EDITABLE COLON propertyValueV3                  // Editable: Never | Always
     | EDITABLE COLON expression                       // Editable: $currentObject/Status != 'Closed'
     | TOOLTIP COLON propertyValueV3                   // Tooltip: 'text'
+    // Generic icon-typed property — a pluggable widget's own icon key, in the
+    // two spellings that are not a plain name: `emptyIcon: glyph 57377`,
+    // `markerIcon: image Mod.Images.pin`. The collection form is a quoted name,
+    // which the generic propertyValueV3 branch already carries; the executor
+    // reads it as an icon when the widget declares the key Icon-typed. Placed
+    // ahead of the generic branches, none of which can start with GLYPH or with
+    // IMAGE followed by a name.
+    | (IDENTIFIER | keyword) COLON widgetTypedIconV3
     // Generic datasource-typed property (e.g. chart series `staticDataSource:
     // database Module.View`, `dynamicDataSource: $var`). Placed before the
     // scalar generic branches; the token after COLON (DATABASE/MICROFLOW/
@@ -687,6 +695,14 @@ widgetIconV3
     | IMAGE (qualifiedName | STRING_LITERAL)
     | qualifiedName
     | STRING_LITERAL
+    ;
+
+// The kind-led icon spellings alone, for a pluggable widget's own icon-typed
+// keys. The bare-name forms of widgetIconV3 are left out on purpose: under a
+// generic key they would swallow every quoted string and qualified name.
+widgetTypedIconV3
+    : GLYPH NUMBER_LITERAL
+    | IMAGE (qualifiedName | STRING_LITERAL)
     ;
 
 // Filter type values - handle keywords like CONTAINS that are also filter types
