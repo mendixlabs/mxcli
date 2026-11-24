@@ -779,6 +779,18 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 		// only one a key named `icon` can take, since `icon:` is read as a widget
 		// icon — or as the quoted name alone.
 		if entry.ValueType == "Image" {
+			// `key: $currentObject` binds the object in context (#1476), for
+			// any image-typed key — a Web Signature's `imageSource` has no
+			// mapped spelling, and this pass fell through to the primitive
+			// fallback, which dropped the variable with exec reporting success.
+			if ref, isRef := imageObjectReference(w, propName, propVal); isRef {
+				entity, err := e.resolveImageObject(w, propName, propName, ref)
+				if err != nil {
+					return nil, err
+				}
+				builder.SetImageEntity(propName, entity)
+				continue
+			}
 			name, ok := "", false
 			switch v := propVal.(type) {
 			case string:

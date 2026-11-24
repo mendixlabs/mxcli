@@ -1655,6 +1655,11 @@ func iconValueMDL(ctx *ExecContext, name, iconType string, code int) string {
 func pluggableImageProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
 	img, _ := value["Image"].(string)
 	if img == "" {
+		// Bound to the object in context: an EntityRef, no collection entry
+		// (#1476). Spelled the way exec writes it back.
+		if ref, ok := value["EntityRef"].(map[string]any); ok && ref != nil {
+			return rawExplicitProp{Key: key, Value: imageObjectVariable, IsRef: true, ValueType: "Image"}, true
+		}
 		return rawExplicitProp{}, false
 	}
 	return rawExplicitProp{Key: key, Value: "image " + mdlQuote(ctx, img), IsRef: true, ValueType: "Image"}, true

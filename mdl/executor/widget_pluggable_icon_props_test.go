@@ -146,3 +146,50 @@ func TestPersistedByExplicitPass_UsesInstalledTypes(t *testing.T) {
 		}
 	}
 }
+
+// An image-typed key addressed by its OWN name with `$currentObject` — a Web
+// Signature's `imageSource` has no mapped spelling, so only the explicit pass
+// can write it. It fell through to the primitive fallback, which stored
+// nothing and exec reported success; mxbuild then failed the required image.
+// `imageObject` is the real Image template's key standing in for it.
+func TestExplicitPass_ImageTypedKeyBindsTheObjectInContext(t *testing.T) {
+	e := imageObjectEngine(t, "Gallery.Photo")
+	widget, err := e.Build(realImageDef(t), &ast.WidgetV3{
+		Name:        "image9",
+		Type:        "image",
+		Properties:  map[string]any{"imageObject": &ast.DataSourceV3{Type: "parameter", Reference: "$currentObject"}},
+		ValueSource: map[string]string{"imageObject": "$currentObject"},
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	got := renderedWidgetStrings(t, widget)
+	if !strings.Contains(got, "DomainModels$DirectEntityRef") || !strings.Contains(got, "Gallery.Photo") {
+		t.Errorf("imageObject is not bound to Gallery.Photo:\n%s", got)
+	}
+}
+
+// A plain entity is refused (CE7247), not written.
+func TestExplicitPass_ImageTypedKeyRefusesANonImageContext(t *testing.T) {
+	e := imageObjectEngine(t, "Gallery.Note")
+	_, err := e.Build(realImageDef(t), &ast.WidgetV3{
+		Name:       "image10",
+		Type:       "image",
+		Properties: map[string]any{"imageObject": &ast.WidgetExpressionV3{Text: "$currentObject"}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "System.Image") {
+		t.Fatalf("want a System.Image refusal, got %v", err)
+	}
+}
+
+func TestDescribeExplicitProperties_ImageBoundToTheObjectInContext(t *testing.T) {
+	ctx, _ := newMockCtx(t)
+	w := pluggableTypedPropWidget("imageSource", "Image", map[string]any{
+		"Image":     "",
+		"EntityRef": map[string]any{"$Type": "DomainModels$DirectEntityRef", "Entity": "Mod.Photo"},
+	})
+	got := strings.Join(appendExplicitProps(ctx, nil, extractExplicitProperties(ctx, w)), ", ")
+	if got != "imageSource: $currentObject" {
+		t.Errorf("describe = %q, want %q", got, "imageSource: $currentObject")
+	}
+}
