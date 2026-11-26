@@ -432,7 +432,8 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 
 	case "Forms$TabControl", "Pages$TabControl":
 		header := fmt.Sprintf("tabcontainer %s", mdlIdent(w.Name))
-		props := appendAppearanceProps(ctx, nil, w)
+		props := describeTabContainerBehavior(nil, w)
+		props = appendAppearanceProps(ctx, props, w)
 		if len(w.Children) > 0 {
 			formatWidgetProps(ctx.Output, prefix, header, props, " {\n")
 			for _, child := range w.Children {

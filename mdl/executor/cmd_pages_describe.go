@@ -1064,6 +1064,13 @@ type rawWidget struct {
 	TabBadgeSet    bool
 	TabBadge       string
 	TabBadgeParams []string
+	// A tab container's stored behaviour, each empty when unset or default:
+	// the default tab's name (only when not the first tab page), the active-tab
+	// attribute and the MDL of the on-active-tab-change action. See
+	// tabcontainer_behavior.go.
+	TabDefault         string
+	TabActiveAttribute string
+	TabActiveChange    string
 	// Scroll-container region properties, set only on the synthetic wrappers
 	// the region walk emits (the slot name goes in Name). Same shape as
 	// TabCaption: a nameless container whose identity DESCRIBE has to put back.
