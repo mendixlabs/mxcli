@@ -361,6 +361,7 @@ func (pb *pageBuilder) buildTabContainerV3(w *ast.WidgetV3) (*pages.TabContainer
 	}
 
 	// Build tab pages from children
+	var tabStmts []*ast.WidgetV3
 	for _, child := range w.Children {
 		if strings.ToLower(child.Type) == "tabpage" {
 			tp, err := pb.buildTabPageV3(child)
@@ -368,7 +369,13 @@ func (pb *pageBuilder) buildTabContainerV3(w *ast.WidgetV3) (*pages.TabContainer
 				return nil, err
 			}
 			tc.TabPages = append(tc.TabPages, tp)
+			tabStmts = append(tabStmts, child)
 		}
+	}
+
+	// DefaultTab / ActiveTabAttribute / OnActiveTabChange (tabcontainer_behavior.go).
+	if err := pb.buildTabContainerBehavior(w, tc, tabStmts); err != nil {
+		return nil, err
 	}
 
 	if err := pb.registerWidgetName(w.Name, tc.ID); err != nil {

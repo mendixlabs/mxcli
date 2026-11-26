@@ -140,6 +140,20 @@ CREATE PAGE MyModule.Task_Tabs (
 
 A tab page has no `Class`, `Style` or `CaptionParams`: Mendix stores none for it. A `BadgeParams` without a `Badge`, or a `Badge` that is not a quoted template, is refused (MDL-WIDGET51); `Badge` on any other widget is not stored, and is refused (MDL-WIDGET52).
 
+A tab container carries its own behaviour on its header, each key only when set:
+
+```sql
+TABCONTAINER tcMain (DefaultTab: tpDone, ActiveTabAttribute: ActiveTab, OnActiveTabChange: CLOSE PAGE) { ... }
+```
+
+| Property (tab container) | Description | Example |
+|---|---|---|
+| `DefaultTab` | The tab page shown first, named by its tab page; omitted when it is the first tab page | `DefaultTab: tpDone` |
+| `ActiveTabAttribute` | The attribute of the enclosing data context that holds the active tab, written like a text box's `Attribute` | `ActiveTabAttribute: ActiveTab` |
+| `OnActiveTabChange` | The client action run when the active tab changes, written like `OnChange` | `OnActiveTabChange: CALL MICROFLOW MyModule.ACT_TabChanged` |
+
+A `DefaultTab` that names no tab page of the container, or a value of the wrong shape in any of the three, is refused (MDL-WIDGET57). The three keys are not stored on any other widget and draw MDL-WIDGET07 there. DESCRIBE prints them, so a describe and re-execute of a Studio Pro page keeps its default tab, active-tab attribute and tab-change action.
+
 ## Data Widgets
 
 ### DATAVIEW

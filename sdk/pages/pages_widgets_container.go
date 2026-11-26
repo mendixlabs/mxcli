@@ -106,6 +106,16 @@ type TabContainer struct {
 	BaseWidget
 	TabPages      []*TabPage `json:"tabPages,omitempty"`
 	DefaultPageID model.ID   `json:"defaultPageId,omitempty"`
+	// ActiveAttributePath / ActiveAttributeRefSteps / ActiveSourceVariable are
+	// Forms$TabControl.ActivePageAttributeRef and ActivePageSourceVariable, the
+	// attribute that holds the active tab (bound like a text box's
+	// AttributeRef); empty writes none. ActiveOnChangeAction is
+	// ActivePageOnChangeAction, run when the active tab changes; nil writes the
+	// empty Forms$NoAction.
+	ActiveAttributePath     string             `json:"activeAttributePath,omitempty"`
+	ActiveAttributeRefSteps []AttributeRefStep `json:"activeAttributeRefSteps,omitempty"`
+	ActiveSourceVariable    *WidgetVariable    `json:"activeSourceVariable,omitempty"`
+	ActiveOnChangeAction    ClientAction       `json:"activeOnChangeAction,omitempty"`
 }
 
 // TabPage represents a page within a tab container.
