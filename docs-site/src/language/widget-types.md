@@ -143,7 +143,22 @@ A tab page has no `Class`, `Style` or `CaptionParams`: Mendix stores none for it
 A tab container carries its own behaviour on its header, each key only when set:
 
 ```sql
-TABCONTAINER tcMain (DefaultTab: tpDone, ActiveTabAttribute: ActiveTab, OnActiveTabChange: CLOSE PAGE) { ... }
+CREATE PAGE MyModule.Task_TabBehavior (
+  Title: 'Tasks',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ($Panel: MyModule.Panel)
+) {
+  DATAVIEW dvPanel (DataSource: $Panel) {
+    TABCONTAINER tcMain (DefaultTab: tpDone, ActiveTabAttribute: ActiveTab, OnActiveTabChange: CLOSE PAGE) {
+      TABPAGE tpOpen (Caption: 'Open') {
+        DYNAMICTEXT txtOpen (Content: 'Open tasks')
+      }
+      TABPAGE tpDone (Caption: 'Done') {
+        DYNAMICTEXT txtDone (Content: 'Done tasks')
+      }
+    }
+  }
+};
 ```
 
 | Property (tab container) | Description | Example |

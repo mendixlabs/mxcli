@@ -135,9 +135,10 @@ var nativeWidgetKinds = map[string]nativeWidgetKind{
 	"customcontainer": {stored: "Forms$DivContainer", tail: true, visible: true, reads: []string{"Action", "RenderMode"}},
 	"groupbox": {stored: "Forms$GroupBox", tail: true, visible: true,
 		reads: []string{"Caption", "Collapsible", "HeaderMode"}},
-	"tabcontainer": {stored: "Forms$TabControl", tail: true, visible: true},
-	"layoutgrid":   {stored: "Forms$LayoutGrid", tail: true, visible: true, reads: []string{"Width"}},
-	"table":        {stored: "Forms$Table", tail: true, visible: true, reads: []string{"WidthUnit", "ColumnWidths"}},
+	"tabcontainer": {stored: "Forms$TabControl", tail: true, visible: true,
+		reads: []string{"DefaultTab", "ActiveTabAttribute", "OnActiveTabChange"}},
+	"layoutgrid": {stored: "Forms$LayoutGrid", tail: true, visible: true, reads: []string{"Width"}},
+	"table":      {stored: "Forms$Table", tail: true, visible: true, reads: []string{"WidthUnit", "ColumnWidths"}},
 	// A top-level `row` / `column` is a container holding a one-row layout
 	// grid: the tail writes the container, the row's or column's own builder
 	// reads the rest.
