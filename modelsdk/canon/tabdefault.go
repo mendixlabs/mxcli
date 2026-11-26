@@ -17,8 +17,8 @@ const tabControlType = "Forms$TabControl"
 // (Studio Pro's "no default set"), or the $ID of a tab page the written
 // container still has.
 //
-// MDL has no syntax for a tab container's default tab and DESCRIBE prints none,
-// so the writer points it at the first tab page. A describe → create or
+// A statement that gives no DefaultTab leaves the writer pointing it at the
+// first tab page (one that names another tab page is kept as written). A describe → create or
 // replace round trip therefore rewrote a page whose stored pointer was null —
 // the write elision saw a difference (ako/mxcli#1897) — and reset a stored
 // default other than the first on every pass. Run after TransplantIDs, which is
@@ -80,6 +80,13 @@ func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte) bool {
 		if !found || bytes.Equal(def, stored) {
 			return
 		}
+		// A default the statement chose — any tab page but the first, which is
+		// what the writer points at when none is given — is the author's
+		// (DefaultTab), not an unstated
+		// property to carry over.
+		if first, ok := firstTabPageID(d); !ok || !bytes.Equal(def, first) {
+			return
+		}
 		if !isNullID(stored) && !hasTabPage(d, stored) {
 			return // the stored default is gone; carrying it would dangle
 		}
@@ -95,6 +102,28 @@ func isNullID(b []byte) bool {
 		}
 	}
 	return true
+}
+
+// firstTabPageID is the $ID of the container's first tab page.
+func firstTabPageID(ctl bsoncore.Document) ([]byte, bool) {
+	v, err := ctl.LookupErr("TabPages")
+	if err != nil {
+		return nil, false
+	}
+	arr, ok := v.ArrayOK()
+	if !ok {
+		return nil, false
+	}
+	vals, err := arr.Values()
+	if err != nil {
+		return nil, false
+	}
+	for _, e := range vals {
+		if sub, ok := e.DocumentOK(); ok {
+			return binaryField(sub, "$ID")
+		}
+	}
+	return nil, false
 }
 
 // hasTabPage reports whether the container lists a tab page with this $ID.
