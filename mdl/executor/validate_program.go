@@ -449,6 +449,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).
 	violations = append(violations, ValidateExternalActionNames(prog, project)...)
+	// A published OData service that exposes a Binary attribute (CE5013).
+	violations = append(violations, ValidatePublishedBinary(prog, project)...)
 
 	// Flag a REST client operation whose Body/Response mapping clause has no
 	// `{ ... }` body — Mendix cannot reference a mapping document from an
