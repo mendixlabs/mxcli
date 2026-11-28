@@ -955,6 +955,8 @@ func statementErrorHandling(stmt ast.MicroflowStatement) *ast.ErrorHandlingClaus
 		return s.ErrorHandling
 	case *ast.CallExternalActionStmt:
 		return s.ErrorHandling
+	case *ast.CallMLModelStmt:
+		return s.ErrorHandling
 	case *ast.DownloadFileStmt:
 		return s.ErrorHandling
 	case *ast.SynchronizeStmt:

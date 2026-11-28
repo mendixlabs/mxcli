@@ -96,6 +96,28 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "microflow.ml-model",
+		Features: []string{"microflows/ml_model_call"},
+		Summary:  "CALL ML MODEL — Studio Pro's Call ML model activity, through an ML model mapping",
+		Keywords: []string{"ml", "ml model", "call ml model", "machine learning", "onnx", "ml mapping", "model mapping"},
+		Syntax: "[$Output =] CALL ML MODEL Module.MLModelMapping($Input) [ON ERROR ...];\n\n" +
+			"Microflow only (MDL091 in a nanoflow). Microflows$MLModelCallAction: the\n" +
+			"mapping document (MLMappings$MLMappingDocument, made in Studio Pro from an\n" +
+			"ONNX model) names an input and an output entity; $Input is an object of the\n" +
+			"input entity and $Output becomes an object of the output entity.\n" +
+			"Describe prints the activity in this form, so describe → exec keeps it\n" +
+			"(ako/mxcli#2623).",
+		Example: "mdl 1;\n" +
+			"create or modify microflow Sales.ACT_PredictChurn ($Input: Sales.ChurnInput)\n" +
+			"returns Decimal\n" +
+			"begin\n" +
+			"  $Prediction = call ml model Sales.ChurnModelMapping($Input);\n" +
+			"  return $Prediction/Probability;\n" +
+			"end;",
+		SeeAlso: []string{"microflow.error-handling", "microflow.nanoflow"},
+	})
+
+	Register(SyntaxFeature{
 		Path:     "microflow.metrics",
 		Features: []string{"microflows/metrics_activities"},
 		Summary:  "INCREMENT COUNTER / SET GAUGE — the metrics activities (OpenTelemetry, Prometheus, … via Micrometer)",

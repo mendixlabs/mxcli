@@ -921,6 +921,18 @@ type CallExternalActionStmt struct {
 
 func (s *CallExternalActionStmt) isMicroflowStatement() {}
 
+// CallMLModelStmt represents: [$Out =] CALL ML MODEL Module.Mapping($In) [ON ERROR ...]
+// — Studio Pro's "Call ML model" (ako/mxcli#2623).
+type CallMLModelStmt struct {
+	OutputVariable string               // the output object, of the mapping's output entity
+	Mapping        QualifiedName        // the MLMappings$MLMappingDocument
+	InputVariable  string               // the input object, of the mapping's input entity
+	ErrorHandling  *ErrorHandlingClause // Optional ON ERROR clause
+	Annotations    *ActivityAnnotations // Optional @position, @caption, @color, @annotation
+}
+
+func (s *CallMLModelStmt) isMicroflowStatement() {}
+
 // BreakStmt represents: BREAK
 type BreakStmt struct {
 	Annotations *ActivityAnnotations // Optional @position, @caption, @color, @annotation

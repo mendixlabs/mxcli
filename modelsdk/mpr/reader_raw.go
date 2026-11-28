@@ -170,6 +170,8 @@ func rawUnitBSONType(objectType string) string {
 		return "JavaActions$JavaAction"
 	case "javascriptaction":
 		return "JavaScriptActions$JavaScriptAction"
+	case "mlmapping":
+		return "MLMappings$MLMappingDocument"
 	case "":
 		return ""
 	default:

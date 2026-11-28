@@ -642,6 +642,20 @@ type DownloadFileAction struct {
 
 func (DownloadFileAction) isMicroflowAction() {}
 
+// MLModelCallAction calls a machine learning model through its ML model
+// mapping document (Studio Pro's "Call ML model"; Microflows$MLModelCallAction,
+// 9.18+): the mapping's input entity object goes in, an object of its output
+// entity comes out (ako/mxcli#2623).
+type MLModelCallAction struct {
+	model.BaseElement
+	ErrorHandlingType ErrorHandlingType `json:"errorHandlingType,omitempty"`
+	MappingDocument   string            `json:"mlMappingDocument"` // qualified name of the MLMappings$MLMappingDocument
+	InputVariable     string            `json:"inputVariableName"`
+	OutputVariable    string            `json:"variableName"`
+}
+
+func (MLModelCallAction) isMicroflowAction() {}
+
 // CounterMeterAction increments a metrics counter by Value (Studio Pro's
 // "Counter"; Microflows$CounterMeterAction, 9.5+). Name, Value and the tag keys
 // and values are Mendix expressions.

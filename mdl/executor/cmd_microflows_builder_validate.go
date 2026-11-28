@@ -258,6 +258,19 @@ func (fb *flowBuilder) validateStatement(stmt ast.MicroflowStatement) {
 			fb.validateStatements(s.ErrorHandling.Body)
 		}
 
+	case *ast.CallMLModelStmt:
+		if s.OutputVariable != "" {
+			fb.validateOutputVariable(s.OutputVariable, "call ml model")
+			entity := fb.mlMappingOutputEntity(s.Mapping.String())
+			if entity == "" {
+				entity = "Unknown"
+			}
+			fb.declaredVars[s.OutputVariable] = entity
+		}
+		if s.ErrorHandling != nil && len(s.ErrorHandling.Body) > 0 {
+			fb.validateStatements(s.ErrorHandling.Body)
+		}
+
 	case *ast.CallExternalActionStmt:
 		// Register result variable if assigned
 		if s.OutputVariable != "" {

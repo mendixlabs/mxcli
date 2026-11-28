@@ -749,6 +749,10 @@ func errorHandlerStatementVarRefs(stmt ast.MicroflowStatement) []string {
 		refs = append(refs, callArgumentVarRefs(s.ConnectionArguments)...)
 	case *ast.CallExternalActionStmt:
 		refs = append(refs, callArgumentVarRefs(s.Arguments)...)
+	case *ast.CallMLModelStmt:
+		if s.InputVariable != "" {
+			refs = append(refs, s.InputVariable)
+		}
 	case *ast.RestCallStmt:
 		refs = append(refs, exprVarRefs(s.URL)...)
 		refs = append(refs, templateParamVarRefs(s.URLParams)...)

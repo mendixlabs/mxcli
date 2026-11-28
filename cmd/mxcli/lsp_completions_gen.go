@@ -306,6 +306,7 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "ARTIFACT", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "INCLUDED", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "MODEL", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
+	{Label: "ML", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "MODELS", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "AGENT", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "AGENTS", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},

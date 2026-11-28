@@ -934,6 +934,18 @@ func formatAction(
 		}
 		return fmt.Sprintf("call external action %s.%s(%s);", serviceName, actionName, paramStr)
 
+	case *microflows.MLModelCallAction:
+		// Studio Pro's "Call ML model" (ako/mxcli#2623).
+		in := ""
+		if a.InputVariable != "" {
+			in = "$" + a.InputVariable
+		}
+		call := fmt.Sprintf("call ml model %s(%s);", a.MappingDocument, in)
+		if a.OutputVariable != "" {
+			return "$" + a.OutputVariable + " = " + call
+		}
+		return call
+
 	case *microflows.ShowPageAction:
 		// Get page name from action (PageName is BY_NAME_REFERENCE, PageID is legacy BY_ID_REFERENCE)
 		pageName := a.PageName

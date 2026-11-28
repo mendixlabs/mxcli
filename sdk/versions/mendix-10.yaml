@@ -98,6 +98,10 @@ features:
       min_version: "9.5.0"
       mdl: "INCREMENT COUNTER 'name' [BY value]; SET GAUGE 'name' TO value;  (microflow only)"
       notes: "Microflows$CounterMeterAction, IncrementCounterMeterAction, GaugeMeterAction and MeterTagMapping introduced in 9.5.0 (mendixmodelsdk). Measured on 11.16.1 (ako/TestApp)."
+    ml_model_call:
+      min_version: "9.18.0"
+      mdl: "$Out = CALL ML MODEL Module.MLModelMapping($In);  (microflow only)"
+      notes: "Microflows$MLModelCallAction with MlMappingDocument / InputVariableName introduced in 9.18.0 (mendixmodelsdk; ModelCall deleted there). Shape from the reporter's 11.12.4 BSON (ako/mxcli#2623)."
     send_external_object:
       min_version: "9.6.0"
       mdl: "SEND EXTERNAL OBJECT $Obj [REFRESH];"

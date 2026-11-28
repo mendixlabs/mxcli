@@ -315,6 +315,8 @@ func loopRefVars(stmt ast.MicroflowStatement) []string {
 		addArgs(s.Arguments)
 	case *ast.CallJavaScriptActionStmt:
 		addArgs(s.Arguments)
+	case *ast.CallMLModelStmt:
+		add(s.InputVariable)
 	case *ast.ExecuteDatabaseQueryStmt:
 		addArgs(s.Arguments)
 		addArgs(s.ConnectionArguments)
