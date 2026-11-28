@@ -545,6 +545,7 @@ EXCLUSION: E X C L U S I O N;
 ARTIFACT: A R T I F A C T;
 INCLUDED: I N C L U D E D;
 MODEL: M O D E L;
+ML: M L; // `call ml model` (ako/mxcli#2623); a name too, see the keyword rule
 MODELS: M O D E L S;
 AGENT: A G E N T;
 AGENTS: A G E N T S;

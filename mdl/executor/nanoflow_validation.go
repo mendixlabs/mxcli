@@ -71,6 +71,8 @@ func checkDisallowedNanoflowAction(stmt ast.MicroflowStatement) string {
 		return "database queries are not allowed in nanoflows"
 	case *ast.CallExternalActionStmt:
 		return "external action calls are not allowed in nanoflows"
+	case *ast.CallMLModelStmt:
+		return "ML model calls are not allowed in nanoflows"
 	case *ast.ShowHomePageStmt:
 		return "SHOW HOME PAGE is not allowed in nanoflows"
 	case *ast.RestCallStmt:

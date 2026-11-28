@@ -311,6 +311,7 @@ microflowStatement
     | annotation* callWebServiceStatement SEMICOLON
     | annotation* executeDatabaseQueryStatement SEMICOLON
     | annotation* callExternalActionStatement SEMICOLON
+    | annotation* callMlModelStatement SEMICOLON
     | annotation* showPageStatement SEMICOLON
     | annotation* closePageStatement SEMICOLON
     | annotation* showHomePageStatement SEMICOLON
@@ -692,6 +693,13 @@ executeDatabaseQueryStatement
 // $Result = CALL EXTERNAL ACTION Module.ODataClient.ActionName(Param = $value);
 callExternalActionStatement
     : (VARIABLE EQUALS)? CALL EXTERNAL ACTION qualifiedName LPAREN callArgumentList? RPAREN onErrorClause?
+    ;
+
+// $Output = CALL ML MODEL Module.MLModelMapping($Input);
+// Studio Pro's "Call ML model" (ako/mxcli#2623): the mapping document's input
+// entity object goes in, an object of its output entity comes out.
+callMlModelStatement
+    : (VARIABLE EQUALS)? CALL ML MODEL qualifiedName LPAREN VARIABLE? RPAREN onErrorClause?
     ;
 
 // ============================================================================

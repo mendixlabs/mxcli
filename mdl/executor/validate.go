@@ -1808,6 +1808,14 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		}
 	}
 
+	for _, name := range refs.mlMappings {
+		// Made in Studio Pro from an ONNX model; MDL creates none, so the
+		// script cannot declare one.
+		if unit, err := ctx.Backend.GetRawUnitByName("mlmapping", name); err != nil || unit == nil {
+			errors = append(errors, fmt.Sprintf("ML model mapping not found: %s (referenced by call ml model; mxbuild CE1613)", name))
+		}
+	}
+
 	if len(refs.entities) > 0 {
 		known := buildEntityQualifiedNames(ctx)
 		for _, ref := range refs.entities {
@@ -2041,9 +2049,12 @@ type flowRefCollector struct {
 	pageCalls         []codeActionCallRef
 	javaActions       []codeActionCallRef
 	javaScriptActions []codeActionCallRef
-	entities          []entityRef
-	retrieves         []retrieveConstraintRef
-	queues            []string
+	// mlMappings are the ML model mapping documents `call ml model` names
+	// (ako/mxcli#2623); one that does not exist is mxbuild's CE1613.
+	mlMappings []string
+	entities   []entityRef
+	retrieves  []retrieveConstraintRef
+	queues     []string
 }
 
 // flowCallRef is a `call microflow` / `call nanoflow` and the parameter names
@@ -2210,7 +2221,7 @@ func (c *flowRefCollector) addQueue(q *ast.QualifiedName) {
 func (c *flowRefCollector) empty() bool {
 	return len(c.pages) == 0 && len(c.microflows) == 0 && len(c.nanoflows) == 0 &&
 		len(c.javaActions) == 0 && len(c.javaScriptActions) == 0 && len(c.entities) == 0 &&
-		len(c.retrieves) == 0 && len(c.queues) == 0
+		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0
 }
 
 func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement) {
@@ -2250,6 +2261,10 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 				c.javaScriptActions = append(c.javaScriptActions, codeActionCallRef{
 					name: s.ActionName.String(), argNames: callArgNames(s.Arguments),
 				})
+			}
+		case *ast.CallMLModelStmt:
+			if s.Mapping.Module != "" {
+				c.mlMappings = append(c.mlMappings, s.Mapping.String())
 			}
 		case *ast.CallWebServiceStmt:
 			// Web service and mapping references can be raw IDs; reference validation

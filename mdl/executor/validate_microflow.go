@@ -1358,6 +1358,8 @@ func stmtActivityName(stmt ast.MicroflowStatement) string {
 		return "call web service"
 	case *ast.ExecuteDatabaseQueryStmt:
 		return "execute database query"
+	case *ast.CallMLModelStmt:
+		return "call ml model"
 	default:
 		return "Activity"
 	}
@@ -1625,6 +1627,10 @@ func collectDeclaredVars(body []ast.MicroflowStatement) map[string]bool {
 				vars[stmt.OutputVariable] = true
 			}
 		case *ast.CallJavaScriptActionStmt:
+			if stmt.OutputVariable != "" {
+				vars[stmt.OutputVariable] = true
+			}
+		case *ast.CallMLModelStmt:
 			if stmt.OutputVariable != "" {
 				vars[stmt.OutputVariable] = true
 			}
