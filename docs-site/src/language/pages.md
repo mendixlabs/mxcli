@@ -91,6 +91,17 @@ COLUMN col1 (DesktopWidth: 8, TabletWidth: 6, PhoneWidth: 12) { ... }
 
 Values are 1-12 (grid units), `AutoFill` or `AutoFit` (Studio Pro's "Auto-fit content"). TabletWidth and PhoneWidth default to `AutoFill` when omitted.
 
+A column with no DesktopWidth takes an equal share of what the row's stated
+widths leave of 12, as Studio Pro's row presets do: one bare column is 12, two
+are 6 each, a bare column beside a 6 is 6. When there is no whole share (five
+bare columns, nothing left, or an `AutoFill` / `AutoFit` column in the row) it
+is `AutoFill`. Describe always prints the width it was written with.
+
+Before Mendix 11.12 mxbuild requires a row's desktop widths to add up to 12
+(CE0535, with `AutoFill` and `AutoFit` counted as -1 and -2; measured on 11.6.6 —
+11.12.6 accepts any widths). `check` warns about such a row in a project below
+11.12 (MDL-GRID01).
+
 ### Conditional Visibility
 
 Any widget can be conditionally visible. The condition is a Mendix client expression, written bare and stored as written, so an attribute of the context object is `$currentObject/Attr`:

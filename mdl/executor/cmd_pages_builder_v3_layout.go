@@ -97,6 +97,7 @@ func (pb *pageBuilder) buildLayoutGridRowV3(w *ast.WidgetV3) (*pages.LayoutGridR
 			row.Columns = append(row.Columns, col)
 		}
 	}
+	shareBareColumnWeights(row.Columns)
 
 	return row, nil
 }
@@ -107,7 +108,9 @@ func (pb *pageBuilder) buildLayoutGridColumnV3(w *ast.WidgetV3) (*pages.LayoutGr
 			ID:       model.ID(types.GenerateID()),
 			TypeName: "Forms$LayoutGridColumn",
 		},
-		Weight:         1,
+		// Unset until the row shares what its stated widths leave of 12
+		// (shareBareColumnWeights); an unset weight is written as auto-fill.
+		Weight:         0,
 		Class:          w.GetClass(),
 		Style:          w.GetStyle(),
 		DynamicClasses: w.GetDynamicClasses(),
@@ -159,6 +162,38 @@ func layoutGridAlignment(w *ast.WidgetV3, key string) (string, error) {
 	}
 	return "", mdlerrors.NewValidationf("layout grid %s %s: invalid value %v (expected Start, Center or End)",
 		strings.ToLower(w.Type), key, raw)
+}
+
+// shareBareColumnWeights gives the columns of a row that state no
+// DesktopWidth what the stated widths leave of 12, in equal whole shares, as
+// Studio Pro's row presets lay them out (one column 12, two 6 and 6, …).
+//
+// A bare column used to be written at weight 1, one twelfth of the row: mx
+// 11.6.6 refused the row (CE0535 "The weights of the columns in a row must add
+// up to 12"), 11.12.6 accepted it and drew the column one twelfth wide. Where
+// no whole share exists — nothing left, five columns, or an auto width beside
+// them — a bare column stays unset, which is written as auto-fill (-1).
+func shareBareColumnWeights(cols []*pages.LayoutGridColumn) {
+	stated, bare := 0, 0
+	for _, c := range cols {
+		switch {
+		case c.Weight == 0:
+			bare++
+		case c.Weight < 0:
+			return // an auto width: the row is not divided in twelfths
+		default:
+			stated += c.Weight
+		}
+	}
+	left := 12 - stated
+	if bare == 0 || left <= 0 || left%bare != 0 {
+		return
+	}
+	for _, c := range cols {
+		if c.Weight == 0 {
+			c.Weight = left / bare
+		}
+	}
 }
 
 // Stored layout-grid column weights besides 1..12.
@@ -259,6 +294,7 @@ func (pb *pageBuilder) buildContainerWithColumnV3(w *ast.WidgetV3) (*pages.Conta
 	// The container carries a top-level `column`'s appearance, as for `row`.
 	col.Class, col.Style, col.DynamicClasses, col.DesignProperties = "", "", "", nil
 	row.Columns = append(row.Columns, col)
+	shareBareColumnWeights(row.Columns)
 	lg.Rows = append(lg.Rows, row)
 	container.Widgets = append(container.Widgets, lg)
 

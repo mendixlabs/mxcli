@@ -278,6 +278,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// (MDL-WIDGET55). Judged only where both platforms are known.
 	violations = append(violations, ValidateWidgetPlatforms(prog, projectPath, project)...)
 
+	// A layout-grid row whose desktop widths do not add up to 12, in a project
+	// whose mxbuild still requires it (MDL-GRID01, CE0535).
+	violations = append(violations, ValidateLayoutGridRowWeights(prog, project)...)
+
 	// A widget data source constraint whose one-hop comparand is the wrong type
 	// (MDL-XPATH02) or names its association unqualified (MDL-XPATH01) —
 	// CE0161 at build time (mendixlabs/mxcli#1466). The script's declarations
