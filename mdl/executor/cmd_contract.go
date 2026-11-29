@@ -1413,17 +1413,38 @@ func edmToDomainModelAttrType(p *types.EdmProperty, isKey bool) domainmodel.Attr
 		return &domainmodel.DecimalAttributeType{}
 	case "Edm.Boolean":
 		return &domainmodel.BooleanAttributeType{}
-	case "Edm.DateTime", "Edm.DateTimeOffset", "Edm.Date":
+	case "Edm.DateTime", "Edm.DateTimeOffset":
 		// LocalizeDate true is what the writer emitted before it wrote the
 		// property at all (#743), and what Studio Pro stores for an imported
 		// Edm.DateTimeOffset.
 		return &domainmodel.DateTimeAttributeType{LocalizeDate: true}
+	case "Edm.Date":
+		// A date has no time of day to shift: Mendix refuses it localized, CE4598
+		// "Cannot localize this attribute. The remote type of this attribute is
+		// 'Edm.Date', which does not support Localize" (ako/mxcli#2676). Studio
+		// Pro's import sets Localize off.
+		return &domainmodel.DateTimeAttributeType{LocalizeDate: false}
 	case "Edm.Guid":
 		return &domainmodel.StringAttributeType{Length: 36}
 	case "Edm.Binary":
 		return &domainmodel.BinaryAttributeType{}
 	default:
 		return &domainmodel.StringAttributeType{Length: 0}
+	}
+}
+
+// unlocalizeEdmDates turns Localize off on each attribute mapped to an Edm.Date.
+// Mendix accepts no other value there (CE4598, ako/mxcli#2676), so it overrides
+// a stored LocalizeDate the rewrite carried, which an import by an earlier build
+// left true; without this, re-running the import could not repair it.
+func unlocalizeEdmDates(attrs []*domainmodel.Attribute) {
+	for _, a := range attrs {
+		if a == nil || a.RemoteType != "Edm.Date" {
+			continue
+		}
+		if dt, ok := a.Type.(*domainmodel.DateTimeAttributeType); ok {
+			dt.LocalizeDate = false
+		}
 	}
 }
 
