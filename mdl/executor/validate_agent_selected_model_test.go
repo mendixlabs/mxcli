@@ -22,7 +22,7 @@ create agent M.NoModel (UsageType: Task);
 `)
 	got := map[string]string{}
 	sev := map[string]linter.Severity{}
-	for _, v := range ValidateAgentSelectedModel(prog) {
+	for _, v := range ValidateAgentSelectedModel(prog, nil) {
 		if v.RuleID != agentSelectedModelRule {
 			t.Errorf("rule %s", v.RuleID)
 		}

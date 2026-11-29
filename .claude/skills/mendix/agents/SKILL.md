@@ -13,10 +13,10 @@ description: "Author Mendix AI agent documents in MDL — Model, Knowledge Base,
 | 24-50 | Overview |
 | 51-195 | Syntax |
 | 196-222 | Altering existing documents |
-| 223-294 | Gotchas |
-| 295-317 | Common Patterns |
-| 318-385 | Calling Agents from Microflows |
-| 386-388 | AI agent documents |
+| 223-296 | Gotchas |
+| 297-319 | Common Patterns |
+| 320-387 | Calling Agents from Microflows |
+| 388-390 | AI agent documents |
 
 <!-- /skill-index -->
 # Agents
@@ -233,7 +233,9 @@ an **error** and `exec` refuses the statement: on a `create agent` without it
 (`mxcli check`), and on a `create or modify agent` that leaves a new or stored
 agent without one (`check --references` and `exec`). A `create or modify` that
 leaves the key out keeps a stored selected model and is not flagged. With no
-`Model` at all it is a warning. `mxcli lint` reports a stored agent without
+`Model` at all it is a warning. With `-p` the verdict follows the
+project's AgentEditorCommons: nothing before 1.3, only the AE018 error from 1.3
+to 2.1. `mxcli lint` reports a stored agent without
 one (MPR014). Agent Editor 1.x does not read it, so the project check is
 silent there.
 
