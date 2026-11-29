@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -65,13 +66,19 @@ Example:
 		}
 		markDescribable(tree)
 
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(tree); err != nil {
+		if err := writeProjectTree(os.Stdout, tree); err != nil {
 			fmt.Fprintf(os.Stderr, "Error encoding JSON: %v\n", err)
 			os.Exit(1)
 		}
 	},
+}
+
+// writeProjectTree prints the tree as one line of JSON. It is not indented:
+// the desktop app cuts a plugin command's output at 4 MB, and on a large app
+// indentation alone pushed the tree past it (#2601). Pipe through
+// `python3 -m json.tool` to read it.
+func writeProjectTree(w io.Writer, tree []*TreeNode) error {
+	return json.NewEncoder(w).Encode(tree)
 }
 
 // treeTypesWithoutSource lists the node types project-tree emits that have no
