@@ -544,6 +544,14 @@ func (pb *pageBuilder) resolvePageRef(pageRef string) (model.ID, error) {
 		pageName = pageRef
 	}
 
+	// The page being built names itself (ako/mxcli#2677).
+	if pb.selfPageID != "" && pb.selfPage != "" {
+		selfModule, selfName, _ := strings.Cut(pb.selfPage, ".")
+		if pageName == selfName && (moduleName == "" || moduleName == selfModule) {
+			return pb.selfPageID, nil
+		}
+	}
+
 	// First, check if the page was created during this session
 	// (not yet visible via reader)
 	if pb.execCache != nil && pb.execCache.createdPages != nil {

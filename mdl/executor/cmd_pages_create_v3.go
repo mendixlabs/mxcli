@@ -7,6 +7,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/pages"
 )
@@ -126,6 +127,16 @@ func execCreatePageV3(ctx *ExecContext, s *ast.CreatePageStmtV3) error {
 		// not validate it, and the check reports them as warnings. The page
 		// stays excluded whether the statement says so or the carry does.
 		tolerateDanglingRefs: s.Excluded || existingExcluded,
+	}
+
+	// The ID the page is stored under, known before the build so the page can
+	// resolve a reference to itself (ako/mxcli#2677). A rewrite reuses the first
+	// stored page's ID, as the write below does.
+	pb.selfPage = s.Name.Module + "." + s.Name.Name
+	if len(pagesToDelete) > 0 {
+		pb.selfPageID = pagesToDelete[0]
+	} else {
+		pb.selfPageID = model.ID(types.GenerateID())
 	}
 
 	// A rewrite of one stored page keeps the pluggable widgets the statement
