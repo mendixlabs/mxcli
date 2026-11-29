@@ -752,17 +752,7 @@ func pathWithin(path, dir string) bool {
 // project version is not checked (ResolveMxForVersion had nothing to prefer
 // either); an mx whose own version cannot be told is a problem.
 func mergeMxProblem(mxPath, version string) string {
-	if version == "" {
-		return ""
-	}
-	got := mergeMxVersion(mxPath)
-	if docker.SameMendixRelease(got, version) {
-		return ""
-	}
-	if got == "" {
-		return fmt.Sprintf("cannot tell which Mendix version %s is, and the project is Mendix %s", mxPath, version)
-	}
-	return fmt.Sprintf("the mx found, %s, is Mendix %s, but the project is Mendix %s", mxPath, got, version)
+	return mxReleaseProblem(mergeMxVersion, mxPath, version)
 }
 
 // mxRunnersFor wires the real mx invocations to one version-checked lookup.
