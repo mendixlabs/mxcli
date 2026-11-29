@@ -63,6 +63,7 @@ func DescribeWidget(arg, projectPath string) (*WidgetDescription, error) {
 					desc.Name = wd.Name
 					desc.Version = wd.Version
 					desc.Source = "project .mpk"
+					desc.VersionNote = installedVersionNote(filepath.Base(mpkPath), wd.Version)
 					desc.Properties = propsFromMPK(wd)
 					desc.Rules, desc.RuleCoverage = rulesFromProject(mpkPath, widgetID)
 				}
@@ -81,6 +82,7 @@ func DescribeWidget(arg, projectPath string) (*WidgetDescription, error) {
 		desc.Name = tmpl.Name
 		desc.Version = tmpl.Version
 		desc.Source = "embedded template"
+		desc.VersionNote = embeddedVersionNote(tmpl.Version)
 		desc.Properties = propsFromTemplate(tmpl.Type)
 		if def != nil {
 			desc.Rules = rulesFromDef(def.PropertyVisibility)
@@ -140,6 +142,9 @@ type WidgetDescription struct {
 	Properties   []DescribedProperty `json:"properties"`
 	Rules        []DescribedRule     `json:"dynamicRules"`
 	RuleCoverage string              `json:"ruleCoverage,omitempty"`
+	// VersionNote says which version of the widget the properties and the
+	// example were read from, and how to get another version's (#2586).
+	VersionNote string `json:"versionNote,omitempty"`
 	// Containers a widget's body can hold: child slots (a curly-brace block of
 	// widgets) and object lists (repeating entries). Reported with whether MDL
 	// can currently express each one, which is NOT a given — see
@@ -167,6 +172,30 @@ type WidgetDescription struct {
 	// hiddenUnder outright: it is the editor's own answer.
 	evaluatedHidden map[string]bool
 	evaluated       bool
+}
+
+// installedVersionNote is the note for a description read from the project's
+// package. Another version can add, drop or rename properties (Maps 5.0.0 has
+// no `advanced`, 3.2.2 does), and the example names them, so it holds for this
+// version alone. A replaced package is picked up on the next read: the
+// project's widget definitions refresh when it changes (#2155), so describing
+// again is all an upgrade needs.
+func installedVersionNote(mpk, version string) string {
+	v := version
+	if v == "" {
+		v = "of unknown version"
+	}
+	return fmt.Sprintf("read from %s (%s) installed in this project; the properties and the example hold for that version only. After installing another version, describe again", mpk, v)
+}
+
+// embeddedVersionNote is the note for a description from mxcli's own template,
+// which is one version, not necessarily the project's.
+func embeddedVersionNote(version string) string {
+	v := ""
+	if version != "" {
+		v = " (" + version + ")"
+	}
+	return "read from mxcli's embedded template" + v + "; the project may have another version installed. Pass -p to describe the installed one"
 }
 
 // evaluatedCoverageText is the coverage note once the package's getProperties
@@ -516,6 +545,9 @@ func PrintWidgetDescription(out io.Writer, d WidgetDescription) {
 	}
 	fmt.Fprintf(out, "  Kind:    %s\n", d.Kind)
 	fmt.Fprintf(out, "  Source:  %s\n", d.Source)
+	if d.VersionNote != "" {
+		fmt.Fprintf(out, "  Note:    %s\n", d.VersionNote)
+	}
 
 	fmt.Fprintf(out, "\nProperties (%d):\n", countProps(d.Properties))
 	printProps(out, d.Properties, 0)
