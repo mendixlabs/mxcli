@@ -707,8 +707,9 @@ func validateForwardPageRefs(ctx *ExecContext, prog *ast.Program) []error {
 		refs := &widgetRefCollector{}
 		refs.collectFromWidgets(widgets)
 		refs.dedupe()
+		self := selfPageName(stmt)
 		for _, ref := range refs.pages {
-			if known[ref] || definedEarlier[ref] {
+			if known[ref] || definedEarlier[ref] || ref == self {
 				continue
 			}
 			// Unknown to both project and earlier-in-script. A truly-missing page
@@ -726,6 +727,16 @@ func validateForwardPageRefs(ctx *ExecContext, prog *ast.Program) []error {
 		}
 	}
 	return errors
+}
+
+// selfPageName is the qualified name of the page a statement creates, or "" for
+// any other statement. A page's reference to itself resolves in the statement
+// that creates it, so it is never a forward reference (ako/mxcli#2677).
+func selfPageName(stmt ast.Statement) string {
+	if s, ok := stmt.(*ast.CreatePageStmtV3); ok && s.Name.Module != "" {
+		return s.Name.String()
+	}
+	return ""
 }
 
 // pageDefinedAfter reports whether a page named ref is created by a

@@ -47,6 +47,14 @@ type pageBuilder struct {
 	themeRegistry    *ThemeRegistry                     // Theme design property definitions (may be nil)
 	widgetBackend    backend.WidgetBuilderBackend       // Backend for pluggable widget construction
 
+	// selfPage is the page being built, by qualified name, and selfPageID the
+	// ID it will be stored under. A page that shows itself (a list of peers,
+	// each opening the same page) resolves its own name before the page is
+	// created, so it cannot be found among the stored pages after a drop or on
+	// a first create (ako/mxcli#2677).
+	selfPage   string
+	selfPageID model.ID
+
 	// dataViewVariables: enclosing data view name -> the Forms$PageVariable a
 	// binding read through it (`$dataView1.Attr`) stores. Holds only the data
 	// views around the widget being built (ako/mxcli#826).

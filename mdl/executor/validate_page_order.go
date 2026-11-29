@@ -40,8 +40,9 @@ func ValidateScriptPageOrder(prog *ast.Program) []linter.Violation {
 		refs := &widgetRefCollector{}
 		refs.collectFromWidgets(widgets)
 		refs.dedupe()
+		self := selfPageName(stmt)
 		for _, ref := range refs.pages {
-			if createdEarlier(prog, ref, i) || !plainCreateAfter(prog, ref, i) {
+			if ref == self || createdEarlier(prog, ref, i) || !plainCreateAfter(prog, ref, i) {
 				continue
 			}
 			out = append(out, linter.Violation{
