@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { TreeNode } from '../types'
-import { assumeDescribable, changesModel, diagramView, nodeId, pageOf, parseDescribe, parseTree, pickMpr, touchesProjectFile, visibleRows } from '../hooks/tree'
+import { assumeDescribable, changesModel, diagramView, nodeId, OUTPUT_LIMIT_BYTES, pageOf, parseDescribe, parseTree, pickMpr, touchesProjectFile, visibleRows } from '../hooks/tree'
 
 const TREE: TreeNode[] = [
   {
@@ -49,6 +49,15 @@ describe('parsing mxcli output', () => {
 
   test('parseTree refuses output with no list', () => {
     expect(() => parseTree('Error: nope')).toThrow('no JSON')
+  })
+
+  test('parseTree says a tree cut off at the output limit is too large', () => {
+    const big = '[{"label":"' + 'x'.repeat(OUTPUT_LIMIT_BYTES)
+    expect(() => parseTree(big)).toThrow('cut off at 4.0 MB')
+  })
+
+  test('parseTree names malformed JSON below the limit as such', () => {
+    expect(() => parseTree('[{"label":')).toThrow('does not parse')
   })
 
   test('parseDescribe returns the mdl field', () => {
