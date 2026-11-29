@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -46,9 +47,9 @@ var (
 // Seams for tests: resolving mx, running a tool, and reading the project's
 // Mendix version.
 var (
-	postInstallResolveMx = func(mendixVer string) (string, error) {
-		return docker.ResolveMxForVersion("", mendixVer)
-	}
+	// The repairs write the project's model, so only its own release's mx may
+	// run them (ako/mxcli#2681).
+	postInstallResolveMx     = mxForModelWrite
 	postInstallRunTool       = docker.RunToolPreservingFormat
 	postInstallMendixVersion = mendixVersionOf
 )
@@ -62,6 +63,12 @@ func runPostInstallRepairs(out, stderr io.Writer, mprPath, mendixVer string, rep
 		return
 	}
 	mxPath, err := postInstallResolveMx(mendixVer)
+	var releaseErr *mxReleaseError
+	if errors.As(err, &releaseErr) {
+		fmt.Fprintf(out, "\n  Warning: %v\n  so the post-install repairs did not run. Once the matching mx is installed:\n", releaseErr)
+		printManualRepairs(out, mprPath, repairs)
+		return
+	}
 	if err != nil {
 		fmt.Fprintf(out, "\n  Warning: no mx for Mendix %s (%v), so the post-install repairs did not run.\n", mendixVer, err)
 		fmt.Fprintf(out, "  Run 'mxcli setup mxbuild -p %s', then:\n", mprPath)
