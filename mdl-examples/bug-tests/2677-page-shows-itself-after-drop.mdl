@@ -1,0 +1,63 @@
+mdl 1;
+-- Bug ako/mxcli#2677: a page that shows itself cannot be created after
+-- `drop page`.
+--
+-- Symptom, verbatim: "Error: failed to build page: failed to build widget:
+-- failed to resolve page: page not found: M.Driver"
+--
+-- The page is built before it is created, and its show page action looked its
+-- own name up among the stored pages. Measured on dae7f09 against a project made
+-- with `mxcli new --version 11.14.0`: the first `create` of such a page fails
+-- the same way, with no drop at all, and so does a drop + create (in one script
+-- or in two runs). Only an in-place rewrite worked, because the old page was
+-- still stored. This script did not even reach exec: the reference check called
+-- the page's link to itself a forward reference, "statement 3: page
+-- Issue2677.Driver references page Issue2677.Driver before it is created".
+-- After the fix it prints "Created page", "Dropped page", "Created page" on
+-- every run, and mx check 11.14.0 reports 0 errors.
+--
+-- Run it against a project that has Atlas_Core:
+--
+--   mxcli exec mdl-examples/bug-tests/2677-page-shows-itself-after-drop.mdl -p app.mpr
+--   mxcli exec mdl-examples/bug-tests/2677-page-shows-itself-after-drop.mdl -p app.mpr   # again: drop, then create
+--   mxcli docker check -p app.mpr
+
+create module Issue2677;
+
+create or modify persistent entity Issue2677.Driver (
+  Name: String(100)
+);
+
+-- A list of peers, each opening the page it is on.
+create or modify page Issue2677.Driver (
+  Title: 'Driver',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ($Driver: Issue2677.Driver)
+) {
+  dataview dvDriver (datasource: $Driver) {
+    dynamictext txtName (content: '{1}', contentparams: ({1} = Name))
+  }
+  listview lvPeers (datasource: database Issue2677.Driver) {
+    container cPeer (action: show page Issue2677.Driver (Driver = $currentObject)) {
+      dynamictext txtPeer (content: '{1}', contentparams: ({1} = Name))
+    }
+  }
+};
+
+-- The documented remedy when an in-place rewrite of a page fails.
+drop page Issue2677.Driver;
+
+create or modify page Issue2677.Driver (
+  Title: 'Driver',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ($Driver: Issue2677.Driver)
+) {
+  dataview dvDriver (datasource: $Driver) {
+    dynamictext txtName (content: '{1}', contentparams: ({1} = Name))
+  }
+  listview lvPeers (datasource: database Issue2677.Driver) {
+    container cPeer (action: show page Issue2677.Driver (Driver = $currentObject)) {
+      dynamictext txtPeer (content: '{1}', contentparams: ({1} = Name))
+    }
+  }
+};

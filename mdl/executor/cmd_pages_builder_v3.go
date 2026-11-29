@@ -38,9 +38,13 @@ func (pb *pageBuilder) buildPageV3(s *ast.CreatePageStmtV3) (*pages.Page, error)
 		containerID = folderID
 	}
 
+	pageID := pb.selfPageID
+	if pageID == "" {
+		pageID = model.ID(types.GenerateID())
+	}
 	page := &pages.Page{
 		BaseElement: model.BaseElement{
-			ID:       model.ID(types.GenerateID()),
+			ID:       pageID,
 			TypeName: "Forms$Page",
 		},
 		ContainerID:   containerID,
