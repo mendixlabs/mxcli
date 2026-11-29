@@ -2671,6 +2671,25 @@ func (pb *pageBuilder) resolveAssociationPathFrom(path, start string) (finalQN s
 		afterAssociation = true
 	}
 
+	// A final attribute written qualified (`Assoc/Mod.Entity.Attr`, or
+	// `Assoc/Entity.Attr` in the destination's module) names the entity the
+	// path arrived at or one it inherits from. Qualified again below, it was
+	// stored as `Mod.Entity.Mod.Entity.Attr` and mxbuild crashed loading the
+	// project (ako/mxcli#2671). An entity the path does not reach is not one
+	// the runtime can read the attribute on: unresolved.
+	if i := strings.LastIndex(attrName, "."); i >= 0 {
+		qual := attrName[:i]
+		if !strings.Contains(qual, ".") {
+			if dot := strings.Index(current, "."); dot > 0 {
+				qual = current[:dot] + "." + qual
+			}
+		}
+		if !pb.entityIsOrDescendsFrom(current, qual) {
+			return "", nil, false
+		}
+		attrName = attrName[i+1:]
+	}
+
 	// The final attribute is qualified with the entity that DECLARES it, which
 	// for an inherited attribute is an ancestor of the association's destination
 	// — same rule (and same CE1613 when broken) as a direct binding.
