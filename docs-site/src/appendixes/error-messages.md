@@ -370,7 +370,7 @@ import of every agent; Studio Pro reports AE018 "Model version is required for a
 ```
 
 **Severity:** an error, refusing `exec`, when the agent names a `Model` — Studio Pro's AE018
-(ako/mxcli#2289). A warning when it has no `Model` at all.
+(ako/mxcli#2289). A warning when it has no `Model` at all. With a project, the verdict follows its AgentEditorCommons version (ako/mxcli#2294): before 1.3 nothing is reported (neither AE018 nor the import reads it), from 1.3 to 2.1 only the AE018 error for an agent with a `Model`, from 2.2 both.
 
 **Cause:** Agent Editor 2.2+ (AgentEditorCommons `AgentFromModel_Validate`) requires the
 agent's `selectedModel` id and retrieves the deployed model by it. mxbuild does not read agent

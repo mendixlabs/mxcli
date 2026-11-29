@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/linter"
 )
 
 // validateAgentDocumentsLeftUnset is the project half of MDL-AGENT02 and
@@ -23,8 +24,8 @@ import (
 // keep, an earlier create or alter decides what a later statement keeps.
 // A plain create is the static rules' case and is not reported twice.
 //
-// The agent half applies only when AgentEditorCommons reads selectedModel
-// (2.2 and later); every measured version reads the endpoint.
+// The agent half follows the project's Agent Editor version
+// (agentSelectedModelVerdict); every measured version reads the endpoint.
 func validateAgentDocumentsLeftUnset(ctx *ExecContext, prog *ast.Program, sc *scriptContext) []error {
 	if ctx == nil || prog == nil || sc == nil || !ctx.Connected() {
 		return nil
@@ -32,7 +33,7 @@ func validateAgentDocumentsLeftUnset(ctx *ExecContext, prog *ast.Program, sc *sc
 	var errs []error
 	agentHas := map[string]bool{}
 	svcHas := map[string]bool{}
-	readsSelected := -1 // unknown until an agent needs it
+	commons, versionKnown := "", false // read when an agent first needs it
 	for i, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.CreateAgentStmt:
@@ -51,18 +52,16 @@ func validateAgentDocumentsLeftUnset(ctx *ExecContext, prog *ast.Program, sc *sc
 			if has || !s.CreateOrModify {
 				continue
 			}
-			if readsSelected < 0 {
-				readsSelected = 0
-				if agentEditorReadsSelectedModel(ctx) {
-					readsSelected = 1
-				}
+			if !versionKnown {
+				commons, versionKnown = agentEditorCommonsVersion(ctx.Backend), true
 			}
-			if readsSelected != 1 {
+			sev, report := agentSelectedModelVerdict(commons, s.Model != nil)
+			if !report {
 				continue
 			}
 			msg := fmt.Sprintf("%s: %s. Add SelectedModel: '<model id>'",
 				agentSelectedModelRule, agentSelectedModelMissing("is left with", qn, s.Model != nil))
-			if s.Model != nil {
+			if sev == linter.SeverityError {
 				errs = append(errs, fmt.Errorf("statement %d: %s", i+1, msg))
 			} else {
 				sc.warnings = append(sc.warnings, msg)
@@ -104,22 +103,4 @@ func validateAgentDocumentsLeftUnset(ctx *ExecContext, prog *ast.Program, sc *sc
 		}
 	}
 	return errs
-}
-
-// agentEditorReadsSelectedModel reports whether the project's
-// AgentEditorCommons requires an agent's selectedModel: 2.2.1 and 2.6.0
-// validate it, 1.1.0 does not read it (ako/mxcli#2031). A project whose
-// version is unknown (no Marketplace version recorded) counts as reading it,
-// as every current release does.
-func agentEditorReadsSelectedModel(ctx *ExecContext) bool {
-	modules, err := ctx.Backend.ListModules()
-	if err != nil {
-		return true
-	}
-	for _, m := range modules {
-		if m.Name == "AgentEditorCommons" && m.AppStoreVersion != "" {
-			return compareVersion(m.AppStoreVersion, "2.2.0") >= 0
-		}
-	}
-	return true
 }
