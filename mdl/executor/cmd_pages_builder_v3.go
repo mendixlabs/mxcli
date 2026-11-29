@@ -2667,6 +2667,26 @@ func (pb *pageBuilder) resolveAssociationPathFrom(path, start string) (finalQN s
 		afterAssociation = true
 	}
 
+	// `Assoc/Module.Entity.Attr`: a final segment already qualified with the
+	// entity that declares it. Prefixed again below, it was stored as
+	// `Module.Entity.Module.Entity.Attr` and mxbuild aborted loading the
+	// project (mendixlabs/mxcli#1983). The entity is read the way a step naming
+	// one is: the hop's end or an ancestor of it keeps the step, a
+	// specialization is a downcast, anything else is not on the path.
+	if strings.Count(attrName, ".") == 2 {
+		dot := strings.LastIndex(attrName, ".")
+		entity := attrName[:dot]
+		attrName = attrName[dot+1:]
+		switch {
+		case pb.entityIsOrDescendsFrom(current, entity):
+		case afterAssociation && pb.isSpecializationOf(entity, current):
+			steps[len(steps)-1].DestinationEntity = entity
+			current = entity
+		default:
+			return "", nil, false
+		}
+	}
+
 	// The final attribute is qualified with the entity that DECLARES it, which
 	// for an inherited attribute is an ancestor of the association's destination
 	// — same rule (and same CE1613 when broken) as a direct binding.

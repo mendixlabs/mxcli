@@ -1,0 +1,27 @@
+mdl 1;
+-- mendixlabs/mxcli#1983 — a page data source's `sort by Assoc/Module.Entity.Attr`.
+--
+-- The attribute after an association may be written fully qualified, the
+-- spelling a microflow retrieve's sort uses (see
+-- microflow-1152-sort-association-path.mdl). On a page it was prefixed with the
+-- hop's destination a second time and stored as
+-- `Sort1983.Task.Sort1983.Task.LastActivityAt`: check and exec passed, and
+-- mxbuild 11.12.6 aborted loading the project with ArgumentNullException
+-- ("An error occurred when trying to set the 'Attribute' property"). Measured on
+-- v0.34.0 for a pluggable widget's data source and for the list view below,
+-- which go through the same resolver. Both spellings below must store
+-- `Sort1983.Task.LastActivityAt` with one Card_Task hop.
+
+create persistent entity Sort1983.Task ( Title: String(200), LastActivityAt: DateTime );
+create persistent entity Sort1983.Card ( Revision: Integer );
+
+create association Sort1983.Card_Task from Sort1983.Card to Sort1983.Task;
+
+create or replace page Sort1983.Cards (title: 'Cards', layout: Atlas_Core.Atlas_Default) {
+  listview qualified (datasource: database Sort1983.Card sort by Sort1983.Card_Task/Sort1983.Task.LastActivityAt desc) {
+    dynamictext t1 (content: 'qualified')
+  }
+  listview bare (datasource: database Sort1983.Card sort by Sort1983.Card_Task/LastActivityAt desc) {
+    dynamictext t2 (content: 'bare')
+  }
+};
