@@ -17,7 +17,7 @@ create persistent entity Sort1983.Card ( Revision: Integer );
 
 create association Sort1983.Card_Task from Sort1983.Card to Sort1983.Task;
 
-create or replace page Sort1983.Cards (title: 'Cards', layout: Atlas_Core.Atlas_Default) {
+create or modify page Sort1983.Cards (title: 'Cards', layout: Atlas_Core.Atlas_Default) {
   listview qualified (datasource: database Sort1983.Card sort by Sort1983.Card_Task/Sort1983.Task.LastActivityAt desc) {
     dynamictext t1 (content: 'qualified')
   }
