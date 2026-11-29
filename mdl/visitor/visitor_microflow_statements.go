@@ -95,6 +95,8 @@ func buildMicroflowStatement(ctx parser.IMicroflowStatementContext) ast.Microflo
 		stmt = buildExecuteDatabaseQueryStatement(call)
 	} else if call := mfCtx.CallExternalActionStatement(); call != nil {
 		stmt = buildCallExternalActionStatement(call)
+	} else if call := mfCtx.CallMlModelStatement(); call != nil {
+		stmt = buildCallMLModelStatement(call)
 	} else if mfCtx.BreakStatement() != nil {
 		stmt = &ast.BreakStmt{}
 	} else if mfCtx.ContinueStatement() != nil {

@@ -529,6 +529,16 @@ func actionFromGen(el element.Element) microflows.MicroflowAction {
 		out.ID = model.ID(a.ID())
 		return out
 
+	case *genMf.MLModelCallAction:
+		out := &microflows.MLModelCallAction{
+			ErrorHandlingType: meterErrorHandling(a.ErrorHandlingType()),
+			MappingDocument:   a.MlMappingDocumentQualifiedName(),
+			InputVariable:     a.InputVariableName(),
+			OutputVariable:    a.OutputVariableName(),
+		}
+		out.ID = model.ID(a.ID())
+		return out
+
 	case *genMf.CounterMeterAction:
 		out := &microflows.CounterMeterAction{
 			ErrorHandlingType: meterErrorHandling(a.ErrorHandlingType()),

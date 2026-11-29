@@ -19,6 +19,7 @@ import (
 // When a branch ends with RETURN, it terminates at its own EndEvent and does not
 // connect to the merge. When both branches end with RETURN, no merge is created.
 func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
+	s = withColumnElse(fb.layoutStyle(), s)
 	// First, measure the branches to know how much space they need
 	thenBounds := fb.measurer.measureBranch(s.ThenBody)
 	elseBounds := fb.measurer.measureBranch(s.ElseBody)
@@ -26,8 +27,10 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 	// Calculate branch width (max of both branches)
 	branchWidth := max(thenBounds.Width, elseBounds.Width)
 	elseColumn := fb.layoutStyle().IfElse == IfElseColumn && ifHasElse(s)
+	var columnBounds Bounds
 	if elseColumn {
-		branchWidth = elseColumnBranchWidth(thenBounds, fb.measurer.measureColumn(s.ElseBody))
+		columnBounds = fb.measurer.measureColumn(s.ElseBody)
+		branchWidth = elseColumnBranchWidth(thenBounds, columnBounds)
 	}
 	if branchWidth == 0 {
 		branchWidth = HorizontalSpacing / 2
@@ -182,6 +185,7 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 
 	if hasElseBody {
 		// IF WITH ELSE: TRUE path horizontal (happy path), FALSE path below
+		thenFirst := len(fb.objects)
 		fb.posX = thenStartX
 		fb.posY = centerY
 		fb.endsWithReturn = false
@@ -302,7 +306,7 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 		fb.posY = elseCenterY
 		var column *elseColumnCursor
 		if elseColumn {
-			column = fb.startElseColumn(splitX, centerY+thenH/2+BranchGap)
+			column = fb.startElseColumn(splitX, elseColumnTop(splitX, centerY, columnBounds, fb.objects[thenFirst:]))
 		}
 		fb.endsWithReturn = false
 
@@ -406,6 +410,11 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 				// Explicit empty ELSE body: the split still needs a configured
 				// false case when both branches converge at the merge.
 				flow := newDownwardFlowWithCase(splitID, mergeID, "false")
+				if column != nil {
+					// Down from the split and back up into the merge, under the
+					// TRUE body rather than through it (ako/mxcli#2636).
+					flow.DestinationConnectionIndex = AnchorBottom
+				}
 				applyUserAnchors(flow, falseBranchAnchor, falseBranchAnchor)
 				fb.flows = append(fb.flows, flow)
 			}
@@ -945,6 +954,8 @@ func statementErrorHandling(stmt ast.MicroflowStatement) *ast.ErrorHandlingClaus
 	case *ast.ExecuteDatabaseQueryStmt:
 		return s.ErrorHandling
 	case *ast.CallExternalActionStmt:
+		return s.ErrorHandling
+	case *ast.CallMLModelStmt:
 		return s.ErrorHandling
 	case *ast.DownloadFileStmt:
 		return s.ErrorHandling

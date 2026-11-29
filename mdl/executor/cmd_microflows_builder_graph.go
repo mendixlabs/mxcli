@@ -506,6 +506,10 @@ func collectObjectInputVariables(stmts []ast.MicroflowStatement) map[string]bool
 				if s.ErrorHandling != nil {
 					walk(s.ErrorHandling.Body)
 				}
+			case *ast.CallMLModelStmt:
+				if s.ErrorHandling != nil {
+					walk(s.ErrorHandling.Body)
+				}
 			case *ast.RestCallStmt:
 				walkExpr(s.URL)
 				for _, param := range s.URLParams {
@@ -765,6 +769,8 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		return fb.addExecuteDatabaseQueryAction(s)
 	case *ast.CallExternalActionStmt:
 		return fb.addCallExternalActionAction(s)
+	case *ast.CallMLModelStmt:
+		return fb.addCallMLModelAction(s)
 	case *ast.ShowPageStmt:
 		return fb.addShowPageAction(s)
 	case *ast.ClosePageStmt:

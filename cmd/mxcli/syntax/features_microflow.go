@@ -96,6 +96,28 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "microflow.ml-model",
+		Features: []string{"microflows/ml_model_call"},
+		Summary:  "CALL ML MODEL — Studio Pro's Call ML model activity, through an ML model mapping",
+		Keywords: []string{"ml", "ml model", "call ml model", "machine learning", "onnx", "ml mapping", "model mapping"},
+		Syntax: "[$Output =] CALL ML MODEL Module.MLModelMapping($Input) [ON ERROR ...];\n\n" +
+			"Microflow only (MDL091 in a nanoflow). Microflows$MLModelCallAction: the\n" +
+			"mapping document (MLMappings$MLMappingDocument, made in Studio Pro from an\n" +
+			"ONNX model) names an input and an output entity; $Input is an object of the\n" +
+			"input entity and $Output becomes an object of the output entity.\n" +
+			"Describe prints the activity in this form, so describe → exec keeps it\n" +
+			"(ako/mxcli#2623).",
+		Example: "mdl 1;\n" +
+			"create or modify microflow Sales.ACT_PredictChurn ($Input: Sales.ChurnInput)\n" +
+			"returns Decimal\n" +
+			"begin\n" +
+			"  $Prediction = call ml model Sales.ChurnModelMapping($Input);\n" +
+			"  return $Prediction/Probability;\n" +
+			"end;",
+		SeeAlso: []string{"microflow.error-handling", "microflow.nanoflow"},
+	})
+
+	Register(SyntaxFeature{
 		Path:     "microflow.metrics",
 		Features: []string{"microflows/metrics_activities"},
 		Summary:  "INCREMENT COUNTER / SET GAUGE — the metrics activities (OpenTelemetry, Prometheus, … via Micrometer)",
@@ -307,8 +329,10 @@ func init() {
 			"  WHEN (empty) THEN                  -- the NULL-object branch, not a default\n" +
 			"    ...\n" +
 			"END SPLIT;\n\n" +
-			"Both take `WHEN ... THEN` branches. `SPLIT TYPE` needs one per subtype AND\n" +
-			"the base entity; its `(empty)` branch is the null object and covers no type.\n" +
+			"Both take `WHEN ... THEN` branches. `SPLIT TYPE` needs a branch for the\n" +
+			"subject's own entity (CE0090); a subtype may be left out (MxBuild 11.16.1).\n" +
+			"Branch only on that entity or a specialization (CE0774), each once (CE0771):\n" +
+			"check reports all three as MDL109. The `(empty)` branch is the null object.\n" +
 			"Legacy `CASE Module.Entity` / `ELSE` inside SPLIT TYPE still parse (MDL065).",
 		Example: "CASE $Order/Status\n  WHEN Draft, Submitted THEN\n    LOG INFO 'Not shipped yet';\n  WHEN Approved THEN\n    LOG INFO 'Ready to ship';\n  WHEN (empty) THEN\n    LOG INFO 'No status';\nEND CASE;\n\nSPLIT TYPE $Animal\n  WHEN Zoo.Dog THEN\n    LOG INFO 'woof';\n  WHEN Zoo.Cat THEN\n    LOG INFO 'meow';\n  WHEN Zoo.Animal THEN\n    LOG INFO 'some other animal';\n  WHEN (empty) THEN\n    LOG INFO 'no animal at all';\nEND SPLIT;",
 		SeeAlso: []string{"microflow.control-flow", "microflow.variables"},
@@ -1015,7 +1039,9 @@ func init() {
 			"@merge(x, y)                          -- the implicit merge that closes a split\n" +
 			"@merge(x, y, w, h)                    -- … and its box, when not the default 40x40\n" +
 			"@size(w, h)                           -- a LOOP's box, a `while true`'s loop-head merge,\n" +
-			"                                      -- or a `merge <label>`'s box; left out, computed\n" +
+			"                                      -- or a `merge <label>`'s box; left out, computed;\n" +
+			"                                      -- on an activity or a decision, a resized box\n" +
+			"                                      -- (default 120x60 / 90x60); left out, kept as stored\n" +
 			"@anchor(from: bottom, to: top, true: (…), false: (…))  -- on an IF: to = its incoming flow,\n" +
 			"                                      -- from = the flow leaving its closing merge\n" +
 			"@anchor(true: (to: top))              -- one branch's edge; either side may be left out\n" +
@@ -1128,9 +1154,11 @@ func init() {
 			"    case-split: first-right-rest-columns\n" +
 			"    guard: true-right               # early return on the line\n" +
 			"    wrap: off                       # or max-row-width: <px>\n" +
-			"`mxcli layout config` shows the style in force. A flow drawn in a non-default\n" +
-			"style carries a `@mxcli-layout: …` line in its /** … */ documentation: keep\n" +
-			"it when copying a described flow, never write one by hand. (ako/mxcli#1832)",
+			"`mxcli layout config` shows the style in force. Nothing about the style is\n" +
+			"stored in the flow: DESCRIBE judges positions against the project style, and a\n" +
+			"flow drawn in another prints the @position lines that keep it. An\n" +
+			"`@mxcli-layout: …` documentation line from an older release is honoured once and\n" +
+			"removed on the next write; never write one. (ako/mxcli#1832, #2635)",
 		Example: "create microflow MyModule.ACT_Flow (\n  @position(145, 0)\n  $In: String\n)\nreturns String as $Out\nbegin\n" +
 			"  @start(145, 100)\n  @position(200, 100)\n  @anchor(from: bottom)\n" +
 			"  @curve(from: (40, -90), to: (-40, 90))\n  declare $Tmp String = $In;\n" +

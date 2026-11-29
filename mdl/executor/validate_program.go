@@ -278,6 +278,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// (MDL-WIDGET55). Judged only where both platforms are known.
 	violations = append(violations, ValidateWidgetPlatforms(prog, projectPath, project)...)
 
+	// A layout-grid row whose desktop widths do not add up to 12, in a project
+	// whose mxbuild still requires it (MDL-GRID01, CE0535).
+	violations = append(violations, ValidateLayoutGridRowWeights(prog, project)...)
+
 	// A widget data source constraint whose one-hop comparand is the wrong type
 	// (MDL-XPATH02) or names its association unqualified (MDL-XPATH01) —
 	// CE0161 at build time (mendixlabs/mxcli#1466). The script's declarations
@@ -445,6 +449,14 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateMappingHandlerParams(prog, project)...)
 	// A custom handler feeding a JSON member to a microflow parameter of another type (CE0282).
 	violations = append(violations, ValidateMappingHandlerTypes(prog, project)...)
+	// A `split type` without its subject's own entity, with a duplicate, or with an entity that is not a specialization (CE0090/CE0771/CE0774).
+	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
+	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
+	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
+	// `call external action` naming an action the consumed service's contract does not have (CE7251).
+	violations = append(violations, ValidateExternalActionNames(prog, project)...)
+	// A published OData service that exposes a Binary attribute (CE5013).
+	violations = append(violations, ValidatePublishedBinary(prog, project)...)
 
 	// Flag a REST client operation whose Body/Response mapping clause has no
 	// `{ ... }` body — Mendix cannot reference a mapping document from an

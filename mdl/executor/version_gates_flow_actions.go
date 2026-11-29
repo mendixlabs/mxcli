@@ -174,6 +174,13 @@ var flowActionGates = []typeGate{
 		},
 	},
 	{
+		versionGate: versionGate{"microflows", "ml_model_call", "call ml model",
+			"this version has no Call ML model through an ML model mapping (Microflows$MLModelCallAction.MlMappingDocument): upgrade the project"},
+		types:      []string{"Microflows$MLModelCallAction"},
+		properties: []string{"Microflows$MLModelCallAction.MlMappingDocument"},
+		match:      func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.CallMLModelStmt); return ok },
+	},
+	{
 		versionGate: versionGate{"microflows", "metrics_activities", "increment counter / set gauge",
 			"this version has no metrics activities (Microflows$*MeterAction): report the metric from a Java action, or upgrade the project"},
 		types: []string{"Microflows$IncrementCounterMeterAction", "Microflows$CounterMeterAction", "Microflows$GaugeMeterAction", "Microflows$MeterTagMapping"},

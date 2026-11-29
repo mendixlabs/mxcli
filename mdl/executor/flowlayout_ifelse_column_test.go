@@ -333,3 +333,105 @@ func TestIfElseColumn_AppliesInsideALoopBody(t *testing.T) {
 		}
 	}
 }
+
+// ako/mxcli#2636: under true-right-else-column an IF without ELSE whose THEN
+// carries on is drawn as one with an empty ELSE — TRUE on the centre line, the
+// empty FALSE straight down from the split and back up into the merge. It used
+// to keep the default's shape, with TRUE in a lane below.
+func TestIfElseColumn_IfWithoutElseKeepsTrueOnTheCentreLine(t *testing.T) {
+	noElse := &ast.IfStmt{Condition: &ast.LiteralExpr{Kind: ast.LiteralBoolean, Value: true}, ThenBody: logStatements(1)}
+	stmts := append([]ast.MicroflowStatement{noElse}, logStatements(1)...)
+	fb := buildWithLayout(t, stmts, columnLayout())
+
+	split, _ := firstOfType[*microflows.ExclusiveSplit](fb.objects)
+	merge, ok := firstOfType[*microflows.ExclusiveMerge](fb.objects)
+	if !ok {
+		t.Fatal("no merge")
+	}
+	acts := activityIDs(fb.objects)
+	then := objectByIDIn(fb.objects, acts[0])
+	sp := split.GetPosition()
+	if then.GetPosition().Y != sp.Y || then.GetPosition().X <= sp.X {
+		t.Errorf("TRUE activity at %v, want right of the split at %v on its line", then.GetPosition(), sp)
+	}
+	if merge.GetPosition().Y != sp.Y || merge.GetPosition().X <= then.GetPosition().X {
+		t.Errorf("merge at %v, want on the centre line past the TRUE activity", merge.GetPosition())
+	}
+	if f := flowFrom(fb.flows, split.GetID(), "true"); f == nil || f.OriginConnectionIndex != AnchorRight || f.DestinationID != then.GetID() {
+		t.Errorf("TRUE flow = %+v, want split right -> TRUE activity", f)
+	}
+	if f := flowFrom(fb.flows, split.GetID(), "false"); f == nil || f.DestinationID != merge.GetID() ||
+		f.OriginConnectionIndex != AnchorBottom || f.DestinationConnectionIndex != AnchorBottom {
+		t.Errorf("FALSE flow = %+v, want split bottom -> merge bottom", f)
+	}
+	assertNoOverlap(t, fb.objects)
+
+	// Control: the default style keeps TRUE in the lane below.
+	fb = buildWithLayout(t, stmts, &flowLayout{})
+	split, _ = firstOfType[*microflows.ExclusiveSplit](fb.objects)
+	if p := objectByIDIn(fb.objects, activityIDs(fb.objects)[0]).GetPosition(); p.Y <= split.GetPosition().Y {
+		t.Errorf("default style: TRUE activity at %v, want below the split at %v", p, split.GetPosition())
+	}
+
+	// A guard is not this case: its THEN ends the flow, and the guard setting
+	// decides where it goes.
+	guard := &ast.IfStmt{Condition: &ast.LiteralExpr{Kind: ast.LiteralBoolean, Value: true},
+		ThenBody: append(logStatements(1), &ast.ReturnStmt{})}
+	fb = buildWithLayout(t, append([]ast.MicroflowStatement{guard}, logStatements(1)...), columnLayout())
+	split, _ = firstOfType[*microflows.ExclusiveSplit](fb.objects)
+	if p := objectByIDIn(fb.objects, activityIDs(fb.objects)[0]).GetPosition(); p.Y <= split.GetPosition().Y {
+		t.Errorf("guard: TRUE activity at %v, want below the split at %v", p, split.GetPosition())
+	}
+}
+
+// ako/mxcli#2650: nested IFs whose ELSE columns stand at different x start all
+// of them on the first row under the decisions. Each outer column used to start
+// under the deepest point of the THEN body, inner columns included, so four
+// guards made a staircase down to y=1080.
+func TestIfElseColumn_NestedElseColumnsShareTheFirstRow(t *testing.T) {
+	ret := func() ast.MicroflowStatement { return &ast.ReturnStmt{} }
+	innermost := ifElse([]ast.MicroflowStatement{ret()}, append(logStatements(2), ret()))
+	c := ifElse([]ast.MicroflowStatement{innermost}, append(logStatements(1), ret()))
+	b := ifElse([]ast.MicroflowStatement{c}, append(logStatements(1), ret()))
+	a := ifElse([]ast.MicroflowStatement{b}, append(logStatements(1), ret()))
+	fb := buildWithLayout(t, []ast.MicroflowStatement{a}, columnLayout())
+	assertNoOverlap(t, fb.objects)
+
+	var splits []microflows.MicroflowObject
+	for _, o := range fb.objects {
+		if _, ok := o.(*microflows.ExclusiveSplit); ok {
+			splits = append(splits, o)
+		}
+	}
+	if len(splits) != 4 {
+		t.Fatalf("want 4 splits, got %d", len(splits))
+	}
+	// The first ELSE element of each decision is the false flow's destination.
+	row := -1
+	for _, s := range splits {
+		f := flowFrom(fb.flows, s.GetID(), "false")
+		if f == nil {
+			t.Fatalf("split at %v has no false flow", s.GetPosition())
+		}
+		p := objectByIDIn(fb.objects, f.DestinationID).GetPosition()
+		if p.X != s.GetPosition().X {
+			t.Errorf("ELSE of the split at %v starts at %v, want in its column", s.GetPosition(), p)
+		}
+		if row == -1 {
+			row = p.Y
+		}
+		if p.Y != row {
+			t.Errorf("ELSE of the split at %v starts at y=%d, want the shared first row y=%d", s.GetPosition(), p.Y, row)
+		}
+	}
+}
+
+// Control for #2650: a column that would run into the THEN body's own column
+// still starts under it. Here the outer ELSE holds an IF/ELSE, which reaches
+// right into the inner split's column.
+func TestIfElseColumn_ElseColumnStillClearsTheThenBody(t *testing.T) {
+	inner := ifElse(logStatements(1), logStatements(3))
+	outerElse := []ast.MicroflowStatement{ifElse(logStatements(2), logStatements(1))}
+	fb := buildWithLayout(t, []ast.MicroflowStatement{ifElse([]ast.MicroflowStatement{inner}, outerElse)}, columnLayout())
+	assertNoOverlap(t, fb.objects)
+}

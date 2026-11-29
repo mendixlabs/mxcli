@@ -6,6 +6,7 @@ package executor
 import (
 	"encoding/base64"
 	"fmt"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"log"
 	"strings"
 
@@ -1221,6 +1222,58 @@ func (fb *flowBuilder) addCallExternalActionAction(s *ast.CallExternalActionStmt
 	fb.finishCustomErrorHandler(activity.ID, activityX, s.ErrorHandling, s.OutputVariable)
 
 	return activity.ID
+}
+
+// addCallMLModelAction creates a Call ML model activity (ako/mxcli#2623).
+func (fb *flowBuilder) addCallMLModelAction(s *ast.CallMLModelStmt) model.ID {
+	action := &microflows.MLModelCallAction{
+		BaseElement:       model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType: fb.ehType(s.ErrorHandling),
+		MappingDocument:   s.Mapping.String(),
+		InputVariable:     s.InputVariable,
+		OutputVariable:    s.OutputVariable,
+	}
+	if s.OutputVariable != "" {
+		if entity := fb.mlMappingOutputEntity(s.Mapping.String()); entity != "" {
+			fb.varTypes[s.OutputVariable] = entity
+		}
+	}
+
+	activityX := fb.posX
+	activity := &microflows.ActionActivity{
+		BaseActivity: microflows.BaseActivity{
+			BaseMicroflowObject: microflows.BaseMicroflowObject{
+				BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())},
+				Position:    model.Point{X: fb.posX, Y: fb.posY},
+				Size:        model.Size{Width: ActivityWidth, Height: ActivityHeight},
+			},
+			AutoGenerateCaption: true,
+		},
+		Action: action,
+	}
+	fb.objects = append(fb.objects, activity)
+	fb.posX += fb.spacing
+	fb.finishCustomErrorHandler(activity.ID, activityX, s.ErrorHandling, s.OutputVariable)
+	return activity.ID
+}
+
+// mlMappingOutputEntity returns the entity an ML model mapping document maps
+// the model's output to (MlModelMappings.Output.Entity), which is what the
+// Call ML model output variable holds; "" when the document is not found.
+func (fb *flowBuilder) mlMappingOutputEntity(qualifiedName string) string {
+	if fb.backend == nil || qualifiedName == "" {
+		return ""
+	}
+	unit, err := fb.backend.GetRawUnitByName("mlmapping", qualifiedName)
+	if err != nil || unit == nil || len(unit.Contents) == 0 {
+		return ""
+	}
+	v, err := bson.Raw(unit.Contents).LookupErr("MlModelMappings", "Output", "Entity")
+	if err != nil {
+		return ""
+	}
+	entity, _ := v.StringValueOK()
+	return entity
 }
 
 // addShowPageAction creates a SHOW PAGE statement.

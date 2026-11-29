@@ -760,6 +760,16 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 		g.SetFileDocumentVariableName(a.FileDocument)
 		g.SetShowFileInBrowser(a.ShowInBrowser)
 		return g
+	case *microflows.MLModelCallAction:
+		// Studio Pro's property set: no ModelCall part, which 9.18 deleted
+		// (ako/mxcli#2623).
+		g := genMf.NewMLModelCallAction()
+		g.SetID(element.ID(a.ID))
+		g.SetErrorHandlingType(orDefault(string(a.ErrorHandlingType), "Rollback"))
+		g.SetMlMappingDocumentQualifiedName(a.MappingDocument)
+		g.SetInputVariableName(a.InputVariable)
+		g.SetOutputVariableName(a.OutputVariable)
+		return g
 	case *microflows.CounterMeterAction:
 		g := genMf.NewCounterMeterAction()
 		g.SetID(element.ID(a.ID))

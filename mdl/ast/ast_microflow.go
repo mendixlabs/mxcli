@@ -279,8 +279,9 @@ type InheritanceSplitCase struct {
 //
 // ElseBody is Mendix's `(empty)` outgoing flow — the branch taken when the
 // object is NULL. It is NOT a default for unmatched types: mxbuild demands a
-// flow for every subtype and for the base entity regardless (CE0090), and
-// omitting this one is CE0089. It is spelled `when (empty) then`; `else` is
+// flow for the subject's own entity regardless (CE0090; on 11.13.0 for every
+// subtype as well, on 11.16.1 only for the base), and omitting this one is
+// CE0089 — which is why the builder always emits it. It is spelled `when (empty) then`; `else` is
 // the legacy spelling that reads as a default and is not one (mxcli #913).
 type InheritanceSplitStmt struct {
 	Variable    string // Variable name without $ prefix
@@ -919,6 +920,18 @@ type CallExternalActionStmt struct {
 }
 
 func (s *CallExternalActionStmt) isMicroflowStatement() {}
+
+// CallMLModelStmt represents: [$Out =] CALL ML MODEL Module.Mapping($In) [ON ERROR ...]
+// — Studio Pro's "Call ML model" (ako/mxcli#2623).
+type CallMLModelStmt struct {
+	OutputVariable string               // the output object, of the mapping's output entity
+	Mapping        QualifiedName        // the MLMappings$MLMappingDocument
+	InputVariable  string               // the input object, of the mapping's input entity
+	ErrorHandling  *ErrorHandlingClause // Optional ON ERROR clause
+	Annotations    *ActivityAnnotations // Optional @position, @caption, @color, @annotation
+}
+
+func (s *CallMLModelStmt) isMicroflowStatement() {}
 
 // BreakStmt represents: BREAK
 type BreakStmt struct {
