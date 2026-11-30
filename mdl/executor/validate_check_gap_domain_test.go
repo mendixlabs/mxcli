@@ -29,6 +29,9 @@ func TestConstantDefaults(t *testing.T) {
 		{"datetime", "'abc'", true}, {"datetime", "'2020-01-01'", true}, {"datetime", "'2020-01-01T10:00:00Z'", true},
 		{"datetime", "'2020-01-01 10:00'", true}, {"datetime", "'2020-01-01T10:00:00.000'", true},
 		{"datetime", "'2020-01-01T10:00'", true}, {"datetime", "''", true},
+		// A token is not a value: mdl-examples/doctype-tests/09-constant-examples.mdl used
+		// one and MxBuild refuses it (measured: [%BeginOfCurrentDay%] and [%CurrentDateTime%]).
+		{"datetime", "'[%BeginOfCurrentDay%]'", true}, {"datetime", "'[%CurrentDateTime%]'", true},
 		{"string", "'anything'", false}, {"string", "''", false},
 	}
 	for _, c := range cases {

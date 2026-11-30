@@ -34,6 +34,7 @@ const (
 //	Boolean       clean: true / True / TRUE / false   CE0047: 'yes' '1' ''
 //	DateTime      clean: '2020-01-01T00:00:00'
 //	              CE0047: 'abc' '2020-01-01' '…T10:00:00Z' '2020-01-01 10:00' '…T10:00:00.000' '…T10:00' ''
+//	              and a token: '[%BeginOfCurrentDay%]' '[%CurrentDateTime%]' are CE0047 too
 //	String        anything
 //
 // The value judged is the one exec stores: the literal printed with %v. A type
