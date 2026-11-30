@@ -55,6 +55,10 @@ func SnippetParameterTypeRule(bsonType string) (ce0046Caption string) {
 		return "Boolean"
 	case "DataTypes$DateTimeType":
 		return "Date and time"
+	case "DataTypes$EnumerationType":
+		// mx 11.16.0: "Invalid data type 'Enumeration Snippet.Color'." — the
+		// caller appends the enumeration's qualified name.
+		return "Enumeration"
 	default:
 		// "" is the entity case (no primitive $Type was resolved). An unmeasured
 		// primitive is not guessed at — it falls through to mxbuild, which is

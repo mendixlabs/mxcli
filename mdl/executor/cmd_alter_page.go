@@ -248,12 +248,18 @@ func alterParameterSpec(ctx *ExecContext, s *ast.AlterPageStmt, containerType st
 	}
 	if bsonType != "" {
 		spec.PrimitiveType = bsonType
+		if enum := paramEnumerationName(p.Type); enum != "" {
+			if !enumerationExists(ctx, enum) {
+				return spec, mdlerrors.NewValidationf("parameter $%s: enumeration %s not found", p.Name, enum)
+			}
+			spec.EnumerationName = enum
+		}
 		return spec, nil
 	}
 	if p.EntityType.Name == "" || p.EntityType.Module == "" {
 		return spec, mdlerrors.NewValidationf(
-			"parameter $%s: a page parameter is an entity (Module.Entity) or one of "+
-				"String, Integer, Long, Decimal, Boolean, DateTime", p.Name)
+			"parameter $%s: a page parameter is an entity (Module.Entity), an "+
+				"Enumeration(Module.Enum), or one of String, Integer, Long, Decimal, Boolean, DateTime", p.Name)
 	}
 	if _, err := findEntity(ctx, p.EntityType.Module, p.EntityType.Name); err != nil {
 		return spec, mdlerrors.NewBackend("resolve entity "+p.EntityType.String(), err)

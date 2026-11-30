@@ -309,7 +309,12 @@ Studio Pro stores for these bindings.
 :   The qualified name of the page (`Module.PageName`). The module must already exist.
 
 `Params: ( ... )`
-:   Optional page parameters. Each parameter has a `$`-prefixed name and an entity type.
+:   Optional page parameters. Each parameter has a `$`-prefixed name and a type:
+    an entity (`Module.Entity`), a primitive (`String`, `Integer`, `Long`,
+    `Decimal`, `Boolean`, `DateTime`), or an enumeration
+    (`Enumeration(Module.Enum)` — the explicit spelling; a bare `Module.Name`
+    is read as an entity). An input binds a primitive or enumeration parameter
+    directly: `radiobuttons rb (Attribute: $Status)`.
 
 `Title: 'title'`
 :   The display title of the page. Required.

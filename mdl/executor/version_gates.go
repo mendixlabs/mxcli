@@ -541,6 +541,9 @@ func userTaskGates(activities []ast.WorkflowActivityNode) []versionGate {
 // write what mxbuild below 11.17 rejects with CE0046.
 func snippetPrimitiveParameterGate(p ast.PageParameter) versionGate {
 	caption := types.SnippetParameterTypeRule(pageParamBSONType(p.Type))
+	if enum := paramEnumerationName(p.Type); enum != "" {
+		caption += " " + enum
+	}
 	return versionGate{"pages", "snippet_parameter_primitive",
 		fmt.Sprintf("a primitive snippet parameter ($%s: %s)", p.Name, paramTypeSourceName(p.Type)),
 		fmt.Sprintf("below 11.17 mxbuild rejects a primitive snippet parameter with CE0046 (\"Invalid data type '%s'.\"): "+
