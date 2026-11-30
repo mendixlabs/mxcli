@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10) );
+create microflow Sp.WA () begin log info node 'x' 'y'; end;
+create workflow Sp.WF60 parameter $WorkflowContext: Sp.Ctx display 'W' begin decision $WorkflowContext/N outcomes true -> { call microflow Sp.WA; } false -> { } ; end workflow;

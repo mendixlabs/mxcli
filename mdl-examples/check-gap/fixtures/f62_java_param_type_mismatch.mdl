@@ -1,0 +1,3 @@
+mdl 1;
+create java action Sp.JA62(N: integer) returns string as $$ return "x"; $$;
+create microflow Sp.F62 () returns String as $R begin $R = call java action Sp.JA62(N = 'abc'); return $R; end;

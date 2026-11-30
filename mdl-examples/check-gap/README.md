@@ -71,3 +71,31 @@ Stricter than MxBuild: f39, an access rule whose XPath names an attribute the en
 have, is refused by `check -p`, while `mx check` builds it clean — at security level Off, and
 also at Prototype with the module role assigned to a user role. A missing *association* there
 is CE1613 (measured at Prototype), which is what the check was measured against.
+
+## Third sweep: f51–f73, MxBuild 11.16.1, 2026-11-30
+
+Fixtures aimed at the areas the first two sweeps barely touched: pages, navigation,
+workflows, scheduled events, Java actions and nanoflows. Numbers 70 and 74 were drafts dropped
+before measuring (a syntax error; a mistake `check` already refused). Rows here passed
+`check -p` while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f51 | `visible:` with an Integer expression | CE0117 |
+| f52 | a list view whose data-source microflow returns a String | CE0551 does not return a list |
+| f53 | a data view whose data-source microflow returns a list | CE0552 does not return an object, CE5012 |
+| f54 | a button passing `$currentObject/Name` to an Integer parameter | CE0117 |
+| f56 | two pages with the same URL | CE5600 URL is conflicting |
+| f57 | a home page that takes a parameter | CE0529 required parameter, cannot be the home page |
+| f58 | a scheduled event whose microflow takes a parameter | CE7247 should not have parameters |
+| f59 | a workflow `call microflow` on a microflow returning String | CE6678 must return Boolean, enumeration or nothing; CE0117 |
+| f60 | a workflow decision on a String | CE0078 should be boolean or enumeration |
+| f62 | a Java action argument of the wrong type (`'abc'` for an Integer) | CE0117 |
+| f67 | `create` setting an association to an object of the wrong entity | CE0117 |
+| f68 | a retrieve over an association from an entity that is not an end of it | CE0020 not connected, CE0136 |
+| f72 | a constant of type Binary | CE0046 invalid data type |
+
+Already refused by `check -p`: f55 (a checkbox on a String, CE2421), f61 (a user task with no
+page), f66 (a path that returns nothing), f71 (a reserved enumeration value) and f73 (`length()`
+of an Integer); by `exec` itself: f65 (a REST call in a nanoflow). Build clean, so no gap: f63 (a
+Java action call leaving out an argument — mx accepts it), f64 and f69 (`String(0)`).

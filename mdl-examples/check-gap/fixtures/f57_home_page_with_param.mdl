@@ -1,0 +1,3 @@
+mdl 1;
+create page Sp.P57 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dynamictext t (content: 'x') };
+create or modify navigation Responsive home page Sp.P57;
