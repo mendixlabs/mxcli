@@ -44,6 +44,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	repo := fs.String("repo", ".", "mxcli repository root")
 	findings := fs.String("findings", "", "finding records directory (default: <repo>/.claude/skills/fix-issue/findings)")
 	coveredAs := fs.String("covered-as", "", "codes covered under another name (default: <repo>/scripts/diagcoverage/covered-as.tsv)")
+	settledPath := fs.String("settled", "", "codes measured as ones mxcli need not check (default: <repo>/scripts/diagcoverage/settled.tsv)")
 	top := fs.Int("top", 30, "how many field-observed gaps to list (0 = all)")
 	all := fs.Bool("all", false, "print every catalog code as TSV: code, status, findings")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
@@ -59,6 +60,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	if *coveredAs == "" {
 		*coveredAs = filepath.Join(*repo, "scripts", "diagcoverage", "covered-as.tsv")
+	}
+	if *settledPath == "" {
+		*settledPath = filepath.Join(*repo, "scripts", "diagcoverage", "settled.tsv")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -84,7 +88,11 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r := Build(CatalogCodes(raw), named, extras, counts, files, ver)
+	settled, err := LoadSettled(*settledPath)
+	if err != nil {
+		return err
+	}
+	r := Build(CatalogCodes(raw), named, extras, settled, counts, files, ver)
 
 	switch {
 	case *asJSON:
@@ -120,6 +128,7 @@ func printReport(w io.Writer, r *Report, top int) {
 	fmt.Fprintf(w, "  catalog        %5d codes  (CE %d, CW %d, CI %d)\n", r.Catalog, r.ByPrefix["CE"], r.ByPrefix["CW"], r.ByPrefix["CI"])
 	fmt.Fprintf(w, "  named          %5d        %.1f%%  named by a message string of non-test Go code or a lint rule\n", r.Named, pct(r.Named, r.Catalog))
 	fmt.Fprintf(w, "  covered-as     %5d        covered under another name (scripts/diagcoverage/covered-as.tsv)\n", r.CoveredAs)
+	fmt.Fprintf(w, "  settled        %5d        measured as unreachable, refused by exec, or handled by the writer (settled.tsv)\n", r.Settled)
 	fmt.Fprintf(w, "  not named      %5d\n", r.NotNamed)
 	if len(r.NamedNotIn) > 0 {
 		fmt.Fprintf(w, "\n  named but not in this catalog (another version's code, or a typo): %s\n", strings.Join(r.NamedNotIn, " "))
@@ -139,7 +148,8 @@ func printReport(w io.Writer, r *Report, top int) {
 	if len(r.FindingsOff) > 0 {
 		fmt.Fprintf(w, "\n  %d codes in the finding records are not in this catalog (another MxBuild version?): %s\n", len(r.FindingsOff), strings.Join(r.FindingsOff, " "))
 	}
-	fmt.Fprintln(w, "\nnamed is a proxy for covered: a check that does not name its code shows as a gap (add it to covered-as.tsv),")
+	fmt.Fprintln(w, "\nnamed is a proxy for covered: a check that does not name its code shows as a gap (add it to covered-as.tsv;")
+	fmt.Fprintln(w, "a code measured as unreachable, refused by exec or handled by the writer goes in settled.tsv),")
 	fmt.Fprintln(w, "and a code named in a message may be only partly detected. --all lists every code.")
 	fmt.Fprintln(w, "The finding records are fixes, so they over-represent codes mxcli already learned about: a code")
 	fmt.Fprintln(w, "nobody reported is invisible in the ranking. To find those, run broken scripts through mx check")
