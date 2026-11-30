@@ -33,6 +33,7 @@ var nestedBuilderInherits = map[string]bool{
 	"self":                 true,
 	"scriptFlows":          true,
 	"annotationsByLabel":   true,
+	"noteLinks":            true, // `link:` lines resolve over the whole flow (ako/mxcli#2670)
 	"storedNotes":          true,
 	"qualifiedMembersOnly": true,
 	"statedIncludes":       true, // the carry reads one registry (#1914)
