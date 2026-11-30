@@ -45,11 +45,17 @@ func sharedNote2Flows() []*microflows.AnnotationFlow {
 }
 
 func TestUnattachedNote_EveryNoteIsDescribed(t *testing.T) {
-	for name, extra := range map[string]*microflows.AnnotationFlow{
-		"linked to the start event": {OriginID: "note1", DestinationID: "start"},
-		"linked to another note":    {OriginID: "note1", DestinationID: "note2"},
-		"linked to nothing":         nil,
+	// Note1's own line count after the round trip: a link to the start event
+	// or to another note is stated with `link:` and kept (ako/mxcli#2670).
+	for name, tc := range map[string]struct {
+		extra     *microflows.AnnotationFlow
+		note1Want int
+	}{
+		"linked to the start event": {&microflows.AnnotationFlow{OriginID: "note1", DestinationID: "start"}, 1},
+		"linked to another note":    {&microflows.AnnotationFlow{OriginID: "note1", DestinationID: "note2"}, 1},
+		"linked to nothing":         {nil, 0},
 	} {
+		extra := tc.extra
 		t.Run(name, func(t *testing.T) {
 			flows := sharedNote2Flows()
 			if extra != nil {
@@ -68,7 +74,7 @@ func TestUnattachedNote_EveryNoteIsDescribed(t *testing.T) {
 			if len(notes) != 2 {
 				t.Fatalf("rebuilt %d notes, want 2:\n%s", len(notes), body)
 			}
-			// Note2 keeps its two links; Note1 comes back unattached.
+			// Note2 keeps its two links; Note1 its own, if it had one.
 			byNote := map[string]int{}
 			captions := map[model.ID]string{}
 			for _, n := range notes {
@@ -77,20 +83,22 @@ func TestUnattachedNote_EveryNoteIsDescribed(t *testing.T) {
 			for _, f := range rebuiltFlows {
 				byNote[captions[f.OriginID]]++
 			}
-			if byNote["Note2"] != 2 || byNote["Note1"] != 0 {
-				t.Errorf("links per note = %v, want Note2: 2, Note1: 0\n%s", byNote, body)
+			if byNote["Note2"] != 2 || byNote["Note1"] != tc.note1Want {
+				t.Errorf("links per note = %v, want Note2: 2, Note1: %d\n%s", byNote, tc.note1Want, body)
 			}
 		})
 	}
 }
 
 // A link MDL cannot state is not dropped in silence: the description says so.
+// Since ako/mxcli#2670 that is a line drawn from an element to the note; one to
+// the start event or another note is stated with `link:`.
 func TestUnattachedNote_UnstatableLinkIsFlagged(t *testing.T) {
 	n1, n2 := reporterNotes()
-	flows := append(sharedNote2Flows(), &microflows.AnnotationFlow{OriginID: "note1", DestinationID: "start"})
+	flows := append(sharedNote2Flows(), &microflows.AnnotationFlow{OriginID: "a1", DestinationID: "note1"})
 	body := describeWithFreeNotes(t, mfWithNotes(flows, n1, n2))
-	if !strings.Contains(body, "-- WARNING") || !strings.Contains(body, "start") {
-		t.Errorf("the note's link to the start event is lost without a warning:\n%s", body)
+	if !strings.Contains(body, "-- WARNING") || !strings.Contains(body, "drawn from that element") {
+		t.Errorf("the line drawn from an activity to the note is lost without a warning:\n%s", body)
 	}
 
 	// Control: a note linked to nothing has nothing to lose, so no warning.

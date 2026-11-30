@@ -536,6 +536,14 @@ type MicroflowAnnotation struct {
 	// that can be re-derived.
 	Position *Position
 	Size     *BoxSize
+
+	// Links are the `link:` targets in `@annotation(text: '…', link: start)` or
+	// `link: n1`: a line from THIS note to the start event, or to the note
+	// declared `id: n1` anywhere in the flow. Studio Pro draws both, and MDL
+	// had no way to say either, so a describe → exec round trip dropped them
+	// (ako/mxcli#2670). The note the line is written on is the line's origin,
+	// as stored, so its direction survives the round trip too.
+	Links []string
 }
 
 // BoxSize is a width/height pair in canvas pixels.

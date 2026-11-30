@@ -5,6 +5,7 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/types"
@@ -429,6 +430,7 @@ func (fb *flowBuilder) attachAnnotation(note ast.MicroflowAnnotation, activityID
 				return
 			}
 			fb.linkAnnotation(existing.ID, activityID)
+			fb.recordNoteLinks(existing.ID, note.Links)
 			return
 		}
 		if note.Text == "" {
@@ -456,7 +458,9 @@ func (fb *flowBuilder) attachAnnotation(note ast.MicroflowAnnotation, activityID
 		size = model.Size{Width: note.Size.Width, Height: note.Size.Height}
 	}
 
-	fb.linkAnnotation(fb.newAnnotation(note, pos, size).ID, activityID)
+	created := fb.newAnnotation(note, pos, size)
+	fb.linkAnnotation(created.ID, activityID)
+	fb.recordNoteLinks(created.ID, note.Links)
 }
 
 // recordStatedNote remembers a note whose position the script states. A
@@ -483,9 +487,10 @@ func (fb *flowBuilder) attachFreeAnnotation(note ast.MicroflowAnnotation) {
 		return
 	}
 	if note.Label != "" {
-		if _, ok := fb.annotationsByLabel[note.Label]; ok {
-			// Already created; a free mention adds no flow, so there is
-			// nothing left to do.
+		if existing, ok := fb.annotationsByLabel[note.Label]; ok {
+			// Already created; a free mention adds no flow to an activity,
+			// only the links it states.
+			fb.recordNoteLinks(existing.ID, note.Links)
 			return
 		}
 	}
@@ -497,7 +502,78 @@ func (fb *flowBuilder) attachFreeAnnotation(note ast.MicroflowAnnotation) {
 	if note.Size != nil {
 		size = model.Size{Width: note.Size.Width, Height: note.Size.Height}
 	}
-	fb.newAnnotation(note, pos, size)
+	fb.recordNoteLinks(fb.newAnnotation(note, pos, size).ID, note.Links)
+}
+
+// noteLinkStart is the `link:` target that names the start event.
+const noteLinkStart = "start"
+
+// pendingNoteLink is one `link:` a note states, waiting for resolveNoteLinks.
+type pendingNoteLink struct {
+	note   model.ID
+	target string
+}
+
+// sharedNoteLinks is the pending-link list a loop-body builder shares with
+// this one, created here first so both hold the same slice.
+func (fb *flowBuilder) sharedNoteLinks() *[]pendingNoteLink {
+	if fb.noteLinks == nil {
+		fb.noteLinks = &[]pendingNoteLink{}
+	}
+	return fb.noteLinks
+}
+
+func (fb *flowBuilder) recordNoteLinks(note model.ID, targets []string) {
+	if len(targets) == 0 {
+		return
+	}
+	links := fb.sharedNoteLinks()
+	for _, t := range targets {
+		*links = append(*links, pendingNoteLink{note: note, target: t})
+	}
+}
+
+// resolveNoteLinks draws the `link:` lines: from the note to the start event,
+// or to the note declared with that id anywhere in the flow — Studio Pro's
+// AnnotationFlow from a note to an element no `@annotation` is written on
+// (ako/mxcli#2670). Run once the whole flow is built, so a link may point
+// down the script. An alter fragment's start event is cut away when it is
+// spliced, so a link to it there is refused rather than left dangling.
+func (fb *flowBuilder) resolveNoteLinks(startID model.ID) {
+	if fb.noteLinks == nil {
+		return
+	}
+	seen := map[[2]model.ID]bool{}
+	for _, l := range *fb.noteLinks {
+		var dest model.ID
+		if strings.EqualFold(l.target, noteLinkStart) {
+			if fb.storedNotes != nil {
+				fb.addError("`@annotation(… link: start)` links a note to the start event, which an alter " +
+					"fragment does not have; link it in the statement that states the whole flow")
+				continue
+			}
+			dest = startID
+		} else {
+			target, ok := fb.annotationsByLabel[l.target]
+			if !ok {
+				fb.addError("`link: %s` names no note: declare one with `@annotation(id: %s, text: '…')` "+
+					"in this flow, or write `link: start` for the start event", l.target, l.target)
+				continue
+			}
+			if target.ID == l.note {
+				fb.addError("`link: %s` links the note to itself", l.target)
+				continue
+			}
+			dest = target.ID
+		}
+		key := [2]model.ID{l.note, dest}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		fb.linkAnnotation(l.note, dest)
+	}
+	*fb.noteLinks = nil
 }
 
 // newAnnotation creates the Annotation object and, when the note is labelled,

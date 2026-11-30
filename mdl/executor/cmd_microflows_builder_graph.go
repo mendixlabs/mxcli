@@ -282,6 +282,7 @@ func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *a
 
 	// Note lines after everything has moved: the sides that face each other
 	// depend on where the note and its element finally sit.
+	fb.resolveNoteLinks(startEvent.ID)
 	orientAnnotationFlows(fb.objects, fb.annotationFlows)
 
 	return &microflows.MicroflowObjectCollection{
