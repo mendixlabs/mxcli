@@ -5,7 +5,6 @@ package executor
 import (
 	"strings"
 	"testing"
-
 )
 
 // Four gaps the check-gap parity sweep found (mdl-examples/check-gap, f14, f18, f24,
