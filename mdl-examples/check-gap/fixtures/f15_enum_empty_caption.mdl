@@ -1,0 +1,2 @@
+mdl 1;
+create enumeration Sp.Color ( Red '', Blue 'Blue' );

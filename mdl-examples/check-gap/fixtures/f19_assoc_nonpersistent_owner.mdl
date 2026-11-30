@@ -1,0 +1,3 @@
+mdl 1;
+create non-persistent entity Sp.Np2 ( X: String(5) );
+create association Sp.Item_Np2 from Sp.Item to Sp.Np2 type reference;

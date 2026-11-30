@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F29 ($S: String) returns Boolean as $R begin delete $S; return true; end;

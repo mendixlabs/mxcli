@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F13 () returns Boolean as $R begin log info node 'n' 'a {1} b {2}' with ({1} = 'x'); return true; end;

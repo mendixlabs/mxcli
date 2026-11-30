@@ -1,0 +1,3 @@
+mdl 1;
+create rule Sp.R27 ($I: Sp.Item) returns String as $R begin return 'x'; end;
+create microflow Sp.F27 ($I: Sp.Item) returns Boolean as $R begin if Sp.R27(I = $I) then return true; end if; return false; end;

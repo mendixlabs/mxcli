@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( X: String(5) );
+create page Sp.ItemPage ( title: 'i', layout: Atlas_Core.Atlas_Default, params: { $Item: Sp.Item } ) { dataview dv (datasource: $Item) { textbox t (attribute: Name) } };
+create microflow Sp.F16 ($O: Sp.Other) returns Boolean as $R begin show page Sp.ItemPage($Item = $O); return true; end;

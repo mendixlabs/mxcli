@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Dt ( D: DateTime );
+create microflow Sp.F26 ($X: Sp.Dt) returns Boolean as $R begin return $X/D = 'today'; end;
