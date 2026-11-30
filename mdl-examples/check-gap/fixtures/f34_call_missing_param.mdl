@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F34 () returns String as $R begin $R = call microflow Sp.Helper(); return $R; end;

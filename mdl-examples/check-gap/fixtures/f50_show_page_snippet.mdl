@@ -1,0 +1,3 @@
+mdl 1;
+create snippet Sp.Snip { dynamictext t (content: 'x') };
+create microflow Sp.F50 () begin show page Sp.Snip(); end;

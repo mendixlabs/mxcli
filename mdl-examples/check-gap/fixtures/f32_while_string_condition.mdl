@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F32 ($I: Sp.Item) begin while $I/Name begin log info node 'x' 'y'; end while; end;
