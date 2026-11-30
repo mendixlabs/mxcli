@@ -442,7 +442,7 @@ func pageParameterToGen(p *pages.PageParameter, pv *types.ProjectVersion) *genPg
 // entity parameter, or the named primitive DataTypes type. p.TypeName carries the
 // primitive's BSON $Type (e.g. "DataTypes$StringType") when set.
 func pageParamTypeToGen(p *pages.PageParameter) element.Element {
-	return paramTypeToGen(p.TypeName, p.EntityName)
+	return paramTypeToGen(p.TypeName, p.EntityName, p.EnumerationName)
 }
 
 // paramTypeToGen builds the ParameterType child shared by Forms$PageParameter and
@@ -453,7 +453,11 @@ func pageParamTypeToGen(p *pages.PageParameter) element.Element {
 // Keeping the two on one builder is the point: a snippet parameter used to have
 // its own, entity-only copy, so `Params: { $Label: String }` wrote a snippet
 // parameter with no type at all (mendixlabs/mxcli#1028).
-func paramTypeToGen(bsonType, entityName string) element.Element {
+//
+// An enumeration parameter is a DataTypes$EnumerationType naming its
+// enumeration by qualified name, as Studio Pro stores it (ako/TestApp
+// Snippet.SnippetPrimitiveParameter: par5, Enumeration "Rules.RuleResult").
+func paramTypeToGen(bsonType, entityName, enumerationName string) element.Element {
 	if bsonType == "" {
 		t := genDT.NewObjectType()
 		assignID(t)
@@ -474,6 +478,10 @@ func paramTypeToGen(bsonType, entityName string) element.Element {
 		t = genDT.NewDecimalType()
 	case "DataTypes$DateTimeType":
 		t = genDT.NewDateTimeType()
+	case "DataTypes$EnumerationType":
+		et := genDT.NewEnumerationType()
+		et.SetEnumerationQualifiedName(enumerationName)
+		t = et
 	default:
 		t = genDT.NewStringType()
 	}

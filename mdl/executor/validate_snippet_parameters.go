@@ -83,6 +83,11 @@ func paramTypeSourceName(dt ast.DataType) string {
 		return "Boolean"
 	case ast.TypeDateTime:
 		return "DateTime"
+	case ast.TypeEnumeration:
+		if name := paramEnumerationName(dt); name != "" {
+			return "Enumeration(" + name + ")"
+		}
+		return "a primitive"
 	default:
 		return "a primitive"
 	}

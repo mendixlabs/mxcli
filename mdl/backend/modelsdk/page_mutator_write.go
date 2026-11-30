@@ -61,16 +61,18 @@ func (d codecPageDeps) SerializeParameter(container backend.ContainerKind, p bac
 	switch container {
 	case backend.ContainerPage:
 		el = pageParameterToGen(&pages.PageParameter{
-			Name:       p.Name,
-			TypeName:   p.PrimitiveType,
-			EntityName: p.EntityName,
-			IsRequired: !p.Optional,
+			Name:            p.Name,
+			TypeName:        p.PrimitiveType,
+			EntityName:      p.EntityName,
+			EnumerationName: p.EnumerationName,
+			IsRequired:      !p.Optional,
 		}, d.b.ProjectVersion())
 	case backend.ContainerSnippet:
 		el = snippetParameterToGen(&pages.SnippetParameter{
-			Name:       p.Name,
-			Type:       p.PrimitiveType,
-			EntityName: p.EntityName,
+			Name:            p.Name,
+			Type:            p.PrimitiveType,
+			EntityName:      p.EntityName,
+			EnumerationName: p.EnumerationName,
 		})
 	default:
 		return nil, fmt.Errorf("a %s has no parameters", container)

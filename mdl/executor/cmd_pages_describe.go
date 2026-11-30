@@ -614,6 +614,11 @@ func snippetParamTypeMDL(paramType any) string {
 	switch bsonType {
 	case "", "Pages$EntityType", "Forms$EntityType", "DataTypes$ObjectType":
 		return extractEntityQualifiedName(paramType)
+	case "DataTypes$EnumerationType":
+		// The enumeration is named beside the $Type; without it describe
+		// printed the raw `DataTypes$EnumerationType`, which does not re-parse.
+		enumQN, _ := ptMap["Enumeration"].(string)
+		return pageVariableMDLType(bsonType, enumQN)
 	}
 	return primitiveParamTypeMDL(bsonType)
 }
@@ -1410,6 +1415,9 @@ func wrapStringLiteralExpression(value string) string {
 // pageParamTypeMDL returns the MDL type string for a page parameter.
 // Primitive params return "String", "Integer", etc.; entity params return the qualified name.
 func pageParamTypeMDL(p *pages.PageParameter) string {
+	if p.TypeName == "DataTypes$EnumerationType" {
+		return pageVariableMDLType(p.TypeName, p.EnumerationName)
+	}
 	if p.TypeName != "" {
 		return primitiveParamTypeMDL(p.TypeName)
 	}

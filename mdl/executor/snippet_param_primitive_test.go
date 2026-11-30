@@ -12,6 +12,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/backend/mock"
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
+	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/pages"
 )
 
@@ -60,13 +61,15 @@ func buildSnippetFromMDL(t *testing.T, src, version string) (*pages.Snippet, err
 	mod := mkModule("Test")
 	h := mkHierarchy(mod)
 	pv := projectVersionOf(t, version)
+	color := &model.Enumeration{ContainerID: mod.ID, Name: "Color"}
 	mb := &mock.MockBackend{
-		IsConnectedFunc:    func() bool { return true },
-		ListSnippetsFunc:   func() ([]*pages.Snippet, error) { return nil, nil },
-		ProjectVersionFunc: func() *types.ProjectVersion { return pv },
+		IsConnectedFunc:      func() bool { return true },
+		ListSnippetsFunc:     func() ([]*pages.Snippet, error) { return nil, nil },
+		ProjectVersionFunc:   func() *types.ProjectVersion { return pv },
+		ListEnumerationsFunc: func() ([]*model.Enumeration, error) { return []*model.Enumeration{color}, nil },
 	}
 	pb := newPageBuilder(mb, h, "Test")
-	pb.ctx = &ExecContext{Context: context.Background(), Backend: mb}
+	pb.ctx = &ExecContext{Context: context.Background(), Backend: mb, Cache: &executorCache{hierarchy: h}}
 	return pb.buildSnippetV3(stmt)
 }
 

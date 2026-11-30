@@ -36,7 +36,8 @@ The optional `FOLDER 'path'` clause, after the name, places the snippet in a sub
 `Params: ( ... )`
 :   Optional snippet parameters. Each parameter has a `$`-prefixed name and an
     **entity** type (`Module.Entity`) or, from **Mendix 11.17**, a primitive
-    type (`String`, `Integer`, `Long`, `Decimal`, `Boolean`, `DateTime`).
+    type (`String`, `Integer`, `Long`, `Decimal`, `Boolean`, `DateTime`, or
+    `Enumeration(Module.Enum)`).
 
     An input binds a primitive parameter directly — `textbox tb (Attribute:
     $Label)` — and a text template reads it as `{1} = $Label`. The calling
