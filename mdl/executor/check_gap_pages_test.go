@@ -48,6 +48,7 @@ func TestCheckGapPages_Reported(t *testing.T) {
 		{"visible enumeration", itemDataview("textbox t (attribute: Name, visible: $currentObject/C)"), "is Enumeration, not a Boolean"},
 		{"visible integer", itemDataview("textbox t (attribute: Name, visible: $currentObject/Qty)"), "is Integer, not a Boolean"},
 		{"editable integer", itemDataview("textbox t (attribute: Name, editable: [$currentObject/Qty])"), "is Integer, not a Boolean"},
+		{"editable integer canonical", itemDataview("textbox t (attribute: Name, editable: $currentObject/Qty)"), "is Integer, not a Boolean"},
 		// f52: a list widget whose data source does not return a list — CE0551.
 		{"listview object", pagePage("", "listview lv (datasource: microflow PG.DSObj) { dynamictext t (content: 'x') }"), "returns PG.Item, not a list"},
 		{"listview nothing", pagePage("", "listview lv (datasource: microflow PG.DSVoid) { dynamictext t (content: 'x') }"), "returns nothing, not a list"},

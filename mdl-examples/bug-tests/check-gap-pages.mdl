@@ -17,7 +17,7 @@ create page PgOk.Home ( title: 'Home', layout: Atlas_Core.Atlas_Default, url: 'h
 };
 create page PgOk.Detail ( title: 'Detail', layout: Atlas_Core.Atlas_Default, url: 'detail' ) {
   dataview dv (datasource: microflow PgOk.DSOne) {
-    textbox name (attribute: Name, visible: $currentObject/Active, editable: [$currentObject/Qty > 0])
+    textbox name (attribute: Name, visible: $currentObject/Active, editable: $currentObject/Qty > 0)
     actionbutton go (caption: 'Go', action: call microflow PgOk.Act(Amount = $currentObject/Qty))
   }
 };
