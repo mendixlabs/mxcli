@@ -71,6 +71,29 @@ func validateRetrieveOperandTypes(ctx *ExecContext, params []ast.MicroflowParam,
 				"retrieve from %s: the constraint compares %s (%s) with $%s (%s) — mxbuild rejects the constraint (CE0161 \"Error(s) in XPath constraint\")%s",
 				entityQN, attr, xpathOperandTypeName(at), variable, xpathOperandTypeName(vt), hint))
 		})
+		// A literal of the wrong type, the access rule's table (check-gap f37).
+		// Measured on 11.16.1 for a retrieve: [Qty = 'abc'] [Qty = '5']
+		// [Qty > 'abc'] [Name = 5] [Price = 'abc'] [B = 1] [C = 'Green'] are
+		// CE0161; [B = 'true'] [D = '2020-01-01'] [C = 'Red'] build clean.
+		seen := map[string]bool{}
+		walkXPathLiteralComparisons(r.Where, func(attr, op string, lit xpathLiteral) {
+			at, ok := retrieveAttributeType(ctx, sc, entityQN, attr)
+			if !ok {
+				return
+			}
+			msg := xpathLiteralTypeProblem(at, op, lit, func(enumQN string) ([]string, bool) {
+				return sc.enumerationValues(ctx, enumQN)
+			})
+			if msg == "" {
+				return
+			}
+			e := fmt.Sprintf("retrieve from %s: the constraint compares %s (%s) with %s — %s; mxbuild rejects the constraint "+
+				"(CE0161 \"Error(s) in XPath constraint\")", entityQN, attr, xpathOperandTypeName(at), lit.text(), msg)
+			if !seen[e] {
+				seen[e] = true
+				errs = append(errs, e)
+			}
+		})
 	}
 	return errs
 }

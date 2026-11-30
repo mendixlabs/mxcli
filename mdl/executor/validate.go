@@ -47,14 +47,19 @@ type scriptContext struct {
 	opaqueModules  map[string]bool
 	opaqueScript   bool
 	enumerations   map[string]bool // Enumerations created (Module.Enum)
-	microflows     map[string]bool // Microflows created (Module.Microflow)
-	nanoflows      map[string]bool // Nanoflows created (Module.Nanoflow)
-	pages          map[string]bool // Pages created (Module.Page)
-	snippets       map[string]bool // Snippets created (Module.Snippet)
-	layouts        map[string]bool // Layouts created (Module.Layout)
-	menus          map[string]bool // Menu documents created (Module.Menu)
-	constants      map[string]bool // Constants created (Module.Constant)
-	workflows      map[string]bool // Workflows created (Module.Workflow)
+	// enumValues are the value names of the enumerations the script creates,
+	// and unjudgedEnums those a statement alters, renames or moves, whose
+	// values the script does not state (scriptEnumerationValues).
+	enumValues    map[string][]string
+	unjudgedEnums map[string]bool
+	microflows    map[string]bool // Microflows created (Module.Microflow)
+	nanoflows     map[string]bool // Nanoflows created (Module.Nanoflow)
+	pages         map[string]bool // Pages created (Module.Page)
+	snippets      map[string]bool // Snippets created (Module.Snippet)
+	layouts       map[string]bool // Layouts created (Module.Layout)
+	menus         map[string]bool // Menu documents created (Module.Menu)
+	constants     map[string]bool // Constants created (Module.Constant)
+	workflows     map[string]bool // Workflows created (Module.Workflow)
 	// Task queues created (Module.Queue, lower-cased — a queue is resolved
 	// case-insensitively, like buildQueueQualifiedNames). Missing, a queue the
 	// script creates was "not found" for every `in queue` call to it
@@ -298,6 +303,31 @@ func (sc *scriptContext) collectDefinitions(prog *ast.Program) {
 	for _, stmt := range prog.Statements {
 		sc.collectSingle(stmt)
 	}
+	sc.enumValues, sc.unjudgedEnums = scriptEnumerationValues(prog)
+}
+
+// enumerationValues is an enumeration's value names as the script leaves them,
+// or the project's; false when neither states them.
+func (sc *scriptContext) enumerationValues(ctx *ExecContext, enumQN string) ([]string, bool) {
+	if enumQN == "" || sc == nil || sc.unjudgedEnums[enumQN] {
+		return nil, false
+	}
+	if v, ok := sc.enumValues[enumQN]; ok {
+		return v, true
+	}
+	if sc.enumerations[enumQN] {
+		return nil, false // created by a statement whose values were not collected
+	}
+	mod, name, _ := strings.Cut(enumQN, ".")
+	e := findEnumeration(ctx, mod, name)
+	if e == nil || len(e.Values) == 0 {
+		return nil, false
+	}
+	v := make([]string, 0, len(e.Values))
+	for _, ev := range e.Values {
+		v = append(v, ev.Name)
+	}
+	return v, true
 }
 
 // collectSingle records the object defined by a single statement.
@@ -1707,9 +1737,6 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 	if len(refs.flowCalls) > 0 {
 		var stored map[string]*flowSignature
 		for _, call := range refs.flowCalls {
-			if len(call.argNames) == 0 {
-				continue
-			}
 			key := strings.ToLower(call.name)
 			sig, ok := sc.flowParams[key]
 			if !ok {
@@ -1721,8 +1748,11 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			if !ok || sig == nil {
 				continue
 			}
-			errors = append(errors, validateCodeActionParams(call.kind,
-				codeActionCallRef{name: call.name, argNames: call.argNames}, sig.paramNames())...)
+			if len(call.argNames) > 0 {
+				errors = append(errors, validateCodeActionParams(call.kind,
+					codeActionCallRef{name: call.name, argNames: call.argNames}, sig.paramNames())...)
+			}
+			errors = append(errors, missingFlowCallArgs(call, sig)...)
 		}
 	}
 
@@ -2680,4 +2710,36 @@ func mustPassParams(params []ast.JavaActionParam) codeActionMustPass {
 		}
 	}
 	return m
+}
+
+// missingFlowCallArgs reports a microflow or nanoflow call that leaves out a
+// parameter of the called flow. Measured on MxBuild 11.16.1 (check-gap f34):
+// leaving out one parameter, or all of them, is CE0115 "The arguments that are
+// passed to microflow 'Sp.Two' do not match the expected parameters and need to
+// be refreshed." for a microflow and a nanoflow call alike; exec wrote the call
+// as given. Names match case-insensitively, so a case slip stays the
+// unknown-argument check's (or silence), not a second report here.
+func missingFlowCallArgs(call flowCallRef, sig *flowSignature) []string {
+	given := make(map[string]bool, len(call.argNames))
+	for _, a := range call.argNames {
+		given[strings.ToLower(strings.TrimPrefix(a, "$"))] = true
+	}
+	var missing []string
+	for _, p := range sig.Params {
+		if !given[strings.ToLower(p.Name)] {
+			missing = append(missing, p.Name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	fix := make([]string, 0, len(sig.Params))
+	for _, p := range sig.Params {
+		fix = append(fix, p.Name+" = …")
+	}
+	return []string{fmt.Sprintf(
+		"call %s %s has no argument for %s %s — every parameter needs one; mxbuild reports CE0115 "+
+			"\"The arguments that are passed to %s '%s' do not match the expected parameters\". Write `call %s %s(%s)`",
+		call.kind, call.name, plural(len(missing), "parameter", "parameters"), quoteJoin(missing),
+		call.kind, call.name, call.kind, call.name, strings.Join(fix, ", "))}
 }
