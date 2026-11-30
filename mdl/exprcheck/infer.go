@@ -45,7 +45,8 @@ func InferArgumentKind(src string, ctx Context) TypeKind {
 
 // BuiltinCallHints parses src and returns the built-in signature hints — E006
 // (wrong argument count) and E005 (an argument of the wrong kind) — for every
-// built-in call in it, typing variables from vars (names without the '$').
+// built-in call in it, and E018 for a comparison of operands of different kinds,
+// typing variables from vars (names without the '$').
 //
 // It is the no-project entry point: what it can type is literals, the variables
 // in vars and the result kinds of nested built-in calls. Anything else infers
@@ -62,7 +63,9 @@ func BuiltinCallHints(src string, vars map[string]TypeKind) []Hint {
 	_, hs := (&parserImpl{}).Parse(src, ctx)
 	var out []Hint
 	for _, h := range hs {
-		if h.Code == "E005" || h.Code == "E006" {
+		// E018 (a comparison of two typed operands MxBuild cannot compare) needs
+		// nothing a project supplies when both sides are literals or variables.
+		if h.Code == "E005" || h.Code == "E006" || h.Code == "E018" {
 			out = append(out, h)
 		}
 	}

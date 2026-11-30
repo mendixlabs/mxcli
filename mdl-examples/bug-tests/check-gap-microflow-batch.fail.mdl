@@ -1,0 +1,45 @@
+mdl 1;
+-- NEGATIVE TEST — `mxcli check` must REFUSE this file, with no project.
+--
+-- Four gaps the check-gap parity sweep found (mdl-examples/check-gap f16, f26, f28, f29).
+-- `check` and `exec` accepted each; MxBuild 11.16.1 reported:
+--
+--   MDL117  head / count / loop of an object        [CE0097] / [CE0013] / [CE0100]
+--   MDL118  delete / commit / rollback a primitive   [CE0041] / [CE0856]
+--   E018    a DateTime compared with a String         [CE0117] "Error(s) in expression."
+--   MDL119  show page with an object of another entity [CE0117]
+--
+-- See check-gap-microflow-batch.mdl for the forms that build clean.
+create persistent entity MyFirstModule.CmItem ( Name: String(50), Amount: Decimal );
+create persistent entity MyFirstModule.CmOther ( X: String(5) );
+create page MyFirstModule.CmItemPage ( title: 'i', layout: Atlas_Core.Atlas_Default, params: ( $Item: MyFirstModule.CmItem ) ) {
+  dataview dv (datasource: $Item) { textbox t (attribute: Name) }
+};
+
+create microflow MyFirstModule.CmHeadOfObject ($I: MyFirstModule.CmItem) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  $H = head $I;
+  @position(600, 200)
+  $C = count $I;
+  return true;
+end;
+
+create microflow MyFirstModule.CmDeleteString ($S: String) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  delete $S;
+  return true;
+end;
+
+create microflow MyFirstModule.CmCompareDate ($D: DateTime) returns Boolean as $R begin
+  @start(100, 200)
+  return $D = 'today';
+end;
+
+create microflow MyFirstModule.CmShowOther ($O: MyFirstModule.CmOther) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  show page MyFirstModule.CmItemPage(Item = $O);
+  return true;
+end;

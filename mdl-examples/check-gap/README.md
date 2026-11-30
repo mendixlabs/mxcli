@@ -40,11 +40,11 @@ the current backlog. `f10`, `f15`, `f17`, `f20`, `f21` and `f23` build clean (no
 | fixture | mistake | mx check |
 |---|---|---|
 | f14 | an integer constant whose default is `'abc'` | CE0047 invalid value | — now `check`: MDL113
-| f16 | `show page` passing an object of another entity to the page parameter | CE0117 |
+| f16 | `show page` passing an object of another entity to the page parameter | CE0117 | — now `check`: MDL119
 | f18 | an index on a `String(unlimited)` attribute | CE0085 | — now `check`: MDL114
 | f24 | `change` setting an AutoNumber attribute | CE0852 | — now `check`: MDL115
 | f25 | `validation feedback` on an attribute the entity does not have | CE1613 | — now `check --references` and `exec`
-| f26 | comparing a DateTime attribute with a string literal | CE0117 |
-| f28 | `head()` of an object, not a list | CE0097 |
-| f29 | `delete` of a String variable | CE0041 |
+| f26 | comparing a DateTime attribute with a string literal | CE0117 | — now `check`: E018
+| f28 | `head()` of an object, not a list | CE0097 | — now `check`: MDL117
+| f29 | `delete` of a String variable | CE0041 | — now `check`: MDL118
 | f30 | a microflow named `class` (a reserved word) | CE7247 | — now `check`: MDL116
