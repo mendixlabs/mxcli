@@ -950,6 +950,7 @@ func execCreateExternalEntity(ctx *ExecContext, s *ast.CreateExternalEntityStmt)
 				return err
 			}
 			carryStoredAttributeState(existingEntity, attrs, statedLocalize(s.Attributes))
+			unlocalizeEdmDates(attrs)
 			existingEntity.Attributes = attrs
 		}
 		// A rewrite that carried no doc comment keeps the stored one; an

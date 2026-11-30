@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -291,7 +292,13 @@ func installModuleFromFile(ctx context.Context, mpkPath, mprPath string, allowFo
 		return nil
 	}
 
-	mxPath, err := docker.ResolveMxForVersion("", mendixVer)
+	// module-import writes the project's model, so only its own release's mx
+	// may run it (ako/mxcli#2681).
+	mxPath, err := mxForModelWrite(mendixVer)
+	var releaseErr *mxReleaseError
+	if errors.As(err, &releaseErr) {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("locate mx for Mendix %s: %w\nhint: run 'mxcli setup mxbuild -p %s'", mendixVer, err, mprPath)
 	}

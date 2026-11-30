@@ -113,8 +113,12 @@ func runFixTool(cmd *cobra.Command, subcommand, what string) error {
 	_ = reader.Disconnect()
 
 	var mxPath string
-	if mxOverride != "" || mendixVer == "" {
-		mxPath, err = docker.ResolveMxForVersion(mxOverride, mendixVer)
+	if mxOverride != "" {
+		if mxPath, err = fixOverrideMx(mxOverride, mendixVer); err != nil {
+			return fmt.Errorf("locate mx for Mendix %s: %w\nhint: run 'mxcli setup mxbuild -p %s'", mendixVer, err, mprPath)
+		}
+	} else if mendixVer == "" {
+		mxPath, err = docker.ResolveMxForVersion("", mendixVer)
 		if err != nil {
 			return fmt.Errorf("locate mx for Mendix %s: %w\nhint: run 'mxcli setup mxbuild -p %s'", mendixVer, err, mprPath)
 		}

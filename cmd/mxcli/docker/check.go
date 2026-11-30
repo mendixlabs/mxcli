@@ -459,6 +459,15 @@ func ResolveMxForVersion(mxbuildPath, preferredVersion string) (string, error) {
 		}
 	}
 
+	// An installed or cached mx of exactly the requested version comes before an
+	// mx on PATH, which carries no version guarantee: PATH used to come first, so
+	// another version's mx there won over the project's own, and every caller
+	// that checks the version afterwards refused although the right mx was
+	// installed (ako/mxcli#2681). Without an exact one, PATH keeps its place.
+	if exact := localMxForVersion(preferredVersion); exact != "" {
+		return exact, nil
+	}
+
 	// Try PATH
 	if p, err := exec.LookPath("mx"); err == nil {
 		return p, nil

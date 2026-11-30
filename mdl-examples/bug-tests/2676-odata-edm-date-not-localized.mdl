@@ -1,0 +1,36 @@
+mdl 1;
+-- Bug ako/mxcli#2676: `create external entities from …` imports an Edm.Date
+-- property as a localized DateTime.
+--
+-- Symptom, verbatim: "Mendix allows an `Edm.Date` attribute only unlocalized,
+-- so the build fails: CE4598 Cannot localize this attribute."
+--
+-- Measured on mx check 11.14.0. Before the fix this script built with one
+-- CE4598 "Cannot localize this attribute. The remote type of this attribute is
+-- 'Edm.Date', which does not support Localize" at 'Issue2676.Client.dateOfBirth';
+-- after it, 0 errors. Edm.DateTimeOffset (lastSeen) stays localized, as Studio
+-- Pro imports it. Re-running the import with a fixed build repairs an entity an
+-- earlier build imported localized.
+--
+-- Run it (MetadataUrl resolves relative to the project directory):
+--
+--   mkdir -p /path/to/app/mdl-examples/odata-local-metadata
+--   cp mdl-examples/odata-local-metadata/edm-date-metadata.xml /path/to/app/mdl-examples/odata-local-metadata/
+--   mxcli exec mdl-examples/bug-tests/2676-odata-edm-date-not-localized.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Issue2676;
+
+create constant Issue2676.SvcUrl
+  ( Type: string, DefaultValue: 'http://localhost:18765/' );
+
+create consumed odata service Issue2676.Crm (
+  ODataVersion: OData4,
+  MetadataUrl: './mdl-examples/odata-local-metadata/edm-date-metadata.xml',
+  ServiceUrl: '@Issue2676.SvcUrl'
+);
+
+create external entities from Issue2676.Crm into Issue2676;
+
+-- Expect: dateOfBirth: DateTime not localized, lastSeen: DateTime
+describe entity Issue2676.Client;

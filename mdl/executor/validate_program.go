@@ -390,7 +390,14 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// shows in Studio Pro (ako/mxcli#2023).
 	violations = append(violations, ValidateAgentProviders(prog)...)
 	violations = append(violations, ValidateAgentUsageTypes(prog)...)
-	violations = append(violations, ValidateAgentSelectedModel(prog)...)
+	// MDL-AGENT02 depends on the project's Agent Editor version; without a
+	// project it judges as the current releases (ako/mxcli#2294).
+	violations = append(violations, ValidateAgentSelectedModel(prog, func() string {
+		if b := project(); b != nil {
+			return agentEditorCommonsVersion(b)
+		}
+		return ""
+	})...)
 	violations = append(violations, ValidateConsumedMCPEndpoint(prog)...)
 	// An agent value longer than the Agent Commons attribute it is copied
 	// into fails the startup import and leaves the old agent in use (#2211).

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:DataServices>
+    <Schema Namespace="Crm" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityType Name="Client">
+        <Key><PropertyRef Name="Id"/></Key>
+        <Property Name="Id" Type="Edm.Int64" Nullable="false"/>
+        <Property Name="dateOfBirth" Type="Edm.Date"/>
+        <Property Name="lastSeen" Type="Edm.DateTimeOffset"/>
+      </EntityType>
+      <EntityContainer Name="Container"><EntitySet Name="Clients" EntityType="Crm.Client"/></EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

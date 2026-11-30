@@ -100,11 +100,26 @@ export const diagramView = (svg: string, view: DiagramZoom, columnPx: number) =>
   return { svg: newHead + rest, canPan: true, atStart: x <= 0, atEnd: x >= maxX, width: vw, height: Math.round(h) }
 }
 
+// The desktop app keeps this much of a plugin command's output and drops the
+// rest, so a tree that reaches it arrived cut off (#2601).
+export const OUTPUT_LIMIT_BYTES = 4 * 1024 * 1024
+
 // parseTree reads `mxcli project-tree` output.
 export const parseTree = (stdout: string): TreeNode[] => {
   const start = stdout.indexOf('[')
   if (start < 0) throw new Error('project-tree printed no JSON')
-  const parsed: unknown = JSON.parse(stdout.slice(start))
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stdout.slice(start))
+  } catch (err) {
+    // Bytes, not characters: the limit counts what the process wrote.
+    const size = new TextEncoder().encode(stdout).length
+    if (size >= OUTPUT_LIMIT_BYTES * 0.99) {
+      const mb = (size / (1024 * 1024)).toFixed(1)
+      throw new Error(`project-tree output was cut off at ${mb} MB, the most a plugin command may print; this project is too large for the Project pane`)
+    }
+    throw new Error(`project-tree printed JSON that does not parse: ${err instanceof Error ? err.message : String(err)}`)
+  }
   if (!Array.isArray(parsed)) throw new Error('project-tree did not print a list')
   return parsed as TreeNode[]
 }
