@@ -1,2 +1,2 @@
 mdl 1;
-create microflow Sp.F28 ($I: Sp.Item) returns Boolean as $R begin $H = head($I); return true; end;
+create microflow Sp.F28 ($I: Sp.Item) returns Boolean as $R begin $H = head $I; return true; end;

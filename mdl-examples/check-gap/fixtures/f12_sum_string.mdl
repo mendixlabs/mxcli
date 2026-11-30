@@ -1,2 +1,2 @@
 mdl 1;
-create microflow Sp.F12 () returns Decimal as $R begin retrieve $L from Sp.Item; $T = sum($L.Name); return $T; end;
+create microflow Sp.F12 () returns Decimal as $R begin retrieve $L from Sp.Item; $T = sum $L by Name; return $T; end;
