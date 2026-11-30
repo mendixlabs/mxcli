@@ -472,6 +472,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// a home page that takes a parameter (CE0529).
 	violations = append(violations, ValidatePageURLs(prog, project)...)
 	violations = append(violations, ValidateHomePageParameters(prog, project)...)
+	// An entity event handler whose microflow has the wrong parameter or return
+	// type (CE7247), and an attribute default the build rejects (CE7247/CE1613).
+	violations = append(violations, ValidateEntityEventHandlerSignatures(prog, project)...)
+	violations = append(violations, ValidateAttributeDefaults(prog, project)...)
 	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
 	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).

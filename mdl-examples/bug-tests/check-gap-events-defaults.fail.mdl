@@ -1,0 +1,27 @@
+-- check-gap f40/f41/f46 (ako/mxcli#1258): entity event handlers and attribute
+-- defaults MxBuild 11.16.1 rejects, each accepted by check and exec before.
+-- check reports MDL120 x3 and MDL121 x4. mx check on this file reports only
+-- the CE1613 (it masks the rest); without that line it reports the six CE7247s.
+mdl 1;
+create module EvBad;
+create persistent entity EvBad.Item (Name: String(100));
+create enumeration EvBad.Color (Red 'Red', Blue 'Blue');
+
+-- CE7247 "Microflow parameter 'T' should be of type EvBad.Item."
+create microflow EvBad.WrongParam ($T: String) returns Boolean as $R begin return true; end;
+alter entity EvBad.Item add event handler on before commit call EvBad.WrongParam($currentObject) raise error;
+
+-- CE7247 "Microflow return type should be Boolean." (a before handler, raise error or not)
+create microflow EvBad.NoReturn ($I: EvBad.Item) begin log info node 'x' 'checked'; end;
+alter entity EvBad.Item add event handler on before delete call EvBad.NoReturn($currentObject);
+
+-- CE7247 "Microflow should have one parameter of type EvBad.Item"
+create microflow EvBad.NoParam () begin log info node 'x' 'y'; end;
+alter entity EvBad.Item add event handler on after commit call EvBad.NoParam($currentObject);
+
+create persistent entity EvBad.Defaults (
+  Price: Decimal default 'abc',                    -- CE7247 not a number
+  Count: Integer default 3000000000,               -- CE7247 out of range
+  Started: DateTime default '2025-01-01T00:00:00', -- CE7247 the T form is not accepted
+  Shade: enumeration(EvBad.Color) default Green    -- CE1613 no such value
+);

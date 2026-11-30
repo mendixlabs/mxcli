@@ -1,0 +1,28 @@
+-- check-gap f40/f41/f46 (ako/mxcli#1258): the handler signatures and attribute
+-- defaults MxBuild 11.16.1 builds clean. The rejected forms are in
+-- check-gap-events-defaults.fail.mdl.
+mdl 1;
+create module EvOk;
+create persistent entity EvOk.Base (Code: String(50));
+create persistent entity EvOk.Item extends EvOk.Base (Name: String(100));
+create enumeration EvOk.Color (Red 'Red', Blue 'Blue');
+
+create microflow EvOk.Validate ($I: EvOk.Item) returns Boolean as $R begin return true; end;
+create microflow EvOk.ValidateBase ($B: EvOk.Base) returns Boolean as $R begin return true; end;
+create microflow EvOk.AfterCommit ($I: EvOk.Item) begin log info node 'x' 'committed'; end;
+create microflow EvOk.BeforeCreate () returns Boolean as $R begin return true; end;
+alter entity EvOk.Item add event handler on before commit call EvOk.Validate($currentObject) raise error;
+alter entity EvOk.Item add event handler on before delete call EvOk.ValidateBase($currentObject);
+alter entity EvOk.Item add event handler on after commit call EvOk.AfterCommit($currentObject);
+alter entity EvOk.Item add event handler on before create call EvOk.BeforeCreate raise error;
+
+create persistent entity EvOk.Defaults (
+  Price: Decimal default 1.5,
+  Count: Integer default -5,
+  Big: Long default 3000000000,
+  Active: Boolean default true,
+  Started: DateTime default '2025-01-01 10:00',
+  Stamp: DateTime default '[%CurrentDateTime%]',
+  Code: String(3) default 'abc',
+  Shade: enumeration(EvOk.Color) default EvOk.Color.Red
+);
