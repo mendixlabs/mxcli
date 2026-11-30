@@ -1748,11 +1748,17 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			if !ok || sig == nil {
 				continue
 			}
+			var unknown []string
 			if len(call.argNames) > 0 {
-				errors = append(errors, validateCodeActionParams(call.kind,
-					codeActionCallRef{name: call.name, argNames: call.argNames}, sig.paramNames())...)
+				unknown = validateCodeActionParams(call.kind,
+					codeActionCallRef{name: call.name, argNames: call.argNames}, sig.paramNames())
+				errors = append(errors, unknown...)
 			}
-			errors = append(errors, missingFlowCallArgs(call, sig)...)
+			// An argument naming no parameter is usually the missing one
+			// misspelled: report that, not the same mistake twice.
+			if len(unknown) == 0 {
+				errors = append(errors, missingFlowCallArgs(call, sig)...)
+			}
 		}
 	}
 
