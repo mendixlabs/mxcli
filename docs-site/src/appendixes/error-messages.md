@@ -712,6 +712,22 @@ ignored or the header fails only when a mail is sent.
 `CheckServerIdentity`; rename the header, e.g.
 `Headers: ('X-Correlation-Id': 'value')`.
 
+### MDL-CAPTION01: A decision with no caption and a long condition (info)
+
+```
+decision `if $Stints != empty and length($Stints/json) >= 2` has no @caption, so Studio Pro shows the whole condition inside the diamond [MDL-CAPTION01]
+```
+
+**Cause:** Studio Pro draws a decision's caption inside its diamond. An `if` (or
+`elsif`) without `@caption` is captioned with its whole condition, which wraps
+mid-token there when it joins tests with `and`/`or` or is longer than 40
+characters, and repeats the decision's Expression field. The model is valid;
+this is about readability. Lint rule CONV012 reports the same on a stored model.
+
+**Solution:** Put a short phrase before the statement:
+`@caption 'Has stints?'`. `@caption ''` stores an empty caption on purpose and is
+not reported.
+
 ### MDL-METRIC01 / 02: A metric name or counter increment mxbuild or the runtime refuses
 
 ```
