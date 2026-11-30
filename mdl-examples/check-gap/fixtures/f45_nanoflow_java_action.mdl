@@ -1,0 +1,2 @@
+mdl 1;
+create nanoflow Sp.N45 ($I: Sp.Item) begin commit $I; retrieve $L from Sp.Item where [Qty > 1]; end;

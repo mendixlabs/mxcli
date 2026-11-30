@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F37 () begin retrieve $L from Sp.Item where [Qty = 'abc']; end;

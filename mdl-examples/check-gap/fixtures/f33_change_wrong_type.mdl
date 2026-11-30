@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F33 ($I: Sp.Item) begin change $I (Qty = 'abc'); end;

@@ -48,3 +48,26 @@ the current backlog. `f10`, `f15`, `f17`, `f20`, `f21` and `f23` build clean (no
 | f28 | `head()` of an object, not a list | CE0097 | — now `check`: MDL117
 | f29 | `delete` of a String variable | CE0041 | — now `check`: MDL118
 | f30 | a microflow named `class` (a reserved word) | CE7247 | — now `check`: MDL116
+
+## Second sweep: f31–f50, MxBuild 11.16.1, 2026-11-30
+
+A second round of fixtures (f47, an enumeration value starting with a digit, was dropped:
+the parser refuses it). Rows marked `-p` passed `check -p` while `mx check` rejected the
+written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f34 | `call microflow` leaving out a parameter | CE0115 arguments do not match the parameters |
+| f37 | XPath comparing an Integer attribute with a string | CE0161 |
+| f40 | an event handler whose microflow takes a String, not the entity | CE7247 parameter should be of type Sp.Item |
+| f41 | a `raise error` before-commit handler whose microflow returns nothing | CE7247 return type should be Boolean |
+| f46 | a Decimal attribute whose default is `'abc'` | CE7247 value must be empty or a number |
+| f48 | `average` over a String attribute (only a deprecation warning) | CE0117 |
+
+Already refused by `check -p` (and mx agrees): f31, f32, f33, f35, f36, f38, f43, f44, f50;
+by `exec` itself: f42, f49. f45 (commit and an XPath retrieve in a nanoflow) builds clean.
+
+Stricter than MxBuild: f39, an access rule whose XPath names an attribute the entity does not
+have, is refused by `check -p`, while `mx check` builds it clean — at security level Off, and
+also at Prototype with the module role assigned to a user role. A missing *association* there
+is CE1613 (measured at Prototype), which is what the check was measured against.

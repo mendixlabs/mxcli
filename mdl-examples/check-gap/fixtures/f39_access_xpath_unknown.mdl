@@ -1,0 +1,3 @@
+mdl 1;
+create module role Sp.User;
+grant read * on entity Sp.Item to Sp.User where [Nope = 1];
