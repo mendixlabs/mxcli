@@ -737,3 +737,39 @@ func TestAlterPage_AddParameters_URLSegment(t *testing.T) {
 		t.Errorf("added %+v, want the Count parameter", added)
 	}
 }
+
+// `alter page … add parameters $C: Enumeration(MyModule.Color)` adds an
+// enumeration parameter naming its enumeration; one the project does not have
+// is refused before the mutator is reached.
+func TestAlterPage_AddEnumerationParameter(t *testing.T) {
+	for _, c := range []struct {
+		enum    string
+		refused bool
+	}{{"Color", false}, {"NoSuchEnum", true}} {
+		var added []backend.PageParameterSpec
+		ctx, _ := alterParamsBackend(t, &added)
+		mb := ctx.Backend.(*mock.MockBackend)
+		mods, _ := mb.ListModules()
+		color := &model.Enumeration{ContainerID: mods[0].ID, Name: "Color"}
+		mb.ListEnumerationsFunc = func() ([]*model.Enumeration, error) { return []*model.Enumeration{color}, nil }
+		enumRef := &ast.QualifiedName{Module: "MyModule", Name: c.enum}
+		err := execAlterPage(ctx, &ast.AlterPageStmt{
+			PageName: ast.QualifiedName{Module: "MyModule", Name: "TestPage"},
+			Operations: []ast.AlterPageOperation{&ast.AddParameterOp{Parameter: ast.PageParameter{
+				Name: "C", Type: ast.DataType{Kind: ast.TypeEnumeration, EnumRef: enumRef, ExplicitEnum: true},
+			}}},
+		})
+		if c.refused {
+			assertError(t, err)
+			assertContainsStr(t, err.Error(), "enumeration MyModule.NoSuchEnum not found")
+			if len(added) != 0 {
+				t.Errorf("an unknown enumeration reached the mutator: %+v", added)
+			}
+			continue
+		}
+		assertNoError(t, err)
+		if len(added) != 1 || added[0].PrimitiveType != "DataTypes$EnumerationType" || added[0].EnumerationName != "MyModule.Color" {
+			t.Errorf("added %+v, want one $C naming MyModule.Color", added)
+		}
+	}
+}

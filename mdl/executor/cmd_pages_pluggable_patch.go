@@ -81,7 +81,7 @@ func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.Widget
 	if err != nil || shadow == nil || shadow.RawType == nil || shadow.RawObject == nil {
 		return false
 	}
-	m := &pluggableMerge{ids: map[string]any{}}
+	m := &pluggableMerge{ids: map[string]any{}, related: pb.entitiesRelated}
 	sOT, aOT, bOT := bsonDocField(sp.typ, "ObjectType"), bsonDocField(cw.RawType, "ObjectType"), bsonDocField(shadow.RawType, "ObjectType")
 	m.mapTypes(sOT, aOT)
 	obj, ok := m.object(sOT, aOT, bOT, sp.obj, cw.RawObject, shadow.RawObject, nil)
@@ -127,6 +127,9 @@ func shadowChild(w *ast.WidgetV3) pages.Widget {
 // (property, value and object types) to the stored type's by key path.
 type pluggableMerge struct {
 	ids map[string]any
+	// related reports whether two entities are one, or one generalizes the
+	// other; nil treats only equal names as related.
+	related func(a, b string) bool
 }
 
 // mapTypes pairs the built object type's IDs with the stored one's.
@@ -195,7 +198,7 @@ func (m *pluggableMerge) object(sOT, aOT, bOT, s, a, b bson.D, parentChanged map
 				continue
 			}
 			nv = merged
-		case !changed[key] && !linkedChanged(vt, changed, parentChanged):
+		case !changed[key] && !linkedChanged(vt, changed, parentChanged) && m.boundToSameEntity(vt, bVal, sVal):
 			if bsonString(vt, "DataSourceProperty") == "" && !sameModelRefs(bVal, sVal) {
 				return nil, false // bound differently than the statement reads it: the context changed
 			}
@@ -299,6 +302,55 @@ func (m *pluggableMerge) remap(v any) (any, bool) {
 	}
 	walk(c)
 	return c, ok
+}
+
+// boundToSameEntity reports whether a stored value bound to the widget's own
+// data source (DataSourceProperty set) still names the entity that data source
+// now yields, as the describe build b binds it, or a generalization or
+// specialization of it. That keeps the specialization describe cannot print
+// (#832): Administration.Account.FullName, which describe prints through
+// System.User. It does not keep a binding to an entity the data source no
+// longer returns: a microflow source changed to return another entity left the
+// columns on the old one, CE7247 "Attribute 'Old.Rows.Year' is not an attribute
+// of entity 'New.Rows'", and the rebuilt bytes equalled the stored ones, so the
+// rewrite reported the page unchanged (ako/mxcli#2673). Values with no data
+// source link are checked by sameModelRefs instead.
+func (m *pluggableMerge) boundToSameEntity(vt, b, s bson.D) bool {
+	if bsonString(vt, "DataSourceProperty") == "" {
+		return true
+	}
+	built := refEntities(b)
+	for se := range refEntities(s) {
+		found := false
+		for be := range built {
+			if se == be || (m.related != nil && m.related(se, be)) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// refEntities is the entities a value names: an Entity or DestinationEntity
+// as it stands, an Attribute by its entity part.
+func refEntities(v bson.D) map[string]bool {
+	out := map[string]bool{}
+	for ref := range modelRefs(v) {
+		key, name, _ := strings.Cut(ref, "=")
+		switch key {
+		case "Entity", "DestinationEntity":
+			out[name] = true
+		case "Attribute":
+			if i := strings.LastIndex(name, "."); i > 0 {
+				out[name[:i]] = true
+			}
+		}
+	}
+	return out
 }
 
 // linkedChanged reports whether the data source a value is bound to

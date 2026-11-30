@@ -1,0 +1,2 @@
+mdl 1;
+create persistent entity Sp.Dup ( Name: String(5), name: String(5) );

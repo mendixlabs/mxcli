@@ -288,6 +288,9 @@ func existingNoteMisuse(note ast.MicroflowAnnotation) string {
 	if note.Size != nil {
 		extra = append(extra, "`size:`")
 	}
+	if len(note.Links) > 0 {
+		extra = append(extra, "`link:`")
+	}
 	if len(extra) == 0 {
 		return ""
 	}

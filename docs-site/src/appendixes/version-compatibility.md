@@ -95,9 +95,10 @@ the write refused them part-way through the script
 | Responsive column widths | `TabletWidth: 6, PhoneWidth: 12` | -- | -- | -- | Yes |
 | Page parameters (entity) | `Params: ( $Item: Module.Entity )` | 9.4+ | Yes | Yes | Yes |
 | Page parameters (primitive) | `Params: ( $Qty: Integer )` | -- | -- | -- | 11.6+ |
+| Page parameters (enumeration) | `Params: ( $Status: Enumeration(Module.Status) )` | -- | -- | -- | Yes (measured on 11.16 and 11.17; earlier not measured) |
 | Page variables | `Variables: ( ... )` | -- | 10.20+ | 10.20+ | Yes |
 | Snippet parameters | `CREATE SNIPPET ... (Params: ( ... ))` | 9.21+ | Yes | Yes | Yes |
-| Snippet parameters (primitive) | `CREATE SNIPPET ... (Params: ( $Label: String ))` | -- | -- | -- | 11.17+ |
+| Snippet parameters (primitive, enumeration) | `CREATE SNIPPET ... (Params: ( $Label: String ))` | -- | -- | -- | 11.17+ |
 | Workflow actions on a button | `action: open user task`, `open workflow`, `call workflow ...`; `complete task '...'` | 9.0.2+; 9.19+ | Yes | Yes | Yes |
 | Design properties (Atlas v3) | `DesignProperties: (...)` | -- | -- | -- | Yes |
 

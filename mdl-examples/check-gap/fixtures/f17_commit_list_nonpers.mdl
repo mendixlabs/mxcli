@@ -1,0 +1,3 @@
+mdl 1;
+create non-persistent entity Sp.Np ( X: String(5) );
+create microflow Sp.F17 ($L: list of Sp.Np) returns Boolean as $R begin commit $L; return true; end;

@@ -59,14 +59,19 @@ type flowBuilder struct {
 	// could not previously express (#1077). Scoped to this flow build; labels
 	// are not stored in the model.
 	annotationsByLabel map[string]*microflows.Annotation
-	posX               int
-	posY               int
-	baseY              int // Base Y position (for returning after ELSE branches)
-	spacing            int
-	returnValue        string // Return value expression for RETURN statement (used by buildFlowGraph final EndEvent)
-	returnType         *ast.MicroflowReturnType
-	endsWithReturn     bool     // True if the flow already ends with EndEvent(s) from RETURN statements
-	lastReturnEndID    model.ID // Last explicit RETURN EndEvent, used as a fallback error-handler target
+	// noteLinks are the `link:` lines notes declare, resolved once the whole
+	// flow is built (resolveNoteLinks), so a link may name a note declared
+	// further down. Shared by reference with loop-body builders, as the note
+	// registry is (ako/mxcli#2670).
+	noteLinks       *[]pendingNoteLink
+	posX            int
+	posY            int
+	baseY           int // Base Y position (for returning after ELSE branches)
+	spacing         int
+	returnValue     string // Return value expression for RETURN statement (used by buildFlowGraph final EndEvent)
+	returnType      *ast.MicroflowReturnType
+	endsWithReturn  bool     // True if the flow already ends with EndEvent(s) from RETURN statements
+	lastReturnEndID model.ID // Last explicit RETURN EndEvent, used as a fallback error-handler target
 	// returnEndIDs are the end events RETURN statements drew, and
 	// fallThroughEndID the one the builder adds where the body falls through
 	// to its end. A spliced fragment keeps the first as new ends of the flow
@@ -272,6 +277,7 @@ func (fb *flowBuilder) nestedBuilder(x, y int) *flowBuilder {
 		// ships for an ordinary loop-body note, whose flow is hoisted to the
 		// parent. (#1077)
 		annotationsByLabel: fb.annotationsByLabel,
+		noteLinks:          fb.sharedNoteLinks(),
 		storedNotes:        fb.storedNotes,
 		// A body of a spliced fragment is spliced too (ako/mxcli#1769).
 		qualifiedMembersOnly: fb.qualifiedMembersOnly,

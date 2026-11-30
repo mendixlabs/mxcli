@@ -142,6 +142,9 @@ func snippetFromGen(u mprread.Unit[*genPg.Snippet]) *pages.Snippet {
 				p.EntityName = ot.EntityQualifiedName()
 			} else {
 				p.Type = pt.TypeName()
+				if et, ok := pt.(*genDT.EnumerationType); ok {
+					p.EnumerationName = et.EnumerationQualifiedName()
+				}
 			}
 		}
 		s.Parameters = append(s.Parameters, p)
@@ -218,6 +221,9 @@ func pageFromGen(p *genPg.Page, containerID model.ID) *pages.Page {
 				pp.EntityName = ot.EntityQualifiedName()
 			} else {
 				pp.TypeName = pt.TypeName()
+				if et, ok := pt.(*genDT.EnumerationType); ok {
+					pp.EnumerationName = et.EnumerationQualifiedName()
+				}
 			}
 		}
 		out.Parameters = append(out.Parameters, pp)

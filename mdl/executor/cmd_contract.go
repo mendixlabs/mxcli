@@ -959,6 +959,25 @@ func createNavigationAssociations(
 	// earlier import that map a partnered end the way that is CE6618.
 	var unavailable, stale []string
 
+	// How many navigation properties lead from one entity type to another: an
+	// unmapped association is only taken for a navigation when it cannot be
+	// meant for a different one between the same two entities.
+	navTargets := make(map[assocKey]int)
+	for _, schema := range doc.Schemas {
+		for _, et := range schema.EntityTypes {
+			for _, np := range et.NavigationProperties {
+				if np.ContainsTarget {
+					continue
+				}
+				target := strings.TrimSuffix(strings.TrimPrefix(np.Type, "Collection("), ")")
+				navTargets[assocKey{schema.Namespace + "." + et.Name, target}]++
+			}
+		}
+	}
+	claimed := make(map[model.ID]bool)
+	var adopted []*domainmodel.Association
+	var adoptedFor []string
+
 	count := 0
 	for _, schema := range doc.Schemas {
 		for _, et := range schema.EntityTypes {
@@ -1057,12 +1076,6 @@ func createNavigationAssociations(
 					continue
 				}
 
-				// An association name must be unique within a module and may
-				// not collide with any entity name (CE0065). When the OData
-				// nav property name collides with an existing entity, append
-				// a numeric suffix.
-				assocName := uniqueAssocName(np.Name, parentEnt.Name, dm, existingAssocs)
-
 				assocType := domainmodel.AssociationTypeReference
 				if isMany {
 					assocType = domainmodel.AssociationTypeReferenceSet
@@ -1093,7 +1106,6 @@ func createNavigationAssociations(
 				}
 
 				assoc := &domainmodel.Association{
-					Name:                           assocName,
 					ParentID:                       parentEnt.ID,
 					ChildID:                        childEnt.ID,
 					Type:                           assocType,
@@ -1127,6 +1139,31 @@ func createNavigationAssociations(
 					assoc.CreatableFromChild = creatableFromChild
 					assoc.UpdatableFromChild = updatableFromChild
 				}
+				// An association between the two entities that has no OData
+				// mapping takes this navigation property, under the name it has.
+				// It was made in place of the generated one (or rebuilt from
+				// describe output, which does not print the mapping), is CE6597
+				// "A local association between two external entities is not
+				// allowed" as it stands, and a second association beside it
+				// was what the re-import added (ako/mxcli#2675).
+				if local := unmappedAssociation(dm, assoc, claimed, navTargets[assocKey{parentQN, targetTypeName}]); local != nil {
+					mapNavAssociation(local, assoc)
+					claimed[local.ID] = true
+					adopted = append(adopted, local)
+					adoptedFor = append(adoptedFor, fmt.Sprintf("%s (%s.%s)", local.Name, parentEnt.Name, np.Name))
+					existingNav[assocKey{parentEnt.Name, np.Name}] = true
+					if partner != nil {
+						existingNav[assocKey{childEnt.Name, partner.Name}] = true
+					}
+					continue
+				}
+
+				// An association name must be unique within a module and may
+				// not collide with any entity name (CE0065). When the OData
+				// nav property name collides with an existing entity, append
+				// a numeric suffix.
+				assocName := uniqueAssocName(np.Name, parentEnt.Name, dm, existingAssocs)
+				assoc.Name = assocName
 				assoc.ID = model.ID(types.GenerateID())
 
 				if err := ctx.Backend.CreateAssociation(dm.ID, assoc); err != nil {
@@ -1141,6 +1178,10 @@ func createNavigationAssociations(
 				count++
 			}
 		}
+	}
+
+	if len(adopted) > 0 {
+		writeAdoptedNavAssociations(ctx, dm, adopted, adoptedFor)
 	}
 
 	if len(unavailable) > 0 {
@@ -1166,6 +1207,68 @@ func createNavigationAssociations(
 		}
 	}
 	return count
+}
+
+// unmappedAssociation returns the association in dm that links want's two
+// entities with want's type and carries no OData navigation mapping, when it
+// can only be meant for want's navigation property: it is not taken yet, and
+// navs (the navigation properties between the two entity types) is one.
+func unmappedAssociation(dm *domainmodel.DomainModel, want *domainmodel.Association, claimed map[model.ID]bool, navs int) *domainmodel.Association {
+	if navs != 1 {
+		return nil
+	}
+	for _, a := range dm.Associations {
+		if a.ParentID == want.ParentID && a.ChildID == want.ChildID && a.Type == want.Type &&
+			a.RemoteParentNavigationProperty == "" && !claimed[a.ID] {
+			return a
+		}
+	}
+	return nil
+}
+
+// mapNavAssociation copies the OData mapping of the association the import
+// would create (from) onto an existing one (to), keeping to's name, identity,
+// owner, storage and documentation.
+func mapNavAssociation(to, from *domainmodel.Association) {
+	to.Source = from.Source
+	to.RemoteParentNavigationProperty = from.RemoteParentNavigationProperty
+	to.RemoteChildNavigationProperty = from.RemoteChildNavigationProperty
+	to.Navigability2 = from.Navigability2
+	to.CreatableFromParent = from.CreatableFromParent
+	to.UpdatableFromParent = from.UpdatableFromParent
+	to.CreatableFromChild = from.CreatableFromChild
+	to.UpdatableFromChild = from.UpdatableFromChild
+}
+
+// writeAdoptedNavAssociations stores the mapping put on existing associations.
+// UpdateDomainModel writes the association list as it is given, so it is
+// applied to a fresh read, which holds the associations this import created
+// meanwhile.
+func writeAdoptedNavAssociations(ctx *ExecContext, dm *domainmodel.DomainModel, adopted []*domainmodel.Association, names []string) {
+	fresh, err := ctx.Backend.GetDomainModel(dm.ContainerID)
+	if err != nil || fresh == nil {
+		fmt.Fprintf(ctx.Output, "  ASSOC FAILED: could not re-read the domain model to map %s: %v\n", strings.Join(names, ", "), err)
+		return
+	}
+	byID := make(map[model.ID]*domainmodel.Association, len(fresh.Associations))
+	for _, a := range fresh.Associations {
+		byID[a.ID] = a
+	}
+	for _, a := range adopted {
+		if f := byID[a.ID]; f != nil && f != a {
+			mapNavAssociation(f, a)
+		}
+	}
+	if err := ctx.Backend.UpdateDomainModel(fresh); err != nil {
+		fmt.Fprintf(ctx.Output, "  ASSOC FAILED: mapping %s — %v\n", strings.Join(names, ", "), err)
+		return
+	}
+	invalidateDomainModelsCache(ctx)
+	sort.Strings(names)
+	fmt.Fprintf(ctx.Output, "Mapped %d existing association(s) to their navigation property, keeping the name:\n", len(names))
+	for _, n := range names {
+		fmt.Fprintf(ctx.Output, "    %s\n", n)
+	}
 }
 
 // partnerNavigation returns the navigation property on the target type that np
@@ -1236,13 +1339,15 @@ func indexExistingAssociations(dm *domainmodel.DomainModel) (byName, byNav map[a
 // `Category_2` beside the entity Category (ako/mxcli#2354).
 func uniqueAssocName(base, parent string, dm *domainmodel.DomainModel, existingAssocs map[assocKey]bool) string {
 	collides := func(name string) bool {
+		// Mendix compares the names in a module without regard to case: the
+		// nav `season` beside the entity `Season` is CE0065 (ako/mxcli#2675).
 		for _, ent := range dm.Entities {
-			if ent.Name == name {
+			if strings.EqualFold(ent.Name, name) {
 				return true
 			}
 		}
 		for k := range existingAssocs {
-			if k.name == name {
+			if strings.EqualFold(k.name, name) {
 				return true
 			}
 		}

@@ -56,9 +56,12 @@ func buildPageParameter(paramCtx *parser.PageParameterContext) ast.PageParameter
 	var dataType ast.DataType
 	if dt := paramCtx.DataType(); dt != nil {
 		dataType = buildDataType(dt)
-		// For backward compatibility, also populate EntityType for entity/enum refs
+		// For backward compatibility, also populate EntityType for entity refs.
+		// Not for an explicit `Enumeration(Module.Name)`: that names an
+		// enumeration, and every consumer of EntityType resolves it as an entity
+		// ("entity not found: Module.Name").
 		dtCtx := dt.(*parser.DataTypeContext)
-		if qn := dtCtx.QualifiedName(); qn != nil {
+		if qn := dtCtx.QualifiedName(); qn != nil && !dataType.ExplicitEnum {
 			entityType = buildQualifiedName(qn)
 		}
 	}

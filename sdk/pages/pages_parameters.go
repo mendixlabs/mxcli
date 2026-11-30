@@ -33,13 +33,16 @@ type LayoutCallArgument struct {
 // PageParameter represents a parameter of a page.
 type PageParameter struct {
 	model.BaseElement
-	ContainerID  model.ID `json:"containerId"`
-	Name         string   `json:"name"`
-	EntityID     model.ID `json:"entityId,omitempty"`
-	EntityName   string   `json:"entityName,omitempty"`   // Qualified entity name (e.g., "Module.Entity")
-	TypeName     string   `json:"typeName,omitempty"`     // BSON $Type for ParameterType (e.g., "DataTypes$StringType")
-	DefaultValue string   `json:"defaultValue,omitempty"` // Default value expression
-	IsRequired   bool     `json:"isRequired"`             // Whether the parameter is required
+	ContainerID model.ID `json:"containerId"`
+	Name        string   `json:"name"`
+	EntityID    model.ID `json:"entityId,omitempty"`
+	EntityName  string   `json:"entityName,omitempty"` // Qualified entity name (e.g., "Module.Entity")
+	TypeName    string   `json:"typeName,omitempty"`   // BSON $Type for ParameterType (e.g., "DataTypes$StringType")
+	// EnumerationName is the enumeration a DataTypes$EnumerationType parameter
+	// names (Module.Enum); empty for every other type.
+	EnumerationName string `json:"enumerationName,omitempty"`
+	DefaultValue    string `json:"defaultValue,omitempty"` // Default value expression
+	IsRequired      bool   `json:"isRequired"`             // Whether the parameter is required
 }
 
 // GetName returns the parameter's name.
@@ -60,6 +63,9 @@ type SnippetParameter struct {
 	EntityID    model.ID `json:"entityId,omitempty"`
 	EntityName  string   `json:"entityName,omitempty"` // Qualified entity name (e.g., "Module.Entity")
 	Type        string   `json:"type,omitempty"`
+	// EnumerationName is the enumeration a DataTypes$EnumerationType parameter
+	// names (Module.Enum); empty for every other type.
+	EnumerationName string `json:"enumerationName,omitempty"`
 }
 
 // GetName returns the parameter's name.

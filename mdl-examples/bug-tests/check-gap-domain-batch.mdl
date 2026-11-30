@@ -1,0 +1,23 @@
+mdl 1;
+-- CONTROL for check-gap-domain-batch.fail.mdl: the forms MxBuild 11.16.1 builds clean.
+create constant MyFirstModule.CgOkInt ( Type: integer, DefaultValue: '-5' );
+create constant MyFirstModule.CgOkDec ( Type: decimal, DefaultValue: '.5' );
+create constant MyFirstModule.CgOkBool ( Type: boolean, DefaultValue: 'TRUE' );
+create constant MyFirstModule.CgOkWhen ( Type: datetime, DefaultValue: '2020-01-01T00:00:00' );
+
+create persistent entity MyFirstModule.CgOkIx ( Body: String(200), N: Integer );
+alter entity MyFirstModule.CgOkIx add index (Body, N);
+
+create persistent entity MyFirstModule.CgOkAn ( Num: AutoNumber default 1, N: String(5) );
+create microflow MyFirstModule.CgSetOther ($A: MyFirstModule.CgOkAn) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  change $A (N = 'x');
+  return true;
+end;
+
+create microflow MyFirstModule.String () returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  return true;
+end;

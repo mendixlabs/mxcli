@@ -135,7 +135,7 @@ func TestBuild(t *testing.T) {
 		"CE0004": 5, "CE0003": 5, "CE0005": 9, // gaps: by count, ties by code
 		"CE8888": 3, // not in the catalog
 	}
-	r := Build(catalog, named, covered, findings, 7, "11.16.1")
+	r := Build(catalog, named, covered, nil, findings, 7, "11.16.1")
 	if r.Catalog != 7 || r.Named != 1 || r.CoveredAs != 1 || r.NotNamed != 5 {
 		t.Errorf("counts = catalog %d named %d covered %d not-named %d", r.Catalog, r.Named, r.CoveredAs, r.NotNamed)
 	}
@@ -283,5 +283,70 @@ func TestSourceCodesOnThisRepository(t *testing.T) {
 		if len(got[c]) == 0 {
 			t.Errorf("%s is not found in this repository's source", c)
 		}
+	}
+}
+
+// A code measured as one mxcli need not check — MDL cannot produce it, exec refuses
+// it, or the writer now handles it — is settled, not a gap. Without this the ranking
+// kept listing CE0089 and CE0008 at the top after both were measured unreachable, and
+// the next round of work started by re-investigating them.
+func TestLoadSettled(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "settled.tsv")
+	write(t, good, "# comment\n\nCE0089\tunreachable\tbuilder always emits the (empty) flow\nCE0281\texec-refuses\tmapping_customhandler.go\n")
+	got, err := LoadSettled(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["CE0089"].Reason != "unreachable" || got["CE0281"].Reason != "exec-refuses" ||
+		!strings.Contains(got["CE0089"].Evidence, "builder") {
+		t.Errorf("LoadSettled = %+v", got)
+	}
+	for name, line := range map[string]string{
+		"an unknown reason": "CE0089\tfixed\tsomething\n",
+		"no evidence":       "CE0089\tunreachable\n",
+		"a malformed code":  "CE89\tunreachable\tx\n",
+	} {
+		bad := filepath.Join(dir, "bad.tsv")
+		write(t, bad, line)
+		if _, err := LoadSettled(bad); err == nil || !strings.Contains(err.Error(), "bad.tsv:1") {
+			t.Errorf("%s must be refused with its location, got %v", name, err)
+		}
+	}
+	missing, err := LoadSettled(filepath.Join(dir, "nope.tsv"))
+	if err != nil || len(missing) != 0 {
+		t.Errorf("a missing file is empty, got %v, %v", missing, err)
+	}
+}
+
+func TestBuildSettled(t *testing.T) {
+	catalog := []string{"CE0001", "CE0002", "CE0003"}
+	named := map[string][]string{"CE0001": {"a.go"}}
+	settled := map[string]Settled{
+		"CE0002": {Reason: "unreachable", Evidence: "x"},
+		"CE0001": {Reason: "writer-handles", Evidence: "y"}, // named wins: a check that names it is coverage
+	}
+	findings := map[string]int{"CE0001": 3, "CE0002": 9, "CE0003": 1}
+	r := Build(catalog, named, nil, settled, findings, 3, "")
+	if r.Named != 1 || r.Settled != 1 || r.NotNamed != 1 {
+		t.Errorf("counts: named %d settled %d not-named %d", r.Named, r.Settled, r.NotNamed)
+	}
+	if r.Status["CE0002"] != StatusSettled {
+		t.Errorf("CE0002 status = %q, want settled", r.Status["CE0002"])
+	}
+	if want := []Gap{{"CE0003", 1}}; !reflect.DeepEqual(r.Gaps, want) {
+		t.Errorf("a settled code must not be a gap: Gaps = %v, want %v", r.Gaps, want)
+	}
+}
+
+// The repository's own settled.tsv must load: a malformed line would make
+// `make diag-coverage` fail for everyone.
+func TestSettledFileOfThisRepository(t *testing.T) {
+	got, err := LoadSettled(filepath.Join("settled.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) == 0 {
+		t.Error("settled.tsv lists no codes")
 	}
 }

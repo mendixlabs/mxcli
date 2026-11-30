@@ -143,7 +143,11 @@ func (pb *pageBuilder) buildPageV3(s *ast.CreatePageStmtV3) (*pages.Page, error)
 		// Check if this is a primitive type or entity type
 		if bsonType := pageParamBSONType(param.Type); bsonType != "" {
 			// Primitive type parameter
+			if err := pb.checkParamEnumeration(param); err != nil {
+				return nil, err
+			}
 			pageParam.TypeName = bsonType
+			pageParam.EnumerationName = paramEnumerationName(param.Type)
 			if pb.primitiveParams == nil {
 				pb.primitiveParams = map[string]bool{}
 			}
@@ -319,7 +323,11 @@ func (pb *pageBuilder) buildSnippetV3(s *ast.CreateSnippetStmtV3) (*pages.Snippe
 			if err := pb.checkGate(snippetPrimitiveParameterGate(param)); err != nil {
 				return nil, err
 			}
+			if err := pb.checkParamEnumeration(param); err != nil {
+				return nil, err
+			}
 			snippetParam.Type = bsonType
+			snippetParam.EnumerationName = paramEnumerationName(param.Type)
 			if pb.primitiveParams == nil {
 				pb.primitiveParams = map[string]bool{}
 			}
@@ -1476,6 +1484,25 @@ func (pb *pageBuilder) generalizationOf(entityQN string) string {
 	return gen
 }
 
+// entitiesRelated reports whether a and b are one entity or one generalizes the
+// other, through any number of levels of the loaded domain models.
+func (pb *pageBuilder) entitiesRelated(a, b string) bool {
+	if a == b {
+		return true
+	}
+	descends := func(from, to string) bool {
+		seen := map[string]bool{}
+		for e := pb.generalizationOf(from); e != "" && !seen[e]; e = pb.generalizationOf(e) {
+			if e == to {
+				return true
+			}
+			seen[e] = true
+		}
+		return false
+	}
+	return descends(a, b) || descends(b, a)
+}
+
 // entityGeneralization returns an entity's EXTENDS target, and whether the
 // entity is in the loaded domain models at all — which generalizationOf's ""
 // cannot tell apart from "extends nothing". The System module is not loaded.
@@ -2228,9 +2255,40 @@ func pageParamBSONType(dt ast.DataType) string {
 		return "DataTypes$BooleanType"
 	case ast.TypeDateTime:
 		return "DataTypes$DateTimeType"
+	case ast.TypeEnumeration:
+		// Only the explicit `Enumeration(Module.Name)` / `enum Module.Name`
+		// spelling: a bare `Module.Name` is an entity parameter, and the parser
+		// cannot tell the two apart (ast.DataType.ExplicitEnum).
+		if paramEnumerationName(dt) != "" {
+			return "DataTypes$EnumerationType"
+		}
+		return ""
 	default:
 		return ""
 	}
+}
+
+// paramEnumerationName is the enumeration an explicitly enumeration-typed
+// parameter names (`$Status: Enumeration(Module.Status)`), or "".
+func paramEnumerationName(dt ast.DataType) string {
+	if dt.Kind != ast.TypeEnumeration || !dt.ExplicitEnum || dt.EnumRef == nil || dt.EnumRef.Name == "" {
+		return ""
+	}
+	return dt.EnumRef.String()
+}
+
+// checkParamEnumeration refuses an enumeration parameter whose enumeration the
+// project does not have: Mendix reads the dangling by-name reference as null
+// and the parameter as untyped. No project (a unit test) is not a refusal.
+func (pb *pageBuilder) checkParamEnumeration(param ast.PageParameter) error {
+	name := paramEnumerationName(param.Type)
+	if name == "" || pb.ctx == nil || !pb.ctx.Connected() {
+		return nil
+	}
+	if !enumerationExists(pb.ctx, name) {
+		return mdlerrors.NewValidationf("parameter $%s: enumeration %s not found", param.Name, name)
+	}
+	return nil
 }
 
 // resolveNanoflowByName resolves a nanoflow qualified name to its ID.

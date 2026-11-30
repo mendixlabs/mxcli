@@ -1,0 +1,21 @@
+# Codes measured as ones mxcli need not check, with the evidence. diag-coverage counts them
+# as settled and leaves them out of the gap ranking, so the next round does not start by
+# re-investigating them. Each line is `CODE<TAB>reason<TAB>evidence`, reason one of:
+#
+#   unreachable     MDL cannot produce it (a measurement says so)
+#   exec-refuses    exec already refuses the statement, so mx check never sees it
+#   writer-handles  the writer now writes what the build wants; the old record was a writer bug
+#
+# Add one only with a measurement (name the MxBuild version and where it is recorded). A
+# settled code that starts appearing again is a regression: delete its line and fix it.
+#
+# A verdict holds for the MxBuild version it was measured on. An older version can still
+# raise the code: CE0535 (layout-grid weights) is clean on 11.12+ and an error on 11.6.6, so
+# it is checked for older projects (MDL-GRID01) and is NOT listed here.
+CE0089	unreachable	MxBuild 11.16.1: split type without a (empty) branch builds clean, because the builder always emits that flow (validate_inheritance_splits.go; finding 2026-11-28-split-type-branches)
+CE0773	unreachable	MxBuild 11.16.1: no hand-written enumeration split reaches it; it follows a branch with no configured value, which `else` produced and the grammar refuses (validate_enum_split_values.go header)
+CE0008	unreachable	MxBuild 11.16.1: every action type the builder and the alter-flow code create has a writer case, and 83 doctype scripts plus a sweep of the uncovered statements gave 0 CE0008 (2026-11-22). Recurs only as a new writer gap
+CE0281	exec-refuses	exec refuses a custom-handler member that is not in the JSON structure (mapping_customhandler.go addCustomHandlerValueElements), so mx check never sees it
+CE0309	writer-handles	MxBuild 11.16.1: a published key marked CanBeEmpty builds clean; the record was a create-or-modify carry bug (cmd_odata.go carryPublishedEntityState)
+CE0729	writer-handles	MxBuild 11.16.1: a published service with an empty or no ServiceName builds clean (cmd_odata.go serviceName fallback)
+CE4583	writer-handles	MxBuild 11.16.1: an exposed enumeration attribute builds clean (cmd_odata.go enumPublishedAsString)

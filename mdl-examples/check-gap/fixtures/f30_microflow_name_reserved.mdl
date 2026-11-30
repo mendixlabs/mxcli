@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.class () returns Boolean as $R begin return true; end;

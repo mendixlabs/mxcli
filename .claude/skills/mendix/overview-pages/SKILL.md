@@ -528,7 +528,7 @@ module/
 
 Snippets can accept parameters to display context-specific data. **A snippet
 parameter is an entity, or — from Mendix 11.17 — a primitive** (`params: (
-$Label: String )`). Below 11.17 Mendix rejects a primitive one with **CE0046**
+$Label: String )`, or an enumeration: `$Status: Enumeration(Module.Status)`). Below 11.17 Mendix rejects a primitive one with **CE0046**
 *"Invalid data type 'String'."*, and `check -p`/`exec` refuse it there
 (**MDL-VERSION01**): keep the primitive on the calling page's parameters, or pass
 an object and read the member inside the snippet.

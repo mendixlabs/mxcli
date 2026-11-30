@@ -59,6 +59,12 @@ type annotationEmitter struct {
 	// ctx is the describe's context, for the language its text is quoted in
 	// (mdlQuote). nil quotes in the frozen language.
 	ctx *ExecContext
+
+	// links is the flow's note-to-start and note-to-note wiring, stated with
+	// `link:` (ako/mxcli#2670). Built over the whole flow, loop bodies
+	// included, so an overlay keeps the parent's: its labels are fixed before
+	// the walk and the free-note prefix derives the same ones.
+	links *noteLinkGraph
 }
 
 // quote writes a note's or caption's text as a string literal (mdlQuote).
@@ -85,15 +91,22 @@ func buildAnnotationsByTarget(oc *microflows.MicroflowObjectCollection) *annotat
 
 	notes := make(map[model.ID]*microflows.Annotation)
 	collectAnnotationObjects(oc, notes)
+	e.links = buildNoteLinkGraph(oc)
+	*e.nextLabel = len(e.links.labels)
 
+	// A line to the start event or to another note is stated with `link:`,
+	// not by printing the note at its end: it neither attaches the note nor
+	// makes it shared (the stray `id: n1` of ako/mxcli#2670).
 	targetCount := make(map[model.ID]int)
 	for _, af := range oc.AnnotationFlows {
-		targetCount[af.OriginID]++
+		if !e.links.isLink(af) {
+			targetCount[af.OriginID]++
+		}
 	}
 
 	for _, af := range oc.AnnotationFlows {
 		note, ok := notes[af.OriginID]
-		if !ok || note.Caption == "" {
+		if !ok || note.Caption == "" || e.links.isLink(af) {
 			continue
 		}
 		e.byTarget[af.DestinationID] = append(e.byTarget[af.DestinationID], describedAnnotation{
@@ -137,7 +150,7 @@ func (e *annotationEmitter) withOverlay(overlay *annotationEmitter) *annotationE
 	if overlay == nil || len(overlay.byTarget) == 0 {
 		return e
 	}
-	out := &annotationEmitter{labels: e.labels, nextLabel: e.nextLabel, layout: e.layout, ctx: e.ctx}
+	out := &annotationEmitter{labels: e.labels, nextLabel: e.nextLabel, layout: e.layout, ctx: e.ctx, links: e.links}
 	if len(e.byTarget) == 0 {
 		out.byTarget = overlay.byTarget
 		return out
@@ -162,6 +175,12 @@ func (e *annotationEmitter) labelFor(id model.ID) (label string, first bool) {
 	// byTarget) cannot panic on a shared note.
 	if e.labels == nil {
 		e.labels = map[model.ID]string{}
+	}
+	// A note a `link:` points at has its label fixed before the walk, so the
+	// line naming it can be printed before or after the note itself.
+	if fixed := e.links.labelOf(id); fixed != "" {
+		e.labels[id] = fixed
+		return fixed, true
 	}
 	if e.nextLabel == nil {
 		e.nextLabel = new(int)
@@ -194,25 +213,33 @@ func (e *annotationEmitter) lines(target model.ID, activityPos model.Point, targ
 			// A shared note's geometry is always spelled out. Its default
 			// depends on which mention created it, and pinning that down would
 			// couple the two sides far more tightly than it is worth.
-			out = append(out, indentStr+fmt.Sprintf("@annotation(id: %s, text: %s, position: (%d, %d), size: (%d, %d))",
-				label, e.quote(note.Caption), note.Position.X, note.Position.Y, note.Size.Width, note.Size.Height))
+			out = append(out, indentStr+fmt.Sprintf("@annotation(id: %s, text: %s, position: (%d, %d), size: (%d, %d)%s)",
+				label, e.quote(note.Caption), note.Position.X, note.Position.Y, note.Size.Width, note.Size.Height,
+				e.links.params(note.ID)))
 			continue
 		}
 
 		defPos, defSize := defaultAnnotationGeometry(activityPos, i, targetHeight)
 		var params []string
+		if e.links.labelOf(note.ID) != "" {
+			label, _ := e.labelFor(note.ID)
+			params = append(params, "id: "+label, "text: "+e.quote(note.Caption))
+		}
 		if note.Position != defPos {
 			params = append(params, fmt.Sprintf("position: (%d, %d)", note.Position.X, note.Position.Y))
 		}
 		if note.Size != defSize && note.Size != (model.Size{}) {
 			params = append(params, fmt.Sprintf("size: (%d, %d)", note.Size.Width, note.Size.Height))
 		}
-		if len(params) == 0 {
+		linkParams := e.links.params(note.ID)
+		if len(params) == 0 && linkParams == "" {
 			out = append(out, indentStr+fmt.Sprintf("@annotation %s", e.quote(note.Caption)))
 			continue
 		}
-		out = append(out, indentStr+fmt.Sprintf("@annotation(text: %s, %s)",
-			e.quote(note.Caption), strings.Join(params, ", ")))
+		if e.links.labelOf(note.ID) == "" {
+			params = append([]string{"text: " + e.quote(note.Caption)}, params...)
+		}
+		out = append(out, indentStr+"@annotation("+strings.Join(params, ", ")+linkParams+")")
 	}
 	return out
 }
@@ -249,10 +276,15 @@ func collectFreeAnnotations(oc *microflows.MicroflowObjectCollection) []describe
 	}
 	collect(oc)
 
+	links := buildNoteLinkGraph(oc)
 	attached := make(map[model.ID]bool)
 	unstated := make(map[model.ID][]string)
 	for _, af := range oc.AnnotationFlows {
 		if af == nil {
+			continue
+		}
+		if links.isLink(af) {
+			// Stated with `link:` on the note (ako/mxcli#2670).
 			continue
 		}
 		if kind := unstatableNoteEnd(objects[af.DestinationID]); kind == "" {
@@ -303,6 +335,7 @@ func prependFreeAnnotationLines(ctx *ExecContext, oc *microflows.MicroflowObject
 	if len(freeAnnots) == 0 || len(activityLines) == 0 {
 		return activityLines
 	}
+	links := buildNoteLinkGraph(oc)
 
 	prefix := make([]string, 0, len(freeAnnots))
 	for _, note := range freeAnnots {
@@ -317,11 +350,15 @@ func prependFreeAnnotationLines(ctx *ExecContext, oc *microflows.MicroflowObject
 		// A free note is attached to nothing, so there is no activity position
 		// to derive its default from — the writer places it from wherever the
 		// cursor happens to be. Its geometry is therefore always spelled out.
-		line := fmt.Sprintf("@annotation(text: %s, position: (%d, %d)", mdlQuote(ctx, note.Caption), note.Position.X, note.Position.Y)
+		line := "@annotation("
+		if label := links.labelOf(note.ID); label != "" {
+			line += "id: " + label + ", "
+		}
+		line += fmt.Sprintf("text: %s, position: (%d, %d)", mdlQuote(ctx, note.Caption), note.Position.X, note.Position.Y)
 		if note.Size != (model.Size{}) {
 			line += fmt.Sprintf(", size: (%d, %d)", note.Size.Width, note.Size.Height)
 		}
-		prefix = append(prefix, line+")")
+		prefix = append(prefix, line+links.params(note.ID)+")")
 	}
 	return append(prefix, activityLines...)
 }
@@ -3405,4 +3442,107 @@ func whileHeaderAnnotations(merge microflows.MicroflowObject, annotationsByTarge
 		out = append(out, indentStr+fmt.Sprintf("@size(%d, %d)", sz.Width, sz.Height))
 	}
 	return out
+}
+
+// noteLinkGraph is the part of a flow's note wiring MDL states with `link:`: a
+// line from a note to the start event or to another note (ako/mxcli#2670).
+// Neither end prints an `@annotation` of the line's own, so describe used to
+// drop the one (with a warning) and the other (without).
+//
+// Built over the whole flow, loop bodies included, so both describe paths —
+// the free-note prefix and the activity walk — derive the same labels.
+type noteLinkGraph struct {
+	// links lists, per origin note, the far ends of its lines, in stored order.
+	links map[model.ID][]model.ID
+	// start is the start event's ID.
+	start map[model.ID]bool
+	// labels names each note a line ends on, n1… in stored order. They come
+	// before any label the walk assigns, which numbers on from them.
+	labels map[model.ID]string
+	// flows are the AnnotationFlows the graph states.
+	flows map[*microflows.AnnotationFlow]bool
+}
+
+func buildNoteLinkGraph(oc *microflows.MicroflowObjectCollection) *noteLinkGraph {
+	g := &noteLinkGraph{
+		links:  map[model.ID][]model.ID{},
+		start:  map[model.ID]bool{},
+		labels: map[model.ID]string{},
+		flows:  map[*microflows.AnnotationFlow]bool{},
+	}
+	objects := map[model.ID]microflows.MicroflowObject{}
+	var flows []*microflows.AnnotationFlow
+	var collect func(c *microflows.MicroflowObjectCollection)
+	collect = func(c *microflows.MicroflowObjectCollection) {
+		if c == nil {
+			return
+		}
+		flows = append(flows, c.AnnotationFlows...)
+		for _, o := range c.Objects {
+			if o == nil {
+				continue
+			}
+			objects[o.GetID()] = o
+			if loop, ok := o.(*microflows.LoopedActivity); ok {
+				collect(loop.ObjectCollection)
+			}
+		}
+	}
+	collect(oc)
+	for _, af := range flows {
+		if af == nil {
+			continue
+		}
+		origin, ok := objects[af.OriginID].(*microflows.Annotation)
+		if !ok || origin.Caption == "" {
+			continue
+		}
+		switch dest := objects[af.DestinationID].(type) {
+		case *microflows.StartEvent:
+			g.start[dest.ID] = true
+		case *microflows.Annotation:
+			// A note with no text is never described, so a line to it has
+			// no label to name: left to the warning it had.
+			if dest.Caption == "" || dest.ID == origin.ID {
+				continue
+			}
+			if g.labels[dest.ID] == "" {
+				g.labels[dest.ID] = fmt.Sprintf("n%d", len(g.labels)+1)
+			}
+		default:
+			continue
+		}
+		g.links[origin.ID] = append(g.links[origin.ID], af.DestinationID)
+		g.flows[af] = true
+	}
+	return g
+}
+
+// isLink reports whether af is a line the graph states with `link:`.
+func (g *noteLinkGraph) isLink(af *microflows.AnnotationFlow) bool {
+	return g != nil && g.flows[af]
+}
+
+// labelOf is the label a `link:` names id by, or "".
+func (g *noteLinkGraph) labelOf(id model.ID) string {
+	if g == nil {
+		return ""
+	}
+	return g.labels[id]
+}
+
+// params renders the `, link: …` parameters of the note id, or "".
+func (g *noteLinkGraph) params(id model.ID) string {
+	if g == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, dest := range g.links[id] {
+		if g.start[dest] {
+			b.WriteString(", link: " + noteLinkStart)
+			continue
+		}
+		b.WriteString(", link: " + g.labels[dest])
+	}
+	return b.String()
 }

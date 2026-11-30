@@ -289,13 +289,18 @@ func init() {
 		Keywords: []string{
 			"if", "elsif", "else", "then", "end if",
 			"loop", "while", "break", "continue", "return",
-			"conditional", "branch", "iterate",
+			"conditional", "branch", "iterate", "decision caption", "caption",
 		},
 		Syntax: "IF condition THEN\n  ...\nELSIF condition THEN\n  ...\nELSE\n  ...\nEND IF;\n\nLOOP $Item IN $List BEGIN ... END LOOP;\nWHILE condition BEGIN ... END WHILE;\nRETURN $Value;\nRETURN empty;\n\n" +
 			"-- WHILE takes BEGIN and END WHILE like LOOP. Without the `mdl 1;` header both\n" +
 			"-- may still be left out, with a warning (MDL-V1-WHILE); under `mdl 1;` that\n" +
-			"-- is an error. `mxcli fmt --upgrade --header` inserts them.",
-		Example: "IF $Customer = empty THEN\n  LOG ERROR NODE 'Svc' 'Not found';\n  RETURN empty;\nELSIF $Customer/Active = false THEN\n  LOG WARNING 'Inactive customer';\nELSE\n  CHANGE $Customer (LastAccess = [%CurrentDateTime%]);\nEND IF;\n\nLOOP $Item IN $OrderLines BEGIN\n  COMMIT $Item;\nEND LOOP;",
+			"-- is an error. `mxcli fmt --upgrade --header` inserts them.\n\n" +
+			"-- A decision's caption is drawn inside its diamond. Without @caption an IF is\n" +
+			"-- captioned with its whole condition, which wraps mid-token; give a compound\n" +
+			"-- or long condition a short phrase: @caption 'Has stints?' before the IF.\n" +
+			"-- check reports a missing one as MDL-CAPTION01 (info); lint CONV012 finds\n" +
+			"-- stored decisions captioned with such a condition.",
+		Example: "@caption 'Customer missing?'\nIF $Customer = empty THEN\n  LOG ERROR NODE 'Svc' 'Not found';\n  RETURN empty;\nELSIF $Customer/Active = false THEN\n  LOG WARNING 'Inactive customer';\nELSE\n  CHANGE $Customer (LastAccess = [%CurrentDateTime%]);\nEND IF;\n\nLOOP $Item IN $OrderLines BEGIN\n  COMMIT $Item;\nEND LOOP;",
 		SeeAlso: []string{"microflow.variables", "microflow.error-handling", "microflow.splits"},
 	})
 
@@ -1054,7 +1059,9 @@ func init() {
 			"@annotation(id: n1, text: 'a note', position: (x, y), size: (w, h))\n" +
 			"@annotation(id: n1)                   -- attaches THAT note to another activity\n" +
 			"@annotation(existing: 'note text')    -- ALTER fragments only: attaches the stored note\n" +
-			"                                      -- with that text (it must be the only one)\n\n" +
+			"                                      -- with that text (it must be the only one)\n" +
+			"@annotation(text: 'a note', link: start)  -- a line from the note to the start event\n" +
+			"@annotation(text: 'a note', link: n1)     -- a line from the note to the note `id: n1`\n\n" +
 			"An @anchor never reaches the far end of its own outgoing flow: that end is\n" +
 			"the NEXT statement's `to:`. A straight vertical edge from A down to B is\n" +
 			"@anchor(from: bottom) on A and @anchor(to: top) on B; `to: top` on A alone\n" +
@@ -1135,6 +1142,12 @@ func init() {
 			"is scoped to the flow being authored and is not stored in the model —\n" +
 			"DESCRIBE re-derives labels, and emits one only for a note that really is\n" +
 			"shared. Two notes with identical text and no id stay two notes.\n\n" +
+			"A line from a note to the START EVENT, or to ANOTHER NOTE, has no statement\n" +
+			"to sit on, so the note states it: `link: start`, or `link: n1` for the note\n" +
+			"declared `id: n1` anywhere in the flow (it may come further down). The note\n" +
+			"written with `link:` is the line's origin, as stored. Repeatable. An ALTER\n" +
+			"fragment has no start event, so `link: start` is refused there. DESCRIBE\n" +
+			"prints both, so they survive a round trip. (ako/mxcli#2670)\n\n" +
 			"An ALTER fragment is built alone, so it cannot see those labels; it names a\n" +
 			"note already stored in the flow by its text: @annotation(existing: '…'). The\n" +
 			"text must be the text of exactly one note of the flow (CRLF and LF line\n" +

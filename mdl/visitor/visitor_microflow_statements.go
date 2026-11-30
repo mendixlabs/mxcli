@@ -516,6 +516,18 @@ func parseNoteAnnotation(ann *parser.AnnotationContext, result *ast.ActivityAnno
 			if note.Existing == "" {
 				result.InvalidNotes = append(result.InvalidNotes, strings.TrimSpace(pCtx.GetText()))
 			}
+		case "link":
+			// `link: start` or `link: n1` — a line from this note to the start
+			// event or to another note (ako/mxcli#2670). Repeatable.
+			var target string
+			if v := pCtx.AnnotationValue(); v != nil {
+				target = extractAnnotationValueIdentifier(v)
+			}
+			if target == "" {
+				result.InvalidNotes = append(result.InvalidNotes, strings.TrimSpace(pCtx.GetText()))
+				continue
+			}
+			note.Links = append(note.Links, target)
 		case "position":
 			pt, ok := annotationPointValue(pCtx)
 			if !ok {

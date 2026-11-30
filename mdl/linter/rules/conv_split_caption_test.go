@@ -84,3 +84,33 @@ func TestExclusiveSplitCaptionRule_Metadata(t *testing.T) {
 		t.Errorf("Category = %q, want quality", r.Category())
 	}
 }
+
+// ako/mxcli#2685: a decision captioned with its own compound condition is
+// reported; one with a phrase, or with a short condition, is not.
+func TestFindEmptySplitCaptions_CaptionIsVerboseCondition(t *testing.T) {
+	split := func(caption, expr string) *microflows.ExclusiveSplit {
+		return &microflows.ExclusiveSplit{
+			Caption:        caption,
+			SplitCondition: &microflows.ExpressionSplitCondition{Expression: expr},
+		}
+	}
+	const cond = "$Stints != empty and length($Stints/json) >= 2"
+	for _, tc := range []struct {
+		name  string
+		split *microflows.ExclusiveSplit
+		want  int
+	}{
+		{"caption is the compound condition", split(cond, cond), 1},
+		{"caption differs only in whitespace", split("$Stints != empty and\n  length($Stints/json) >= 2", cond), 1},
+		{"caption is a phrase", split("Has stints?", cond), 0},
+		{"caption is a short condition", split("$Count > 0", "$Count > 0"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var violations []linter.Violation
+			findEmptySplitCaptions([]microflows.MicroflowObject{tc.split}, testMicroflow(), NewExclusiveSplitCaptionRule(), &violations)
+			if len(violations) != tc.want {
+				t.Fatalf("got %d violations, want %d: %+v", len(violations), tc.want, violations)
+			}
+		})
+	}
+}

@@ -1,0 +1,49 @@
+mdl 1;
+-- Bug ako/mxcli#2675: navigation associations from `create external entities`
+-- clash with entity names (CE0065), and a re-import recreates them.
+--
+-- Symptom, verbatim: "A navigation property named like an entity yields an
+-- association with that name. For example `Race.season` next to the entity
+-- `Season` gives the association `M.season`. Mendix refuses this (CE0065)", and
+-- "the next run of the import creates `M.season` again".
+--
+-- Measured with mx check 11.14.0 on a project made by `mxcli new`. Before the
+-- fix the import named the association `season`: CE0065 "Duplicate name
+-- 'Season' in module 'Issue2675'". The comparison was case-sensitive; Mendix's
+-- is not. An association made by hand in its place is CE6597 "A local
+-- association between two external entities is not allowed", and the next
+-- import added `season` beside it: 2 errors. After the fix the import names it
+-- `Race_season`, a re-import maps a hand-made association between the two
+-- entities to the navigation property under its own name ("Mapped 1 existing
+-- association(s)"), and mx check reports 0 errors at each step below.
+--
+-- Run it (MetadataUrl resolves relative to the project directory):
+--
+--   mkdir -p /path/to/app/mdl-examples/odata-local-metadata
+--   cp mdl-examples/odata-local-metadata/race-season-metadata.xml /path/to/app/mdl-examples/odata-local-metadata/
+--   mxcli exec mdl-examples/bug-tests/2675-odata-nav-association-name-clash.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Issue2675;
+
+create constant Issue2675.SvcUrl
+  ( Type: string, DefaultValue: 'http://localhost:18765/' );
+
+create consumed odata service Issue2675.Client (
+  ODataVersion: OData4,
+  MetadataUrl: './mdl-examples/odata-local-metadata/race-season-metadata.xml',
+  ServiceUrl: '@Issue2675.SvcUrl'
+);
+
+-- Expect: the association Issue2675.Race_season, not Issue2675.season.
+create external entities from Issue2675.Client into Issue2675;
+
+-- An association rebuilt by hand, without the OData mapping: CE6597 here.
+drop association Issue2675.Race_season;
+create association Issue2675.Race_Season from Issue2675.Race to Issue2675.Season;
+
+-- Expect: "Mapped 1 existing association(s)", Race_Season (Race.season), and
+-- no second association.
+create or modify external entities from Issue2675.Client into Issue2675;
+
+list associations in Issue2675;

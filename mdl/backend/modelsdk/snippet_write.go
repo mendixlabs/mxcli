@@ -196,6 +196,6 @@ func snippetParameterToGen(p *pages.SnippetParameter) *genPg.SnippetParameter {
 	}
 	assignID(gp)
 	gp.SetName(p.Name)
-	gp.SetParameterType(paramTypeToGen(p.Type, p.EntityName))
+	gp.SetParameterType(paramTypeToGen(p.Type, p.EntityName, p.EnumerationName))
 	return gp
 }

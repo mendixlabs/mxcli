@@ -380,7 +380,7 @@ set $Result = $A and $B;    -- Logical AND
 set $Result = $A or $B;     -- Logical OR
 set $Result = not $A;       -- Logical NOT
 
--- Complex expressions
+@caption 'Can process?'   -- a decision's caption is drawn in its diamond: a phrase, not the condition (MDL-CAPTION01)
 if $IsActive and $IsValid and $HasStock then
   set $CanProcess = true;
 end if;
@@ -631,7 +631,7 @@ commit $var [without events] [refresh];
 
 ### Flow Control Pattern
 ```mdl
-if condition then ... [else ...] end if;
+[@caption 'Order valid?'] if condition then ... [else ...] end if;   -- caption a compound or long condition with a short phrase
 loop $var in $list begin ... end loop;
 return $value;
 ```
@@ -646,7 +646,7 @@ $var/Module.AssociationName/attribute   -- Chained
 ### Annotation Pattern
 ```mdl
 @position(200, 200)          -- optional: omit it and mxcli lays the flow out in the project's layout-config.yaml style (never imitate a style with @position; never write a `@mxcli-layout:` doc line — mxcli no longer stores the style in the flow and removes an old one on the next write); to re-arrange an existing flow run `mxcli layout flows`; inside a LOOP body @position is in the loop BOX's coordinates (from its top-left), not the canvas's (ako/mxcli#2564); `check` warns MDL-LOOP01 when a body looks written in canvas coordinates
-@caption 'Persist order'
+@caption 'Persist order'      -- on an if: a short phrase ('Has stints?'); without one the whole condition is the diamond's caption (MDL-CAPTION01, lint CONV012)
 @color Green
 @annotation 'Note about the next activity'
 commit $Order;                                          -- Annotations apply here
@@ -671,7 +671,7 @@ Geometry is `position: (x, y)` and `size: (w, h)`; omitted, the note goes 100px
 above the activity at 200×50 (60px per extra), and DESCRIBE omits it again.
 **An `@annotation` before a statement's `@position`/`@caption`/`@color`/`@anchor`
 is a free note**, attached to nothing (where DESCRIBE prints one): put an
-activity's own notes after them. In an `alter` fragment, attach a note the flow already has by its text, `@annotation(existing: '…')` — never by a describe `id:` ([pitfalls §14](reference/pitfalls.md#14-attaching-an-inserted-statement-to-a-note-the-flow-already-has)).
+activity's own notes after them. In an `alter` fragment, attach a note the flow already has by its text, `@annotation(existing: '…')` — never by a describe `id:` ([pitfalls §14](reference/pitfalls.md#14-attaching-an-inserted-statement-to-a-note-the-flow-already-has)). A line from a note to the start event or to another note is `link: start` / `link: n1` on that note.
 
 ### Page Navigation Pattern
 ```mdl

@@ -309,6 +309,24 @@ COMMIT $Invoice;
 The id is scoped to the statement being written and is not stored in the model:
 `DESCRIBE` numbers shared notes afresh every time.
 
+### Linking a Note to the Start Event or to Another Note
+
+Studio Pro also draws a line from a note to the **start event**, or from one note to
+**another note**. Neither end has a statement to write an `@annotation` on, so the
+note at the line's start says where it goes, with `link:`:
+
+```sql
+@annotation(text: 'Runs nightly', position: (80, 300), link: start)
+@annotation(id: n1, text: 'Validates the order')
+@annotation(text: 'See the note on validation', position: (100, -40), link: n1)
+VALIDATION FEEDBACK $Order/Total MESSAGE 'Required';
+```
+
+`link: start` is the start event; `link: n1` is the note declared `id: n1` anywhere in
+the flow, before or after the line. `link:` is repeatable. `DESCRIBE` prints both, so
+a round trip keeps the lines and their direction. An `ALTER` fragment has no start
+event of its own, so `link: start` is refused there.
+
 ### Attaching a Note Already in the Flow
 
 `ALTER MICROFLOW` (and `ALTER NANOFLOW`) inserts or replaces a fragment of a stored
