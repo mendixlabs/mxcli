@@ -1,0 +1,32 @@
+mdl 1;
+-- NEGATIVE TEST — `mxcli check` must REFUSE this file, with no project.
+--
+-- Four gaps the check-gap parity sweep found (mdl-examples/check-gap f14, f18, f24, f30).
+-- `check` and `exec` accepted each; MxBuild 11.16.1 reported:
+--
+--   MDL113  constant default not of its type        [CE0047] "Invalid Integer/Long value: 'abc'."
+--   MDL114  index on an unlimited String / Binary   [CE0085] / [CE0084]
+--   MDL115  change / create sets an AutoNumber      [CE0852] "… cannot be changed, because it is an auto-generated number."
+--   MDL116  a document named with a reserved word    [CE7247] "The name 'class' is a reserved word."
+--
+-- See check-gap-domain-batch.mdl for the forms that build clean.
+create constant MyFirstModule.CgMax ( Type: integer, DefaultValue: 'abc' );
+create constant MyFirstModule.CgWhen ( Type: datetime, DefaultValue: '2020-01-01' );
+
+create persistent entity MyFirstModule.CgIx ( Body: String(unlimited), Code: String(20), B: Binary );
+alter entity MyFirstModule.CgIx add index (Code, Body);
+alter entity MyFirstModule.CgIx add index (B);
+
+create persistent entity MyFirstModule.CgAn ( Num: AutoNumber default 1, N: String(5) );
+create microflow MyFirstModule.CgSetNum ($A: MyFirstModule.CgAn) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  change $A (Num = 5);
+  return true;
+end;
+
+create microflow MyFirstModule.class () returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  return true;
+end;
