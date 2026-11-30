@@ -128,6 +128,8 @@ func TestPageURL_Reported(t *testing.T) {
 
 func TestPageURL_ControlsAccepted(t *testing.T) {
 	for _, src := range []string{
+		// One page defined twice keeps its own URL (12-styling-examples.mdl).
+		urlBase + urlPage("A", "same") + strings.Replace(urlPage("A", "same"), "create page", "create or modify page", 1),
 		urlBase + urlPage("A", "same") + urlPage("B", "Same"),
 		urlBase + urlPage("A", "one") + urlPage("B", "two"),
 	} {

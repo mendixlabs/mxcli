@@ -254,14 +254,32 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 		name ast.QualifiedName
 		url  string
 	}
+	// A page the script defines twice (create, then create or modify) is one
+	// page: its last definition's URL is the one that stands.
 	var pages []scripted
 	scriptNames := map[string]bool{}
+	index := map[string]int{}
 	for _, stmt := range prog.Statements {
-		if s, ok := stmt.(*ast.CreatePageStmtV3); ok && strings.TrimSpace(s.URL) != "" {
-			pages = append(pages, scripted{s.Name, s.URL})
-			scriptNames[strings.ToLower(s.Name.String())] = true
+		s, ok := stmt.(*ast.CreatePageStmtV3)
+		if !ok {
+			continue
+		}
+		key := strings.ToLower(s.Name.String())
+		scriptNames[key] = true
+		if i, seen := index[key]; seen {
+			pages[i].url = s.URL
+			continue
+		}
+		index[key] = len(pages)
+		pages = append(pages, scripted{s.Name, s.URL})
+	}
+	kept := pages[:0]
+	for _, p := range pages {
+		if strings.TrimSpace(p.url) != "" {
+			kept = append(kept, p)
 		}
 	}
+	pages = kept
 	if len(pages) == 0 {
 		return nil
 	}
