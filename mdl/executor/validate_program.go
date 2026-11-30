@@ -460,6 +460,14 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
 	// `show page` passing a value the page parameter cannot take (CE0117).
 	violations = append(violations, ValidateShowPageArgumentTypes(prog, project)...)
+	// Gaps the check-gap parity sweep found: a constant default that does not parse
+	// (CE0047), an index on an unlimited String, HashedString or Binary attribute
+	// (CE0085/CE0084), a change or create that sets an AutoNumber (CE0852), and a
+	// document named with a reserved word (CE7247).
+	violations = append(violations, ValidateConstantDefaults(prog)...)
+	violations = append(violations, ValidateIndexAttributeTypes(prog, project)...)
+	violations = append(violations, ValidateAutoNumberAssignments(prog, project)...)
+	violations = append(violations, ValidateReservedDocumentNames(prog)...)
 	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
 	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).
