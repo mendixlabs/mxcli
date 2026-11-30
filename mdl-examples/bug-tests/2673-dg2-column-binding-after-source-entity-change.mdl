@@ -1,0 +1,53 @@
+mdl 1;
+-- Bug ako/mxcli#2673: a Data Grid 2 keeps stale column bindings after an
+-- in-place page rewrite, and re-exec reports it in sync.
+--
+-- Symptom, verbatim: "A page with a Data Grid 2 whose datasource is a
+-- microflow, rewritten in place (`create or modify page`) after that
+-- microflow's return entity changed, keeps column bindings to the old entity:
+-- `mx check` fails with CE7247 ("Attribute 'Old.Entity.attr' is not an
+-- attribute of entity 'New.Entity'") on every column. Re-running the unchanged
+-- script reports the page "already in sync" and writes nothing."
+--
+-- Measured with mx check 11.14.0 on a project made by `mxcli new`. Before the
+-- fix the last page statement printed "Unchanged page Issue2673.Rows" and mx
+-- check gave CE7247 "Attribute 'Issue2673.OldRows.Year' is not an attribute of
+-- entity 'Issue2673.NewRows'" on both columns. After it the statement prints
+-- "Replaced page", a further run "Unchanged page", and mx check 0 errors. A
+-- project left broken by an earlier build is repaired by re-running the page.
+--
+--   mxcli exec mdl-examples/bug-tests/2673-dg2-column-binding-after-source-entity-change.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Issue2673;
+
+create persistent entity Issue2673.OldRows (Year: Integer, Title: String(100));
+create persistent entity Issue2673.NewRows (Year: Integer, Title: String(100));
+
+create microflow Issue2673.DS_Rows () returns list of Issue2673.OldRows as $Rows
+begin
+  retrieve $Rows from Issue2673.OldRows;
+  return $Rows;
+end;
+
+create or modify page Issue2673.Rows (Title: 'Rows', Layout: Atlas_Core.Atlas_Default) {
+  datagrid dgRows (DataSource: microflow Issue2673.DS_Rows()) {
+    column (Attribute: Year, Caption: 'Year')
+    column (Attribute: Title, Caption: 'Title')
+  }
+};
+
+-- The data source now returns another entity with the same attribute names.
+create or modify microflow Issue2673.DS_Rows () returns list of Issue2673.NewRows as $Rows
+begin
+  retrieve $Rows from Issue2673.NewRows;
+  return $Rows;
+end;
+
+-- Expect "Replaced page": the columns are rebound to Issue2673.NewRows.
+create or modify page Issue2673.Rows (Title: 'Rows', Layout: Atlas_Core.Atlas_Default) {
+  datagrid dgRows (DataSource: microflow Issue2673.DS_Rows()) {
+    column (Attribute: Year, Caption: 'Year')
+    column (Attribute: Title, Caption: 'Title')
+  }
+};
