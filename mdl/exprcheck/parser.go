@@ -255,7 +255,54 @@ func parseCmp(s *Stream, ctx Context) (RobustExpr, []Hint) {
 	if op == "=" || op == "!=" {
 		hints = append(hints, checkEnumComparedToString(left, right, ctx, opTok)...)
 	}
+	hints = append(hints, checkComparisonKinds(left, right, op, ctx, opTok)...)
 	return &BinExpr{Op: op, L: left, R: right}, hints
+}
+
+// comparisonClass is the class MxBuild compares operands in: Integer, Long and
+// Decimal compare with each other, and every other kind only with itself. "" for
+// a kind this check does not judge (unknown, empty, enumeration, object, list,
+// binary).
+func comparisonClass(k TypeKind) string {
+	switch k {
+	case KindInteger, KindLong, KindDecimal:
+		return "a number"
+	case KindString:
+		return "a String"
+	case KindBoolean:
+		return "a Boolean"
+	case KindDateTime:
+		return "a DateTime"
+	}
+	return ""
+}
+
+// checkComparisonKinds emits E018 for a comparison of two operands MxBuild cannot
+// compare. Found by the check-gap parity sweep (f26), measured on MxBuild 11.16.1:
+// a DateTime, Integer or Boolean against a string literal, and a String against a
+// number, are CE0117 "Error(s) in expression." whether the operator is = or <;
+// a DateTime against [%CurrentDateTime%] and an Integer against 1.5 are clean.
+//
+// Both operands must be typed — argKind types literals, tokens, variables in scope
+// and, with a catalog, attribute paths — so an operand of unknown kind is never
+// reported. An enumeration against a string literal is E001's.
+func checkComparisonKinds(left, right RobustExpr, op string, ctx Context, opTok Token) []Hint {
+	lk, rk := argKind(left, ctx), argKind(right, ctx)
+	lc, rc := comparisonClass(lk), comparisonClass(rk)
+	if lc == "" || rc == "" || lc == rc {
+		return nil
+	}
+	return []Hint{{
+		Code:     "E018",
+		Slug:     "comparison-kind-mismatch",
+		Severity: hints.SeverityError,
+		Where:    hintsLocation(ctx, opTok.Pos),
+		YouWrote: op,
+		Problem: "Comparing " + lc + " with " + rc + ": Mendix compares only values of the same kind " +
+			"(any two numbers count as one kind), and mxbuild rejects this with CE0117 \"Error(s) in expression.\"",
+		Fix: "Compare like with like: convert one side (toString(), parseInteger(), parseDateTime()) " +
+			"or compare with a value of the right kind.",
+	}}
 }
 
 // neverEmptyStringFuncs are the String built-ins whose result is never

@@ -458,6 +458,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateMappingHandlerTypes(prog, project)...)
 	// A `split type` without its subject's own entity, with a duplicate, or with an entity that is not a specialization (CE0090/CE0771/CE0774).
 	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
+	// `show page` passing a value the page parameter cannot take (CE0117).
+	violations = append(violations, ValidateShowPageArgumentTypes(prog, project)...)
 	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
 	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).
