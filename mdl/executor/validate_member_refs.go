@@ -297,11 +297,11 @@ func checkFlowMembers(ctx *ExecContext, sc *scriptContext, authored map[string]b
 		out = append(out, refs.statementMembers(flowQN, st, vars)...)
 		switch s := st.(type) {
 		case *ast.CreateObjectStmt:
-			out = append(out, checkMembers(ctx, sc, authored, flowQN,
+			out = append(out, checkMembers(ctx, sc, authored, refs, flowQN,
 				fmt.Sprintf("create %s", s.EntityType.String()),
 				s.EntityType.String(), s.Changes)...)
 		case *ast.ChangeObjectStmt:
-			out = append(out, checkMembers(ctx, sc, authored, flowQN,
+			out = append(out, checkMembers(ctx, sc, authored, refs, flowQN,
 				fmt.Sprintf("change $%s", s.Variable), vars[s.Variable], s.Changes)...)
 		case *ast.RetrieveStmt:
 			if s.Variable != "" && s.Source.Name != "" && s.StartVariable == "" {
@@ -445,7 +445,7 @@ func storedMicroflowReturnEntity(ctx *ExecContext, qn ast.QualifiedName) string 
 }
 
 // checkMembers resolves each member of one CREATE / CHANGE.
-func checkMembers(ctx *ExecContext, sc *scriptContext, authored map[string]bool,
+func checkMembers(ctx *ExecContext, sc *scriptContext, authored map[string]bool, refs *flowMemberRefs,
 	flowQN, where, entityQN string, changes []ast.ChangeItem) []string {
 
 	// No entity established (an untyped variable, an enumeration parameter, a
@@ -464,6 +464,12 @@ func checkMembers(ctx *ExecContext, sc *scriptContext, authored map[string]bool,
 	// all resolves to memberUnknown (FindEntityByName returns nil), which is
 	// silent. What is left over — an entity the project has, and a member
 	// neither it nor the script declares — is exactly the defect.
+	//
+	// An entity the SCRIPT declares is the one exception to that silence: its
+	// declaration says what members it has, and the walk expressions use
+	// (scriptMemberModel: its attributes, its generalizations, associations in
+	// its module) answers for it. Measured on 11.16.1, a missing or wrong-case
+	// member there is CE1613 in a change and in a create alike.
 
 	var out []string
 	for _, ch := range changes {
@@ -505,10 +511,18 @@ func checkMembers(ctx *ExecContext, sc *scriptContext, authored map[string]bool,
 			}
 			continue
 		}
-		if authored[strings.ToLower(entityQN+"."+name)] {
-			continue
-		}
-		if resolveMemberOnEntity(ctx, entityQN, name) != memberMissing {
+		projectRes := resolveMemberOnEntity(ctx, entityQN, name)
+		if projectRes == memberUnknown {
+			// Only the script can answer, and it does so case-sensitively, as
+			// Mendix does: `authored` folds case, which would pass `name` for
+			// `Name` (CE1613, measured on 11.16.1).
+			if refs == nil || sc == nil || sc.entityDecls[entityQN] == nil {
+				continue
+			}
+			if res, _ := refs.member(entityQN, name, true); res != memberMissing {
+				continue
+			}
+		} else if projectRes != memberMissing || authored[strings.ToLower(entityQN+"."+name)] {
 			continue
 		}
 		out = append(out, fmt.Sprintf(
