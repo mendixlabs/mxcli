@@ -59,9 +59,9 @@ written project — the new backlog:
 |---|---|---|
 | f34 | `call microflow` leaving out a parameter | CE0115 arguments do not match the parameters |
 | f37 | XPath comparing an Integer attribute with a string | CE0161 |
-| f40 | an event handler whose microflow takes a String, not the entity | CE7247 parameter should be of type Sp.Item |
-| f41 | a `raise error` before-commit handler whose microflow returns nothing | CE7247 return type should be Boolean |
-| f46 | a Decimal attribute whose default is `'abc'` | CE7247 value must be empty or a number |
+| f40 | an event handler whose microflow takes a String, not the entity | CE7247 parameter should be of type Sp.Item | — now `check`: MDL120
+| f41 | a `raise error` before-commit handler whose microflow returns nothing | CE7247 return type should be Boolean | — now `check`: MDL120
+| f46 | a Decimal attribute whose default is `'abc'` | CE7247 value must be empty or a number | — now `check`: MDL121
 | f48 | `average` over a String attribute (only a deprecation warning) | CE0117 |
 
 Already refused by `check -p` (and mx agrees): f31, f32, f33, f35, f36, f38, f43, f44, f50;
