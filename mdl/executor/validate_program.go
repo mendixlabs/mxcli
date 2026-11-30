@@ -468,6 +468,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateIndexAttributeTypes(prog, project)...)
 	violations = append(violations, ValidateAutoNumberAssignments(prog, project)...)
 	violations = append(violations, ValidateReservedDocumentNames(prog)...)
+	// A page URL that is duplicated or starts with a slash (CE5600/CE0899), and
+	// a home page that takes a parameter (CE0529).
+	violations = append(violations, ValidatePageURLs(prog, project)...)
+	violations = append(violations, ValidateHomePageParameters(prog, project)...)
 	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
 	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).

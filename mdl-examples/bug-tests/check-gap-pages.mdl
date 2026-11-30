@@ -1,0 +1,24 @@
+-- check-gap f51-f57 (ako/mxcli#1258): the page forms MxBuild 11.16.1 builds
+-- clean. check -p reports the rejected twins (each measured, one project per
+-- case): a list view or data grid whose data source does not return a list
+-- (CE0551), a data view whose data source does not return an object (CE0552),
+-- `visible:` / `editable:` on a non-Boolean attribute (CE0117), a button argument
+-- of the wrong type (CE0117). The URL and home-page forms are in
+-- check-gap-pages.fail.mdl.
+mdl 1;
+create module PgOk;
+create persistent entity PgOk.Item (Name: String(100), Qty: Integer, Active: Boolean);
+create microflow PgOk.DSOne () returns PgOk.Item as $R begin $R = create PgOk.Item (); return $R; end;
+create microflow PgOk.DSAll () returns List of PgOk.Item as $R begin retrieve $R from PgOk.Item; return $R; end;
+create microflow PgOk.Act ($Amount: Decimal) begin log info node 'pg' 'acted'; end;
+
+create page PgOk.Home ( title: 'Home', layout: Atlas_Core.Atlas_Default, url: 'home' ) {
+  listview lv (datasource: microflow PgOk.DSAll) { dynamictext t (content: 'row') }
+};
+create page PgOk.Detail ( title: 'Detail', layout: Atlas_Core.Atlas_Default, url: 'detail' ) {
+  dataview dv (datasource: microflow PgOk.DSOne) {
+    textbox name (attribute: Name, visible: $currentObject/Active, editable: [$currentObject/Qty > 0])
+    actionbutton go (caption: 'Go', action: call microflow PgOk.Act(Amount = $currentObject/Qty))
+  }
+};
+create or modify navigation Responsive home page PgOk.Home login page PgOk.Detail;
