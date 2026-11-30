@@ -33,6 +33,27 @@ end if;
 
 **Important**: Always close with `end if` (not just `end`).
 
+**Caption a decision with a phrase, not its condition.** Studio Pro draws a
+decision's caption inside the diamond, and an `if` with no `@caption` is
+captioned with its whole condition, so `$Stints != empty and
+length($Stints/json) >= 2` wraps mid-token in a box sized for a few words, and
+repeats what the decision's Expression field already shows (ako/mxcli#2685).
+Write a short question or condition in plain words:
+
+```mdl
+@caption 'Has stints?'
+if $Stints != empty and length($Stints/json) >= 2 then
+  set $N = $N + 1;
+end if;
+```
+
+`check` reports an `if` whose condition uses `and`/`or` or is longer than 40
+characters and has no `@caption` (MDL-CAPTION01, info), and `mxcli lint`
+reports a stored decision captioned with such a condition (CONV012). A short
+single test (`$Count > 0`, `$Order/Status = Shop.Status.Open`) reads well as
+its own caption and needs none. `@caption ''` stores an empty caption on
+purpose and is not reported.
+
 ### Enumeration Comparisons
 
 **CRITICAL**: When comparing enumeration values, use the fully qualified enumeration value, NOT a string literal.

@@ -289,13 +289,18 @@ func init() {
 		Keywords: []string{
 			"if", "elsif", "else", "then", "end if",
 			"loop", "while", "break", "continue", "return",
-			"conditional", "branch", "iterate",
+			"conditional", "branch", "iterate", "decision caption", "caption",
 		},
 		Syntax: "IF condition THEN\n  ...\nELSIF condition THEN\n  ...\nELSE\n  ...\nEND IF;\n\nLOOP $Item IN $List BEGIN ... END LOOP;\nWHILE condition BEGIN ... END WHILE;\nRETURN $Value;\nRETURN empty;\n\n" +
 			"-- WHILE takes BEGIN and END WHILE like LOOP. Without the `mdl 1;` header both\n" +
 			"-- may still be left out, with a warning (MDL-V1-WHILE); under `mdl 1;` that\n" +
-			"-- is an error. `mxcli fmt --upgrade --header` inserts them.",
-		Example: "IF $Customer = empty THEN\n  LOG ERROR NODE 'Svc' 'Not found';\n  RETURN empty;\nELSIF $Customer/Active = false THEN\n  LOG WARNING 'Inactive customer';\nELSE\n  CHANGE $Customer (LastAccess = [%CurrentDateTime%]);\nEND IF;\n\nLOOP $Item IN $OrderLines BEGIN\n  COMMIT $Item;\nEND LOOP;",
+			"-- is an error. `mxcli fmt --upgrade --header` inserts them.\n\n" +
+			"-- A decision's caption is drawn inside its diamond. Without @caption an IF is\n" +
+			"-- captioned with its whole condition, which wraps mid-token; give a compound\n" +
+			"-- or long condition a short phrase: @caption 'Has stints?' before the IF.\n" +
+			"-- check reports a missing one as MDL-CAPTION01 (info); lint CONV012 finds\n" +
+			"-- stored decisions captioned with such a condition.",
+		Example: "@caption 'Customer missing?'\nIF $Customer = empty THEN\n  LOG ERROR NODE 'Svc' 'Not found';\n  RETURN empty;\nELSIF $Customer/Active = false THEN\n  LOG WARNING 'Inactive customer';\nELSE\n  CHANGE $Customer (LastAccess = [%CurrentDateTime%]);\nEND IF;\n\nLOOP $Item IN $OrderLines BEGIN\n  COMMIT $Item;\nEND LOOP;",
 		SeeAlso: []string{"microflow.variables", "microflow.error-handling", "microflow.splits"},
 	})
 

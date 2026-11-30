@@ -1967,6 +1967,7 @@ func (v *microflowValidator) checkCaseAnchors(s ast.MicroflowStatement, ann *ast
 // what was written, and warnings on a generated script are not read. (#884)
 func (v *microflowValidator) checkUnknownAnnotations(s ast.MicroflowStatement) {
 	v.checkLoopBodyCoordinates(s) // MDL-LOOP01, ako/mxcli#2583
+	v.checkDecisionCaption(s)     // MDL-CAPTION01, ako/mxcli#2685
 	ann := ast.StatementAnnotations(s)
 	if ann == nil {
 		return
