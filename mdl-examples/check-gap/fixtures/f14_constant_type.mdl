@@ -1,0 +1,2 @@
+mdl 1;
+create constant Sp.Max ( Type: integer, DefaultValue: 'abc' );

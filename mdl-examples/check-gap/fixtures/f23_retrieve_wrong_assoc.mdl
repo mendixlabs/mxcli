@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ord ( N: String(5) );
+create association Sp.Ord_Item from Sp.Ord to Sp.Item type reference;
+create microflow Sp.F23 ($I: Sp.Item) returns Boolean as $R begin retrieve $O from $I/Sp.Ord_Item; return true; end;

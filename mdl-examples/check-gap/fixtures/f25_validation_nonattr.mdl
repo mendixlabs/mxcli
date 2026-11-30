@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F25 ($I: Sp.Item) returns Boolean as $R begin validation feedback $I/Nope message 'x'; return true; end;

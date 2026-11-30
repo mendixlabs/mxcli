@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.CalcName ($I: Sp.Item) returns String as $R begin return 'x'; end;
+create persistent entity Sp.Calc ( Label: String(50) calculated by Sp.CalcName, Num: AutoNumber default 1 );
+create module role Sp.User;
+grant create, delete, read *, write * on entity Sp.Calc to Sp.User;

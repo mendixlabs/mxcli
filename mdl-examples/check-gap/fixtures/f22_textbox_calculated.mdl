@@ -1,0 +1,4 @@
+mdl 1;
+create microflow Sp.CalcLbl ($I: Sp.Lbl) returns String as $R begin return 'x'; end;
+create persistent entity Sp.Lbl ( Label: String(50) calculated by Sp.CalcLbl );
+create page Sp.P22 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $L: Sp.Lbl ) ) { dataview dv (datasource: $L) { textbox t (attribute: Label) } };
