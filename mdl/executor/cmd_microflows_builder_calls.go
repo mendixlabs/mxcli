@@ -1597,7 +1597,17 @@ func (fb *flowBuilder) declaringMemberRef(entityQN, memberName string) string {
 // in the generalization chain wins; failing that, an association the entity (or
 // an ancestor) owns is stored as one. Neither keeps the old attribute spelling,
 // which mxbuild names.
-func (fb *flowBuilder) bareFeedbackMember(entityQN, memberName string) (attributeName, associationName string) {
+func (fb *flowBuilder) bareFeedbackMember(variable, entityQN, memberName string) (attributeName, associationName string) {
+	// A name the entity provably does not have was written as
+	// `<entity>.<name>` anyway: CE1613 at build time (check-gap f25, measured
+	// on 11.16.1). The verdict and message are check --references' own; the
+	// refusal fails the write, so the spelling returned below is never stored.
+	if entityQN != "" && fb.backend != nil {
+		if res, _ := flowMemberVerdict(fb.backend, entityQN, memberName, true); res == memberMissing {
+			fb.addError("%s", missingMemberRefusal(feedbackMemberWhere(variable, memberName), entityQN, memberName,
+				nearMembersFor(fb.backend, entityQN)))
+		}
+	}
 	if entityQN != "" && fb.backend != nil {
 		if _, ok := DeclaringMemberRef(fb.backend, entityQN, memberName); !ok {
 			if ref, ok := DeclaringAssociationRef(fb.backend, entityQN, memberName); ok {
@@ -1657,7 +1667,7 @@ func (fb *flowBuilder) addValidationFeedbackAction(s *ast.ValidationFeedbackStmt
 			case 0:
 				// Single bare segment: an attribute, or an association the
 				// entity owns (#1322) — the dot count cannot tell them apart.
-				attributeName, associationName = fb.bareFeedbackMember(entityQName, segs[0].Name)
+				attributeName, associationName = fb.bareFeedbackMember(s.AttributePath.Variable, entityQName, segs[0].Name)
 			case 1:
 				// Qualified association names use Module.Association.
 				associationName = segs[0].Name

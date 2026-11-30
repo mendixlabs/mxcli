@@ -134,6 +134,8 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		}
 	}
 	switch s := st.(type) {
+	case *ast.ValidationFeedbackStmt:
+		report(r.feedbackMember(s, vars))
 	case *ast.RetrieveStmt:
 		report(r.bareRetrieveAssociation(s, vars))
 	case *ast.ListOperationStmt:
@@ -151,6 +153,25 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		}
 	}
 	return out
+}
+
+// feedbackMember judges a validation feedback's target when it is one bare
+// name — an attribute or an association of the entity or anything it extends,
+// or a system date its root stores (measured clean on 11.16.1); anything else
+// is CE1613. A qualified or multi-step target is not judged here.
+func (r *flowMemberRefs) feedbackMember(s *ast.ValidationFeedbackStmt, vars map[string]string) string {
+	if s.AttributePath == nil {
+		return ""
+	}
+	steps := expressionPathSteps(s.AttributePath)
+	entityQN := vars[strings.TrimPrefix(s.AttributePath.Variable, "$")]
+	if len(steps) != 1 || strings.Contains(steps[0], ".") || entityQN == "" {
+		return ""
+	}
+	if res, _ := r.member(entityQN, steps[0], true); res != memberMissing {
+		return ""
+	}
+	return missingMemberRefusal(feedbackMemberWhere(s.AttributePath.Variable, steps[0]), entityQN, steps[0], r.nearMembers(entityQN))
 }
 
 type listOpMember struct{ verb, name string }
