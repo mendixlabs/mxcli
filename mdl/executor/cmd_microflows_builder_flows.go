@@ -425,10 +425,17 @@ func (fb *flowBuilder) settleBranchFlow(originID, destinationID model.ID, stmt a
 	})
 }
 
-func (fb *flowBuilder) addPendingErrorHandlerFlowForStatement(originID, destinationID model.ID, stmt ast.MicroflowStatement, futureReferencesSkipVar ...bool) {
-	futureReferences := len(futureReferencesSkipVar) > 0 && futureReferencesSkipVar[0]
+// addPendingErrorHandlerFlowForStatement settles the pending rejoins on the
+// flow from originID into stmt. rest is the statements after stmt: a handler
+// is deferred past them only while one reads ITS OWN skip variable. The
+// look-ahead was computed once, for the active handler's variable, and applied
+// to every queued one, so the handler of `$A = call …` rejoined after a later
+// `$B = call …` whose result was read further down, skipping that call on its
+// error path (CE0108, ako/mxcli#2708). settleBranchFlow already did this per
+// handler.
+func (fb *flowBuilder) addPendingErrorHandlerFlowForStatement(originID, destinationID model.ID, stmt ast.MicroflowStatement, rest []ast.MicroflowStatement) {
 	fb.rewritePendingErrorHandlers(func(state pendingErrorHandlerState) pendingErrorHandlerState {
-		return fb.addPendingErrorHandlerFlowForState(state, originID, destinationID, stmt, futureReferences)
+		return fb.addPendingErrorHandlerFlowForState(state, originID, destinationID, stmt, statementsReferenceVar(rest, state.skipVar))
 	})
 }
 
