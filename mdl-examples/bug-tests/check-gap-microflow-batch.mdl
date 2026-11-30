@@ -1,0 +1,36 @@
+mdl 1;
+-- CONTROL for check-gap-microflow-batch.fail.mdl: the same statements on the kinds they
+-- take, which MxBuild 11.16.1 builds clean.
+create persistent entity MyFirstModule.CmOkItem ( Name: String(50), Amount: Decimal );
+create persistent entity MyFirstModule.CmOkSub extends MyFirstModule.CmOkItem ( Y: String(5) );
+create page MyFirstModule.CmOkItemPage ( title: 'i', layout: Atlas_Core.Atlas_Default, params: ( $Item: MyFirstModule.CmOkItem ) ) {
+  dataview dv (datasource: $Item) { textbox t (attribute: Name) }
+};
+
+create microflow MyFirstModule.CmOkHeadOfList ($L: list of MyFirstModule.CmOkItem) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  $H = head $L;
+  @position(600, 200)
+  $C = count $L;
+  return true;
+end;
+
+create microflow MyFirstModule.CmOkDeleteObject ($I: MyFirstModule.CmOkItem) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  delete $I;
+  return true;
+end;
+
+create microflow MyFirstModule.CmOkCompareDate ($D: DateTime) returns Boolean as $R begin
+  @start(100, 200)
+  return $D > [%BeginOfCurrentDay%];
+end;
+
+create microflow MyFirstModule.CmOkShowSub ($S: MyFirstModule.CmOkSub) returns Boolean as $R begin
+  @start(100, 200)
+  @position(400, 200)
+  show page MyFirstModule.CmOkItemPage(Item = $S);
+  return true;
+end;

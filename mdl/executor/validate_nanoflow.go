@@ -50,6 +50,8 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	v.seedPrimitiveKinds(stmt.Parameters, stmt.Body)
 	v.checkDuplicateVariableNames(v.params, stmt.Body)
 	v.checkListOperandKinds(stmt.Body)
+	v.checkObjectUsedAsList(stmt.Parameters, stmt.Body)
+	v.checkPrimitiveObjectAction(stmt.Body)
 	v.checkEnumSplitDuplicateValues(stmt.Body)
 	// A nanoflow's show message has the same ShowMessageType (mendixlabs/mxcli#1280).
 	v.checkShowMessageType(stmt.Body)
