@@ -36,6 +36,9 @@ type scriptContext struct {
 	// association endpoint check from refusing what exec will find (#555).
 	indirectEntities      map[string]bool
 	externalEntityModules map[string]bool
+	// externalEntities are the external entities the script creates one by one,
+	// with the service each comes from (CE6612 on add attribute, #2477).
+	externalEntities map[string]string
 	// indirectDocs is the same for every document kind ("microflow:M.Name"),
 	// and renamedModules the names a rename module gives, so the statement
 	// target check does not refuse what an earlier statement provides
@@ -171,6 +174,7 @@ func newScriptContext() *scriptContext {
 
 		indirectEntities:      make(map[string]bool),
 		externalEntityModules: make(map[string]bool),
+		externalEntities:      make(map[string]string),
 		microflows:            make(map[string]bool),
 		nanoflows:             make(map[string]bool),
 		pages:                 make(map[string]bool),
@@ -326,6 +330,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateExternalEntityStmt:
 		if s.Name.Module != "" {
 			sc.entities[s.Name.String()] = true
+			sc.externalEntities[s.Name.String()] = s.ServiceRef.String()
 		}
 	case *ast.CreateExternalEntitiesStmt:
 		target := s.TargetModule
@@ -2569,6 +2574,11 @@ func documentVariables(stmt ast.Statement) []ast.PageVariable {
 // the script (re)creates as anything else is judged by that statement instead.
 func validateViewEntityAttributeSet(ctx *ExecContext, s *ast.AlterEntityStmt, sc *scriptContext) error {
 	qn := s.Name.String()
+	// An external entity the script creates: exec sees it once the create has
+	// run and refuses the attribute, so check must too (#2477).
+	if svc, ok := sc.externalEntities[qn]; ok && s.Operation == ast.AlterEntityAddAttribute && s.Attribute != nil {
+		return externalEntityAddAttributeRefusal(qn, s.Name.Name, svc, s.Attribute.Name)
+	}
 	isView := sc.viewEntities[qn]
 	if !isView && !sc.entities[qn] && s.Name.Module != "" && ctx.Connected() {
 		if ent, err := findEntity(ctx, s.Name.Module, s.Name.Name); err == nil {

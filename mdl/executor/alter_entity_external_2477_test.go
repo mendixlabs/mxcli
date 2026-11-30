@@ -86,3 +86,26 @@ func TestAlterEntity_AddAttributeOnLocalEntityStillWorks_2477(t *testing.T) {
 		t.Errorf("check refused a local entity: %v", err)
 	}
 }
+
+// An external entity the SCRIPT creates was not judged: check skipped every
+// entity in sc.entities, so `create external entity … ; alter entity … add
+// attribute …` passed check while exec — which sees the entity once the create
+// has run — refused it with the CE6612 message.
+func TestAlterEntity_RefusesAddAttributeOnScriptExternalEntity_2477(t *testing.T) {
+	ctx, _ := externalAlterTestCtx(t)
+	sc := newScriptContext()
+	sc.collectSingle(&ast.CreateExternalEntityStmt{
+		Name:       ast.QualifiedName{Module: "Shop", Name: "Invoice"},
+		ServiceRef: ast.QualifiedName{Module: "Shop", Name: "Sales"},
+	})
+	err := validateWithContext(ctx, addAttr2477("Invoice"), sc)
+	if err == nil || !strings.Contains(err.Error(), "CE6612") || !strings.Contains(err.Error(), "Shop.Sales") {
+		t.Errorf("check: %v, want the CE6612 refusal naming Shop.Sales", err)
+	}
+	// Control: a local entity the script creates is still accepted.
+	sc2 := newScriptContext()
+	sc2.collectSingle(&ast.CreateEntityStmt{Name: ast.QualifiedName{Module: "Shop", Name: "Draft"}})
+	if err := validateWithContext(ctx, addAttr2477("Draft"), sc2); err != nil {
+		t.Errorf("check refused a script-created local entity: %v", err)
+	}
+}
