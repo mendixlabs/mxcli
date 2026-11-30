@@ -208,10 +208,52 @@ func LoadCoveredAs(path string) (map[string]string, error) {
 	return out, sc.Err()
 }
 
+// Settled is a code measured as one mxcli need not check, and why.
+type Settled struct {
+	Reason   string `json:"reason"`
+	Evidence string `json:"evidence"`
+}
+
+// settledReasons are the verdicts settled.tsv may give a code:
+//
+//	unreachable     MDL cannot produce it (a measurement says so)
+//	exec-refuses    exec already refuses the statement, so mx check never sees it
+//	writer-handles  the writer now writes what the build wants; the old record was a writer bug
+var settledReasons = map[string]bool{"unreachable": true, "exec-refuses": true, "writer-handles": true}
+
+// LoadSettled reads the codes measured as ones mxcli need not check. Lines are
+// `CODE<TAB>reason<TAB>evidence`; blank lines and #-comments are skipped. The
+// evidence is required: a code is settled by a measurement, not an opinion.
+func LoadSettled(path string) (map[string]Settled, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return map[string]Settled{}, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	out := map[string]Settled{}
+	sc := bufio.NewScanner(f)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cols := strings.Split(line, "\t")
+		if len(cols) < 3 || !exactCodeRE.MatchString(cols[0]) || !settledReasons[strings.TrimSpace(cols[1])] || strings.TrimSpace(cols[2]) == "" {
+			return nil, fmt.Errorf("%s:%d: want `CODE<TAB>unreachable|exec-refuses|writer-handles<TAB>evidence`, got %q", path, n, line)
+		}
+		out[cols[0]] = Settled{Reason: strings.TrimSpace(cols[1]), Evidence: strings.TrimSpace(cols[2])}
+	}
+	return out, sc.Err()
+}
+
 // Status of a catalog code.
 const (
 	StatusNamed     = "named"      // a message string or lint rule of mxcli names it
 	StatusCoveredAs = "covered-as" // covered under another name (covered-as.tsv)
+	StatusSettled   = "settled"    // measured as one mxcli need not check (settled.tsv)
 	StatusNotNamed  = "not-named"
 )
 
@@ -228,6 +270,7 @@ type Report struct {
 	ByPrefix      map[string]int    `json:"byPrefix"`
 	Named         int               `json:"named"`
 	CoveredAs     int               `json:"coveredAs"`
+	Settled       int               `json:"settled"`
 	NotNamed      int               `json:"notNamed"`
 	NamedNotIn    []string          `json:"namedButNotInCatalog,omitempty"`
 	FindingFiles  int               `json:"findingFiles"`
@@ -240,7 +283,7 @@ type Report struct {
 
 // Build classifies every catalog code and ranks the field-observed gaps by how many
 // finding records name them (ties broken by code, so the order is stable).
-func Build(catalog []string, named map[string][]string, coveredAs map[string]string, findings map[string]int, findingFiles int, version string) *Report {
+func Build(catalog []string, named map[string][]string, coveredAs map[string]string, settled map[string]Settled, findings map[string]int, findingFiles int, version string) *Report {
 	r := &Report{
 		Version:       version,
 		Catalog:       len(catalog),
@@ -261,6 +304,9 @@ func Build(catalog []string, named map[string][]string, coveredAs map[string]str
 		case coveredAs[c] != "":
 			r.Status[c] = StatusCoveredAs
 			r.CoveredAs++
+		case settled[c].Reason != "":
+			r.Status[c] = StatusSettled
+			r.Settled++
 		default:
 			r.Status[c] = StatusNotNamed
 			r.NotNamed++
