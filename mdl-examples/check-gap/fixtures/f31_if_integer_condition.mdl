@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F31 ($I: Sp.Item) returns Boolean as $R begin if $I/Qty then return true; else return false; end if; end;

@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Other ( Label: String(50) );
+create page Sp.P43 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dataview dv (datasource: $I) { textbox t (attribute: Label) } };

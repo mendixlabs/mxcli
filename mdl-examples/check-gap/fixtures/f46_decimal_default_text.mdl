@@ -1,0 +1,2 @@
+mdl 1;
+create persistent entity Sp.Def ( Price: Decimal default 'abc' );

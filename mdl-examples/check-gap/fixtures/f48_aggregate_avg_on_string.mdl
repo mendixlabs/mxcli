@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F48 () returns Decimal as $R begin retrieve $L from Sp.Item; $R = average $L of Name; return $R; end;

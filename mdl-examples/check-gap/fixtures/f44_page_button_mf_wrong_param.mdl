@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.Act ($T: String) begin log info node 'x' $T; end;
+create page Sp.P44 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dataview dv (datasource: $I) { actionbutton b (caption: 'Go', action: call microflow Sp.Act) } };
