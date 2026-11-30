@@ -1476,6 +1476,25 @@ func (pb *pageBuilder) generalizationOf(entityQN string) string {
 	return gen
 }
 
+// entitiesRelated reports whether a and b are one entity or one generalizes the
+// other, through any number of levels of the loaded domain models.
+func (pb *pageBuilder) entitiesRelated(a, b string) bool {
+	if a == b {
+		return true
+	}
+	descends := func(from, to string) bool {
+		seen := map[string]bool{}
+		for e := pb.generalizationOf(from); e != "" && !seen[e]; e = pb.generalizationOf(e) {
+			if e == to {
+				return true
+			}
+			seen[e] = true
+		}
+		return false
+	}
+	return descends(a, b) || descends(b, a)
+}
+
 // entityGeneralization returns an entity's EXTENDS target, and whether the
 // entity is in the loaded domain models at all — which generalizationOf's ""
 // cannot tell apart from "extends nothing". The System module is not loaded.
