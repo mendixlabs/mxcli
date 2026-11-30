@@ -62,10 +62,13 @@ create constant CoTest.EnableDebugLogging
 
 /**
  * Level 1.7: Create a DateTime constant
- * DateTime constants for default timestamps.
+ * DateTime constants for default timestamps. The default is a literal
+ * yyyy-mm-ddThh:mm:ss: MxBuild 11.16.1 refuses a token such as
+ * '[%BeginOfCurrentDay%]', a date alone, a Z or milliseconds with CE0047
+ * "Invalid Date and time value" (MDL113).
  */
 create constant CoTest.LaunchDate
-( Type: datetime, DefaultValue: '[%BeginOfCurrentDay%]' );
+( Type: datetime, DefaultValue: '2025-01-01T00:00:00' );
 
 -- MARK: - Show Constants
 
