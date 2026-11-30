@@ -43,7 +43,7 @@ the current backlog. `f10`, `f15`, `f17`, `f20`, `f21` and `f23` build clean (no
 | f16 | `show page` passing an object of another entity to the page parameter | CE0117 |
 | f18 | an index on a `String(unlimited)` attribute | CE0085 |
 | f24 | `change` setting an AutoNumber attribute | CE0852 |
-| f25 | `validation feedback` on an attribute the entity does not have | CE1613 |
+| f25 | `validation feedback` on an attribute the entity does not have | CE1613 | — now `check --references` and `exec`
 | f26 | comparing a DateTime attribute with a string literal | CE0117 |
 | f28 | `head()` of an object, not a list | CE0097 |
 | f29 | `delete` of a String variable | CE0041 |
