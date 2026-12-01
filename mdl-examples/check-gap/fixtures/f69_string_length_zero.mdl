@@ -1,0 +1,2 @@
+mdl 1;
+create persistent entity Sp.Z ( S: String(0) );

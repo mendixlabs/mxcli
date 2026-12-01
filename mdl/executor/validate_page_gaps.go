@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package executor
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/backend"
+	"github.com/mendixlabs/mxcli/mdl/linter"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
+)
+
+// The page batch of the third check-gap parity sweep (mdl-examples/check-gap
+// f51 f52 f53 f54 f56 f57): each passed check -p and exec, and MxBuild 11.16.1
+// rejected the project. Every rule below is measured there, one project per
+// case; a shape not measured is not judged.
+
+const (
+	pageURLRule           = "MDL122"
+	homePageParameterRule = "MDL123"
+)
+
+// ---------------------------------------------------------------------------
+// A data source's return shape (f52, f53).
+//
+//	list view, data grid   a microflow returning an object, a String or nothing:
+//	                       CE0551 "Microflow 'X' does not return a list." (an
+//	                       object of the right entity adds CE5012)
+//	data view              a microflow returning a list, a String or nothing:
+//	                       CE0552 "Microflow 'X' does not return an object."
+//
+// A gallery and the other list widgets are not measured, and not judged.
+func (v *attributeScopeValidator) checkDataSourceShape(w *ast.WidgetV3) {
+	ds := w.GetDataSource()
+	if ds == nil || (ds.Type != "microflow" && ds.Type != "nanoflow") {
+		return
+	}
+	sig := v.sigs[strings.ToLower(ds.Reference)]
+	if sig == nil || sig.ReturnShape == "" {
+		return
+	}
+	var want, code, msg string
+	switch strings.ToLower(w.Type) {
+	case "listview", "datagrid":
+		want, code, msg = "list", "CE0551", "does not return a list."
+	case "dataview":
+		want, code, msg = "object", "CE0552", "does not return an object."
+	default:
+		return
+	}
+	if sig.ReturnShape == want {
+		return
+	}
+	got := "nothing"
+	switch sig.ReturnShape {
+	case "list":
+		got = "a list"
+	case "object", "value":
+		got = sig.ReturnName
+	}
+	article := map[string]string{"list": "a list", "object": "an object"}[want]
+	v.errs = append(v.errs, fmt.Sprintf(
+		"%s `%s`: its %s data source %s returns %s, not %s — mxbuild reports %s \"%s '%s' %s\"",
+		w.Type, w.Name, ds.Type, ds.Reference, got, article, code, titleCase(ds.Type), shortName(ds.Reference), msg))
+}
+
+// ---------------------------------------------------------------------------
+// A visibility or editability condition that is not a Boolean (f51).
+//
+// Measured: `visible: $currentObject/Name` (String), `/C` (an enumeration) and
+// `/Qty` (Integer), and `editable: [$currentObject/Qty]`, are each CE0117
+// "Error(s) in expression."; `visible: $currentObject/B` (Boolean) and
+// `$currentObject/Qty > 1` build. Only a condition that is a single attribute
+// is judged.
+func (v *attributeScopeValidator) checkBooleanConditions(w *ast.WidgetV3, enclosing dataContext) {
+	for _, kv := range widgetExpressionTexts(w) {
+		key := kv[0]
+		if key != "VisibleIf" && key != "EditableIf" && key != "Editable" {
+			continue
+		}
+		e, ok := visitor.ParseExpressionText(kv[1])
+		if !ok {
+			continue
+		}
+		p, ok := unwrapExpr(e).(*ast.AttributePathExpr)
+		if !ok {
+			continue
+		}
+		kind := v.pathKind(p, enclosing)
+		if kind == "" || kind == "Boolean" {
+			continue
+		}
+		prop := "visible"
+		if key != "VisibleIf" {
+			prop = "editable"
+		}
+		v.errs = append(v.errs, fmt.Sprintf(
+			"%s `%s`: %s: %s is %s, not a Boolean — a condition must be true or false; mxbuild reports CE0117 "+
+				"\"Error(s) in expression.\" Compare it, such as `%s != empty` or `%s = …`",
+			w.Type, w.Name, prop, strings.TrimSpace(kv[1]), kind, strings.TrimSpace(kv[1]), strings.TrimSpace(kv[1])))
+	}
+}
+
+// ---------------------------------------------------------------------------
+// A widget action's argument of the wrong type (f54).
+//
+// Measured, a button calling a microflow: a Decimal attribute to an Integer
+// parameter, an Integer attribute to a String parameter and 'abc' to an Integer
+// parameter are each CE0117; an Integer attribute to a Decimal parameter builds.
+// That is the call-argument matrix: Integer and Long pass into each other and
+// widen into Decimal, every other primitive mismatch is rejected. Only an
+// argument that is a literal or a single attribute is judged.
+func (v *attributeScopeValidator) checkActionArgTypes(w *ast.WidgetV3, enclosing, row dataContext) {
+	for _, na := range widgetActions(w) {
+		sig := v.sigs[strings.ToLower(na.Action.Target)]
+		if sig == nil {
+			continue
+		}
+		judgedIn := enclosing
+		if isRowAction(w, na.Property) {
+			judgedIn = row
+		}
+		for _, a := range na.Action.Args {
+			var p *flowParam
+			for i := range sig.Params {
+				if strings.EqualFold(sig.Params[i].Name, a.Name) {
+					p = &sig.Params[i]
+				}
+			}
+			text, ok := a.Value.(string)
+			if p == nil || p.Kind == "" || !ok {
+				continue
+			}
+			e, ok := visitor.ParseExpressionText(text)
+			if !ok {
+				continue
+			}
+			got := v.argKind(unwrapExpr(e), judgedIn)
+			if got == "" || primitiveArgAccepted(p.Kind, got) {
+				continue
+			}
+			v.errs = append(v.errs, fmt.Sprintf(
+				"%s `%s`: %s %s passes %s to $%s, %s — Mendix converts only from Integer or Long to Decimal "+
+					"(and between Integer and Long); mxbuild reports CE0117 \"Error(s) in expression.\"",
+				w.Type, w.Name, na.Property, na.Action.Target, withAn(got), p.Name, withAn(p.Kind)))
+		}
+	}
+}
+
+// argKind is a primitive argument's type: a literal's, or a single attribute's.
+func (v *attributeScopeValidator) argKind(e ast.Expression, ctx dataContext) string {
+	switch x := e.(type) {
+	case *ast.LiteralExpr:
+		switch x.Kind {
+		case ast.LiteralString:
+			return "String"
+		case ast.LiteralInteger:
+			return "Integer"
+		case ast.LiteralDecimal:
+			return "Decimal"
+		case ast.LiteralBoolean:
+			return "Boolean"
+		}
+	case *ast.AttributePathExpr:
+		return primitiveParamKind(v.pathKind(x, ctx))
+	}
+	return ""
+}
+
+// pathKind is the type of a one-step `$currentObject/Attr` or `$param/Attr`, as
+// the member type index spells it, or "" when it cannot be read.
+func (v *attributeScopeValidator) pathKind(p *ast.AttributePathExpr, ctx dataContext) string {
+	steps := expressionPathSteps(p)
+	if len(steps) != 1 || strings.Contains(steps[0], ".") {
+		return ""
+	}
+	name := strings.TrimPrefix(p.Variable, "$")
+	entity := ""
+	if strings.EqualFold(name, "currentObject") {
+		if !ctx.unresolved && len(ctx.entities) > 0 {
+			entity = ctx.entities[len(ctx.entities)-1]
+		}
+	} else {
+		entity = v.paramEntity(name)
+	}
+	if entity == "" {
+		return ""
+	}
+	_, a, found, known := v.types.lookup(entity, steps[0])
+	if !found || !known {
+		return ""
+	}
+	return a.kind
+}
+
+// primitiveArgAccepted is the measured call-argument matrix.
+func primitiveArgAccepted(param, arg string) bool {
+	if param == arg {
+		return true
+	}
+	whole := func(k string) bool { return k == "Integer" || k == "Long" }
+	switch {
+	case whole(param) && whole(arg):
+		return true
+	case param == "Decimal" && whole(arg):
+		return true
+	}
+	return false
+}
+
+func unwrapExpr(e ast.Expression) ast.Expression {
+	for {
+		switch x := e.(type) {
+		case *ast.SourceExpr:
+			e = x.Expression
+		case *ast.ParenExpr:
+			e = x.Inner
+		default:
+			return e
+		}
+	}
+}
+
+func withAn(kind string) string {
+	if kind != "" && strings.ContainsAny(kind[:1], "AEIOU") {
+		return "an " + kind
+	}
+	return "a " + kind
+}
+
+func titleCase(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// ---------------------------------------------------------------------------
+// MDL122 — a page URL the build rejects (f56).
+//
+//	two pages with the URL 'same'   CE5600 "The URL 'same' of page 'A' is
+//	                                conflicting with the URL 'same' of page 'B'."
+//	a URL starting with '/'         CE0899 "The URL not must start with a slash."
+//	'same' and 'Same'               clean: the comparison is case-sensitive
+//
+// The script's pages are compared with each other and with the project's.
+func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
+	if prog == nil {
+		return nil
+	}
+	type scripted struct {
+		name ast.QualifiedName
+		url  string
+	}
+	// A page the script defines twice (create, then create or modify) is one
+	// page: its last definition's URL is the one that stands.
+	var pages []scripted
+	scriptNames := map[string]bool{}
+	index := map[string]int{}
+	for _, stmt := range prog.Statements {
+		s, ok := stmt.(*ast.CreatePageStmtV3)
+		if !ok {
+			continue
+		}
+		key := strings.ToLower(s.Name.String())
+		scriptNames[key] = true
+		if i, seen := index[key]; seen {
+			pages[i].url = s.URL
+			continue
+		}
+		index[key] = len(pages)
+		pages = append(pages, scripted{s.Name, s.URL})
+	}
+	kept := pages[:0]
+	for _, p := range pages {
+		if strings.TrimSpace(p.url) != "" {
+			kept = append(kept, p)
+		}
+	}
+	pages = kept
+	if len(pages) == 0 {
+		return nil
+	}
+	var out []linter.Violation
+	report := func(p scripted, msg, fix string) {
+		out = append(out, linter.Violation{
+			RuleID: pageURLRule, Severity: linter.SeverityError,
+			Location:   linter.Location{Module: p.name.Module, DocumentType: "page", DocumentName: p.name.Name},
+			Message:    fmt.Sprintf("page %s: %s", p.name, msg),
+			Suggestion: fix,
+		})
+	}
+	owner := map[string]string{} // URL -> the page that has it
+	for _, p := range pages {
+		if strings.HasPrefix(p.url, "/") {
+			report(p, fmt.Sprintf("the URL '%s' starts with a slash — mxbuild reports CE0899 \"The URL not must start with a slash.\"", p.url),
+				fmt.Sprintf("Write `url: '%s'`: Mendix adds the /p/ prefix itself.", strings.TrimLeft(p.url, "/")))
+		}
+		if other, dup := owner[p.url]; dup {
+			report(p, fmt.Sprintf("the URL '%s' is also %s's — mxbuild reports CE5600 \"The URL '%s' … is conflicting with the URL '%s' of page …\"",
+				p.url, other, p.url, p.url), "Give each page its own URL.")
+			continue
+		}
+		owner[p.url] = p.name.String()
+	}
+	if open == nil {
+		return out
+	}
+	b := open()
+	if b == nil {
+		return out
+	}
+	h, err := NewContainerHierarchyFromBackend(b)
+	if err != nil || h == nil {
+		return out
+	}
+	stored, err := b.ListPages()
+	if err != nil {
+		return out
+	}
+	for _, sp := range stored {
+		if sp == nil || sp.URL == "" {
+			continue
+		}
+		qn := h.GetQualifiedName(sp.ContainerID, sp.Name)
+		if qn == "" || scriptNames[strings.ToLower(qn)] {
+			continue // the script rewrites it
+		}
+		for _, p := range pages {
+			if p.url == sp.URL {
+				report(p, fmt.Sprintf("the URL '%s' is also %s's, in the project — mxbuild reports CE5600 \"The URL '%s' … is conflicting …\"",
+					p.url, qn, p.url), "Give each page its own URL.")
+			}
+		}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// MDL123 — a home page that takes a parameter (f57).
+//
+//	home page P (P has a parameter)              CE0529 "The selected page 'P'
+//	home page P for Administrator (the same)     contains a required parameter
+//	                                             and can not be used as home page."
+//	login page P (the same page)                 clean
+//
+// A page's parameters come from the script, then the project.
+func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
+	if prog == nil {
+		return nil
+	}
+	var homes []ast.NavHomePageDef
+	for _, stmt := range prog.Statements {
+		if s, ok := stmt.(*ast.CreateNavigationStmt); ok {
+			for _, h := range s.HomePages {
+				if h.IsPage && h.Target.Name != "" {
+					homes = append(homes, h)
+				}
+			}
+		}
+	}
+	if len(homes) == 0 {
+		return nil
+	}
+	params := map[string]map[string]string{}
+	for _, stmt := range prog.Statements {
+		if s, ok := stmt.(*ast.CreatePageStmtV3); ok {
+			ps := map[string]string{}
+			for _, p := range s.Parameters {
+				ps[p.Name] = p.EntityType.String()
+			}
+			params[strings.ToLower(s.Name.String())] = ps
+		}
+	}
+	loaded := false
+	var out []linter.Violation
+	for _, h := range homes {
+		key := strings.ToLower(h.Target.String())
+		ps, ok := params[key]
+		if !ok && !loaded && open != nil {
+			loaded = true
+			loadProjectPageParams(open(), params)
+			ps, ok = params[key]
+		}
+		if !ok || len(ps) == 0 {
+			continue
+		}
+		who := "the home page"
+		if h.ForRole != nil {
+			who = "the home page for " + h.ForRole.String()
+		}
+		names := make([]string, 0, len(ps))
+		for n := range ps {
+			names = append(names, "$"+n)
+		}
+		out = append(out, linter.Violation{
+			RuleID: homePageParameterRule, Severity: linter.SeverityError,
+			Location: linter.Location{Module: h.Target.Module, DocumentType: "page", DocumentName: h.Target.Name},
+			Message: fmt.Sprintf("%s is %s, which takes %s — a home page is opened with nothing to pass it; mxbuild reports "+
+				"CE0529 \"The selected page '%s' contains a required parameter and can not be used as home page.\"",
+				who, h.Target, strings.Join(names, ", "), h.Target.Name),
+			Suggestion: "Point the home page at a page without parameters, or at a microflow that opens this one with its object.",
+		})
+	}
+	return out
+}

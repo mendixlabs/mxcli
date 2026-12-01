@@ -73,9 +73,14 @@ create or modify page MyFirstModule.Issue970Writers
     }
   };
 
--- navigation and menu-document captions are creations, not edits
+-- navigation and menu-document captions are creations, not edits. The home
+-- page takes no parameter: one that does is CE0529 (MDL123).
+create or modify page MyFirstModule.Issue970Home
+  ( Title: 'Startpagina', Layout: Atlas_Core.Atlas_Default )
+  { DYNAMICTEXT welkom (Content: 'Welkom') };
+
 create or modify navigation Responsive
-  home page MyFirstModule.Issue970Writers
+  home page MyFirstModule.Issue970Home
   { menu item 'Startpagina' ( OnClick: show page MyFirstModule.Issue970Writers ) };
 
 create or modify menu MyFirstModule.Issue970Menu {

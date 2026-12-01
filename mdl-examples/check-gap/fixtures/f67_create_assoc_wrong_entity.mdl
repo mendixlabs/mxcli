@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create association Sp.Item_Other from Sp.Item to Sp.Other;
+create microflow Sp.F67 ($I: Sp.Item) begin $x = create Sp.Item (Item_Other = $I); end;

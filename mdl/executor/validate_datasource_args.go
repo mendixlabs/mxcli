@@ -108,6 +108,9 @@ type flowParam struct {
 	Entity string // entity qualified name, "" when unknown or not an object
 	Object bool   // takes an object or a list of objects
 	List   bool   // takes a list (Object is then true too)
+	// Kind is a primitive parameter's type as MDL spells it ("String",
+	// "Integer", …), "" for an object, a list or a type not read here.
+	Kind string
 }
 
 // flowSignature is a flow's parameters plus the entity it returns — the return
@@ -123,6 +126,12 @@ type flowSignature struct {
 	// after-startup check has to tell them apart (CE0142). TypeVoid where the
 	// flow declares no return at all.
 	ReturnKind ast.DataTypeKind
+	// ReturnShape is what the flow returns, as a data source sees it: "list",
+	// "object", "none" (nothing), "value" (a primitive), or "" when unknown.
+	ReturnShape string
+	// ReturnName is the return type as a message names it ("String",
+	// "M.Entity", …), "" for nothing or unknown.
+	ReturnName string
 }
 
 // paramNames returns the parameter names in declaration order, which is what the
@@ -657,19 +666,48 @@ func buildFlowSignatures(ctx *ExecContext) map[string]*flowSignature {
 
 func sdkFlowSignature(params []*microflows.MicroflowParameter, ret microflows.DataType) *flowSignature {
 	sig := &flowSignature{Returns: sdkDataTypeEntity(ret)}
+	switch {
+	case ret == nil:
+	case isSDKListType(ret):
+		sig.ReturnShape, sig.ReturnName = "list", "List of "+sig.Returns
+	case sig.Returns != "":
+		sig.ReturnShape, sig.ReturnName = "object", sig.Returns
+	default:
+		switch n := ret.GetTypeName(); n {
+		case "", "Void":
+			sig.ReturnShape = "none"
+		default:
+			sig.ReturnShape, sig.ReturnName = "value", n
+		}
+	}
 	for _, p := range params {
 		if p == nil {
 			continue
 		}
 		entity := sdkDataTypeEntity(p.Type)
+		kind := ""
+		if entity == "" && p.Type != nil {
+			kind = primitiveParamKind(p.Type.GetTypeName())
+		}
 		sig.Params = append(sig.Params, flowParam{
 			Name:   p.Name,
 			Entity: entity,
 			Object: entity != "",
 			List:   isSDKListType(p.Type),
+			Kind:   kind,
 		})
 	}
 	return sig
+}
+
+// primitiveParamKind is a primitive type name as MDL spells it, or "" for any
+// other type.
+func primitiveParamKind(n string) string {
+	switch n {
+	case "String", "Integer", "Long", "Decimal", "Boolean", "DateTime":
+		return n
+	}
+	return ""
 }
 
 func isSDKListType(dt microflows.DataType) bool {
@@ -699,18 +737,32 @@ func sdkDataTypeEntity(dt microflows.DataType) string {
 // astFlowSignature builds a signature from a CREATE MICROFLOW / CREATE NANOFLOW
 // statement, for a flow this script has not written yet.
 func astFlowSignature(params []ast.MicroflowParam, ret *ast.MicroflowReturnType) *flowSignature {
-	sig := &flowSignature{ReturnKind: ast.TypeVoid}
+	sig := &flowSignature{ReturnKind: ast.TypeVoid, ReturnShape: "none"}
 	if ret != nil {
 		sig.Returns = astDataTypeEntity(ret.Type)
 		sig.ReturnKind = ret.Type.Kind
+		switch {
+		case ret.Type.Kind == ast.TypeVoid:
+		case ret.Type.Kind == ast.TypeListOf:
+			sig.ReturnShape, sig.ReturnName = "list", "List of "+sig.Returns
+		case sig.Returns != "":
+			sig.ReturnShape, sig.ReturnName = "object", sig.Returns
+		default:
+			sig.ReturnShape, sig.ReturnName = "value", ret.Type.Kind.String()
+		}
 	}
 	for _, p := range params {
 		entity := astDataTypeEntity(p.Type)
+		kind := ""
+		if entity == "" {
+			kind = primitiveParamKind(p.Type.Kind.String())
+		}
 		sig.Params = append(sig.Params, flowParam{
 			Name:   p.Name,
 			Entity: entity,
 			Object: entity != "",
 			List:   p.Type.Kind == ast.TypeListOf,
+			Kind:   kind,
 		})
 	}
 	return sig
