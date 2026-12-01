@@ -1322,6 +1322,8 @@ var staticWidgetKnownProps = func() map[string]bool {
 		"Password", "Validation", "ValidationMessage",
 		// A text box's Auto focus (ako/mxcli#2519).
 		"AutoFocus",
+		// An input's Aria required, a text box's autocomplete purpose (ako/mxcli#2710).
+		"AriaRequired", "AutocompletePurpose",
 		// a text area's (ako/mxcli#977)
 		"NumberOfLines", "Autocomplete",
 		// button icon-collection reference (issue #602)

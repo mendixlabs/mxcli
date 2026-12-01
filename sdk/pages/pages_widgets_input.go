@@ -42,6 +42,33 @@ func CanonicalKeyboardType(s string) (string, bool) {
 	return "", false
 }
 
+// AutocompletePurposes are the members of a text box's "Autocomplete purpose"
+// (Forms$TextBox.AutocompletePurpose, the HTML autocomplete token it renders;
+// Studio Pro's default is On). Taken from the metamodel's AutocompletePurposeType.
+var AutocompletePurposes = []string{"On", "Off", "FullName", "HonorificPrefix", "GivenName",
+	"AdditionalName", "FamilyName", "HonorificSuffix", "Nickname", "JobTitle", "Username",
+	"NewPassword", "CurrentPassword", "CompanyName", "StreetAddress", "StreetAddressLine1",
+	"StreetAddressLine2", "StreetAddressLine3", "AddressLevel4", "AddressLevel3", "AddressLevel2",
+	"AddressLevel1", "CountryCode", "CountryName", "PostalCode", "CreditCardFullName",
+	"CreditCardGivenName", "CreditCardAdditionalName", "CreditCardFamilyName", "CreditCardNumber",
+	"CreditCardExpiration", "CreditCardExpirationMonth", "CreditCardExpirationYear",
+	"CreditCardSecurityCode", "CreditCardType", "TransactionCurrency", "TransactionAmount",
+	"Language", "Birthday", "DayOfBirth", "MonthOfBirth", "YearOfBirth", "Sex", "Url", "Photo",
+	"TelephoneNumber", "TelephoneCountryCode", "TelephoneWithoutCountryCode", "TelephoneAreaCode",
+	"TelephoneLocal", "TelephoneLocalPrefix", "TelephoneLocalSuffix", "TelephoneExtension",
+	"Email", "InstantMessageProtocol"}
+
+// CanonicalAutocompletePurpose matches s case-insensitively against
+// AutocompletePurposes and returns the member as Mendix spells it.
+func CanonicalAutocompletePurpose(s string) (string, bool) {
+	for _, v := range AutocompletePurposes {
+		if strings.EqualFold(strings.TrimSpace(s), v) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
 // WidgetVariable is an input widget's SourceVariable: the Forms$PageVariable
 // that names which object the widget's attribute is read from when that is not
 // simply the enclosing data context. Studio Pro stores a widget-scoped one —
@@ -73,6 +100,14 @@ type TextBox struct {
 	// AutoFocus is Forms$TextBox.AutoFocus — on native, the keyboard opens with
 	// the page. It was hard-coded false (ako/mxcli#2519).
 	AutoFocus bool `json:"autoFocus,omitempty"`
+	// AriaRequired is Studio Pro's "Aria required", on every attribute input;
+	// it was hard-coded false (ako/mxcli#2710).
+	AriaRequired bool `json:"ariaRequired,omitempty"`
+	// Autocomplete and AutocompletePurpose are Forms$TextBox's; nil / "" write
+	// Studio Pro's defaults, true and On. AutocompletePurpose is one of
+	// AutocompletePurposes (ako/mxcli#2710).
+	Autocomplete        *bool  `json:"autocomplete,omitempty"`
+	AutocompletePurpose string `json:"autocompletePurpose,omitempty"`
 	// ReadOnlyStyle: Inherit, Control or Text, as on CheckBox. Empty writes
 	// Studio Pro's default, Inherit (ako/mxcli#977).
 	ReadOnlyStyle string `json:"readOnlyStyle,omitempty"`
@@ -119,6 +154,7 @@ type TextArea struct {
 	// Autocomplete is Forms$TextArea.Autocomplete; nil writes true, the
 	// default (ako/mxcli#977).
 	Autocomplete *bool `json:"autocomplete,omitempty"`
+	AriaRequired bool  `json:"ariaRequired,omitempty"` // as on TextBox
 	// ReadOnlyStyle: Inherit, Control or Text, as on CheckBox. Empty writes
 	// Studio Pro's default, Inherit (ako/mxcli#977).
 	ReadOnlyStyle  string       `json:"readOnlyStyle,omitempty"`
@@ -155,6 +191,7 @@ type DatePicker struct {
 	// defaults (Date). It replaced a DateFormat string nothing read, so every
 	// picker was written as date-only (ako/mxcli#968).
 	FormattingInfo *FormattingInfo `json:"formattingInfo,omitempty"`
+	AriaRequired   bool            `json:"ariaRequired,omitempty"` // as on TextBox
 	// ReadOnlyStyle: Inherit, Control or Text, as on CheckBox. Empty writes
 	// Studio Pro's default, Inherit (ako/mxcli#977).
 	ReadOnlyStyle  string       `json:"readOnlyStyle,omitempty"`
@@ -253,6 +290,7 @@ type RadioButtons struct {
 	AttributeRefSteps []AttributeRefStep `json:"attributeRefSteps,omitempty"` // association hops when the attribute is reached over associations (AttributeRef.EntityRef)
 	SourceVariable    *WidgetVariable    `json:"sourceVariable,omitempty"`    // widget-scoped variable the attribute is read from (#826)
 	RenderDirection   RenderDirection    `json:"renderDirection,omitempty"`
+	AriaRequired      bool               `json:"ariaRequired,omitempty"` // as on TextBox
 	// ReadOnlyStyle: Inherit, Control or Text, as on CheckBox. Empty writes
 	// Studio Pro's default, Inherit (ako/mxcli#977).
 	ReadOnlyStyle  string       `json:"readOnlyStyle,omitempty"`

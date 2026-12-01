@@ -146,6 +146,9 @@ func validateInputSubmitAndGridWidth(w *ast.WidgetV3, locationPrefix string) []l
 	if msg := keyboardTypeProblem(w); msg != "" { // ako/mxcli#1209
 		out = append(out, violation18(locationPrefix, w, msg))
 	}
+	if msg := autocompletePurposeProblem(w); msg != "" { // ako/mxcli#2710
+		out = append(out, violation18(locationPrefix, w, msg))
+	}
 	if msg := layoutGridWidthProblem(w); msg != "" {
 		out = append(out, violation18(locationPrefix, w, msg))
 	}
