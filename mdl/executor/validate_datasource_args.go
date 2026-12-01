@@ -132,6 +132,9 @@ type flowSignature struct {
 	// ReturnName is the return type as a message names it ("String",
 	// "M.Entity", …), "" for nothing or unknown.
 	ReturnName string
+	// ReturnEnum is the enumeration an enumeration-returning flow returns, ""
+	// otherwise (validate_workflow_outcomes.go).
+	ReturnEnum string
 }
 
 // paramNames returns the parameter names in declaration order, which is what the
@@ -666,6 +669,9 @@ func buildFlowSignatures(ctx *ExecContext) map[string]*flowSignature {
 
 func sdkFlowSignature(params []*microflows.MicroflowParameter, ret microflows.DataType) *flowSignature {
 	sig := &flowSignature{Returns: sdkDataTypeEntity(ret), ReturnKind: sdkReturnKind(ret)}
+	if et, ok := ret.(*microflows.EnumerationType); ok && et != nil {
+		sig.ReturnEnum = et.EnumerationQualifiedName
+	}
 	switch {
 	case ret == nil:
 	case isSDKListType(ret):
@@ -741,6 +747,9 @@ func astFlowSignature(params []ast.MicroflowParam, ret *ast.MicroflowReturnType)
 	if ret != nil {
 		sig.Returns = astDataTypeEntity(ret.Type)
 		sig.ReturnKind = ret.Type.Kind
+		if ret.Type.Kind == ast.TypeEnumeration && ret.Type.EnumRef != nil {
+			sig.ReturnEnum = ret.Type.EnumRef.String()
+		}
 		switch {
 		case ret.Type.Kind == ast.TypeVoid:
 		case ret.Type.Kind == ast.TypeListOf:

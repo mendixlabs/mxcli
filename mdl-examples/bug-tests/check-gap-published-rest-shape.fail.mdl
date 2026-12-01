@@ -1,0 +1,11 @@
+-- check-gap f80 f82 (ako/mxcli#1258): a published REST service MxBuild 11.16.1
+-- rejects. A service path starting with a slash is CE3471 "The path should not
+-- start with a /."; two operations with one method and path (a trailing slash
+-- does not tell them apart) are CE0358 "Operation has a conflicting path".
+-- check reports MDL129.
+mdl 1;
+create module PrsBad;
+create microflow PrsBad.Get ($httpResponse: System.HttpResponse) begin log info node 'x' 'y'; end;
+create published rest service PrsBad.API ( path: '/rest/x/v1', version: '1.0.0', ServiceName: 'X' ) {
+  resource 'items' { get 'x' microflow PrsBad.Get; get 'x/' microflow PrsBad.Get; }
+};

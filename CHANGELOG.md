@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`check` and `lint` flag a decision captioned with its whole condition** (ako/mxcli#2685) — Studio Pro draws a decision's caption inside the diamond, and an `if` with no `@caption` was captioned with its full condition, so `$Stints != empty and length($Stints/json) >= 2` wrapped mid-token there and repeated the Expression field. `check` now reports an `if` or `elsif` with no `@caption` whose condition uses `and`/`or` or is longer than 40 characters (MDL-CAPTION01, info), and lint rule CONV012 reports a stored decision captioned with such a condition. A short single test is still its own caption, and `@caption ''` is not reported. The write-microflows skill and `mxcli syntax microflow.control-flow` now tell authors to caption decisions with a short phrase (`@caption 'Has stints?'`).
 
 ### Fixed
+- **`check` rejects published REST service and workflow outcome mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - A published REST service path starting with `/` (CE3471): MDL129.
+  - A resource name starting with `/` (CE0357), or a resource declared twice (CE0331): MDL129.
+  - Two operations with the same method and path (CE0358): MDL129. A trailing slash or a different path parameter name does not make two paths different; letter case and the method do.
+  - An operation path naming a parameter its microflow does not have (CE1613, CE0352). The name must match exactly, including case.
+  - A workflow call microflow or decision whose outcomes are not exactly the result's values (CE6686): true and false, or each enumeration value plus `''`. A call microflow returning a Boolean may have no outcomes; a decision may not. A microflow returning nothing takes no outcomes. An outcome naming no value of the enumeration is reported as CE1613.
 - **`check` rejects mapping and snippet call mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - An import or export mapping value whose JSON type does not match the attribute's (CE5015): MDL127. A JSON integer meets an Integer or Long, a decimal a Decimal, a boolean a Boolean, and a string a String, an enumeration or a DateTime. A value passed through a converter microflow is not judged.
   - A mapping value naming an attribute the entity does not have (CE1613): MDL127.

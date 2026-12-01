@@ -1233,7 +1233,13 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return flowValidationError("javascript action", s.Name.String(), nil, errs)
 		}
 	case *ast.CreatePublishedRestServiceStmt:
-		return validatePublishedRestAuthMicroflow(ctx, s.Authentication, sc)
+		if err := validatePublishedRestAuthMicroflow(ctx, s.Authentication, sc); err != nil {
+			return err
+		}
+		if errs := publishedRestPathParamErrors(ctx, sc, s); len(errs) > 0 {
+			return mdlerrors.NewValidation(strings.Join(errs, "\n  - "))
+		}
+		return nil
 	case *ast.CreateConsumedMCPServiceStmt:
 		return validateConsumedMCPRefs(ctx, sc, s.Name, s.Endpoint, s.AuthenticationMicroflow)
 	case *ast.AlterConsumedMCPServiceStmt:

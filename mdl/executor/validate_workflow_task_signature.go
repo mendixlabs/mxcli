@@ -117,7 +117,7 @@ func (c *workflowTaskSignatureChecker) checkActivities(activities []ast.Workflow
 			return
 		}
 		if d, ok := a.(*ast.WorkflowDecisionNode); ok {
-			errs = appendIfSet(errs, c.checkDecisionCondition("decision "+workflowDecisionLabel(d), d.Expression, contextEntity))
+			errs = append(errs, c.checkDecision("decision "+workflowDecisionLabel(d), d, contextEntity)...)
 			return
 		}
 		n, ok := a.(*ast.WorkflowUserTaskNode)

@@ -1,0 +1,37 @@
+-- check-gap f80 f81 f82, and the CE6686 outcome sets (ako/mxcli#1258): the forms
+-- MxBuild 11.16.1 builds clean, each measured, one project per case. A service
+-- path may end in a slash but not start with one; an operation path may start
+-- with one; operations differ by method or by case; a path parameter names a
+-- microflow parameter exactly. A workflow's outcomes are exactly the result's
+-- values: true and false (or none, for a call microflow returning a Boolean),
+-- each enumeration value plus '' (a default outcome besides is allowed), and none
+-- for a microflow returning nothing. The rejected twins need a project and are
+-- covered in mdl/executor/check_gap_rest_outcomes_test.go; the shape ones are
+-- also in check-gap-published-rest-shape.fail.mdl.
+mdl 1;
+create module PrsOk;
+create enumeration PrsOk.Color ( Red 'Red', Blue 'Blue' );
+create persistent entity PrsOk.Ctx ( B: Boolean, C: enumeration(PrsOk.Color) );
+create microflow PrsOk.Get ($httpResponse: System.HttpResponse) begin log info node 'x' 'y'; end;
+create microflow PrsOk.GetById ($id: Integer, $httpResponse: System.HttpResponse) begin log info node 'x' 'y'; end;
+create published rest service PrsOk.API ( path: 'rest/x/v1/', version: '1.0.0', ServiceName: 'X' ) {
+  resource 'items' {
+    get '' microflow PrsOk.Get;
+    post '' microflow PrsOk.Get;
+    get '/a' microflow PrsOk.Get;
+    get 'A' microflow PrsOk.Get;
+    get '{id}' microflow PrsOk.GetById;
+  }
+};
+
+create microflow PrsOk.Pick () returns enum PrsOk.Color as $R begin return PrsOk.Color.Red; end;
+create microflow PrsOk.Ok () returns Boolean as $R begin return true; end;
+create microflow PrsOk.Log () begin log info node 'x' 'y'; end;
+create workflow PrsOk.WF parameter $WorkflowContext: PrsOk.Ctx display 'W' begin
+  call microflow PrsOk.Ok;
+  call microflow PrsOk.Ok outcomes true -> { } false -> { };
+  call microflow PrsOk.Pick outcomes 'PrsOk.Color.Red' -> { } 'PrsOk.Color.Blue' -> { } '' -> { } default -> { };
+  call microflow PrsOk.Log;
+  decision $WorkflowContext/B outcomes true -> { } false -> { };
+  decision $WorkflowContext/C outcomes 'PrsOk.Color.Red' -> { } 'PrsOk.Color.Blue' -> { } '' -> { };
+end workflow;

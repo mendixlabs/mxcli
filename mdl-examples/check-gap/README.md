@@ -112,9 +112,9 @@ while `mx check` rejected the written project — the new backlog:
 | f76 | an import mapping naming an attribute the entity does not have | CE1613 | — now `check`: MDL127
 | f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 | — now `check`: MDL127
 | f78 | `import from mapping` fed an object instead of a String or file document | CE0239 | — now `check`: MDL128
-| f80 | a published REST service path starting with `/` | CE3471 |
-| f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 |
-| f82 | two published REST operations with the same method and path | CE0358 conflicting path |
+| f80 | a published REST service path starting with `/` | CE3471 | — now `check`: MDL129
+| f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 | — now `check -p`
+| f82 | two published REST operations with the same method and path | CE0358 conflicting path | — now `check`: MDL129
 | f83 | `call javascript action` in a microflow | CE0009 not supported in microflows | — now `check`: MDL126
 | f84 | a JavaScript action argument of the wrong type | CE0117 | — now `check -p`
 | f85 | a JavaScript action call leaving out a parameter | CE0115 | — now `check -p`
@@ -125,6 +125,12 @@ while `mx check` rejected the written project — the new backlog:
 
 f75 and f77 were controlled: the same mappings with matching types (`"age": 3` into an Integer, or
 `"three"` into a String) build clean.
+
+Measured with f80–f82: a resource name starting with `/` (CE0357) and a resource declared twice
+(CE0331) — now `check`: MDL129. Two operations whose paths differ only by a trailing slash or a path
+parameter's name conflict (CE0358); a path parameter must name a microflow parameter exactly, case
+included (CE0352). A workflow's outcomes must be exactly the result's values (CE6686): true and false,
+or each enumeration value and `''` — now `check -p`.
 
 Check and exec disagreed on f88 (a snippet call leaving out the snippet's parameter): `check -p`
 passed it, `exec` refused it when it built the page. `check -p` now refuses it too, in exec's words.
