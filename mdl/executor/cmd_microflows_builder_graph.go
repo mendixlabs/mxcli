@@ -177,7 +177,7 @@ func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *a
 			}
 			applyUserAnchors(flow, originAnchor, destAnchor)
 			fb.flows = append(fb.flows, flow)
-			fb.addPendingErrorHandlerFlowForStatement(lastID, activityID, stmt, statementsReferenceVar(stmts[i+1:], fb.errorHandlerSkipVar))
+			fb.addPendingErrorHandlerFlowForStatement(lastID, activityID, stmt, stmts[i+1:])
 			fb.previousStmtAnchor = stmtAnchor
 
 			// For compound statements (IF, LOOP), the exit point differs from entry point
@@ -248,7 +248,7 @@ func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *a
 		if len(fb.returnValue) > 1 && fb.returnValue[0] == '$' {
 			endStmt = &ast.ReturnStmt{Value: &ast.VariableExpr{Name: fb.returnValue[1:]}}
 		}
-		fb.addPendingErrorHandlerFlowForStatement(lastID, endEvent.ID, endStmt)
+		fb.addPendingErrorHandlerFlowForStatement(lastID, endEvent.ID, endStmt, nil)
 		fb.terminatePendingErrorHandlersAtEnd(returns)
 		fb.previousStmtAnchor = nil
 	} else {
