@@ -182,6 +182,8 @@ func (l xpathLiteral) text() string {
 // with a literal, either way round, through and/or, not() and parentheses.
 func walkXPathLiteralComparisons(e ast.Expression, fn func(attr, op string, lit xpathLiteral)) {
 	switch x := e.(type) {
+	case *ast.SourceExpr:
+		walkXPathLiteralComparisons(x.Expression, fn)
 	case *ast.ParenExpr:
 		walkXPathLiteralComparisons(x.Inner, fn)
 	case *ast.UnaryExpr:
@@ -268,6 +270,14 @@ func (g *grantResolver) literalTypeProblems(entityQN, constraint string) []strin
 // literalTypeProblem is why an attribute of type at does not take lit, or ""
 // when it does or that cannot be established.
 func (g *grantResolver) literalTypeProblem(at ast.DataType, op string, lit xpathLiteral) string {
+	return xpathLiteralTypeProblem(at, op, lit, g.enumValues)
+}
+
+// xpathLiteralTypeProblem is literalTypeProblem for any XPath constraint: an
+// access rule's, and a database retrieve's (check-gap f37, the same table spot-
+// measured on 11.16.1 for a retrieve). enumValues answers an enumeration's
+// value names, false when they cannot be established.
+func xpathLiteralTypeProblem(at ast.DataType, op string, lit xpathLiteral, enumValues func(string) ([]string, bool)) string {
 	class := xpathOperandClass(at.Kind)
 	if class == "" {
 		return ""
@@ -304,7 +314,7 @@ func (g *grantResolver) literalTypeProblem(at ast.DataType, op string, lit xpath
 		if lit.class != "string" {
 			return "an enumeration attribute compares with the quoted key of one of " + enumQN + "'s values"
 		}
-		values, known := g.enumValues(enumQN)
+		values, known := enumValues(enumQN)
 		if !known || slices.Contains(values, lit.value) {
 			return ""
 		}

@@ -143,6 +143,9 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 			report(r.listMember(m.verb, s.InputVariable, vars[s.InputVariable], m.name))
 		}
 	case *ast.AggregateListStmt:
+		if s.IsExpression && s.Expression != nil {
+			report(r.aggregateExpressionType(s, vars))
+		}
 		if !s.IsExpression && s.Attribute != "" {
 			verb := strings.ToLower(s.Operation.String())
 			msg := r.listMember(verb, s.InputVariable, vars[s.InputVariable], s.Attribute)
@@ -233,6 +236,63 @@ func (r *flowMemberRefs) aggregateAttributeType(verb, list, entityQN, name strin
 		return ""
 	}
 	return aggregateTypeRefusal(listMemberWhere(verb, list, name), entityQN+"."+name, t.Kind.String())
+}
+
+// aggregateExpressionType refuses the expression form of an aggregate
+// (`average $L of <expr>`) whose expression is not a number (check-gap f48).
+// Measured on MxBuild 11.16.1, each CE0117 "Error(s) in expression.":
+//
+//	average $L of Qty                   a bare name, even of an Integer attribute
+//	average $L of $currentObject/Name   a String attribute
+//	maximum $L of $currentObject/D      a DateTime attribute — maximum too
+//	sum $L of 'abc'                     a string literal
+//
+// and clean: `of $currentObject/Qty`, `of $currentObject/Price * 2`. Only those
+// shapes are judged; an attribute whose type cannot be read is silence.
+func (r *flowMemberRefs) aggregateExpressionType(s *ast.AggregateListStmt, vars map[string]string) string {
+	verb := strings.ToLower(s.Operation.String())
+	if !isAggregateVerb(verb) {
+		return ""
+	}
+	expr := s.Expression
+	if se, ok := expr.(*ast.SourceExpr); ok {
+		expr = se.Expression
+	}
+	entityQN := vars[s.InputVariable]
+	const rejected = " — mxbuild rejects the expression with CE0117 \"Error(s) in expression.\""
+	switch x := expr.(type) {
+	case *ast.IdentifierExpr:
+		where := fmt.Sprintf("%s $%s of %s", verb, s.InputVariable, x.Name)
+		return fmt.Sprintf("%s: a bare name is not an expression; the item under test is $currentObject, so write `%s $%s of $currentObject/%s`%s",
+			where, verb, s.InputVariable, x.Name, rejected)
+	case *ast.LiteralExpr:
+		if x.Kind == ast.LiteralString || x.Kind == ast.LiteralBoolean {
+			kind := "String"
+			lit := fmt.Sprintf("'%v'", x.Value)
+			if x.Kind == ast.LiteralBoolean {
+				kind, lit = "Boolean", fmt.Sprintf("%v", x.Value)
+			}
+			return fmt.Sprintf("%s $%s of %s: the expression is a %s, and %s takes a number%s",
+				verb, s.InputVariable, lit, kind, verb, rejected)
+		}
+	case *ast.AttributePathExpr:
+		steps := expressionPathSteps(x)
+		if !strings.EqualFold(strings.TrimPrefix(x.Variable, "$"), "currentObject") || len(steps) != 1 ||
+			strings.Contains(steps[0], ".") || entityQN == "" {
+			return ""
+		}
+		t, ok := retrieveAttributeType(r.ctx, r.sc, entityQN, steps[0])
+		if !ok {
+			return ""
+		}
+		switch t.Kind {
+		case ast.TypeInteger, ast.TypeLong, ast.TypeDecimal, ast.TypeAutoNumber, ast.TypeUnknown:
+			return ""
+		}
+		return fmt.Sprintf("%s $%s of $currentObject/%s: %s.%s is %s, and %s takes a number%s",
+			verb, s.InputVariable, steps[0], entityQN, steps[0], t.Kind.String(), verb, rejected)
+	}
+	return ""
 }
 
 // aggregateTypeRefusal is the CE0016 refusal check and exec share, or "" for a
