@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F73 ($I: Sp.Item) begin if $I/Name = empty then log info node 'x' 'e'; end if; if length($I/Qty) > 2 then log info node 'x' 'y'; end if; end;

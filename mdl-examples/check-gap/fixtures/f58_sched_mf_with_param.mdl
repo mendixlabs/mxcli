@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.SE58 ($T: String) begin log info node 'x' $T; end;
+create scheduled event Sp.Ev58 ( Microflow: Sp.SE58, Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: true, StartDateTime: '2026-01-01T04:00:00Z' );

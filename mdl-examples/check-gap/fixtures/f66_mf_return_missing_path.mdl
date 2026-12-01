@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F66 ($B: Boolean) returns String as $R begin if $B then return 'a'; end if; end;
