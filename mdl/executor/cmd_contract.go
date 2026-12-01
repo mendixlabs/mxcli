@@ -499,16 +499,8 @@ func createExternalEntities(ctx *ExecContext, s *ast.CreateExternalEntitiesStmt)
 
 	// Build entity set lookup: entity type qualified name → entity set name
 	esMap := make(map[string]string)
-	esByType := make(map[string]*types.EdmEntitySet)
 	for _, es := range doc.EntitySets {
 		esMap[es.EntityType] = es.Name
-		esByType[es.EntityType] = es
-	}
-
-	// Build filter set if entity names specified
-	filterSet := make(map[string]bool)
-	for _, name := range s.EntityNames {
-		filterSet[strings.ToLower(name)] = true
 	}
 
 	// Determine target module
@@ -555,68 +547,46 @@ func createExternalEntities(ctx *ExecContext, s *ast.CreateExternalEntitiesStmt)
 	// referencing them failed to build (mendixlabs/mxcli#1118).
 	var dropped []string
 
-	for _, schema := range doc.Schemas {
-		for _, et := range schema.EntityTypes {
-			entitySet := esByType[schema.Namespace+"."+et.Name]
-			entitySetName := ""
-			if entitySet != nil {
-				entitySetName = entitySet.Name
-			}
-			isTopLevel := entitySetName != ""
+	for _, sel := range bulkImportSelection(doc, s.EntityNames) {
+		et, entitySet, entitySetName := sel.et, sel.entitySet, sel.entitySetName
+		isTopLevel := entitySetName != ""
+		existingEntity, mendixName := sel.mendixName(dm, serviceRef)
 
-			// Mendix entity name: the entity TYPE name, as Studio Pro names it
-			// ("Part" for entity set "Parts", "Person" for "People"). Naming it
-			// after the set broke every script written against Studio Pro's name
-			// (mendixlabs/mxcli#1432). An entity an older mxcli imported under
-			// the set name is still found, by its remote identity, and keeps the
-			// name pages and microflows already use.
-			existingEntity := importedEntityFor(dm, serviceRef, entitySetName, et.Name)
-			mendixName := et.Name
-			if existingEntity != nil {
-				mendixName = existingEntity.Name
-			}
-
-			// Apply entity name filter (matched against type name OR entity set name)
-			if len(filterSet) > 0 && !filterSet[strings.ToLower(et.Name)] && !filterSet[strings.ToLower(entitySetName)] {
+		parts := contractEntityAttributes(ctx, doc, et, typeByQualified, entitySet, isTopLevel, mendixName, module.ID, targetModule, serviceRef, odataEnums)
+		dropped = append(dropped, parts.dropped...)
+		renamed = append(renamed, parts.renamed...)
+		attrs, keyParts := parts.attrs, parts.keyParts
+		if existingEntity != nil {
+			if !s.CreateOrModify {
+				fmt.Fprintf(ctx.Output, "  SKIPPED: %s.%s (already exists; use create or modify to update)\n", targetModule, mendixName)
+				skipped++
 				continue
 			}
-
-			parts := contractEntityAttributes(ctx, doc, et, typeByQualified, entitySet, isTopLevel, mendixName, module.ID, targetModule, serviceRef, odataEnums)
-			dropped = append(dropped, parts.dropped...)
-			renamed = append(renamed, parts.renamed...)
-			attrs, keyParts := parts.attrs, parts.keyParts
-			if existingEntity != nil {
-				if !s.CreateOrModify {
-					fmt.Fprintf(ctx.Output, "  SKIPPED: %s.%s (already exists; use create or modify to update)\n", targetModule, mendixName)
-					skipped++
-					continue
-				}
-				applyExternalEntityFields(existingEntity, et, isTopLevel, serviceRef, entitySet, keyParts, attrs)
-				if err := ctx.Backend.UpdateEntity(dm.ID, existingEntity); err != nil {
-					fmt.Fprintf(ctx.Output, "  FAILED: %s.%s — %v\n", targetModule, mendixName, err)
-					failed++
-					continue
-				}
-				updated++
-				continue
-			}
-
-			newEntity := &domainmodel.Entity{Name: mendixName}
-			newEntity.ID = model.ID(types.GenerateID())
-			applyExternalEntityFields(newEntity, et, isTopLevel, serviceRef, entitySet, keyParts, attrs)
-			// Placed against everything already in the module, including the
-			// entities this import has just created. The old formula counted only
-			// this run's entities, so an import into a populated module stacked
-			// its first entity on whatever sat at (100, 100) (#1479).
-			newEntity.Location = dmlayout.Place(placed, newEntity)
-			if err := ctx.Backend.CreateEntity(dm.ID, newEntity); err != nil {
+			applyExternalEntityFields(existingEntity, et, isTopLevel, serviceRef, entitySet, keyParts, attrs)
+			if err := ctx.Backend.UpdateEntity(dm.ID, existingEntity); err != nil {
 				fmt.Fprintf(ctx.Output, "  FAILED: %s.%s — %v\n", targetModule, mendixName, err)
 				failed++
 				continue
 			}
-			placed.Entities = append(placed.Entities, newEntity)
-			created++
+			updated++
+			continue
 		}
+
+		newEntity := &domainmodel.Entity{Name: mendixName}
+		newEntity.ID = model.ID(types.GenerateID())
+		applyExternalEntityFields(newEntity, et, isTopLevel, serviceRef, entitySet, keyParts, attrs)
+		// Placed against everything already in the module, including the
+		// entities this import has just created. The old formula counted only
+		// this run's entities, so an import into a populated module stacked
+		// its first entity on whatever sat at (100, 100) (#1479).
+		newEntity.Location = dmlayout.Place(placed, newEntity)
+		if err := ctx.Backend.CreateEntity(dm.ID, newEntity); err != nil {
+			fmt.Fprintf(ctx.Output, "  FAILED: %s.%s — %v\n", targetModule, mendixName, err)
+			failed++
+			continue
+		}
+		placed.Entities = append(placed.Entities, newEntity)
+		created++
 	}
 
 	// Second pass: create primitive-collection NPEs (e.g. TripTag for
@@ -839,6 +809,62 @@ func importedEntityFor(dm *domainmodel.DomainModel, serviceRef, entitySetName, t
 		}
 	}
 	return findEntityByName(dm, typeName)
+}
+
+// bulkImportType is one entity type a `create external entities` imports:
+// the type, and its entity set (nil for a type with none).
+type bulkImportType struct {
+	et            *types.EdmEntityType
+	entitySet     *types.EdmEntitySet
+	entitySetName string
+}
+
+// bulkImportSelection lists, in contract order, the entity types a
+// `create external entities … [entities (…)]` imports: every type in the
+// contract, or those whose type or entity set name the filter lists. The
+// executor imports exactly these, and the reference check registers exactly
+// these (ako/mxcli#2674), so the two cannot disagree on what the import makes.
+func bulkImportSelection(doc *types.EdmxDocument, names []string) []bulkImportType {
+	esByType := make(map[string]*types.EdmEntitySet)
+	for _, es := range doc.EntitySets {
+		esByType[es.EntityType] = es
+	}
+	filterSet := make(map[string]bool)
+	for _, name := range names {
+		filterSet[strings.ToLower(name)] = true
+	}
+	var out []bulkImportType
+	for _, schema := range doc.Schemas {
+		for _, et := range schema.EntityTypes {
+			sel := bulkImportType{et: et, entitySet: esByType[schema.Namespace+"."+et.Name]}
+			if sel.entitySet != nil {
+				sel.entitySetName = sel.entitySet.Name
+			}
+			// The filter matches the type name OR the entity set name.
+			if len(filterSet) > 0 && !filterSet[strings.ToLower(et.Name)] && !filterSet[strings.ToLower(sel.entitySetName)] {
+				continue
+			}
+			out = append(out, sel)
+		}
+	}
+	return out
+}
+
+// mendixName is the name the import gives the entity, and the stored entity
+// it updates, if any. The entity TYPE name, as Studio Pro names it ("Part" for
+// entity set "Parts", "Person" for "People"); naming it after the set broke
+// every script written against Studio Pro's name (mendixlabs/mxcli#1432). An
+// entity an older mxcli imported under the set name is still found, by its
+// remote identity, and keeps the name pages and microflows already use. dm may
+// be nil: a module the script has yet to create holds nothing to find.
+func (sel bulkImportType) mendixName(dm *domainmodel.DomainModel, serviceRef string) (*domainmodel.Entity, string) {
+	if dm == nil {
+		return nil, sel.et.Name
+	}
+	if existing := importedEntityFor(dm, serviceRef, sel.entitySetName, sel.et.Name); existing != nil {
+		return existing, existing.Name
+	}
+	return nil, sel.et.Name
 }
 
 // findEntityByName returns a domain model entity by name, or nil if not found.

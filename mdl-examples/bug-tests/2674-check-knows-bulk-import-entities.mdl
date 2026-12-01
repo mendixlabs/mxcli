@@ -1,0 +1,41 @@
+mdl 1;
+-- Bug ako/mxcli#2674 (defect 2): the reference check did not know the entities
+-- `create external entities from …` creates.
+--
+-- Symptom, verbatim: "`check --references` doesn't know about entities that
+-- `create external entities from …` will create, so a script that imports and
+-- then uses an entity fails without `--no-check`."
+--
+-- Measured with `mxcli exec` on a fresh 11.14.0 project. Before the fix exec
+-- refused the script: "microflow 'Issue2674.ACT_Products' has reference errors:
+-- - entity not found: Issue2674.Product (referenced by retrieve)" … "Refusing
+-- to execute". After it the script runs, and mx check reports 0 errors. The
+-- check reads the contract exec imports from (the client's MetadataUrl,
+-- resolved against the project directory) and registers the entities it
+-- selects, named as the import names them (the entity TYPE name, Product).
+--
+-- Run it (MetadataUrl resolves relative to the project directory):
+--
+--   mkdir -p /path/to/app/mdl-examples/odata-local-metadata
+--   cp mdl-examples/odata-local-metadata/sample-metadata.xml /path/to/app/mdl-examples/odata-local-metadata/
+--   mxcli exec mdl-examples/bug-tests/2674-check-knows-bulk-import-entities.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Issue2674;
+
+create constant Issue2674.SvcUrl
+  ( Type: string, DefaultValue: 'https://services.odata.org/V4/Northwind/Northwind.svc/' );
+
+create or modify consumed odata service Issue2674.Sample (
+  ODataVersion: OData4,
+  MetadataUrl: './mdl-examples/odata-local-metadata/sample-metadata.xml',
+  ServiceUrl: '@Issue2674.SvcUrl'
+);
+
+create or modify external entities from Issue2674.Sample into Issue2674 entities (Product);
+
+create microflow Issue2674.ACT_Products () returns integer begin
+  retrieve $Products from Issue2674.Product;
+  $n = count $Products;
+  return $n;
+end;

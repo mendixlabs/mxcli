@@ -36,6 +36,10 @@ type scriptContext struct {
 	// association endpoint check from refusing what exec will find (#555).
 	indirectEntities      map[string]bool
 	externalEntityModules map[string]bool
+	// unreadableImports are the target modules of a bulk import whose contract
+	// the check could not read, with the reason, for the entity-not-found it
+	// then leaves standing (ako/mxcli#2674).
+	unreadableImports map[string]string
 	// externalEntities are the external entities the script creates one by one,
 	// with the service each comes from (CE6612 on add attribute, #2477).
 	externalEntities map[string]string
@@ -185,6 +189,7 @@ func newScriptContext() *scriptContext {
 
 		indirectEntities:      make(map[string]bool),
 		externalEntityModules: make(map[string]bool),
+		unreadableImports:     make(map[string]string),
 		externalEntities:      make(map[string]string),
 		microflows:            make(map[string]bool),
 		nanoflows:             make(map[string]bool),
@@ -583,6 +588,9 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// Collect all objects defined in the script
 	sc := newScriptContext()
 	sc.collectDefinitions(prog)
+	// The entities a bulk external-entity import creates come from its
+	// contract, which needs the project to resolve (ako/mxcli#2674).
+	sc.collectBulkImportEntities(ctx, prog)
 
 	// Validate each statement
 	var errors []error
@@ -1889,7 +1897,7 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		known := buildEntityQualifiedNames(ctx)
 		for _, ref := range refs.entities {
 			if !known[ref.name] && !sc.entities[ref.name] {
-				errors = append(errors, fmt.Sprintf("entity not found: %s (referenced by %s)", ref.name, ref.source))
+				errors = append(errors, fmt.Sprintf("entity not found: %s (referenced by %s)%s", ref.name, ref.source, sc.unreadableImportHint(ref.name)))
 			}
 		}
 	}
