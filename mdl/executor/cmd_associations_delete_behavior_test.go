@@ -47,12 +47,13 @@ func TestAssociationDeleteBehaviorReachesStorageAsAMendixValue(t *testing.T) {
 		t.Run("create-or-modify/"+tc.name, func(t *testing.T) {
 			ctx, assoc := assocFixture(t)
 			assertNoError(t, execCreateAssociation(ctx, &ast.CreateAssociationStmt{
-				Name:           ast.QualifiedName{Module: "M", Name: "Child_Parent"},
-				Parent:         ast.QualifiedName{Module: "M", Name: "Child"},
-				Child:          ast.QualifiedName{Module: "M", Name: "Parent"},
-				Type:           ast.AssocReference,
-				DeleteBehavior: tc.in,
-				CreateOrModify: true,
+				Name:              ast.QualifiedName{Module: "M", Name: "Child_Parent"},
+				Parent:            ast.QualifiedName{Module: "M", Name: "Child"},
+				Child:             ast.QualifiedName{Module: "M", Name: "Parent"},
+				Type:              ast.AssocReference,
+				DeleteBehavior:    tc.in,
+				DeleteBehaviorSet: true,
+				CreateOrModify:    true,
 			}))
 			assertStoredBehavior(t, assoc, tc.want)
 		})
@@ -86,12 +87,13 @@ func TestDescribeAssociationDeleteBehaviorRoundTripsThroughTheParser(t *testing.
 		t.Run(want.String(), func(t *testing.T) {
 			ctx, assoc := assocFixture(t)
 			assertNoError(t, execCreateAssociation(ctx, &ast.CreateAssociationStmt{
-				Name:           ast.QualifiedName{Module: "M", Name: "Child_Parent"},
-				Parent:         ast.QualifiedName{Module: "M", Name: "Child"},
-				Child:          ast.QualifiedName{Module: "M", Name: "Parent"},
-				Type:           ast.AssocReference,
-				DeleteBehavior: want,
-				CreateOrModify: true,
+				Name:              ast.QualifiedName{Module: "M", Name: "Child_Parent"},
+				Parent:            ast.QualifiedName{Module: "M", Name: "Child"},
+				Child:             ast.QualifiedName{Module: "M", Name: "Parent"},
+				Type:              ast.AssocReference,
+				DeleteBehavior:    want,
+				DeleteBehaviorSet: true,
+				CreateOrModify:    true,
 			}))
 			_ = assoc
 
@@ -184,6 +186,7 @@ func TestDescribeAssociation_RoundTripsTheDeleteErrorMessage(t *testing.T) {
 		Child:              ast.QualifiedName{Module: "M", Name: "Parent"},
 		Type:               ast.AssocReference,
 		DeleteBehavior:     ast.DeleteIfNoReferences,
+		DeleteBehaviorSet:  true,
 		DeleteErrorMessage: msg,
 		CreateOrModify:     true,
 	}))
@@ -210,12 +213,13 @@ func TestDescribeAssociation_RoundTripsTheDeleteErrorMessage(t *testing.T) {
 func TestDescribeAssociation_NoMessageEmitsNoClause(t *testing.T) {
 	ctx, _ := assocFixture(t)
 	assertNoError(t, execCreateAssociation(ctx, &ast.CreateAssociationStmt{
-		Name:           ast.QualifiedName{Module: "M", Name: "Child_Parent"},
-		Parent:         ast.QualifiedName{Module: "M", Name: "Child"},
-		Child:          ast.QualifiedName{Module: "M", Name: "Parent"},
-		Type:           ast.AssocReference,
-		DeleteBehavior: ast.DeleteCascade,
-		CreateOrModify: true,
+		Name:              ast.QualifiedName{Module: "M", Name: "Child_Parent"},
+		Parent:            ast.QualifiedName{Module: "M", Name: "Child"},
+		Child:             ast.QualifiedName{Module: "M", Name: "Parent"},
+		Type:              ast.AssocReference,
+		DeleteBehavior:    ast.DeleteCascade,
+		DeleteBehaviorSet: true,
+		CreateOrModify:    true,
 	}))
 
 	var buf bytes.Buffer
@@ -224,4 +228,48 @@ func TestDescribeAssociation_NoMessageEmitsNoClause(t *testing.T) {
 	if strings.Contains(strings.ToLower(buf.String()), "error_message") {
 		t.Errorf("emitted an ERROR_MESSAGE clause for a cascade:\n%s", buf.String())
 	}
+}
+
+// #2713: `create or modify association` with no delete clause reset the stored
+// behaviour to DeleteMeButKeepReferences and dropped its error message — the
+// statement the reporter wrote only to set documentation. An unstated delete
+// behaviour keeps what is stored, the way unstated storage (#704) and export
+// level (#1498) already do.
+func TestCreateOrModifyAssociation_UnstatedDeleteBehaviourKeepsTheStoredOne(t *testing.T) {
+	const msg = "A customer with orders cannot be deleted"
+	ctx, assoc := assocFixture(t)
+	assoc.ChildDeleteBehavior = &domainmodel.DeleteBehavior{
+		Type:                 domainmodel.DeleteBehaviorTypeDeleteMeIfNoReferences,
+		ErrorMessage:         msg,
+		ErrorMessageLanguage: "en_US",
+	}
+	assertNoError(t, execCreateAssociation(ctx, &ast.CreateAssociationStmt{
+		Name:             ast.QualifiedName{Module: "M", Name: "Child_Parent"},
+		Parent:           ast.QualifiedName{Module: "M", Name: "Child"},
+		Child:            ast.QualifiedName{Module: "M", Name: "Parent"},
+		Type:             ast.AssocReference,
+		Documentation:    "doc",
+		DocumentationSet: true,
+		CreateOrModify:   true,
+	}))
+	assertStoredBehavior(t, assoc, domainmodel.DeleteBehaviorTypeDeleteMeIfNoReferences)
+	if got := assoc.ChildDeleteBehavior.ErrorMessage; got != msg {
+		t.Errorf("error message = %q, want %q (kept)", got, msg)
+	}
+}
+
+// CONTROL: a stated behaviour still replaces the stored one — the fix must
+// gate on the clause being present, not stop writing the behaviour at all.
+func TestCreateOrModifyAssociation_StatedDeleteBehaviourReplacesTheStoredOne(t *testing.T) {
+	ctx, assoc := assocFixture(t) // stored: cascade
+	assertNoError(t, execCreateAssociation(ctx, &ast.CreateAssociationStmt{
+		Name:              ast.QualifiedName{Module: "M", Name: "Child_Parent"},
+		Parent:            ast.QualifiedName{Module: "M", Name: "Child"},
+		Child:             ast.QualifiedName{Module: "M", Name: "Parent"},
+		Type:              ast.AssocReference,
+		DeleteBehavior:    ast.DeleteKeepReferences,
+		DeleteBehaviorSet: true,
+		CreateOrModify:    true,
+	}))
+	assertStoredBehavior(t, assoc, domainmodel.DeleteBehaviorTypeDeleteMeButKeepReferences)
 }

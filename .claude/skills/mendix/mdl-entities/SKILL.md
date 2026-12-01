@@ -22,7 +22,7 @@ description: "Complete syntax reference for entities, attributes and association
 | 301-324 | Entity with Index |
 | 325-386 | Complete Domain Model Example |
 | 387-404 | Changing an Existing Domain Model |
-| 405-447 | Quick Reference |
+| 405-449 | Quick Reference |
 
 <!-- /skill-index -->
 # MDL Entity Syntax Reference
@@ -427,8 +427,10 @@ from Module.ChildEntity to Module.ParentEntity
 ```
 
 Every clause is optional; unstated means `type Reference owner Default storage column
-on delete set null`. `describe` prints only the clauses that differ, so a table
-association always shows `storage table`.
+on delete set null` for a new association. On `create or modify` of an existing one,
+unstated `storage` and `on delete` keep what is stored (the delete error message with
+it); `type` and `owner` still take the default. `describe` prints only the clauses
+that differ, so a table association always shows `storage table`.
 
 ### Enumeration Syntax
 ```mdl
