@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.AN ( Nr: AutoNumber default 1, L: String(10) );
+create module role Sp.User;
+grant read *, write (Nr) on entity Sp.AN to Sp.User;

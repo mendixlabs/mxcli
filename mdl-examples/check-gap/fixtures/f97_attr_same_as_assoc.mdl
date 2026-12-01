@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create persistent entity Sp.Holder ( Holder_Other: String(10) );
+create association Sp.Holder_Other from Sp.Holder to Sp.Other;

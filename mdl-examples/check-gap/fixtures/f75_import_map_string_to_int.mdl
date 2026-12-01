@@ -1,0 +1,4 @@
+mdl 1;
+create json structure Sp.JPet sample '{"id": 1, "name": "Fido", "age": "three"}';
+create non-persistent entity Sp.Pet ( PetId: Integer, PetName: String(50), Age: Integer );
+create import mapping Sp.IMM75 with json structure Sp.JPet { create Sp.Pet { PetId = id, PetName = name, Age = age } };
