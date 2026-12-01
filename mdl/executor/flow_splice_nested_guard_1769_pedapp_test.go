@@ -24,14 +24,14 @@ create persistent entity MyModule.Order (Code: String(50));
 create persistent entity MyModule.OrderLine (Code: String(50), Status: String(20));
 create association MyModule.OrderLine_Order from MyModule.OrderLine to MyModule.Order;
 create non-persistent entity MyModule.Lookup (Code: String(50));
-create java action MyModule.JA_Items (EntityType: entity <T> not null) returns list of T as $$
+create java action MyModule.JA_Items (EntityType: entity <T>) returns list of T as $$
   return new java.util.ArrayList<>();
 $$;
 create microflow MyModule.SUB_MatchLines ($Order: MyModule.Order, $Lookups: List of MyModule.Lookup) returns Integer as $Found
 begin
   declare $Found Integer = 0;
   retrieve $Lines from $Order/MyModule.OrderLine_Order;
-  $Items = call java action MyModule.JA_Items(EntityType = MyModule.OrderLine);
+  $Items = call java action MyModule.JA_Items(EntityType = empty);
   $Open = filter $Lines by Status = 'open';
   loop $Lookup in $Lookups
   begin
@@ -93,9 +93,10 @@ func openMatchLinesFixture(t *testing.T) (*Executor, *bytes.Buffer, string) {
 
 // TestAlterMicroflow_FindOverUntypedListIsRefused: over a list whose entity
 // the fragment does not know — the result of a Java action returning a list of
-// its type parameter, bound by an entity argument, which `create microflow`
-// does not type either (a list operation's output, which this used, is typed
-// since ako/mxcli#1777) — every alter is refused and writes nothing. On the main
+// its type parameter, which the call leaves unbound (`EntityType = empty`), so
+// nothing types it (a list operation's output, which this used, is typed since
+// ako/mxcli#1777, and one bound by an `entity <T>` argument since
+// ako/mxcli#2701) — every alter is refused and writes nothing. On the main
 // line and in a stored loop body it always was (ako/mxcli#891); in a loop the
 // fragment brings, it was written as a find by expression. Check does not
 // pass it silently: like the main-line refusal, it names the change as not
@@ -236,5 +237,31 @@ alter microflow MyModule.SUB_MatchLines {
 	walk(matchLinesFlow(t, exec).ObjectCollection.Objects)
 	if strings.Join(changed, ",") != "MyModule.Lookup.Code" {
 		t.Errorf("the change was stored on %v, want [MyModule.Lookup.Code]", changed)
+	}
+}
+
+// TestAlterMicroflow_FindOverEntityTypeBoundListIsByAttribute (ako/mxcli#2701):
+// the stored call binds T through its `entity <T>` argument, so alter types
+// $Items as List of MyModule.OrderLine, read from the stored mapping, and a
+// find over it is written on the attribute, as `create microflow` writes it.
+// Before, the stored result was untyped and every such alter was refused.
+func TestAlterMicroflow_FindOverEntityTypeBoundListIsByAttribute(t *testing.T) {
+	exec, out, _ := openPedAppCopy(t)
+	setup := strings.Replace(matchLinesSetup, "EntityType = empty", "EntityType = MyModule.OrderLine", 1)
+	if setup == matchLinesSetup {
+		t.Fatal("the fixture no longer passes `EntityType = empty`")
+	}
+	if err := agreeExec(t, exec, setup); err != nil {
+		t.Fatalf("setup: %v\n%s", err, out.String())
+	}
+	predictedAgree(t, exec, matchLinesFindIn("$Items")["insert on the main line"], "")
+	var finds int
+	for _, op := range fragmentListOperations(matchLinesFlow(t, exec).ObjectCollection.Objects) {
+		if f, ok := op.(*microflows.FindByAttributeOperation); ok && f.ListVariable == "Items" {
+			finds++
+		}
+	}
+	if finds != 1 {
+		t.Errorf("want one find by attribute over $Items, got %d", finds)
 	}
 }
