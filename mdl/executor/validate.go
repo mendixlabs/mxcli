@@ -91,7 +91,10 @@ type scriptContext struct {
 	// The parameters a call to a Java action the script creates must pass:
 	// its entity-type and its required ones (ako/mxcli#2464, #2577).
 	javaActionMustPass map[string]codeActionMustPass
-	customDocuments    map[string]bool
+	// javaScriptActionMustPass is the same for the JavaScript actions the
+	// script creates (check-gap f85).
+	javaScriptActionMustPass map[string]codeActionMustPass
+	customDocuments          map[string]bool
 
 	// Entities the script declares, and those it alters, for resolving the
 	// bare members of a retrieve constraint on an entity the project does not
@@ -195,6 +198,7 @@ func newScriptContext() *scriptContext {
 		javaActionFlowParams:     make(map[string]map[string]bool),
 		javaActionTemplateParams: make(map[string]map[string]bool),
 		javaActionMustPass:       make(map[string]codeActionMustPass),
+		javaScriptActionMustPass: make(map[string]codeActionMustPass),
 		customDocuments:          make(map[string]bool),
 		entityDecls:              make(map[string]*ast.CreateEntityStmt),
 		viewEntityDecls:          make(map[string]*ast.CreateViewEntityStmt),
@@ -467,6 +471,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateJavaScriptActionStmt:
 		if s.Name.Module != "" {
 			sc.javaScriptActions[s.Name.String()] = codeActionParamNames(s.Parameters)
+			sc.javaScriptActionMustPass[s.Name.String()] = mustPassParams(s.Parameters)
 		}
 	}
 }
@@ -1837,6 +1842,8 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if declared, inScript := sc.javaScriptActions[ref.name]; inScript {
 				errors = append(errors, validateCodeActionParams("javascript action", ref, declared)...)
+				must := sc.javaScriptActionMustPass[ref.name]
+				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, must.entityType, must.required)...)
 				continue
 			}
 			if !known[ref.name] {
@@ -1845,17 +1852,22 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if jsa, err := ctx.Backend.ReadJavaScriptActionByName(ref.name); err == nil && jsa != nil {
 				declared := []string{} // read: an action with no parameters is known to have none
-				var entityTypeParams []string
+				var entityTypeParams, requiredParams []string
 				for _, p := range jsa.Parameters {
 					declared = append(declared, p.Name)
+					if p.IsRequired {
+						requiredParams = append(requiredParams, p.Name)
+					}
 					if _, ok := p.ParameterType.(*javaactions.EntityTypeParameterType); ok {
 						entityTypeParams = append(entityTypeParams, p.Name)
 					}
 				}
 				errors = append(errors, validateCodeActionParams("javascript action", ref, declared)...)
-				// A JavaScript action's required parameter left out is not
-				// measured; only the entity-type rule applies there.
-				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, entityTypeParams, nil)...)
+				// A required parameter left out is CE0115 "The arguments that are
+				// passed to JavaScript action … do not match the expected
+				// parameters"; an optional one left out builds clean (measured
+				// on MxBuild 11.16.1, check-gap f85).
+				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, entityTypeParams, requiredParams)...)
 			}
 		}
 	}

@@ -138,6 +138,7 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		report(r.feedbackMember(s, vars))
 	case *ast.RetrieveStmt:
 		report(r.bareRetrieveAssociation(s, vars))
+		report(r.retrieveNonPersistent(s))
 		report(r.retrieveAssociationStart(s, vars))
 	case *ast.CreateObjectStmt:
 		for _, ch := range s.Changes {
