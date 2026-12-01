@@ -138,6 +138,15 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		report(r.feedbackMember(s, vars))
 	case *ast.RetrieveStmt:
 		report(r.bareRetrieveAssociation(s, vars))
+		report(r.retrieveAssociationStart(s, vars))
+	case *ast.CreateObjectStmt:
+		for _, ch := range s.Changes {
+			report(r.associationSetValue(s.EntityType.String(), ch, vars))
+		}
+	case *ast.ChangeObjectStmt:
+		for _, ch := range s.Changes {
+			report(r.associationSetValue(vars[s.Variable], ch, vars))
+		}
 	case *ast.ListOperationStmt:
 		for _, m := range listOperationMembers(s) {
 			report(r.listMember(m.verb, s.InputVariable, vars[s.InputVariable], m.name))
@@ -172,6 +181,97 @@ func (r *flowMemberRefs) feedbackMember(s *ast.ValidationFeedbackStmt, vars map[
 		return ""
 	}
 	return missingMemberRefusal(feedbackMemberWhere(s.AttributePath.Variable, steps[0]), entityQN, steps[0], r.nearMembers(entityQN))
+}
+
+// retrieveAssociationStart refuses a retrieve over a qualified association
+// from a variable whose entity is not an end of it (check-gap f68). Measured on
+// MxBuild 11.16.1: `retrieve $L from $X/Sp.Item_Other`, $X a Sp.Third, is CE0020
+// "Variable 'X' of type 'Sp.Third' is not connected to association
+// 'Sp.Item_Other'." (with CE0136); from either end it builds. A bare name is
+// bareRetrieveAssociation's.
+func (r *flowMemberRefs) retrieveAssociationStart(s *ast.RetrieveStmt, vars map[string]string) string {
+	if s.StartVariable == "" || s.Source.Module == "" || s.Source.Name == "" {
+		return ""
+	}
+	start := strings.TrimPrefix(s.StartVariable, "$")
+	entity := vars[start]
+	if entity == "" {
+		return ""
+	}
+	assoc := s.Source.String()
+	if _, res := r.associationHop(assoc, entity); res != assocNotAnEnd {
+		return ""
+	}
+	return fmt.Sprintf("retrieve $%s from $%s/%s: $%s is a %s, which is not an end of %s, nor anything it extends — "+
+		"mxbuild reports CE0020 \"Variable '%s' of type '%s' is not connected to association '%s'.\"",
+		s.Variable, start, assoc, start, entity, assoc, start, entity, assoc)
+}
+
+// associationSetValue refuses a create or change item that sets an association
+// to an object of the wrong entity (check-gap f67). Measured on MxBuild 11.16.1,
+// Sp.Item_Other from Sp.Item to Sp.Other, on a Sp.Item: `Item_Other = $X` (a
+// Sp.Third) and `= $I` (a Sp.Item) are CE0117 "Error(s) in expression."; `= $O`
+// (a Sp.Other) and `= $SO` (a specialization of it) build. Only an item on the
+// association's FROM end, set to a variable of a known entity, is judged.
+func (r *flowMemberRefs) associationSetValue(entityQN string, ch ast.ChangeItem, vars map[string]string) string {
+	name := strings.Trim(ch.Attribute, `"`)
+	if entityQN == "" || name == "" {
+		return ""
+	}
+	val := ch.Value
+	if se, ok := val.(*ast.SourceExpr); ok {
+		val = se.Expression
+	}
+	v, ok := val.(*ast.VariableExpr)
+	if !ok {
+		return ""
+	}
+	valueEntity := vars[strings.TrimPrefix(v.Name, "$")]
+	if valueEntity == "" {
+		return ""
+	}
+	chain, complete := r.chain(entityQN)
+	assocQN := ""
+	switch strings.Count(name, ".") {
+	case 0:
+		if res, kind := r.member(entityQN, name, false); res != memberFound || kind != memberIsAssociation {
+			return ""
+		}
+		qn, _, verdict := resolveBareAssociation(name, chain, complete, r.catalog())
+		if verdict != bareAssocResolved {
+			return ""
+		}
+		assocQN = qn
+	case 1:
+		assocQN = name
+	default:
+		return ""
+	}
+	shape, ok := r.catalog().shapes[strings.ToLower(assocQN)]
+	if !ok || shape.from == "" || shape.to == "" {
+		return ""
+	}
+	onFrom := false
+	for _, e := range chain {
+		if strings.EqualFold(e, shape.from) {
+			onFrom = true
+		}
+	}
+	if !onFrom {
+		return ""
+	}
+	valueChain, valueComplete := r.chain(valueEntity)
+	for _, e := range valueChain {
+		if strings.EqualFold(e, shape.to) {
+			return ""
+		}
+	}
+	if !valueComplete {
+		return ""
+	}
+	return fmt.Sprintf("%s: sets %s to $%s, a %s — %s leads to %s, so the object must be a %s or extend it; "+
+		"mxbuild reports CE0117 \"Error(s) in expression.\"",
+		entityQN, name, strings.TrimPrefix(v.Name, "$"), valueEntity, assocQN, shape.to, shape.to)
 }
 
 type listOpMember struct{ verb, name string }

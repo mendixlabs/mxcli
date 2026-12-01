@@ -472,6 +472,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// type (CE7247), and an attribute default the build rejects (CE7247/CE1613).
 	violations = append(violations, ValidateEntityEventHandlerSignatures(prog, project)...)
 	violations = append(violations, ValidateAttributeDefaults(prog, project)...)
+	// A scheduled event whose microflow takes a parameter (CE7247), and a
+	// constant of type Binary (CE0046).
+	violations = append(violations, ValidateScheduledEventMicroflows(prog, project)...)
+	violations = append(violations, ValidateConstantTypes(prog)...)
 	// `modify attribute` on an external entity away from the type the service publishes (CE6616/CE6621).
 	violations = append(violations, ValidateExternalModifyAttribute(prog, project)...)
 	// `call external action` naming an action the consumed service's contract does not have (CE7251).

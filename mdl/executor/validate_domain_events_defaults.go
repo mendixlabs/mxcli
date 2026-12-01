@@ -494,3 +494,89 @@ func loadProjectEnumValues(open func() backend.FullBackend) map[string]map[strin
 	}
 	return out
 }
+
+// ---------------------------------------------------------------------------
+// MDL124 — a scheduled event whose microflow takes a parameter (check-gap f58).
+//
+// Measured on MxBuild 11.16.1: a microflow with a String parameter, or an
+// object parameter, is CE7247 "Microflow should not have parameters"; one that
+// returns String or Boolean builds. The microflow's signature comes from the
+// script, then the project; one neither declares is not judged.
+const scheduledEventMicroflowRule = "MDL124"
+
+func ValidateScheduledEventMicroflows(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
+	if prog == nil {
+		return nil
+	}
+	var events []*ast.CreateScheduledEventStmt
+	scriptSigs := map[string]*handlerSignature{}
+	for _, stmt := range prog.Statements {
+		switch s := stmt.(type) {
+		case *ast.CreateScheduledEventStmt:
+			if s.Microflow != "" {
+				events = append(events, s)
+			}
+		case *ast.CreateMicroflowStmt:
+			scriptSigs[strings.ToLower(s.Name.String())] = astHandlerSignature(s.Parameters, s.ReturnType)
+		}
+	}
+	if len(events) == 0 {
+		return nil
+	}
+	var projectSigs map[string]*handlerSignature
+	var out []linter.Violation
+	for _, ev := range events {
+		mf := qualifyIn(ev.Name.Module, ev.Microflow)
+		sig := scriptSigs[strings.ToLower(mf)]
+		if sig == nil && open != nil {
+			if projectSigs == nil {
+				projectSigs = loadProjectHandlerSignatures(open())
+			}
+			sig = projectSigs[strings.ToLower(mf)]
+		}
+		if sig == nil || len(sig.params) == 0 {
+			continue
+		}
+		names := make([]string, 0, len(sig.params))
+		for _, p := range sig.params {
+			names = append(names, "$"+p.Name)
+		}
+		out = append(out, linter.Violation{
+			RuleID: scheduledEventMicroflowRule, Severity: linter.SeverityError,
+			Location: linter.Location{Module: ev.Name.Module, DocumentType: "scheduled event", DocumentName: ev.Name.Name},
+			Message: fmt.Sprintf("scheduled event %s runs %s, which takes %s — a scheduled event passes nothing; "+
+				"mxbuild reports CE7247 \"Microflow should not have parameters\"", ev.Name, mf, strings.Join(names, ", ")),
+			Suggestion: fmt.Sprintf("Give %s no parameters: retrieve what it works on inside it.", mf),
+		})
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// MDL125 — a constant of a type the build rejects (check-gap f72).
+//
+// Measured on MxBuild 11.16.1: `Type: binary` is CE0046 "Invalid data type
+// 'Binary'."; long builds. The parser refuses the other non-constant types
+// (date, hashedstring) itself.
+const constantTypeRule = "MDL125"
+
+func ValidateConstantTypes(prog *ast.Program) []linter.Violation {
+	if prog == nil {
+		return nil
+	}
+	var out []linter.Violation
+	for _, stmt := range prog.Statements {
+		s, ok := stmt.(*ast.CreateConstantStmt)
+		if !ok || s.DataType.Kind != ast.TypeBinary {
+			continue
+		}
+		out = append(out, linter.Violation{
+			RuleID: constantTypeRule, Severity: linter.SeverityError,
+			Location: linter.Location{Module: s.Name.Module, DocumentType: "constant", DocumentName: s.Name.Name},
+			Message: fmt.Sprintf("constant %s is of type Binary, which a constant cannot have — mxbuild reports CE0046 "+
+				"\"Invalid data type 'Binary'.\"", s.Name),
+			Suggestion: "A constant is a String, Integer, Long, Decimal, Boolean or DateTime; keep binary content in a file document.",
+		})
+	}
+	return out
+}

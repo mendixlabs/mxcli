@@ -180,6 +180,17 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			for _, a := range n.Arguments {
 				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.NanoflowName.String(), a.Name), mf, r)
 			}
+		case *ast.CallJavaActionStmt:
+			// The executor declares a Java action's primitive parameters as a
+			// flow's (declareJavaActionParams), so the call-argument matrix
+			// applies here too (check-gap f62). A text-template argument is
+			// not an expression of the parameter's type.
+			for _, a := range n.Arguments {
+				if len(a.TemplateParams) > 0 {
+					continue
+				}
+				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.ActionName.String(), a.Name), mf, r)
+			}
 		case *ast.SendEmailStmt:
 			c.checkSendEmail(n, mf, r)
 		case *ast.IncrementCounterStmt:
