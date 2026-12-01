@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`check` and `lint` flag a decision captioned with its whole condition** (ako/mxcli#2685) — Studio Pro draws a decision's caption inside the diamond, and an `if` with no `@caption` was captioned with its full condition, so `$Stints != empty and length($Stints/json) >= 2` wrapped mid-token there and repeated the Expression field. `check` now reports an `if` or `elsif` with no `@caption` whose condition uses `and`/`or` or is longer than 40 characters (MDL-CAPTION01, info), and lint rule CONV012 reports a stored decision captioned with such a condition. A short single test is still its own caption, and `@caption ''` is not reported. The write-microflows skill and `mxcli syntax microflow.control-flow` now tell authors to caption decisions with a short phrase (`@caption 'Has stints?'`).
 
 ### Fixed
+- **`check -p` rejects workflow call microflows and decisions the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - A workflow `call microflow` whose microflow returns a String, an Integer or an object (CE6678). The microflow must return a Boolean, an enumeration or nothing.
+  - A workflow `call microflow` whose microflow takes a parameter other than the workflow's context object without a mapping (CE0117). The context object is passed automatically.
+  - A workflow `decision` on a String or Integer attribute (CE0078).
+
+  These checks now read return types for microflows already in the project, not only those the script creates.
 - **`check -p` rejects a call missing an argument, a retrieve constraint comparing with a literal of the wrong type, and an aggregate over a non-number expression** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - `call microflow` or `call nanoflow` that leaves out a parameter: CE0115.
   - A retrieve constraint comparing an attribute with a literal of the wrong type, such as `[Qty = 'abc']`, `[Qty = '5']`, `[Name = 5]` or an enumeration value that does not exist: CE0161. This now follows the rules access rules already followed.
