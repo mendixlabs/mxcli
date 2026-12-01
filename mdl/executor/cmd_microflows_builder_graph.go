@@ -143,14 +143,7 @@ func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *a
 		if activityID != "" {
 			fb.applyPendingAnnotations(activityID)
 			// Connect to previous object with horizontal SequenceFlow.
-			// When incomingRedirect is set (retry-loop error handler built a
-			// merge before the activity), the inbound flow terminates at the
-			// merge instead of the activity itself.
 			inboundTarget := activityID
-			if fb.incomingRedirect != "" {
-				inboundTarget = fb.incomingRedirect
-				fb.incomingRedirect = ""
-			}
 			var flow *microflows.SequenceFlow
 			if pendingCase != "" {
 				flow = newHorizontalFlowWithCase(lastID, inboundTarget, pendingCase)
