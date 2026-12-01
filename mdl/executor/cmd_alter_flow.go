@@ -1189,11 +1189,15 @@ func (a *alterFlowContext) storedVariables(ctx *ExecContext) (varTypes, declared
 			switch {
 			case ja == nil:
 				direct(c.OutputVariable, "", "Unknown")
+			case storedEntityTypeResult(ja, x) != "":
+				// T bound by an `entity <T>` argument: its entity, stored on
+				// the call (ako/mxcli#2701).
+				direct(c.OutputVariable, storedEntityTypeResult(ja, x), "Unknown")
 			case returnsTypeParameterList(ja):
 				declared[c.OutputVariable] = "Unknown"
 				deps.add(c.OutputVariable, storedDependent{how: dependsOnFirstList, from: strings.Join(storedArgVariables(x), ",")})
 			default:
-				direct(c.OutputVariable, javaActionResultType(ja, nil, nil), "Unknown")
+				direct(c.OutputVariable, javaActionResultType(ja, nil), "Unknown")
 			}
 		default:
 			direct(c.OutputVariable, "", "Unknown")
@@ -1298,6 +1302,26 @@ var storedArgVariable = regexp.MustCompile(`^\$([A-Za-z_][A-Za-z0-9_]*)$`)
 // storedArgVariables are the variables a stored Java action call passes as
 // arguments as they stand, in the order it stores them: what
 // javaActionArgVariables is to the statement the full build reads.
+// storedEntityTypeResult is the result type of a stored call whose return is
+// typed by a type parameter an `entity <T>` argument binds: that argument's
+// stored entity. "" for any other call.
+func storedEntityTypeResult(ja *javaactions.JavaAction, x *microflows.JavaActionCallAction) string {
+	bound := map[string]string{}
+	for _, m := range x.ParameterMappings {
+		if v, ok := m.Value.(*microflows.EntityTypeCodeActionParameterValue); ok && v.Entity != "" {
+			name := m.Parameter
+			if i := strings.LastIndex(name, "."); i >= 0 {
+				name = name[i+1:]
+			}
+			bound[name] = v.Entity
+		}
+	}
+	if len(bound) == 0 {
+		return ""
+	}
+	return javaActionResultType(ja, bound)
+}
+
 func storedArgVariables(x *microflows.JavaActionCallAction) []string {
 	var vars []string
 	for _, m := range x.ParameterMappings {
