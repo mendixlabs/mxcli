@@ -88,8 +88,8 @@ before measuring (a syntax error; a mistake `check` already refused). Rows here 
 | f56 | two pages with the same URL | CE5600 URL is conflicting |
 | f57 | a home page that takes a parameter | CE0529 required parameter, cannot be the home page |
 | f58 | a scheduled event whose microflow takes a parameter | CE7247 should not have parameters | — now `check`: MDL124
-| f59 | a workflow `call microflow` on a microflow returning String | CE6678 must return Boolean, enumeration or nothing; CE0117 |
-| f60 | a workflow decision on a String | CE0078 should be boolean or enumeration |
+| f59 | a workflow `call microflow` on a microflow returning String | CE6678 must return Boolean, enumeration or nothing; CE0117 | — now `check -p`
+| f60 | a workflow decision on a String | CE0078 should be boolean or enumeration | — now `check -p`
 | f62 | a Java action argument of the wrong type (`'abc'` for an Integer) | CE0117 | — now `check -p`
 | f67 | `create` setting an association to an object of the wrong entity | CE0117 | — now `check -p`
 | f68 | a retrieve over an association from an entity that is not an end of it | CE0020 not connected, CE0136 | — now `check -p`

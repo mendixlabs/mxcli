@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`check` and `lint` flag a decision captioned with its whole condition** (ako/mxcli#2685) — Studio Pro draws a decision's caption inside the diamond, and an `if` with no `@caption` was captioned with its full condition, so `$Stints != empty and length($Stints/json) >= 2` wrapped mid-token there and repeated the Expression field. `check` now reports an `if` or `elsif` with no `@caption` whose condition uses `and`/`or` or is longer than 40 characters (MDL-CAPTION01, info), and lint rule CONV012 reports a stored decision captioned with such a condition. A short single test is still its own caption, and `@caption ''` is not reported. The write-microflows skill and `mxcli syntax microflow.control-flow` now tell authors to caption decisions with a short phrase (`@caption 'Has stints?'`).
 
 ### Fixed
+- **`check -p` rejects workflow call microflows and decisions the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - A workflow `call microflow` whose microflow returns a String, an Integer or an object (CE6678). The microflow must return a Boolean, an enumeration or nothing.
+  - A workflow `call microflow` whose microflow takes a parameter other than the workflow's context object without a mapping (CE0117). The context object is passed automatically.
+  - A workflow `decision` on a String or Integer attribute (CE0078).
+
+  These checks now read return types for microflows already in the project, not only those the script creates.
 - **`check` rejects five domain and microflow mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - A `call java action` argument of the wrong type, such as `'abc'` or `1.5` for an Integer parameter (CE0117). Java action arguments now follow the same rules as microflow call arguments.
   - A `create` or `change` that sets an association to an object of another entity (CE0117).

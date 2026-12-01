@@ -111,6 +111,15 @@ func (c *workflowTaskSignatureChecker) checkActivities(activities []ast.Workflow
 			errs = appendIfSet(errs, c.checkAgentMicroflow("AI agent task "+workflowCallMicroflowLabel(cm), cm.Microflow.String()))
 			return
 		}
+		// Check-gap sweep 3 (validate_workflow_call_signature.go).
+		if cm, ok := a.(*ast.WorkflowCallMicroflowNode); ok {
+			errs = append(errs, c.checkCallMicroflowSignature("call microflow "+workflowCallMicroflowLabel(cm), cm, contextEntity)...)
+			return
+		}
+		if d, ok := a.(*ast.WorkflowDecisionNode); ok {
+			errs = appendIfSet(errs, c.checkDecisionCondition("decision "+workflowDecisionLabel(d), d.Expression, contextEntity))
+			return
+		}
 		n, ok := a.(*ast.WorkflowUserTaskNode)
 		if !ok {
 			return

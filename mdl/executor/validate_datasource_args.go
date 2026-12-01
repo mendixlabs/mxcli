@@ -665,7 +665,7 @@ func buildFlowSignatures(ctx *ExecContext) map[string]*flowSignature {
 }
 
 func sdkFlowSignature(params []*microflows.MicroflowParameter, ret microflows.DataType) *flowSignature {
-	sig := &flowSignature{Returns: sdkDataTypeEntity(ret)}
+	sig := &flowSignature{Returns: sdkDataTypeEntity(ret), ReturnKind: sdkReturnKind(ret)}
 	switch {
 	case ret == nil:
 	case isSDKListType(ret):

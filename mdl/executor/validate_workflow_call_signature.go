@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package executor
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
+	"github.com/mendixlabs/mxcli/sdk/microflows"
+)
+
+// The workflow batch of the third check-gap parity sweep (mdl-examples/check-gap
+// f59 f60): each passed check -p and exec, and MxBuild 11.16.1 rejected the
+// project. Measured there, one workflow per case, context entity Sp.Ctx:
+//
+//	call microflow M, M returns String / Integer / an object
+//	    CE6678 "Call microflow expects a microflow returning a boolean value, an
+//	    enumeration value, or nothing, but the selected microflow … returns …"
+//	call microflow M, M returns Boolean / nothing                     clean
+//	call microflow M, M takes ($S: String) or ($O: Sp.Other), unmapped  CE0117
+//	call microflow M, M takes ($C: Sp.Ctx), unmapped                    clean
+//	decision $WorkflowContext/N (String) or /Qty (Integer)
+//	    CE0078 "Condition should be of type boolean or enumeration but is of type …"
+//	decision $WorkflowContext/B, or $WorkflowContext/Qty > 1          clean
+//
+// A microflow returning an enumeration also needs its outcomes to match (CE6686),
+// which is not judged here. Anything this checker cannot establish — a
+// microflow neither the script nor the project declares, a parameter entity
+// whose inheritance cannot be read, an attribute of unknown type — is silence.
+
+// checkCallMicroflowSignature reports a workflow call-microflow activity whose
+// microflow returns something a workflow cannot branch on, or takes a parameter
+// nothing passes.
+func (c *workflowTaskSignatureChecker) checkCallMicroflowSignature(label string, n *ast.WorkflowCallMicroflowNode, contextEntity string) []string {
+	mfQN := n.Microflow.String()
+	if mfQN == "" || mfQN == "." {
+		return nil
+	}
+	sig, ok := c.flowSignature(mfQN)
+	if !ok || sig == nil {
+		return nil
+	}
+	var errs []string
+	switch sig.ReturnKind {
+	case ast.TypeUnknown, ast.TypeVoid, ast.TypeBoolean, ast.TypeEnumeration:
+	default:
+		ret := sig.ReturnKind.String()
+		if sig.Returns != "" {
+			ret = sig.Returns
+			if sig.ReturnKind == ast.TypeListOf {
+				ret = "List of " + sig.Returns
+			}
+		}
+		errs = append(errs, fmt.Sprintf(
+			"%s: microflow %s returns %s — a workflow's call microflow must return a Boolean, an enumeration or nothing "+
+				"(its outcomes branch on the result); the build fails CE6678", label, mfQN, ret))
+	}
+	mapped := map[string]bool{}
+	for _, pm := range n.ParameterMappings {
+		mapped[strings.ToLower(strings.TrimPrefix(strings.TrimSpace(pm.Parameter), "$"))] = true
+	}
+	for _, p := range sig.Params {
+		if mapped[strings.ToLower(p.Name)] || p.List {
+			continue
+		}
+		if p.Object && p.Entity != "" {
+			if contextEntity == "" || contextEntity == "." || c.contextAssignableTo(contextEntity, p.Entity) != inheritanceNo {
+				continue
+			}
+		}
+		errs = append(errs, fmt.Sprintf(
+			"%s: microflow %s takes $%s, which nothing passes — the workflow passes its context object (%s) by itself, "+
+				"any other parameter needs a mapping (`call microflow %s with (%s = …)`); the build fails CE0117",
+			label, mfQN, p.Name, contextEntity, mfQN, p.Name))
+	}
+	return errs
+}
+
+// checkDecisionCondition reports a workflow decision whose condition is a single
+// context attribute that is neither a Boolean nor an enumeration (CE0078).
+func (c *workflowTaskSignatureChecker) checkDecisionCondition(label, expr, contextEntity string) string {
+	if strings.TrimSpace(expr) == "" || contextEntity == "" || contextEntity == "." {
+		return ""
+	}
+	e, ok := visitor.ParseExpressionText(expr)
+	if !ok {
+		return ""
+	}
+	p, ok := unwrapWorkflowExpr(e).(*ast.AttributePathExpr)
+	if !ok || !strings.EqualFold(strings.TrimPrefix(p.Variable, "$"), workflowContextVar) {
+		return ""
+	}
+	steps := expressionPathSteps(p)
+	if len(steps) != 1 || strings.Contains(steps[0], ".") {
+		return ""
+	}
+	t, ok := retrieveAttributeType(c.ctx, c.sc, contextEntity, steps[0])
+	if !ok {
+		return ""
+	}
+	switch t.Kind {
+	case ast.TypeUnknown, ast.TypeBoolean, ast.TypeEnumeration:
+		return ""
+	}
+	return fmt.Sprintf(
+		"%s: the condition %s is %s, not a Boolean or an enumeration — a decision branches on true/false or on an "+
+			"enumeration's values; the build fails CE0078 (compare it, such as `%s != empty`)",
+		label, strings.TrimSpace(expr), t.Kind.String(), strings.TrimSpace(expr))
+}
+
+func unwrapWorkflowExpr(e ast.Expression) ast.Expression {
+	for {
+		switch x := e.(type) {
+		case *ast.SourceExpr:
+			e = x.Expression
+		case *ast.ParenExpr:
+			e = x.Inner
+		default:
+			return e
+		}
+	}
+}
+
+// sdkReturnKind is a stored microflow's return type as the AST spells it, so a
+// signature read from the project answers return-type questions as one the
+// script declares does. TypeUnknown for a type not mapped here.
+func sdkReturnKind(ret microflows.DataType) ast.DataTypeKind {
+	if ret == nil {
+		return ast.TypeVoid
+	}
+	switch ret.GetTypeName() {
+	case "Void":
+		return ast.TypeVoid
+	case "Boolean":
+		return ast.TypeBoolean
+	case "String":
+		return ast.TypeString
+	case "Integer":
+		return ast.TypeInteger
+	case "Long":
+		return ast.TypeLong
+	case "Decimal":
+		return ast.TypeDecimal
+	case "DateTime":
+		return ast.TypeDateTime
+	case "Enumeration":
+		return ast.TypeEnumeration
+	case "Object":
+		return ast.TypeEntity
+	case "List":
+		return ast.TypeListOf
+	}
+	return ast.TypeUnknown
+}
