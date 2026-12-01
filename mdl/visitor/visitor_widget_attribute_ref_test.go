@@ -59,13 +59,13 @@ func TestWidgetAttributeThroughDataViewRefusedOnOtherWidgets(t *testing.T) {
 }
 
 // A widget outside every data container reads a page or snippet parameter:
-// `Attribute: $Param.Attr` (a combo box's association: `$Param.Module.Assoc`)
+// `Attribute: $Param.Attr` (a combo box's association: `Association: $Param.Module.Assoc`)
 // and `Visible: $Param.Attr in (…)` — the spellings describe prints for
 // Studio Pro's SourceVariable {SnippetParameter|PageParameter: Param}.
 func TestParameterBindingsParse(t *testing.T) {
 	src := "create snippet M.S (Params: ($Ctx: M.A)) {\n" +
 		"  combobox c1 (Attribute: $Ctx.Status)\n" +
-		"  combobox c2 (Attribute: $Ctx.M.A_B, DataSource: database M.B, CaptionAttribute: Name)\n" +
+		"  combobox c2 (Association: $Ctx.M.A_B, DataSource: database M.B, CaptionAttribute: Name)\n" +
 		"  image i1 (Visible: $Ctx.Status in (Running, empty))\n" +
 		"};"
 	prog, errs := Build(src)
@@ -76,8 +76,8 @@ func TestParameterBindingsParse(t *testing.T) {
 	if got := ws[0].GetAttribute(); got != "$Ctx.Status" {
 		t.Errorf("c1 Attribute = %q, want $Ctx.Status", got)
 	}
-	if got := ws[1].GetAttribute(); got != "$Ctx.M.A_B" {
-		t.Errorf("c2 Attribute = %q, want $Ctx.M.A_B", got)
+	if got := ws[1].GetStringProp("Association"); got != "$Ctx.M.A_B" {
+		t.Errorf("c2 Association = %q, want $Ctx.M.A_B", got)
 	}
 	vw, ok := ws[2].Properties["VisibleWhen"].(*ast.VisibleWhenV3)
 	if !ok || vw.Attribute != "$Ctx.Status" || len(vw.Values) != 2 {

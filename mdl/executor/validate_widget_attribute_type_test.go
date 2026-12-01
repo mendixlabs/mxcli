@@ -341,7 +341,7 @@ func TestCheck_ComboBoxOnBooleanIsCE7247(t *testing.T) {
 func TestCheck_ComboBoxAssociationModeIsNotTypeChecked(t *testing.T) {
 	ctx := typeCheckCtx(t, "Yes")
 	errs := typeErrs(t, ctx, `dataview dv (datasource: $Thing) {
-    combobox cb1 (label: 'O', attribute: Thing_Other, datasource: database Sales.Other, CaptionAttribute: Txt)
+    combobox cb1 (label: 'O', Association: Thing_Other, datasource: database Sales.Other, CaptionAttribute: Txt)
   }`, nil)
 	for _, e := range errs {
 		if strings.Contains(e, "MDL-WIDGET39") {

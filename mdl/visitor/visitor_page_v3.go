@@ -988,6 +988,14 @@ func parseWidgetPropertyV3(ctx parser.IWidgetPropertyV3Context, widget *ast.Widg
 		// property takes one is the widget schema's question, answered by the
 		// checker (MDL-WIDGET42) and the builder, never by writing it empty.
 		if expr := propCtx.Expression(); expr != nil {
+			// `Association: $Param.Module.Assoc` — the association a combo box
+			// binds, read from a page or snippet parameter: kept as the string
+			// the builder reads, as `Attribute:` kept it while it was the
+			// association's spelling (ako/mxcli#2709).
+			if strings.EqualFold(id.GetText(), "Association") {
+				widget.Properties["Association"] = genericWidgetExpression(expr).Text
+				return
+			}
 			widget.Properties[id.GetText()] = genericWidgetExpression(expr)
 			return
 		}
@@ -1035,6 +1043,14 @@ func parseWidgetPropertyV3(ctx parser.IWidgetPropertyV3Context, widget *ast.Widg
 		// property takes one is the widget schema's question, answered by the
 		// checker (MDL-WIDGET42) and the builder, never by writing it empty.
 		if expr := propCtx.Expression(); expr != nil {
+			// `Association: $Param.Module.Assoc` — the association a combo box
+			// binds, read from a page or snippet parameter: kept as the string
+			// the builder reads, as `Attribute:` kept it while it was the
+			// association's spelling (ako/mxcli#2709).
+			if strings.EqualFold(kw.GetText(), "Association") {
+				widget.Properties["Association"] = genericWidgetExpression(expr).Text
+				return
+			}
 			widget.Properties[kw.GetText()] = genericWidgetExpression(expr)
 			return
 		}

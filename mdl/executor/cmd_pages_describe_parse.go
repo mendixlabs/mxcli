@@ -540,6 +540,7 @@ func parseRawWidget(ctx *ExecContext, w map[string]any, parentEntityContext ...s
 			widget.DataSource = extractComboBoxDataSource(ctx, w)
 			if widget.DataSource != nil {
 				widget.Content = associationRefForContext(extractCustomWidgetPropertyAssociationQN(ctx, w, "attributeAssociation"), inheritedCtx)
+				widget.ContentIsAssociation = true
 				// The association starts at a page or snippet parameter:
 				// `$Param.Module.Assoc`, qualified, since no entity is in scope
 				// to shorten it against.
@@ -583,6 +584,7 @@ func parseRawWidget(ctx *ExecContext, w map[string]any, parentEntityContext ...s
 			extractCustomWidgetPropertyString(ctx, w, "baseType") == "ref" {
 			widget.DataSource = extractCustomWidgetPropertyDataSource(ctx, w, "refOptions")
 			widget.Content = associationRefForContext(extractCustomWidgetPropertyAssociationQN(ctx, w, "refEntity"), inheritedCtx)
+			widget.ContentIsAssociation = true
 			widget.CaptionAttribute = extractCustomWidgetPropertyAttributeRef(ctx, w, "refCaption")
 		}
 		// For DataGrid2, also extract datasource, columns, CONTROLBAR widgets, paging, and selection

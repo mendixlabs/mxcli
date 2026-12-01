@@ -2436,7 +2436,7 @@ create page PgTest.P037_GroupBox_Example folder 'GroupBox'
  * CaptionAttribute is the display attribute on the target entity (shown in dropdown).
  *
  * - Enum mode: COMBOBOX name (Attribute: EnumAttr)
- * - Association mode: COMBOBOX name (Attribute: AssocName, DataSource: DATABASE TargetEntity, CaptionAttribute: DisplayAttr)
+ * - Association mode: COMBOBOX name (Association: AssocName, DataSource: DATABASE TargetEntity, CaptionAttribute: DisplayAttr)
  *
  * @param $Order The order to edit
  */
@@ -2453,10 +2453,10 @@ create page PgTest.P036_ComboBox_Association folder 'ComboBox'
     textbox txtOrderNumber (label: 'Order Number', attribute: OrderNumber)
 
     -- ComboBox (association mode) selecting a Customer — shows Name in dropdown
-    combobox cmbCustomer (label: 'Customer', attribute: Order_Customer, datasource: database PgTest.Customer, CaptionAttribute: Name)
+    combobox cmbCustomer (label: 'Customer', Association: Order_Customer, datasource: database PgTest.Customer, CaptionAttribute: Name)
 
     -- ComboBox (association mode) selecting a Product — shows Name in dropdown
-    combobox cmbProduct (label: 'Product', attribute: Order_Product, datasource: database PgTest.Product, CaptionAttribute: Name)
+    combobox cmbProduct (label: 'Product', Association: Order_Product, datasource: database PgTest.Product, CaptionAttribute: Name)
 
     textbox txtTotal (label: 'Total Amount', attribute: TotalAmount)
 

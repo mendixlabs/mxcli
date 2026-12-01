@@ -94,7 +94,7 @@ func TestCheck1420_ComboBoxAssociationAtDocumentRoot(t *testing.T) {
 	// Controls: the parameter spelling, a data view around it, and the
 	// enumeration mode are not this rule's.
 	for _, src := range []string{
-		`create snippet M.S (Params: ($Asset: M.Asset)) { combobox x (Attribute: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName) };`,
+		`create snippet M.S (Params: ($Asset: M.Asset)) { combobox x (Association: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName) };`,
 		`create snippet M.S (Params: ($Asset: M.Asset)) { dataview dv (DataSource: $Asset) { ` + unanchoredComboBox + ` } };`,
 		`create snippet M.S (Params: ($Asset: M.Asset)) { dataview dv (DataSource: $Asset) { combobox x (Attribute: Status) } };`,
 	} {
@@ -142,7 +142,7 @@ func TestCheck1420_AlterReplaceAtSnippetRoot(t *testing.T) {
 		t.Fatalf("want one CE7007 refusal for combobox x, got %v", errs)
 	}
 	for _, ok := range []string{
-		`combobox x (Attribute: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName)`,
+		`combobox x (Association: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName)`,
 		`dataview dv (DataSource: $Asset) { ` + unanchoredComboBox + ` }`,
 	} {
 		if errs := check(ok); len(errs) != 0 {

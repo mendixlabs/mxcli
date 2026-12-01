@@ -404,8 +404,16 @@ DATEPICKER dpBirthDate (Label: 'Birth Date', Attribute: BirthDate)
 Dropdown selection for enumeration values or associations. Uses the pluggable ComboBox widget:
 
 ```sql
+-- Enumeration mode: Attribute: names an enumeration attribute
 COMBOBOX cbStatus (Label: 'Status', Attribute: Status)
+
+-- Association mode: a DataSource: selects it, and the association is written Association:
+COMBOBOX cbCustomer (Label: 'Customer', Association: Order_Customer,
+  DataSource: DATABASE MyModule.Customer, CaptionAttribute: Name)
 ```
+
+An association is written `Association:`. `Attribute:` naming it is refused as
+**MDL-WIDGET57** by both `check` and `exec`; `DESCRIBE` prints `Association:`.
 
 ### REFERENCESELECTOR
 
