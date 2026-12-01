@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A home page, including a role's, that takes a parameter (CE0529): MDL123. A login page may take one.
 
   URLs are compared case-sensitively, as Mendix does.
+- **`check -p` rejects a call missing an argument, a retrieve constraint comparing with a literal of the wrong type, and an aggregate over a non-number expression** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - `call microflow` or `call nanoflow` that leaves out a parameter: CE0115.
+  - A retrieve constraint comparing an attribute with a literal of the wrong type, such as `[Qty = 'abc']`, `[Qty = '5']`, `[Name = 5]` or an enumeration value that does not exist: CE0161. This now follows the rules access rules already followed.
+  - The expression form of `sum`/`average`/`minimum`/`maximum` over something that is not a number: CE0117. Examples: `of $currentObject/Name`, `of 'abc'`, or a bare attribute name like `of Qty`, which must be written `$currentObject/Qty`.
 - **`check` rejects entity event handlers and attribute defaults the build rejects** (ako/mxcli#1258) — these passed `check` and `exec`, and MxBuild 11.16.1 then failed the build:
   - An event handler whose microflow has the wrong parameter (not exactly one, or not the entity or an entity it extends), or a before handler that does not return Boolean: CE7247. This is MDL120.
   - An attribute default the attribute's type does not accept: CE7247. This is MDL121. Examples: `Decimal default 'abc'`, `Integer default 3000000000`, `Boolean default 'True'`, a DateTime in the ISO `T` form.
