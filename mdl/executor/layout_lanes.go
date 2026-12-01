@@ -119,7 +119,7 @@ func rejoinsPastRow(eh *ast.ErrorHandlingClause, row int) bool {
 	if !isCustomErrorHandling(eh) || len(eh.Body) == 0 || row <= ActivityWidth {
 		return false
 	}
-	return !lastStmtIsReturn(eh.Body) && !isRetryLoopErrorHandler(eh.Body)
+	return !lastStmtIsReturn(eh.Body)
 }
 
 // rejoinAfterRow makes the main line wait for the merge a falling-through handler

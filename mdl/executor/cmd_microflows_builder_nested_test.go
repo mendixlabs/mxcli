@@ -51,7 +51,7 @@ var nestedBuilderInherits = map[string]bool{
 	"lastReturnEndID": false, "returnValue": false,
 
 	// Per-statement pending state.
-	"nextConnectionPoint": false, "incomingRedirect": false, "nextFlowCase": false,
+	"nextConnectionPoint": false, "nextFlowCase": false,
 	"nextFlowAnchor": false, "atBodyTail": false, "pendingAnnotations": false,
 	"previousStmtAnchor": false, "manualLoopBackTarget": false, "pendingJoin": false,
 	"emptyErrorHandlerFrom": false, "errorHandlerTailFrom": false, "errorHandlerSource": false,
