@@ -1,0 +1,63 @@
+mdl 1;
+-- Bug ako/mxcli#2674 (defect 1): `drop consumed odata service` / `drop odata
+-- client` deletes the client's external entities without listing them.
+--
+-- Symptom, verbatim: "`DROP ODATA CLIENT M.Client` also removes every external
+-- entity created from that client, without saying so. Pages and microflows that
+-- use those entities are left with dangling references." And from the thread:
+-- "It also misses entities that were imported `into` another module."
+--
+-- Measured on mx check 11.14.0 (Repro.Season imported into Repro, Other.Race
+-- imported `into` Other, Other.Bet_Race to it, microflow Other.ACT_Races
+-- retrieving it; 0 errors before the drop).
+--   Before the fix the drop printed only "Dropped OData client: Repro.F1",
+--   deleted Repro.Season silently and left Other.Race behind:
+--     CE1613 "The selected consumed OData service 'Repro.F1' no longer exists."
+--     at Entity 'Other.Race'
+--   After it, the drop warns "Other.Race is referenced by 2 element(s)"
+--   (MICROFLOW Other.ACT_Races, ASSOCIATION Other.Bet_Race), prints
+--   "Dropped external entity: Repro.Season" and "Dropped external entity:
+--   Other.Race (with association(s) Other.Bet_Race)", then a hint that
+--   `create or modify` is how a contract is refreshed. mx check reports only the
+--   reference the warning named:
+--     CE1613 "The selected entity 'Other.Race' no longer exists." at Retrieve
+--     object(s) activity — expected: dropping the entity breaks its users.
+--
+-- Run it in three steps (an imported entity is not known to the reference
+-- check until the import has run; MetadataUrl resolves relative to the project):
+--
+--   mkdir -p /path/to/app/mdl-examples/odata-local-metadata
+--   cp mdl-examples/odata-local-metadata/race-season-metadata.xml /path/to/app/mdl-examples/odata-local-metadata/
+--   mxcli exec mdl-examples/bug-tests/2674-drop-odata-client-lists-entities.mdl -p app.mpr
+--   then, uncommented, the microflow block, then the drop (after `refresh catalog full`
+--   so the warning can list the referrers).
+
+create module Repro2674;
+create module Other2674;
+
+create constant Repro2674.SvcUrl ( Type: string, DefaultValue: 'http://localhost:18765/' );
+
+create consumed odata service Repro2674.F1 (
+  ODataVersion: OData4,
+  MetadataUrl: './mdl-examples/odata-local-metadata/race-season-metadata.xml',
+  ServiceUrl: '@Repro2674.SvcUrl'
+);
+
+create external entities from Repro2674.F1 into Repro2674 entities (Season);
+create external entities from Repro2674.F1 into Other2674 entities (Race);
+
+-- Step 2:
+-- create persistent entity Other2674.Bet ( Amount: integer );
+-- create association Other2674.Bet_Race from Other2674.Bet to Other2674.Race;
+-- create microflow Other2674.ACT_Races () returns integer
+-- begin
+--   retrieve $Races from Other2674.Race;
+--   $n = count $Races;
+--   return $n;
+-- end;
+
+-- Step 3: expect a warning naming Other2674.ACT_Races and Other2674.Bet_Race,
+-- one "Dropped external entity" line for Repro2674.Season and Other2674.Race,
+-- and no external entity left naming Repro2674.F1.
+-- refresh catalog full;
+-- drop consumed odata service Repro2674.F1;

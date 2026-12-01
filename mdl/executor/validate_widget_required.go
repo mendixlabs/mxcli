@@ -111,7 +111,30 @@ func requiredSuggestion(p mpk.PropertyDef, def *WidgetDefinition) string {
 			}
 		}
 	}
+	// The MDL keyword that fills the property, when one does: the storage
+	// key is refused as MDL-WIDGET01 (ako/mxcli#2709).
+	if kw := mdlKeywordFor(def, p.Key); kw != "" {
+		return fmt.Sprintf("set `%s:`", kw)
+	}
 	return fmt.Sprintf("set `%s:`", p.Key)
+}
+
+// mdlKeywordFor is the MDL source keyword def maps to the property key, in
+// the top-level mappings or any mode's; "" when none does.
+func mdlKeywordFor(def *WidgetDefinition, key string) string {
+	if def == nil {
+		return ""
+	}
+	all := append([]PropertyMapping{}, def.PropertyMappings...)
+	for _, m := range def.Modes {
+		all = append(all, m.PropertyMappings...)
+	}
+	for _, m := range all {
+		if m.Source != "" && strings.EqualFold(m.PropertyKey, key) {
+			return m.Source
+		}
+	}
+	return ""
 }
 
 // requiredTopLevelProps returns the widget's required, non-system top-level

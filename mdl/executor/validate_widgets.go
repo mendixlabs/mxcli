@@ -285,6 +285,9 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 			out = append(out, validatePluggableTemplateParams(w, locationPrefix)...)
 		}
 		out = append(out, validateWidgetVisibility(w, registry, locationPrefix)...)
+		// `Attribute:` naming the association the widget binds; the one
+		// spelling is `Association:` (MDL-WIDGET57, ako/mxcli#2709).
+		out = append(out, validateAttributeForAssociation(lookupWidgetDef(w, registry), w, locationPrefix)...)
 		// A required property the package declares, left unset: CE0642 /
 		// CE4899 at build time (MDL-WIDGET56).
 		out = append(out, validateWidgetRequired(w, registry, locationPrefix)...)
@@ -502,6 +505,63 @@ func validateComboBoxAssociation(w *ast.WidgetV3, locationPrefix string) []linte
 			"%s: combobox `%s` binds an association (`Association:`) but has no `datasource:` — Mendix drops the binding and fails the build with CE0642 (\"Property 'Attribute' is required\")",
 			locationPrefix, w.Name),
 		Suggestion: "Association mode needs the option list and a caption: `combobox " + w.Name + " (Association: Module.Ref, datasource: database Module.TargetEntity, CaptionAttribute: Name)`.",
+	}}
+}
+
+// attributeForAssociationRule refuses `Attribute:` naming the association a
+// widget's mode binds (ako/mxcli#2709).
+const attributeForAssociationRule = "MDL-WIDGET57"
+
+// attributeNamesBoundAssociation reports whether w writes the association its
+// mode binds under `Attribute:`: the mode def selects for w maps a property
+// from `Association:` and none from `Attribute:`, and w sets `Attribute:` but
+// not `Association:`. That spelling was accepted as an alias, and the readers
+// of a script disagreed on it — exec wrote the association, the
+// required-property check saw it unset (MDL-WIDGET56) — so there is one
+// spelling, `Association:`, and this one is refused by check and exec alike.
+func attributeNamesBoundAssociation(def *WidgetDefinition, w *ast.WidgetV3) bool {
+	if def == nil || w == nil || w.GetStringProp("Association") != "" || w.GetAttribute() == "" {
+		return false
+	}
+	mode, err := (&PluggableWidgetEngine{}).selectMode(def, w)
+	if err != nil || mode == nil {
+		return false
+	}
+	takesAssociation := false
+	for _, mappings := range [][]PropertyMapping{def.PropertyMappings, mode.PropertyMappings} {
+		for _, m := range mappings {
+			switch m.Source {
+			case "Association":
+				takesAssociation = true
+			case "Attribute":
+				return false
+			}
+		}
+	}
+	return takesAssociation
+}
+
+// attributeForAssociationMessage is the refusal check and exec give.
+func attributeForAssociationMessage(w *ast.WidgetV3) (message, suggestion string) {
+	attr := w.GetAttribute()
+	message = fmt.Sprintf("%s `%s` binds an association, written `Attribute: %s`: an association is written `Association:`",
+		strings.ToLower(w.Type), w.Name, attr)
+	suggestion = fmt.Sprintf("Write `Association: %s` instead of `Attribute: %s`; `Attribute:` names an attribute. "+
+		"describe prints `Association:` for this binding.", attr, attr)
+	return message, suggestion
+}
+
+// validateAttributeForAssociation is MDL-WIDGET57 (attributeNamesBoundAssociation).
+func validateAttributeForAssociation(def *WidgetDefinition, w *ast.WidgetV3, locationPrefix string) []linter.Violation {
+	if !attributeNamesBoundAssociation(def, w) {
+		return nil
+	}
+	msg, suggestion := attributeForAssociationMessage(w)
+	return []linter.Violation{{
+		RuleID:     attributeForAssociationRule,
+		Severity:   linter.SeverityError,
+		Message:    locationPrefix + ": " + msg,
+		Suggestion: suggestion,
 	}}
 }
 

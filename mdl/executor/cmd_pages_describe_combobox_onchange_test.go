@@ -32,11 +32,11 @@ func TestDescribeComboboxWithOnChangeKeepsItsBinding(t *testing.T) {
 			w: rawWidget{
 				Type: "CustomWidgets$CustomWidget", RenderMode: "combobox", Name: "cbEmp",
 				WidgetID: "com.mendix.widget.web.combobox.Combobox",
-				Content:  "M.Task_Employee", CaptionAttribute: "Name",
+				Content:  "M.Task_Employee", ContentIsAssociation: true, CaptionAttribute: "Name",
 				DataSource: &rawDataSource{Type: "database", Reference: "M.Employee"},
 				OnChange:   "microflow M.OnEmp",
 			},
-			want: []string{"combobox cbEmp", "Attribute: M.Task_Employee", "CaptionAttribute: Name", "OnChange: microflow M.OnEmp"},
+			want: []string{"combobox cbEmp", "Association: M.Task_Employee", "CaptionAttribute: Name", "OnChange: microflow M.OnEmp"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

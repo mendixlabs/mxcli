@@ -482,7 +482,7 @@ Choose input widgets based on attribute type:
 
 **ComboBox modes:**
 - Enum mode: `combobox cb (label: 'status', attribute: status)`
-- Association mode: `combobox cb (label: 'Customer', attribute: Order_Customer, datasource: database MyModule.Customer, CaptionAttribute: Name)`
+- Association mode: `combobox cb (label: 'Customer', Association: Order_Customer, datasource: database MyModule.Customer, CaptionAttribute: Name)` — `Association:`, not `attribute:`, names the association (MDL-WIDGET57)
 
 **Reserved Attribute Names:** Do not use `CreatedDate`, `ChangedDate`, `owner`, `ChangedBy` as attribute names - these are system attributes automatically added to all entities.
 
