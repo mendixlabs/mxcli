@@ -11,6 +11,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/exprcheck/adapters"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/types"
+	"github.com/mendixlabs/mxcli/sdk/javaactions"
 )
 
 // TypeCheckProgram type-checks the expressions in a script's microflows and
@@ -56,6 +57,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	}
 
 	declareScriptTypes(reader, prog)
+	declareJavaActionParams(ctx, reader, prog)
 
 	// microflowExprSource falls back to rendering the AST when the visitor did
 	// not attach source text, which it does for some slots and not others. The
@@ -236,4 +238,95 @@ func callResultKind(ctx *ExecContext, reader exprcheck.CatalogReader) func(ast.M
 		}
 		return exprcheck.KindUnknown
 	}
+}
+
+// declareJavaActionParams declares the primitive parameters of every Java action
+// the script calls, so a call java action argument is checked against them the
+// way a call microflow argument is (check-gap f62). Measured on MxBuild 11.16.1:
+// 'abc' and 1.5 to an Integer parameter, an Integer attribute to a String one
+// and 'true' to a Boolean one are each CE0117; an Integer to a Decimal builds —
+// the call-argument matrix. Only String, Integer, Long, Decimal, Boolean and
+// DateTime parameters are declared; any other parameter's arguments stay
+// unchecked. The script's own actions answer first, then the project's.
+func declareJavaActionParams(ctx *ExecContext, reader *exprcatalog.Reader, prog *ast.Program) {
+	called := map[string]bool{}
+	scripted := map[string]bool{}
+	for _, stmt := range prog.Statements {
+		switch s := stmt.(type) {
+		case *ast.CreateJavaActionStmt:
+			scripted[s.Name.String()] = true
+			var params []exprcatalog.FlowParam
+			for _, p := range s.Parameters {
+				if p.Type.EntityRef != nil || p.Type.EnumRef != nil {
+					continue
+				}
+				if k, ok := adapters.DataTypeKind(p.Type.Kind); ok && javaPrimitiveKind(k) {
+					params = append(params, exprcatalog.FlowParam{Name: p.Name, Kind: k})
+				}
+			}
+			reader.DeclareFlow(s.Name.String(), params)
+		case *ast.CreateMicroflowStmt:
+			collectJavaActionCalls(s.Body, called)
+		case *ast.CreateNanoflowStmt:
+			collectJavaActionCalls(s.Body, called)
+		}
+	}
+	if ctx == nil || ctx.Backend == nil {
+		return
+	}
+	for qn := range called {
+		if scripted[qn] || isBuiltinModuleEntity(qualifiedNameModule(qn)) {
+			continue
+		}
+		ja, err := ctx.Backend.ReadJavaActionByName(qn)
+		if err != nil || ja == nil {
+			continue
+		}
+		var params []exprcatalog.FlowParam
+		for _, p := range ja.Parameters {
+			if p == nil {
+				continue
+			}
+			if k, ok := javaActionParamKind(p.ParameterType); ok {
+				params = append(params, exprcatalog.FlowParam{Name: p.Name, Kind: k})
+			}
+		}
+		reader.DeclareFlow(qn, params)
+	}
+}
+
+func collectJavaActionCalls(body []ast.MicroflowStatement, into map[string]bool) {
+	forEachMicroflowStatement(body, func(s ast.MicroflowStatement) {
+		if c, ok := s.(*ast.CallJavaActionStmt); ok && c.ActionName.Module != "" {
+			into[c.ActionName.String()] = true
+		}
+	})
+}
+
+func javaPrimitiveKind(k exprcheck.TypeKind) bool {
+	switch k {
+	case exprcheck.KindString, exprcheck.KindInteger, exprcheck.KindLong, exprcheck.KindDecimal,
+		exprcheck.KindBoolean, exprcheck.KindDateTime:
+		return true
+	}
+	return false
+}
+
+// javaActionParamKind is a stored Java action parameter's primitive kind.
+func javaActionParamKind(pt any) (exprcheck.TypeKind, bool) {
+	switch pt.(type) {
+	case *javaactions.StringType:
+		return exprcheck.KindString, true
+	case *javaactions.IntegerType:
+		return exprcheck.KindInteger, true
+	case *javaactions.LongType:
+		return exprcheck.KindLong, true
+	case *javaactions.DecimalType:
+		return exprcheck.KindDecimal, true
+	case *javaactions.BooleanType:
+		return exprcheck.KindBoolean, true
+	case *javaactions.DateTimeType:
+		return exprcheck.KindDateTime, true
+	}
+	return exprcheck.KindUnknown, false
 }
