@@ -81,12 +81,12 @@ before measuring (a syntax error; a mistake `check` already refused). Rows here 
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f51 | `visible:` with an Integer expression | CE0117 |
-| f52 | a list view whose data-source microflow returns a String | CE0551 does not return a list |
-| f53 | a data view whose data-source microflow returns a list | CE0552 does not return an object, CE5012 |
-| f54 | a button passing `$currentObject/Name` to an Integer parameter | CE0117 |
-| f56 | two pages with the same URL | CE5600 URL is conflicting |
-| f57 | a home page that takes a parameter | CE0529 required parameter, cannot be the home page |
+| f51 | `visible:` with an Integer expression | CE0117 | — now `check -p`
+| f52 | a list view whose data-source microflow returns a String | CE0551 does not return a list | — now `check -p`
+| f53 | a data view whose data-source microflow returns a list | CE0552 does not return an object, CE5012 | — now `check -p`
+| f54 | a button passing `$currentObject/Name` to an Integer parameter | CE0117 | — now `check -p`
+| f56 | two pages with the same URL | CE5600 URL is conflicting | — now `check`: MDL122
+| f57 | a home page that takes a parameter | CE0529 required parameter, cannot be the home page | — now `check`: MDL123
 | f58 | a scheduled event whose microflow takes a parameter | CE7247 should not have parameters | — now `check`: MDL124
 | f59 | a workflow `call microflow` on a microflow returning String | CE6678 must return Boolean, enumeration or nothing; CE0117 | — now `check -p`
 | f60 | a workflow decision on a String | CE0078 should be boolean or enumeration | — now `check -p`
