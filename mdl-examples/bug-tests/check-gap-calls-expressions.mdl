@@ -1,0 +1,24 @@
+-- check-gap f34/f37/f48 (ako/mxcli#1258): the call arguments, retrieve
+-- constraint literals and aggregate expressions MxBuild 11.16.1 builds clean.
+-- check -p reports the rejected twins (each measured, one project per case):
+--   call microflow CheckGapOk.Two(A = 'x')          CE0115 (N has no argument)
+--   retrieve … where [Qty = 'abc'] / [Qty = '5']    CE0161 (an Integer takes 5)
+--   retrieve … where [Name = 5] / [Color = 'Green'] CE0161
+--   average $L of Qty                               CE0117 (write $currentObject/Qty)
+--   average $L of $currentObject/Name               CE0117 (a String)
+-- They need a project, so they are covered in
+-- mdl/executor/check_gap_calls_expressions_test.go rather than a .fail.mdl.
+mdl 1;
+create module CheckGapOk;
+create enumeration CheckGapOk.Color (Red 'Red', Blue 'Blue');
+create persistent entity CheckGapOk.Item (Name: String(100), Qty: Integer, Price: Decimal, D: DateTime, B: Boolean, Color: enumeration(CheckGapOk.Color));
+create microflow CheckGapOk.Two ($A: String, $N: Integer) returns String as $R begin return $A; end;
+
+create microflow CheckGapOk.Use () returns Decimal as $R
+begin
+  $S = call microflow CheckGapOk.Two(A = 'x', N = 1);
+  retrieve $L from CheckGapOk.Item where [Qty = 5] and [Name = 'abc'] and [B = 'true'] and [D = '2020-01-01'] and [Color = 'Red'];
+  $R = average $L of $currentObject/Qty;
+  $T = sum $L of $currentObject/Price * 2;
+  return $R + $T;
+end;

@@ -57,12 +57,12 @@ written project — the new backlog:
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f34 | `call microflow` leaving out a parameter | CE0115 arguments do not match the parameters |
-| f37 | XPath comparing an Integer attribute with a string | CE0161 |
+| f34 | `call microflow` leaving out a parameter | CE0115 arguments do not match the parameters | — now `check -p`
+| f37 | XPath comparing an Integer attribute with a string | CE0161 | — now `check -p`
 | f40 | an event handler whose microflow takes a String, not the entity | CE7247 parameter should be of type Sp.Item | — now `check`: MDL120
 | f41 | a `raise error` before-commit handler whose microflow returns nothing | CE7247 return type should be Boolean | — now `check`: MDL120
 | f46 | a Decimal attribute whose default is `'abc'` | CE7247 value must be empty or a number | — now `check`: MDL121
-| f48 | `average` over a String attribute (only a deprecation warning) | CE0117 |
+| f48 | `average` over a String attribute (only a deprecation warning) | CE0117 | — now `check -p`
 
 Already refused by `check -p` (and mx agrees): f31, f32, f33, f35, f36, f38, f43, f44, f50;
 by `exec` itself: f42, f49. f45 (commit and an XPath retrieve in a nanoflow) builds clean.
