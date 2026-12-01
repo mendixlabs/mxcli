@@ -265,6 +265,20 @@ func declareJavaActionParams(ctx *ExecContext, reader *exprcatalog.Reader, prog 
 				}
 			}
 			reader.DeclareFlow(s.Name.String(), params)
+		case *ast.CreateJavaScriptActionStmt:
+			// The same declaration for a JavaScript action (check-gap f84,
+			// measured: the same call-argument matrix applies).
+			scripted[s.Name.String()] = true
+			var params []exprcatalog.FlowParam
+			for _, p := range s.Parameters {
+				if p.Type.EntityRef != nil || p.Type.EnumRef != nil {
+					continue
+				}
+				if k, ok := adapters.DataTypeKind(p.Type.Kind); ok && javaPrimitiveKind(k) {
+					params = append(params, exprcatalog.FlowParam{Name: p.Name, Kind: k})
+				}
+			}
+			reader.DeclareFlow(s.Name.String(), params)
 		case *ast.CreateMicroflowStmt:
 			collectJavaActionCalls(s.Body, called)
 		case *ast.CreateNanoflowStmt:
@@ -278,12 +292,16 @@ func declareJavaActionParams(ctx *ExecContext, reader *exprcatalog.Reader, prog 
 		if scripted[qn] || isBuiltinModuleEntity(qualifiedNameModule(qn)) {
 			continue
 		}
-		ja, err := ctx.Backend.ReadJavaActionByName(qn)
-		if err != nil || ja == nil {
+		var stored []*javaactions.JavaActionParameter
+		if ja, err := ctx.Backend.ReadJavaActionByName(qn); err == nil && ja != nil {
+			stored = ja.Parameters
+		} else if jsa, err := ctx.Backend.ReadJavaScriptActionByName(qn); err == nil && jsa != nil {
+			stored = jsa.Parameters
+		} else {
 			continue
 		}
 		var params []exprcatalog.FlowParam
-		for _, p := range ja.Parameters {
+		for _, p := range stored {
 			if p == nil {
 				continue
 			}
@@ -297,8 +315,15 @@ func declareJavaActionParams(ctx *ExecContext, reader *exprcatalog.Reader, prog 
 
 func collectJavaActionCalls(body []ast.MicroflowStatement, into map[string]bool) {
 	forEachMicroflowStatement(body, func(s ast.MicroflowStatement) {
-		if c, ok := s.(*ast.CallJavaActionStmt); ok && c.ActionName.Module != "" {
-			into[c.ActionName.String()] = true
+		switch c := s.(type) {
+		case *ast.CallJavaActionStmt:
+			if c.ActionName.Module != "" {
+				into[c.ActionName.String()] = true
+			}
+		case *ast.CallJavaScriptActionStmt:
+			if c.ActionName.Module != "" {
+				into[c.ActionName.String()] = true
+			}
 		}
 	})
 }

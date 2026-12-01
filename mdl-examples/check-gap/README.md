@@ -115,13 +115,13 @@ while `mx check` rejected the written project — the new backlog:
 | f80 | a published REST service path starting with `/` | CE3471 |
 | f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 |
 | f82 | two published REST operations with the same method and path | CE0358 conflicting path |
-| f83 | `call javascript action` in a microflow | CE0009 not supported in microflows |
-| f84 | a JavaScript action argument of the wrong type | CE0117 |
-| f85 | a JavaScript action call leaving out a parameter | CE0115 |
+| f83 | `call javascript action` in a microflow | CE0009 not supported in microflows | — now `check`: MDL126
+| f84 | a JavaScript action argument of the wrong type | CE0117 | — now `check -p`
+| f85 | a JavaScript action call leaving out a parameter | CE0115 | — now `check -p`
 | f89 | a snippet call passing an object of another entity | CE0115 |
-| f91 | a data grid with a database source on a non-persistent entity | CE8812 not persistable |
-| f92 | a list view with a database source on a non-persistent entity | CE8812 |
-| f93 | a database `retrieve` of a non-persistent entity | CE0056 |
+| f91 | a data grid with a database source on a non-persistent entity | CE8812 not persistable | — now `check -p`
+| f92 | a list view with a database source on a non-persistent entity | CE8812 | — now `check -p`
+| f93 | a database `retrieve` of a non-persistent entity | CE0056 | — now `check -p`
 
 f75 and f77 were controlled: the same mappings with matching types (`"age": 3` into an Integer, or
 `"three"` into a String) build clean.

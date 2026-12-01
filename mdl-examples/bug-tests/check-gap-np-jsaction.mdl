@@ -1,0 +1,29 @@
+-- check-gap f84/f85/f91/f92/f93 (ako/mxcli#1258): the forms MxBuild 11.16.1
+-- builds clean. check -p reports the rejected twins (each measured, one project
+-- per case): a JavaScript action argument of the wrong type (CE0117) or a
+-- required one left out (CE0115); a data grid, list view or gallery with a
+-- database source on a non-persistent entity (CE8812); a database retrieve of a
+-- non-persistent entity (CE0056). They need a project, so they are covered in
+-- mdl/executor/check_gap_nonpersistent_jsaction_test.go; the microflow form is
+-- in check-gap-np-jsaction.fail.mdl.
+mdl 1;
+create module NjOk;
+create persistent entity NjOk.Product (Name: String(100), Stock: Integer);
+create non-persistent entity NjOk.Filter (Term: String(50));
+create javascript action NjOk.Clamp( Value: Decimal not null, Max: Integer ) returns Decimal as $$ return Promise.resolve(Value); $$;
+
+create nanoflow NjOk.Adjust ($P: NjOk.Product) returns Decimal as $R
+begin
+  $R = call javascript action NjOk.Clamp(Value = $P/Stock);
+  return $R;
+end;
+
+create microflow NjOk.Load () returns List of NjOk.Product as $All
+begin
+  retrieve $All from NjOk.Product;
+  return $All;
+end;
+
+create page NjOk.Products ( title: 'Products', layout: Atlas_Core.Atlas_Default ) {
+  datagrid grid (datasource: database NjOk.Product) { column (attribute: Name) }
+};

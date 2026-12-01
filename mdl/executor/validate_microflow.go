@@ -52,6 +52,19 @@ func validateMicroflowWith(stmt *ast.CreateMicroflowStmt, voids *voidCodeActions
 	v.params = stmt.Parameters
 	v.excluded = stmt.Excluded
 	v.validate(stmt.Body)
+	// A JavaScript action runs in the client: a microflow cannot call one.
+	// Measured on MxBuild 11.16.1, with and without an output variable: CE0009
+	// "This action is not supported in microflows." (check-gap f83)
+	forEachMicroflowStatement(stmt.Body, func(s ast.MicroflowStatement) {
+		js, ok := s.(*ast.CallJavaScriptActionStmt)
+		if !ok {
+			return
+		}
+		v.addViolation("MDL126", linter.SeverityError,
+			fmt.Sprintf("call javascript action %s: a JavaScript action runs in the client and is not supported in a microflow — "+
+				"mxbuild reports CE0009 \"This action is not supported in microflows.\"", js.ActionName),
+			"Call it from a nanoflow, or do the work in a Java action or the microflow itself.")
+	})
 	return v.violations
 }
 

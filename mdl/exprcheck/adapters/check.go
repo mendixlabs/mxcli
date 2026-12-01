@@ -180,6 +180,11 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			for _, a := range n.Arguments {
 				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.NanoflowName.String(), a.Name), mf, r)
 			}
+		case *ast.CallJavaScriptActionStmt:
+			// Declared the same way as a Java action's (check-gap f84).
+			for _, a := range n.Arguments {
+				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.ActionName.String(), a.Name), mf, r)
+			}
 		case *ast.CallJavaActionStmt:
 			// The executor declares a Java action's primitive parameters as a
 			// flow's (declareJavaActionParams), so the call-argument matrix
