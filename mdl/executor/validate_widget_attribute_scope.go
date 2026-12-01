@@ -157,6 +157,11 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	v.checkAssocHopStart(w, enclosing)
 	v.checkReactUnsupported(w)
 	v.checkExprSystemMembers(w, enclosing)
+	// Check-gap sweep 3: a data source's return shape, a non-Boolean
+	// condition, an action argument of the wrong type (validate_page_gaps.go).
+	v.checkDataSourceShape(w)
+	v.checkBooleanConditions(w, enclosing)
+	v.checkActionArgTypes(w, enclosing, inner)
 	v.checkQualifiedAttributePaths(w, enclosing)
 	if v.registry == nil {
 		// No registry: the pluggable half cannot run, and a pluggable widget's

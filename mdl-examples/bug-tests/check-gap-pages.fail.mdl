@@ -1,0 +1,16 @@
+-- check-gap f56/f57 (ako/mxcli#1258): page URLs and a home page MxBuild
+-- 11.16.1 rejects; check reports MDL122 x2 and MDL123.
+mdl 1;
+create module PgBad;
+create persistent entity PgBad.Item (Name: String(100));
+
+-- CE5600 "The URL 'orders' of page 'A' is conflicting with the URL 'orders' of page 'B'."
+create page PgBad.A ( title: 'A', layout: Atlas_Core.Atlas_Default, url: 'orders' ) { dynamictext t (content: 'a') };
+create page PgBad.B ( title: 'B', layout: Atlas_Core.Atlas_Default, url: 'orders' ) { dynamictext t (content: 'b') };
+
+-- CE0899 "The URL not must start with a slash."
+create page PgBad.C ( title: 'C', layout: Atlas_Core.Atlas_Default, url: '/customers' ) { dynamictext t (content: 'c') };
+
+-- CE0529 "The selected page 'Detail' contains a required parameter and can not be used as home page."
+create page PgBad.Detail ( title: 'D', layout: Atlas_Core.Atlas_Default, params: ( $I: PgBad.Item ) ) { dynamictext t (content: 'd') };
+create or modify navigation Responsive home page PgBad.Detail;

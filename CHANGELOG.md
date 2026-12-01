@@ -16,6 +16,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A workflow `decision` on a String or Integer attribute (CE0078).
 
   These checks now read return types for microflows already in the project, not only those the script creates.
+- **`check` rejects six page mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - A list view or data grid whose data-source microflow does not return a list (CE0551), or a data view whose data source does not return an object (CE0552).
+  - A `visible:` or `editable:` condition that is a non-Boolean attribute, such as a String, an Integer or an enumeration (CE0117).
+  - A button argument of the wrong type, such as a Decimal passed to an Integer parameter or an Integer to a String one (CE0117).
+  - Two pages with the same URL (CE5600) or a URL starting with `/` (CE0899): MDL122.
+  - A home page, including a role's, that takes a parameter (CE0529): MDL123. A login page may take one.
+
+  URLs are compared case-sensitively, as Mendix does.
 - **`check` refuses `add attribute` on an external entity the same script creates** (ako/mxcli#2477) — `create external entity M.E from odata client …` followed by `alter entity M.E add attribute …` passed `check`, while `exec` refused the alter: an external entity's attributes come from the service contract (CE6612). This was already refused for an external entity stored in the project; it now is for one the script creates too.
 - **`check -p` rejects a call missing an argument, a retrieve constraint comparing with a literal of the wrong type, and an aggregate over a non-number expression** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - `call microflow` or `call nanoflow` that leaves out a parameter: CE0115.
