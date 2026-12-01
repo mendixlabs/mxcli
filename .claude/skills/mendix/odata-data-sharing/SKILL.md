@@ -13,15 +13,15 @@ description: "Share data between Mendix apps over OData — published services, 
 | 31-43 | Reference files |
 | 44-53 | When to Use This Skill |
 | 54-74 | MetadataUrl Formats |
-| 75-126 | Refreshing the Cached Contract |
-| 127-155 | ServiceUrl Must Be a Constant |
-| 156-164 | Writing to an External Entity |
-| 165-203 | Architecture Overview |
-| 204-236 | API Versioning |
-| 237-282 | Folder Organization |
-| 283-294 | Module Organization Conventions |
-| 295-316 | Checklist |
-| 317-344 | Exploration Commands |
+| 75-129 | Refreshing the Cached Contract |
+| 130-158 | ServiceUrl Must Be a Constant |
+| 159-167 | Writing to an External Entity |
+| 168-206 | Architecture Overview |
+| 207-239 | API Versioning |
+| 240-285 | Folder Organization |
+| 286-297 | Module Organization Conventions |
+| 298-319 | Checklist |
+| 320-347 | Exploration Commands |
 
 <!-- /skill-index -->
 # OData Data Sharing Between Mendix Apps
@@ -102,11 +102,14 @@ Read the verb it prints — it tells you which happened:
 | `Warning: could not refresh $metadata: …` | The contract could not be read; the **previously cached one is kept**, so re-run once it is reachable |
 
 Then re-import: `CREATE OR MODIFY EXTERNAL ENTITIES FROM F1Now.NowApi` maps the
-new entity sets. Do **not** `DROP CONSUMED ODATA SERVICE` and recreate it to force a
-refresh — that invalidates the client ID the existing external entities point at.
+new entity sets and updates the existing external entities in place, so pages and
+microflows that use them keep working. Do **not** `DROP CONSUMED ODATA SERVICE` and
+recreate it to force a refresh — dropping the client deletes its external entities.
 
-Note that `ALTER CONSUMED ODATA SERVICE … SET ( MetadataUrl: … )` does *not* re-fetch. Use
-`CREATE OR MODIFY` when the contract is what changed.
+Note that `ALTER CONSUMED ODATA SERVICE … SET ( MetadataUrl: … )` does *not* re-fetch: it
+stores the URL and prints a note naming the two statements above. Use
+`CREATE OR MODIFY` when the contract is what changed (`DESCRIBE CONSUMED ODATA SERVICE`
+prints the client's statement if you do not have it).
 
 `describe` prints a client and an external entity as `create or modify …`, and
 re-running that output changes nothing: the rewrite keeps what it cannot print
