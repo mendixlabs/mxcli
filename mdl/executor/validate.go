@@ -36,6 +36,10 @@ type scriptContext struct {
 	// association endpoint check from refusing what exec will find (#555).
 	indirectEntities      map[string]bool
 	externalEntityModules map[string]bool
+	// unreadableImports are the target modules of a bulk import whose contract
+	// the check could not read, with the reason, for the entity-not-found it
+	// then leaves standing (ako/mxcli#2674).
+	unreadableImports map[string]string
 	// externalEntities are the external entities the script creates one by one,
 	// with the service each comes from (CE6612 on add attribute, #2477).
 	externalEntities map[string]string
@@ -59,10 +63,13 @@ type scriptContext struct {
 	nanoflows     map[string]bool // Nanoflows created (Module.Nanoflow)
 	pages         map[string]bool // Pages created (Module.Page)
 	snippets      map[string]bool // Snippets created (Module.Snippet)
-	layouts       map[string]bool // Layouts created (Module.Layout)
-	menus         map[string]bool // Menu documents created (Module.Menu)
-	constants     map[string]bool // Constants created (Module.Constant)
-	workflows     map[string]bool // Workflows created (Module.Workflow)
+	// snippetDecls are the script's snippet declarations, by qualified name,
+	// for the snippet call parameter check (validate_mapping_snippet_gaps.go).
+	snippetDecls map[string]*ast.CreateSnippetStmtV3
+	layouts      map[string]bool // Layouts created (Module.Layout)
+	menus        map[string]bool // Menu documents created (Module.Menu)
+	constants    map[string]bool // Constants created (Module.Constant)
+	workflows    map[string]bool // Workflows created (Module.Workflow)
 	// Task queues created (Module.Queue, lower-cased — a queue is resolved
 	// case-insensitively, like buildQueueQualifiedNames). Missing, a queue the
 	// script creates was "not found" for every `in queue` call to it
@@ -91,7 +98,10 @@ type scriptContext struct {
 	// The parameters a call to a Java action the script creates must pass:
 	// its entity-type and its required ones (ako/mxcli#2464, #2577).
 	javaActionMustPass map[string]codeActionMustPass
-	customDocuments    map[string]bool
+	// javaScriptActionMustPass is the same for the JavaScript actions the
+	// script creates (check-gap f85).
+	javaScriptActionMustPass map[string]codeActionMustPass
+	customDocuments          map[string]bool
 
 	// Entities the script declares, and those it alters, for resolving the
 	// bare members of a retrieve constraint on an entity the project does not
@@ -179,12 +189,14 @@ func newScriptContext() *scriptContext {
 
 		indirectEntities:      make(map[string]bool),
 		externalEntityModules: make(map[string]bool),
+		unreadableImports:     make(map[string]string),
 		externalEntities:      make(map[string]string),
 		microflows:            make(map[string]bool),
 		nanoflows:             make(map[string]bool),
 		pages:                 make(map[string]bool),
 		workflows:             make(map[string]bool),
 		snippets:              make(map[string]bool),
+		snippetDecls:          make(map[string]*ast.CreateSnippetStmtV3),
 		layouts:               make(map[string]bool),
 		menus:                 make(map[string]bool),
 		constants:             make(map[string]bool),
@@ -195,6 +207,7 @@ func newScriptContext() *scriptContext {
 		javaActionFlowParams:     make(map[string]map[string]bool),
 		javaActionTemplateParams: make(map[string]map[string]bool),
 		javaActionMustPass:       make(map[string]codeActionMustPass),
+		javaScriptActionMustPass: make(map[string]codeActionMustPass),
 		customDocuments:          make(map[string]bool),
 		entityDecls:              make(map[string]*ast.CreateEntityStmt),
 		viewEntityDecls:          make(map[string]*ast.CreateViewEntityStmt),
@@ -420,6 +433,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateSnippetStmtV3:
 		if s.Name.Module != "" {
 			sc.snippets[s.Name.String()] = true
+			sc.snippetDecls[s.Name.String()] = s
 		}
 	case *ast.AlterPageStmt:
 		if s.ContainerType == "PAGE" && s.PageName.Module != "" {
@@ -467,6 +481,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateJavaScriptActionStmt:
 		if s.Name.Module != "" {
 			sc.javaScriptActions[s.Name.String()] = codeActionParamNames(s.Parameters)
+			sc.javaScriptActionMustPass[s.Name.String()] = mustPassParams(s.Parameters)
 		}
 	}
 }
@@ -573,6 +588,9 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// Collect all objects defined in the script
 	sc := newScriptContext()
 	sc.collectDefinitions(prog)
+	// The entities a bulk external-entity import creates come from its
+	// contract, which needs the project to resolve (ako/mxcli#2674).
+	sc.collectBulkImportEntities(ctx, prog)
 
 	// Validate each statement
 	var errors []error
@@ -1223,7 +1241,13 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return flowValidationError("javascript action", s.Name.String(), nil, errs)
 		}
 	case *ast.CreatePublishedRestServiceStmt:
-		return validatePublishedRestAuthMicroflow(ctx, s.Authentication, sc)
+		if err := validatePublishedRestAuthMicroflow(ctx, s.Authentication, sc); err != nil {
+			return err
+		}
+		if errs := publishedRestPathParamErrors(ctx, sc, s); len(errs) > 0 {
+			return mdlerrors.NewValidation(strings.Join(errs, "\n  - "))
+		}
+		return nil
 	case *ast.CreateConsumedMCPServiceStmt:
 		return validateConsumedMCPRefs(ctx, sc, s.Name, s.Endpoint, s.AuthenticationMicroflow)
 	case *ast.AlterConsumedMCPServiceStmt:
@@ -1837,6 +1861,8 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if declared, inScript := sc.javaScriptActions[ref.name]; inScript {
 				errors = append(errors, validateCodeActionParams("javascript action", ref, declared)...)
+				must := sc.javaScriptActionMustPass[ref.name]
+				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, must.entityType, must.required)...)
 				continue
 			}
 			if !known[ref.name] {
@@ -1845,17 +1871,22 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if jsa, err := ctx.Backend.ReadJavaScriptActionByName(ref.name); err == nil && jsa != nil {
 				declared := []string{} // read: an action with no parameters is known to have none
-				var entityTypeParams []string
+				var entityTypeParams, requiredParams []string
 				for _, p := range jsa.Parameters {
 					declared = append(declared, p.Name)
+					if p.IsRequired {
+						requiredParams = append(requiredParams, p.Name)
+					}
 					if _, ok := p.ParameterType.(*javaactions.EntityTypeParameterType); ok {
 						entityTypeParams = append(entityTypeParams, p.Name)
 					}
 				}
 				errors = append(errors, validateCodeActionParams("javascript action", ref, declared)...)
-				// A JavaScript action's required parameter left out is not
-				// measured; only the entity-type rule applies there.
-				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, entityTypeParams, nil)...)
+				// A required parameter left out is CE0115 "The arguments that are
+				// passed to JavaScript action … do not match the expected
+				// parameters"; an optional one left out builds clean (measured
+				// on MxBuild 11.16.1, check-gap f85).
+				errors = append(errors, missingCodeActionArgs("javascript action", ref, declared, entityTypeParams, requiredParams)...)
 			}
 		}
 	}
@@ -1872,7 +1903,7 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		known := buildEntityQualifiedNames(ctx)
 		for _, ref := range refs.entities {
 			if !known[ref.name] && !sc.entities[ref.name] {
-				errors = append(errors, fmt.Sprintf("entity not found: %s (referenced by %s)", ref.name, ref.source))
+				errors = append(errors, fmt.Sprintf("entity not found: %s (referenced by %s)%s", ref.name, ref.source, sc.unreadableImportHint(ref.name)))
 			}
 		}
 	}

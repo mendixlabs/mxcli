@@ -190,10 +190,10 @@ Two modes depending on the attribute type:
 -- Enumeration mode (Attribute is an enum)
 combobox cbStatus (label: 'Status', attribute: status)
 
--- Association mode (Attribute is an association)
+-- Association mode: written `Association:` (`attribute:` is refused, MDL-WIDGET57)
 combobox cmbCustomer (
   label: 'Customer',
-  attribute: Order_Customer,
+  Association: Order_Customer,
   datasource: database Module.Customer,
   CaptionAttribute: Name
 )

@@ -30,13 +30,12 @@ mdl 1;
 
 create entity MyFirstModule.Bookmark ( Link: String );
 
--- Microflow variant.
-create or modify microflow MyFirstModule.ACT_OpenLink ($Bookmark: MyFirstModule.Bookmark)
-begin
-  $Opened = call javascript action NanoflowCommons.OpenURL(url = $Bookmark/Link);
-end;
+-- A microflow cannot call a JavaScript action at all: MxBuild 11.16.1 reports
+-- CE0009 "This action is not supported in microflows." and check refuses it as
+-- MDL126 (check-gap f83). The persistence fix is the same converter for both
+-- flow kinds, so the nanoflow covers it.
 
--- Nanoflow variant (the shape the RSS reader hit).
+-- Nanoflow (the shape the RSS reader hit).
 create or modify nanoflow MyFirstModule.NF_OpenLink ($Bookmark: MyFirstModule.Bookmark)
 returns boolean as $ok
 begin
@@ -44,5 +43,4 @@ begin
   return $Opened;
 end;
 
-describe microflow MyFirstModule.ACT_OpenLink;
 describe nanoflow MyFirstModule.NF_OpenLink;

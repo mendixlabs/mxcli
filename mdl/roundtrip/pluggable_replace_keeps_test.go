@@ -28,7 +28,7 @@ alter page Rules.BusinessRule_NewEdit {
   replace comboBox1 with {
     combobox comboBox1 (
       Label: 'Rule category',
-      Attribute: Rules.BusinessRule_RuleCategory,
+      Association: Rules.BusinessRule_RuleCategory,
       DataSource: database from Rules.RuleCategory sort by Name asc,
       CaptionAttribute: Name
     )

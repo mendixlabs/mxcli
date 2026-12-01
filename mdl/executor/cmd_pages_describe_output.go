@@ -693,6 +693,7 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 			props = append(props, fmt.Sprintf("Placeholder: %s", mdlQuote(ctx, w.Placeholder)))
 		}
 		props = describeKeyboardType(props, w)
+		props = describeInputAccessibility(props, w, true)
 		if w.OnChange != "" {
 			props = append(props, actionProp("OnChange", w.OnChange))
 		}
@@ -732,6 +733,7 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 		if w.Autocomplete != nil && !*w.Autocomplete {
 			props = append(props, "Autocomplete: false")
 		}
+		props = describeInputAccessibility(props, w, false)
 		props = appendAppearanceProps(ctx, props, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
 
@@ -762,6 +764,7 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 			props = append(props, actionProp("OnChange", w.OnChange))
 		}
 		props = appendFocusEventProps(props, w)
+		props = describeInputAccessibility(props, w, false)
 		props = appendAppearanceProps(ctx, props, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
 
@@ -782,6 +785,7 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 			props = append(props, actionProp("OnChange", w.OnChange))
 		}
 		props = appendFocusEventProps(props, w)
+		props = describeInputAccessibility(props, w, false)
 		props = appendAppearanceProps(ctx, props, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
 
@@ -1048,7 +1052,11 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 				props = append(props, fmt.Sprintf("Label: %s", mdlQuote(ctx, w.Caption)))
 			}
 			if w.Content != "" {
-				props = append(props, fmt.Sprintf("Attribute: %s", w.Content))
+				key := "Attribute"
+				if w.ContentIsAssociation {
+					key = "Association" // ako/mxcli#2709
+				}
+				props = append(props, fmt.Sprintf("%s: %s", key, w.Content))
 			}
 			// Show DataSource and CaptionAttribute for the association modes.
 			// The drop-down filter's ref mode has the same three parts as the

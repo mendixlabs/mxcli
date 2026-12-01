@@ -110,9 +110,14 @@ type CreateAssociationStmt struct {
 	// Stored as a Texts$Text; without one the runtime fails to START, not to
 	// build (CapTrackV2 §1).
 	DeleteErrorMessage string
-	Documentation      string
-	DocumentationSet   bool // see mendixlabs/mxcli#1018: absent preserves, empty clears
-	CreateOrModify     bool // true for CREATE OR MODIFY / CREATE OR REPLACE
+	// DeleteBehaviorSet: the statement names a delete behaviour (ON DELETE or
+	// DELETE_BEHAVIOR). Absent, CREATE OR MODIFY keeps the stored behaviour and
+	// its message — DeleteKeepReferences is the zero value, so DeleteBehavior
+	// alone cannot tell "unstated" from "on delete set null" (#2713).
+	DeleteBehaviorSet bool
+	Documentation     string
+	DocumentationSet  bool // see mendixlabs/mxcli#1018: absent preserves, empty clears
+	CreateOrModify    bool // true for CREATE OR MODIFY / CREATE OR REPLACE
 
 	// Line anchors from `@anchor(from: (x, y), to: (x, y))` — where the
 	// connector attaches to the FROM and TO entity boxes, as a PERCENTAGE of the

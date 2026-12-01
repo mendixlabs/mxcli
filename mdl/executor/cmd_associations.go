@@ -139,7 +139,12 @@ func execCreateAssociation(ctx *ExecContext, s *ast.CreateAssociationStmt) error
 					if s.Storage != ast.StorageDefault {
 						assoc.StorageFormat = storageFormat
 					}
-					assoc.ChildDeleteBehavior = &domainmodel.DeleteBehavior{Type: deleteBehavior, ErrorMessage: deleteMessage, ErrorMessageLanguage: deleteLang}
+					// Unstated keeps the stored behaviour and its message: a
+					// statement written to set documentation reset a restrict
+					// to keep-references and dropped the message (#2713).
+					if s.DeleteBehaviorSet {
+						assoc.ChildDeleteBehavior = &domainmodel.DeleteBehavior{Type: deleteBehavior, ErrorMessage: deleteMessage, ErrorMessageLanguage: deleteLang}
+					}
 					assoc.Documentation = carriedDocumentation(
 						associationDocumentationStated(s), associationDocumentation(s), assoc.Documentation)
 					if s.ExportLevel != nil { // absent keeps the stored level (#1498)
@@ -170,7 +175,9 @@ func execCreateAssociation(ctx *ExecContext, s *ast.CreateAssociationStmt) error
 					if s.Storage != ast.StorageDefault { // as above (#704)
 						ca.StorageFormat = storageFormat
 					}
-					ca.ChildDeleteBehavior = &domainmodel.DeleteBehavior{Type: deleteBehavior, ErrorMessage: deleteMessage, ErrorMessageLanguage: deleteLang}
+					if s.DeleteBehaviorSet { // as above (#2713)
+						ca.ChildDeleteBehavior = &domainmodel.DeleteBehavior{Type: deleteBehavior, ErrorMessage: deleteMessage, ErrorMessageLanguage: deleteLang}
+					}
 					ca.ChildRef = childRef
 					ca.Documentation = carriedDocumentation(
 						associationDocumentationStated(s), associationDocumentation(s), ca.Documentation)

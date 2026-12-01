@@ -1,0 +1,10 @@
+-- check-gap f78 (ako/mxcli#1258): `import from mapping` fed an object of an
+-- ordinary entity. MxBuild 11.16.1 reports CE0239 (the input must be a String or
+-- a System.FileDocument / System.HttpMessage specialization); check reports MDL128.
+mdl 1;
+create module MiBad;
+create json structure MiBad.J sample '{"v": "x"}';
+create non-persistent entity MiBad.E (V: String(20));
+create persistent entity MiBad.Item (N: String(10));
+create import mapping MiBad.IM with json structure MiBad.J { create MiBad.E { V = v } };
+create microflow MiBad.F ($X: MiBad.Item) begin $P = import from mapping MiBad.IM($X); end;

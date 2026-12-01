@@ -33,7 +33,7 @@ create association Bug1586.Rec_Parent from Bug1586.Rec to Bug1586.Parent;
 create page Bug1586.Edit (Title: 'Edit', Layout: Atlas_Core.Atlas_Default, Params: ($Rec: Bug1586.Rec)) {
   dataview dv (DataSource: $Rec) {
     combobox cb (
-      Attribute: Bug1586.Rec_Parent,
+      Association: Bug1586.Rec_Parent,
       DataSource: database from Bug1586.Parent,
       CaptionAttribute: Name,
       customEditability: conditionally,

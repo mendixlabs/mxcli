@@ -367,7 +367,8 @@ func (b *Backend) resolveCdcMember(
 			assocGUID: toGUID,
 			cdcType:   "ArrayOfInt64",
 			// The editor writes no isNullable for an association; the stored
-			// value is the metamodel default, true.
+			// value is the metamodel default, true. Written, never compared
+			// (factsChanged, ako/mxcli#2672).
 			nullable:     true,
 			multiplicity: cdcAssociationMultiplicity(assoc),
 		}, nil
@@ -571,6 +572,12 @@ func (b *Backend) DeleteChangeDataCaptureService(id model.ID) error {
 //   - a source that only gained members takes minor+1;
 //   - a source that lost a member, renamed an exposed name or changed a type
 //     takes major+1, minor 0;
+//   - so does one whose entity or member GUID differs from the baseline's —
+//     a dropped and re-created entity or attribute, same names, new GUIDs.
+//     Studio Pro's editor keys members by GUID (domainCanonicalGuid !==
+//     baselineCanonicalGuid is "Changed", impact Major, for a source and for a
+//     property; a changed associatedEntityGuid too), and so does the runtime:
+//     a new GUID is a new table or column (ako/mxcli#2672);
 //   - a new source starts at 1.0;
 //   - the service takes the largest bump any source took.
 //
@@ -587,16 +594,20 @@ func bumpCdcVersions(stored *model.ChangeBaseline, sources []resolvedSource, fac
 		version model.ChangeVersion
 		members map[string]string // exposed name -> CDC type
 		facts   map[string]*model.ChangePropertyFacts
+		guid    string
+		guids   map[string]*model.VersionedChangeProperty // exposed name -> member identity
 	}
 	was := map[string]storedSource{}
 	for _, s := range stored.Sources {
-		ss := storedSource{members: map[string]string{}, facts: map[string]*model.ChangePropertyFacts{}}
+		ss := storedSource{members: map[string]string{}, facts: map[string]*model.ChangePropertyFacts{},
+			guid: s.EntityGUID, guids: map[string]*model.VersionedChangeProperty{}}
 		if s.Version != nil {
 			ss.version = *s.Version
 		}
 		for _, p := range s.Properties {
 			ss.members[p.ExposedName] = p.Type
 			ss.facts[p.ExposedName] = p.Facts
+			ss.guids[p.ExposedName] = p
 		}
 		was[s.ExposedName] = ss
 	}
@@ -611,6 +622,9 @@ func bumpCdcVersions(stored *model.ChangeBaseline, sources []resolvedSource, fac
 			continue
 		}
 		added, breaking := false, false
+		if identityChanged(prev.guid, prev.guids, rs) {
+			breaking = true
+		}
 		now := map[string]string{}
 		for _, rm := range rs.members {
 			now[rm.exposedName] = rm.cdcType
@@ -661,12 +675,51 @@ func bumpCdcVersions(stored *model.ChangeBaseline, sources []resolvedSource, fac
 	return out
 }
 
+// identityChanged reports whether a source's entity, or a member the baseline
+// already tracks under the same exposed name, now has a different GUID than
+// the baseline froze — or, for an association, a different TO entity GUID.
+// Studio Pro's editor rates each a Major change (getSourceModificationWithImpact,
+// getPropertyModificationWithImpact, change-data-capture-editor 11.17.0): the
+// names match, but it is a different entity or column to the runtime and to a
+// consumer (ako/mxcli#2672).
+func identityChanged(entityGUID string, members map[string]*model.VersionedChangeProperty, rs resolvedSource) bool {
+	if !strings.EqualFold(entityGUID, rs.entityGUID) {
+		return true
+	}
+	for _, rm := range rs.members {
+		p, had := members[rm.exposedName]
+		if !had {
+			continue // an addition, rated elsewhere
+		}
+		if !strings.EqualFold(p.PropertyGUID, rm.guid) {
+			return true
+		}
+		if rm.isAssoc && !strings.EqualFold(p.AssociatedEntityGUID, rm.assocGUID) {
+			return true
+		}
+	}
+	return false
+}
+
 // factsChanged reports whether a member's 11.17 facts differ from the ones its
 // baseline recorded. A baseline that recorded none (stored == nil), or a
 // project too old to record them (facts == nil), is no change.
+//
+// An association's only fact is its multiplicity. Studio Pro's editor derives
+// no isNullable or maxLength for one (getAssociationProperties), reads a
+// stored isNullable back as undefined for an ArrayOfInt64 member (getProperties)
+// and compares a fact only when both sides have it; mxbuild agrees — measured on
+// 11.17.0, an association's stored IsNullable false, absent, or a MaxLength of
+// 7 is 0 errors, the same edit on an attribute CE1585. Comparing them rated a
+// baseline written by any tool but mxcli a Major change, and the unchanged
+// entity moved to a new topic version (ako/mxcli#2672). They are still WRITTEN,
+// as the metamodel defaults Studio Pro stores (CLAUDE.md rule 4).
 func factsChanged(stored *model.ChangePropertyFacts, rm resolvedMember, storedScale *int, facts *cdcBaselineFacts) bool {
 	if stored == nil || facts == nil {
 		return false
+	}
+	if rm.isAssoc {
+		return stored.AssociationMultiplicity != rm.multiplicity
 	}
 	if stored.AssociationMultiplicity != rm.multiplicity || stored.IsNullable != rm.nullable || stored.MaxLength != int(rm.maxLength) {
 		return true

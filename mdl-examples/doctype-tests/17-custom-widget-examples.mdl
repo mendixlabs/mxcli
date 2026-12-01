@@ -194,7 +194,7 @@ create page CWTest.P_ComboBox_Assoc folder 'CustomWidgets'
           textbox txtTitle (label: 'Title', attribute: title)
           combobox cmbCategory (
             label: 'Category',
-            attribute: Task_Category,
+            Association: Task_Category,
             datasource: database CWTest.Category,
             CaptionAttribute: Name
           )

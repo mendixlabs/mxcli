@@ -12,15 +12,15 @@ description: "CREATE PAGE syntax reference — parameters, variables, layouts, a
 |---|---|
 | 28-43 | Reference files |
 | 44-46 | Overview |
-| 47-222 | Syntax |
-| 223-293 | Basic Examples |
-| 294-318 | Modifying Existing Pages |
-| 319-440 | Conditional Visibility and Editability |
-| 441-610 | Known Limitations |
-| 611-619 | Tips |
-| 620-646 | Related Commands |
-| 647-671 | PLUGGABLEWIDGET Escape Hatch |
-| 672-675 | See Also |
+| 47-223 | Syntax |
+| 224-294 | Basic Examples |
+| 295-319 | Modifying Existing Pages |
+| 320-441 | Conditional Visibility and Editability |
+| 442-611 | Known Limitations |
+| 612-620 | Tips |
+| 621-647 | Related Commands |
+| 648-672 | PLUGGABLEWIDGET Escape Hatch |
+| 673-676 | See Also |
 
 <!-- /skill-index -->
 # CREATE PAGE - MDL Syntax Guide
@@ -102,6 +102,7 @@ Both are optional and can be changed later with `alter page … { set (Class: '�
 | Password field | `Password: true` | `textbox tbPw (attribute: Secret, Password: true)` |
 | Submit while typing | `SubmitBehaviour: WhileEditing` (+ `SubmitOnInputDelay: <ms>`) on textbox / textarea | `textbox tbSearch (attribute: Query, SubmitBehaviour: WhileEditing, SubmitOnInputDelay: 500)` — default `OnEndEditing` / `300` |
 | Native keyboard | `KeyboardType: EmailAddress` (`NumberPad`, `DecimalPad`, `PhonePad`, `URL`) on textbox | `textbox tbEmail (attribute: Email, KeyboardType: EmailAddress)` — default `Default` |
+| Accessibility / autofill | `AriaRequired: true` on textbox, textarea, datepicker, radiobuttons; `AutocompletePurpose: PostalCode` (`Off`, `Email`, `StreetAddressLine1`, …) and `Autocomplete: false` on textbox | `textbox tbZip (attribute: Zip, AriaRequired: true, AutocompletePurpose: PostalCode)` — defaults `false`, `On` |
 | Act on Enter | `OnEnterKeyPress: <action>` on a textbox only | `textbox tbSearch (attribute: Query, OnEnterKeyPress: call microflow Mod.ACT_Search(Query = $currentObject))` — Studio Pro's "On enter key press"; same action forms as `OnChange:`. No other widget has it (a textarea neither): refused there |
 | Focus in / out | `OnEnter: <action>`, `OnLeave: <action>` on any input widget | `datepicker dp (attribute: Due, OnLeave: call microflow Mod.ACT_Validate(Item = $currentObject))` — Studio Pro's "On enter" / "On leave"; focus, not the Enter key |
 | Layout grid width | `Width: FullWidth \| FixedWidth` on layoutgrid | `layoutgrid lg (Width: FixedWidth) { ... }` — default `FullWidth` |

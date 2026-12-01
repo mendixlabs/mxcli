@@ -824,7 +824,7 @@ end;`
 						textbox txtName (Attribute: FullName, Label: 'Full Name')
 						combobox cmbCompany (
 							Label: 'Company',
-							Attribute: MxCheckContact_MxCheckCompany,
+							Association: MxCheckContact_MxCheckCompany,
 							DataSource: database ` + companyEntity + `,
 							CaptionAttribute: Name
 						)

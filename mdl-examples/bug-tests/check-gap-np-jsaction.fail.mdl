@@ -1,0 +1,7 @@
+-- check-gap f83 (ako/mxcli#1258): a JavaScript action called from a microflow.
+-- MxBuild 11.16.1 reports CE0009 "This action is not supported in microflows.";
+-- check reports MDL126.
+mdl 1;
+create module NjBad;
+create javascript action NjBad.Beep() returns Boolean as $$ return Promise.resolve(true); $$;
+create microflow NjBad.Notify () begin $ok = call javascript action NjBad.Beep(); end;

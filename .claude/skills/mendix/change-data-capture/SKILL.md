@@ -14,10 +14,10 @@ description: "Stream entity changes to a data lake with Mendix change data captu
 | 38-66 | Commands |
 | 67-102 | Members Are Named, Not Typed |
 | 103-125 | The Topic, and Why a Major Bump Is Expensive |
-| 126-153 | What You Author, and What Is Computed |
-| 154-171 | Version Policy — Inferred, Not Measured |
-| 172-225 | Verifying the Whole Chain |
-| 226-238 | Checklist |
+| 126-157 | What You Author, and What Is Computed |
+| 158-184 | Version Policy — Inferred, Not Measured |
+| 185-238 | Verifying the Whole Chain |
+| 239-251 | Checklist |
 
 <!-- /skill-index -->
 # Change Data Capture
@@ -148,7 +148,11 @@ Consequences worth knowing:
   `AppName`. From **Mendix 11.17** the baseline also records the project's
   decimal scale and, per member, its multiplicity, nullability and String length
   (ako/mxcli#2612); mxcli derives them from the domain model as Studio Pro's
-  editor does, and a change to one is a major version bump. An *absent* baseline is worse than either: `mx check` crashes with
+  editor does, and a change to one is a major version bump. For an
+  **association** only the multiplicity counts: its stored nullability and
+  length are written (true, 0) but never compared, by the editor or by mxbuild,
+  so a baseline holding other values there is not a change (ako/mxcli#2672).
+  An *absent* baseline is worse than either: `mx check` crashes with
   `The given key '<guid>' was not present in the dictionary`.
 
 ## Version Policy — Inferred, Not Measured
@@ -160,6 +164,7 @@ On modify:
 | nothing | keeps its stored version |
 | a member added | minor + 1 |
 | a member removed, an exposed name renamed, or a type changed | **major + 1**, minor 0 |
+| the entity, a member, or an association's TO entity has a **new GUID** — dropped and re-created under the same name | **major + 1**, minor 0 |
 | a brand-new source | starts at 1.0, and does not bump the service |
 
 The service takes the largest bump any source took.
@@ -168,6 +173,14 @@ The service takes the largest bump any source took.
 numbers entirely, so a wrong rule never fails a build — it quietly moves a
 topic. If you can, add, rename and remove a property in Studio Pro, accept the
 changes, and compare: a disagreement means this table is wrong.
+
+The GUID row is read from Studio Pro 11.17's own CDC editor, which keys every
+source and member by GUID and rates a GUID that differs from the baseline's a
+Major change (ako/mxcli#2672). So `drop entity` + `create entity` with identical
+attributes moves the topic to the next major — as it should, since the runtime
+gives the re-created entity a new, empty table. Renaming an attribute (same
+GUID) while keeping its exposed name is no change. To keep a topic, **alter**
+the entity; never drop and re-create it.
 
 ## Verifying the Whole Chain
 

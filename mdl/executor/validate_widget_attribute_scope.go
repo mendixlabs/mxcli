@@ -80,6 +80,7 @@ func validatePluggableAttributeScopes(ctx *ExecContext, layout string, params []
 	if sc != nil {
 		v.generalizations = sc.entityGeneralizations
 		v.decls = sc.entityDecls
+		v.sc = sc
 		v.scriptNames = scriptDeclaredNames(sc)
 	}
 	for _, w := range widgets {
@@ -121,6 +122,9 @@ type attributeScopeValidator struct {
 	// decls are the script's entity declarations, for the audit fields'
 	// declared names (validate_expr_system_member.go).
 	decls map[string]*ast.CreateEntityStmt
+	// sc is the whole script's context, for the questions decls alone cannot
+	// answer (validate_nonpersistent_sources.go).
+	sc *scriptContext
 
 	// scriptNames are the entities and associations this script declares,
 	// lower-cased, both qualified and short: what the stored model cannot
@@ -130,6 +134,10 @@ type attributeScopeValidator struct {
 	// members resolves the members a widget expression names, with the
 	// microflow expression check's verdict (validate_expr_system_member.go).
 	members *flowMemberRefs
+
+	// snippetSigs caches snippet parameter lists, lower-cased qualified name
+	// -> parameters (validate_mapping_snippet_gaps.go).
+	snippetSigs map[string][]snippetParamDecl
 }
 
 // paramEntity is the entity of the document parameter `$name`, or "".
@@ -157,11 +165,13 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	v.checkAssocHopStart(w, enclosing)
 	v.checkReactUnsupported(w)
 	v.checkExprSystemMembers(w, enclosing)
+	v.checkDatabaseSourcePersistable(w)
 	// Check-gap sweep 3: a data source's return shape, a non-Boolean
 	// condition, an action argument of the wrong type (validate_page_gaps.go).
 	v.checkDataSourceShape(w)
 	v.checkBooleanConditions(w, enclosing)
 	v.checkActionArgTypes(w, enclosing, inner)
+	v.checkSnippetCallParams(w, enclosing)
 	v.checkQualifiedAttributePaths(w, enclosing)
 	if v.registry == nil {
 		// No registry: the pluggable half cannot run, and a pluggable widget's

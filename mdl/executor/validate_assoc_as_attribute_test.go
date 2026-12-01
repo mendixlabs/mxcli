@@ -102,7 +102,7 @@ func TestCheck1440_AlterComboBoxAttributeNamingAnAssociation(t *testing.T) {
 	msg := errs[0].Error()
 	for _, want := range []string{"alter snippet M.S", "attributeEnumeration", "`Asset_Customer`",
 		"association (M.Asset → M.Customer)", "CE1613",
-		"`combobox x (Attribute: $Asset.M.Asset_Customer, DataSource: database M.Customer"} {
+		"`combobox x (Association: $Asset.M.Asset_Customer, DataSource: database M.Customer"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error does not name %q:\n%s", want, msg)
 		}
@@ -115,7 +115,7 @@ func TestCheck1440_AlterComboBoxControls(t *testing.T) {
 	ctx := assocAsAttributeCtx(t)
 	for _, w := range []string{
 		`combobox x (Attribute: $Asset.Code)`,
-		`combobox x (Attribute: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName)`,
+		`combobox x (Association: $Asset.M.Asset_Customer, DataSource: database M.Customer, CaptionAttribute: CustomerName)`,
 	} {
 		if errs := checkAssocAsAttributeAlter(t, ctx, w); len(errs) != 0 {
 			t.Errorf("%s: unexpected refusal %v", w, errs)

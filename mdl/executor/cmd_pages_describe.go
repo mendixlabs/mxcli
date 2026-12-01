@@ -888,6 +888,10 @@ type rawWidget struct {
 	Type    string
 	Name    string
 	Content string
+	// ContentIsAssociation says Content is the association a pluggable widget
+	// binds (a combo box or drop-down filter in association mode), printed
+	// `Association:` rather than `Attribute:` (ako/mxcli#2709).
+	ContentIsAssociation bool
 	// SnippetParams is a snippet call's argument list, `P = $v, …`, printed as
 	// `Params: ( … )` (ako/mxcli#826).
 	SnippetParams string
@@ -948,7 +952,11 @@ type rawWidget struct {
 	// NumberOfLines and Autocomplete are a text area's; nil when not stored
 	// (ako/mxcli#977).
 	NumberOfLines *int64
-	Autocomplete  *bool
+	Autocomplete  *bool // a text box's too (ako/mxcli#2710)
+	// AriaRequired is an attribute input's "Aria required"; AutocompletePurpose
+	// a text box's, "" when not stored (ako/mxcli#2710).
+	AriaRequired        bool
+	AutocompletePurpose string
 	// UnsayableOutputMappings counts the output mappings (Mendix 11.5) of a
 	// button's flow call that describe could not print as `returns ( … )`
 	// (ako/mxcli#977).

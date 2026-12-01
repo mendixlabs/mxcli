@@ -74,12 +74,14 @@ func (b *Builder) ExitCreateAssociationStatement(ctx *parser.CreateAssociationSt
 			// DELETE_BEHAVIOR <behaviour>, the original spelling.
 			if delBehavior := optCtx.DeleteBehavior(); delBehavior != nil {
 				stmt.DeleteBehavior = buildDeleteBehavior(delBehavior)
+				stmt.DeleteBehaviorSet = true
 			}
 
 			// ON DELETE <action>, the SQL spelling. Both set the same field —
 			// they are two ways of naming one Mendix behaviour, not two features.
 			if onDel := optCtx.OnDeleteClause(); onDel != nil {
 				stmt.DeleteBehavior = buildReferentialAction(onDel.ReferentialAction())
+				stmt.DeleteBehaviorSet = true
 				if msg := onDel.ErrorMessageClause(); msg != nil {
 					stmt.DeleteErrorMessage = buildErrorMessage(msg)
 				}
