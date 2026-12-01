@@ -25,8 +25,8 @@ import (
 //	    CE0078 "Condition should be of type boolean or enumeration but is of type …"
 //	decision $WorkflowContext/B, or $WorkflowContext/Qty > 1          clean
 //
-// A microflow returning an enumeration also needs its outcomes to match (CE6686),
-// which is not judged here. Anything this checker cannot establish — a
+// The outcomes must match the result as well (CE6686): see
+// validate_workflow_outcomes.go. Anything this checker cannot establish — a
 // microflow neither the script nor the project declares, a parameter entity
 // whose inheritance cannot be read, an attribute of unknown type — is silence.
 
@@ -44,7 +44,9 @@ func (c *workflowTaskSignatureChecker) checkCallMicroflowSignature(label string,
 	}
 	var errs []string
 	switch sig.ReturnKind {
-	case ast.TypeUnknown, ast.TypeVoid, ast.TypeBoolean, ast.TypeEnumeration:
+	case ast.TypeVoid, ast.TypeBoolean, ast.TypeEnumeration:
+		errs = append(errs, c.checkWorkflowOutcomes(label, sig.ReturnKind, sig.ReturnEnum, n.Outcomes, true)...)
+	case ast.TypeUnknown:
 	default:
 		ret := sig.ReturnKind.String()
 		if sig.Returns != "" {
@@ -78,36 +80,56 @@ func (c *workflowTaskSignatureChecker) checkCallMicroflowSignature(label string,
 	return errs
 }
 
-// checkDecisionCondition reports a workflow decision whose condition is a single
-// context attribute that is neither a Boolean nor an enumeration (CE0078).
-func (c *workflowTaskSignatureChecker) checkDecisionCondition(label, expr, contextEntity string) string {
+// checkDecision reports the decision's condition (CE0078) or, when it is a
+// Boolean or enumeration attribute, its outcomes (CE6686).
+func (c *workflowTaskSignatureChecker) checkDecision(label string, d *ast.WorkflowDecisionNode, contextEntity string) []string {
+	msg, t, ok := c.decisionConditionType(label, d.Expression, contextEntity)
+	if msg != "" {
+		return []string{msg}
+	}
+	if !ok {
+		return nil
+	}
+	enumQN := ""
+	if t.EnumRef != nil {
+		enumQN = t.EnumRef.String()
+	}
+	return c.checkWorkflowOutcomes(label, t.Kind, enumQN, d.Outcomes, false)
+}
+
+// decisionConditionType is the CE0078 report for a decision's condition, or
+// the type of the single context attribute it names (ok) when that is a
+// Boolean or an enumeration.
+func (c *workflowTaskSignatureChecker) decisionConditionType(label, expr, contextEntity string) (string, ast.DataType, bool) {
 	if strings.TrimSpace(expr) == "" || contextEntity == "" || contextEntity == "." {
-		return ""
+		return "", ast.DataType{}, false
 	}
 	e, ok := visitor.ParseExpressionText(expr)
 	if !ok {
-		return ""
+		return "", ast.DataType{}, false
 	}
 	p, ok := unwrapWorkflowExpr(e).(*ast.AttributePathExpr)
 	if !ok || !strings.EqualFold(strings.TrimPrefix(p.Variable, "$"), workflowContextVar) {
-		return ""
+		return "", ast.DataType{}, false
 	}
 	steps := expressionPathSteps(p)
 	if len(steps) != 1 || strings.Contains(steps[0], ".") {
-		return ""
+		return "", ast.DataType{}, false
 	}
 	t, ok := retrieveAttributeType(c.ctx, c.sc, contextEntity, steps[0])
 	if !ok {
-		return ""
+		return "", ast.DataType{}, false
 	}
 	switch t.Kind {
-	case ast.TypeUnknown, ast.TypeBoolean, ast.TypeEnumeration:
-		return ""
+	case ast.TypeUnknown:
+		return "", ast.DataType{}, false
+	case ast.TypeBoolean, ast.TypeEnumeration:
+		return "", t, true
 	}
 	return fmt.Sprintf(
 		"%s: the condition %s is %s, not a Boolean or an enumeration — a decision branches on true/false or on an "+
 			"enumeration's values; the build fails CE0078 (compare it, such as `%s != empty`)",
-		label, strings.TrimSpace(expr), t.Kind.String(), strings.TrimSpace(expr))
+		label, strings.TrimSpace(expr), t.Kind.String(), strings.TrimSpace(expr)), ast.DataType{}, false
 }
 
 func unwrapWorkflowExpr(e ast.Expression) ast.Expression {

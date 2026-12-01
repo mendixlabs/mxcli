@@ -237,8 +237,9 @@ func lastSegment(s string) string {
 //
 // mxbuild wants set EQUALITY, so a missing enumeration *value* is CE6686 too
 // (measured: Standard + ” on a two-value enum is 1 error). That half needs the
-// enumeration's definition and so belongs to the reference pass, not here; this
-// rule reports only what is decidable from the statement alone.
+// enumeration's definition and so belongs to the reference pass
+// (validate_workflow_outcomes.go); this rule reports only what is decidable from
+// the statement alone.
 func checkWorkflowEmptyEnumOutcome(outcomes []ast.WorkflowConditionOutcomeNode, kind, label string, loc linter.Location) []linter.Violation {
 	var enumValues []string
 	for _, o := range outcomes {
