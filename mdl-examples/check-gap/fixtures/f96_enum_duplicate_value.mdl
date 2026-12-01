@@ -1,0 +1,2 @@
+mdl 1;
+create enumeration Sp.E96 ( Red 'Red', Red 'Again' );

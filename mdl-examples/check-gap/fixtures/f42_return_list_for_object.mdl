@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F42 () returns Sp.Item as $R begin retrieve $L from Sp.Item; return $L; end;

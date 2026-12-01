@@ -392,24 +392,25 @@ func (m *layoutMeasurer) measureIf(s *ast.IfStmt, atTail bool) Bounds {
 	// Measure THEN branch
 	thenBounds := m.measureBranch(s.ThenBody)
 
-	// Measure ELSE branch
-	elseBounds := m.measureBranch(s.ElseBody)
-
-	// Width: split + max(then, else) + merge + spacing
-	branchWidth := max(thenBounds.Width, elseBounds.Width)
-	// If branches are empty, we still need some width for the flow lines
-	if branchWidth == 0 {
-		branchWidth = HorizontalSpacing / 2
-	}
-
+	// The ELSE body is measured ONCE: as a column when the style stacks it
+	// under the split, else as a branch. Measuring it both ways — the branch
+	// result was replaced by the column's — repeated in every nested IF, so a
+	// chain of N decisions cost 2^N and a 58-deep one never finished
+	// (ako/mxcli#2704).
 	elseColumn := m.layoutStyle().IfElse == IfElseColumn && ifHasElse(s)
-	var column Bounds
+	var elseBounds, column Bounds
+	var branchWidth int
 	if elseColumn {
 		column = m.measureColumn(s.ElseBody)
 		branchWidth = elseColumnBranchWidth(thenBounds, column)
-		if branchWidth == 0 {
-			branchWidth = HorizontalSpacing / 2
-		}
+	} else {
+		elseBounds = m.measureBranch(s.ElseBody)
+		// Width: split + max(then, else) + merge + spacing
+		branchWidth = max(thenBounds.Width, elseBounds.Width)
+	}
+	// If branches are empty, we still need some width for the flow lines
+	if branchWidth == 0 {
+		branchWidth = HorizontalSpacing / 2
 	}
 
 	// addIfStatement centres the merge at splitX + SplitWidth +

@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.PRS82 ($httpResponse: System.HttpResponse) begin log info node 'x' 'y'; end;
+create published rest service Sp.API82 ( path: 'rest/z/v1', version: '1.0.0', ServiceName: 'Z' ) { resource 'items' { get '' microflow Sp.PRS82; get '' microflow Sp.PRS82; } };

@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create snippet Sp.S89 ( params: ( $I: Sp.Item ) ) { dynamictext t (content: 'x') };
+create page Sp.P89 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $O: Sp.Other ) ) { snippetcall sc ( snippet: Sp.S89, params: (I = $O) ) };

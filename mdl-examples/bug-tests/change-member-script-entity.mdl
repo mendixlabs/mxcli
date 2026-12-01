@@ -1,0 +1,18 @@
+-- ako/mxcli#1258: change / create members on an entity this script declares,
+-- each measured clean on MxBuild 11.16.1. A member the entity does not have
+-- (`change $I (Nope = 1)`), or one in the wrong case (`name` for `Name`), is
+-- CE1613; check -p --references reports it. The check needs --references, so
+-- this file is the control and the refusals are in
+-- mdl/executor/change_member_script_entity_test.go.
+mdl 1;
+create module SemOk;
+create persistent entity SemOk.Base (Code: String(50));
+create persistent entity SemOk.Item extends SemOk.Base (Name: String(100), Qty: Integer);
+create persistent entity SemOk.Other (Label: String(50));
+create association SemOk.Item_Other from SemOk.Item to SemOk.Other;
+
+create microflow SemOk.Update ($I: SemOk.Item, $O: SemOk.Other)
+begin
+  change $I (Name = 'own', Code = 'inherited', Item_Other = $O);
+  $n = create SemOk.Item (Name = 'new', Qty = 1, Code = 'inherited');
+end;

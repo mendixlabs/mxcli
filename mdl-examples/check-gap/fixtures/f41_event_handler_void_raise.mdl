@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.Ev2 ($I: Sp.Item) begin log info node 'x' 'y'; end;
+alter entity Sp.Item add event handler on before commit call Sp.Ev2($currentObject) raise error;

@@ -1,0 +1,21 @@
+-- check-gap f25 (ako/mxcli#1258): the validation feedback targets MxBuild 11.16.1
+-- builds clean. A target the entity does not have (`$I/Nope`, a wrong-case
+-- `$I/name`, `createdDate` where the root does not store it) is CE1613. check
+-- --references and exec refuse it, so it needs a project and cannot be a
+-- .fail.mdl here; the refusals are covered in
+-- mdl/executor/validation_feedback_member_test.go.
+mdl 1;
+create module F25Ok;
+create persistent entity F25Ok.Base (Code: String(50), createdDate: AutoCreatedDate);
+create persistent entity F25Ok.Item extends F25Ok.Base (Name: String(100), Qty: Integer);
+create persistent entity F25Ok.Other (Label: String(50));
+create association F25Ok.Item_Other from F25Ok.Item to F25Ok.Other;
+
+create microflow F25Ok.Validate ($I: F25Ok.Item) returns Boolean
+begin
+  validation feedback $I/Name message 'own attribute';
+  validation feedback $I/Code message 'inherited attribute';
+  validation feedback $I/Item_Other message 'association by its bare name';
+  validation feedback $I/createdDate message 'system date the root stores';
+  return false;
+end;

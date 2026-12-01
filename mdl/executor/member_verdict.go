@@ -154,10 +154,23 @@ func listMemberRefusal(where, entityQN, name, near string) string {
 				"CE0226 \"Entity '%s' does not contain attribute '%s.%s'.\"",
 			where, name, entityQN, entityQN, entityQN, name)
 	}
+	return missingMemberRefusal(where, entityQN, name, near)
+}
+
+// missingMemberRefusal is the CE1613 message for a member a flow names bare
+// that entityQN does not have: a list operation's, an aggregate's, a
+// validation feedback's target.
+func missingMemberRefusal(where, entityQN, name, near string) string {
 	return fmt.Sprintf(
 		"%s: %s has no member %q%s%s — mxbuild reports this as CE1613 "+
 			"\"The selected attribute '%s.%s' no longer exists\"",
 		where, entityQN, name, near, flowSystemMemberHint(name), entityQN, name)
+}
+
+// feedbackMemberWhere spells a validation feedback's target as written:
+// "validation feedback $I/Nope".
+func feedbackMemberWhere(variable, member string) string {
+	return fmt.Sprintf("validation feedback $%s/%s", strings.TrimPrefix(variable, "$"), member)
 }
 
 // listMemberWhere spells the list statement a member belongs to, as written:

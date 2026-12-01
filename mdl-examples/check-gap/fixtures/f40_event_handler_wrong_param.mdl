@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.Ev ($T: String) returns Boolean as $R begin return true; end;
+alter entity Sp.Item add event handler on before commit call Sp.Ev($currentObject) raise error;

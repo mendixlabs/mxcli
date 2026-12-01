@@ -1,0 +1,3 @@
+mdl 1;
+create non-persistent entity Sp.NP ( L: String(10) );
+create microflow Sp.F93 () begin retrieve $L from Sp.NP; end;

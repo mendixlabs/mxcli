@@ -1,0 +1,27 @@
+-- check-gap f58/f62/f67/f68/f72 (ako/mxcli#1258): the forms MxBuild 11.16.1
+-- builds clean. check -p reports the rejected twins (each measured, one project
+-- per case): a Java action argument of the wrong type, such as 'abc' or 1.5 for
+-- an Integer (CE0117); an association set to an object of another entity
+-- (CE0117); a retrieve over an association from an entity that is not an end of
+-- it (CE0020). The scheduled-event and constant forms are in
+-- check-gap-domain-microflow.fail.mdl.
+mdl 1;
+create module DmOk;
+create persistent entity DmOk.Customer (Name: String(100), Visits: Integer);
+create persistent entity DmOk.Order (Number: String(20));
+create persistent entity DmOk.WebOrder extends DmOk.Order (Channel: String(20));
+create association DmOk.Customer_Order from DmOk.Customer to DmOk.Order;
+create java action DmOk.Score(Weight: decimal not null) returns string as $$ return "ok"; $$;
+create constant DmOk.Batch ( Type: long, DefaultValue: '500' );
+
+create microflow DmOk.Nightly () begin log info node 'dm' 'run'; end;
+create scheduled event DmOk.NightlyRun ( Microflow: DmOk.Nightly, Repeat: Daily, HourOfDay: 3, MinuteOfHour: 0, TimeZone: Server, Enabled: true, StartDateTime: '2026-01-01T03:00:00Z' );
+
+create microflow DmOk.Link ($C: DmOk.Customer, $W: DmOk.WebOrder, $O: DmOk.Order) returns String as $R
+begin
+  $New = create DmOk.Customer (Customer_Order = $W);
+  retrieve $Mine from $C/DmOk.Customer_Order;
+  retrieve $Owners from $O/DmOk.Customer_Order;
+  $R = call java action DmOk.Score(Weight = $C/Visits);
+  return $R;
+end;

@@ -43,8 +43,93 @@ the current backlog. `f10`, `f15`, `f17`, `f20`, `f21` and `f23` build clean (no
 | f16 | `show page` passing an object of another entity to the page parameter | CE0117 | — now `check`: MDL119
 | f18 | an index on a `String(unlimited)` attribute | CE0085 | — now `check`: MDL114
 | f24 | `change` setting an AutoNumber attribute | CE0852 | — now `check`: MDL115
-| f25 | `validation feedback` on an attribute the entity does not have | CE1613 |
+| f25 | `validation feedback` on an attribute the entity does not have | CE1613 | — now `check --references` and `exec`
 | f26 | comparing a DateTime attribute with a string literal | CE0117 | — now `check`: E018
 | f28 | `head()` of an object, not a list | CE0097 | — now `check`: MDL117
 | f29 | `delete` of a String variable | CE0041 | — now `check`: MDL118
 | f30 | a microflow named `class` (a reserved word) | CE7247 | — now `check`: MDL116
+
+## Second sweep: f31–f50, MxBuild 11.16.1, 2026-11-30
+
+A second round of fixtures (f47, an enumeration value starting with a digit, was dropped:
+the parser refuses it). Rows marked `-p` passed `check -p` while `mx check` rejected the
+written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f34 | `call microflow` leaving out a parameter | CE0115 arguments do not match the parameters | — now `check -p`
+| f37 | XPath comparing an Integer attribute with a string | CE0161 | — now `check -p`
+| f40 | an event handler whose microflow takes a String, not the entity | CE7247 parameter should be of type Sp.Item | — now `check`: MDL120
+| f41 | a `raise error` before-commit handler whose microflow returns nothing | CE7247 return type should be Boolean | — now `check`: MDL120
+| f46 | a Decimal attribute whose default is `'abc'` | CE7247 value must be empty or a number | — now `check`: MDL121
+| f48 | `average` over a String attribute (only a deprecation warning) | CE0117 | — now `check -p`
+
+Already refused by `check -p` (and mx agrees): f31, f32, f33, f35, f36, f38, f43, f44, f50;
+by `exec` itself: f42, f49. f45 (commit and an XPath retrieve in a nanoflow) builds clean.
+
+Stricter than MxBuild: f39, an access rule whose XPath names an attribute the entity does not
+have, is refused by `check -p`, while `mx check` builds it clean — at security level Off, and
+also at Prototype with the module role assigned to a user role. A missing *association* there
+is CE1613 (measured at Prototype), which is what the check was measured against.
+
+## Third sweep: f51–f73, MxBuild 11.16.1, 2026-11-30
+
+Fixtures aimed at the areas the first two sweeps barely touched: pages, navigation,
+workflows, scheduled events, Java actions and nanoflows. Numbers 70 and 74 were drafts dropped
+before measuring (a syntax error; a mistake `check` already refused). Rows here passed
+`check -p` while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f51 | `visible:` with an Integer expression | CE0117 | — now `check -p`
+| f52 | a list view whose data-source microflow returns a String | CE0551 does not return a list | — now `check -p`
+| f53 | a data view whose data-source microflow returns a list | CE0552 does not return an object, CE5012 | — now `check -p`
+| f54 | a button passing `$currentObject/Name` to an Integer parameter | CE0117 | — now `check -p`
+| f56 | two pages with the same URL | CE5600 URL is conflicting | — now `check`: MDL122
+| f57 | a home page that takes a parameter | CE0529 required parameter, cannot be the home page | — now `check`: MDL123
+| f58 | a scheduled event whose microflow takes a parameter | CE7247 should not have parameters | — now `check`: MDL124
+| f59 | a workflow `call microflow` on a microflow returning String | CE6678 must return Boolean, enumeration or nothing; CE0117 | — now `check -p`
+| f60 | a workflow decision on a String | CE0078 should be boolean or enumeration | — now `check -p`
+| f62 | a Java action argument of the wrong type (`'abc'` for an Integer) | CE0117 | — now `check -p`
+| f67 | `create` setting an association to an object of the wrong entity | CE0117 | — now `check -p`
+| f68 | a retrieve over an association from an entity that is not an end of it | CE0020 not connected, CE0136 | — now `check -p`
+| f72 | a constant of type Binary | CE0046 invalid data type | — now `check`: MDL125
+
+Already refused by `check -p`: f55 (a checkbox on a String, CE2421), f61 (a user task with no
+page), f66 (a path that returns nothing), f71 (a reserved enumeration value) and f73 (`length()`
+of an Integer); by `exec` itself: f65 (a REST call in a nanoflow). Build clean, so no gap: f63 (a
+Java action call leaving out an argument — mx accepts it), f64 and f69 (`String(0)`).
+
+## Fourth sweep: f75–f98, MxBuild 11.16.1, 2026-12-01
+
+Fixtures for integrations, JavaScript actions, nanoflow restrictions, snippets, data sources and
+entity access. Numbers 79 and 95 were drafts dropped before measuring. Rows here passed `check -p`
+while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE5015 the mapping does not align with the schema |
+| f76 | an import mapping naming an attribute the entity does not have | CE1613 |
+| f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 |
+| f78 | `import from mapping` fed an object instead of a String or file document | CE0239 |
+| f80 | a published REST service path starting with `/` | CE3471 |
+| f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 |
+| f82 | two published REST operations with the same method and path | CE0358 conflicting path |
+| f83 | `call javascript action` in a microflow | CE0009 not supported in microflows |
+| f84 | a JavaScript action argument of the wrong type | CE0117 |
+| f85 | a JavaScript action call leaving out a parameter | CE0115 |
+| f89 | a snippet call passing an object of another entity | CE0115 |
+| f91 | a data grid with a database source on a non-persistent entity | CE8812 not persistable |
+| f92 | a list view with a database source on a non-persistent entity | CE8812 |
+| f93 | a database `retrieve` of a non-persistent entity | CE0056 |
+
+f75 and f77 were controlled: the same mappings with matching types (`"age": 3` into an Integer, or
+`"three"` into a String) build clean.
+
+Check and exec disagree on f88 (a snippet call leaving out the snippet's parameter): `check -p`
+passes it, `exec` refuses it when it builds the page.
+
+Already refused by `check -p`: f86 (a Java action in a nanoflow), f90 (a data grid column on a missing
+attribute), f96 (a duplicate enumeration value), f97 (an attribute named like an association). Build
+clean, so no gap: f87 (an XPath function in a nanoflow retrieve), f94 (an entity-access write grant
+on an AutoNumber), f98 (`commit` of a non-persistent object in a nanoflow).

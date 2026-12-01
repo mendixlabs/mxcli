@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"log"
+	"sort"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -480,7 +481,7 @@ func (fb *flowBuilder) addCallJavaActionAction(s *ast.CallJavaActionStmt) model.
 		UseReturnVariable:  s.OutputVariable != "",
 	}
 	if s.OutputVariable != "" && fb.varTypes != nil {
-		if varType := javaActionResultType(jaDef, javaActionArgVariables(s), fb.varTypes); varType != "" {
+		if varType := javaActionResultType(jaDef, fb.javaActionArgTypes(s, jaDef)); varType != "" {
 			fb.varTypes[s.OutputVariable] = varType
 		}
 	}
@@ -522,29 +523,114 @@ func javaActionReturnVarType(returnType javaactions.CodeActionReturnType) string
 
 // javaActionResultType is the type a call of jaDef binds its result to,
 // "Module.Entity" or "List of Module.Entity": the declared return type, or —
-// for a list of a type parameter — the list the first of argVars that holds
-// one holds (varTypes), argVars being the variables the call passes as they
-// stand. "" when the result holds no entity or that is not known, and the
+// for a return typed by a type parameter T — the entity the argument for T
+// binds. bound holds each argument's type by parameter name: the entity an
+// `entity <T>` argument names, else the type of the variable passed as it
+// stands. "" when the result holds no entity or that is not known, and the
 // caller records the declaration as Unknown. It reads the definition and the
-// argument variables, not the statement, so a stored call's result can be
-// typed the way the full build (addCallJavaActionAction) types it
-// (ako/mxcli#1777).
-func javaActionResultType(jaDef *javaactions.JavaAction, argVars []string, varTypes map[string]string) string {
+// argument types, not the statement, so a stored call's result can be typed
+// the way the full build (addCallJavaActionAction) types it (ako/mxcli#1777).
+//
+// T is matched against the parameter that binds it. Taking the first list
+// argument instead typed `RetrieveFor<InputType, ResultType>(ObjectList: List
+// of InputType, RetrieveEntity: entity <ResultType>) returns List of
+// ResultType` as the input list, and a call with only `entity <T>` as nothing
+// at all (ako/mxcli#2701).
+func javaActionResultType(jaDef *javaactions.JavaAction, bound map[string]string) string {
 	if jaDef == nil {
 		return ""
 	}
 	if varType := javaActionReturnVarType(jaDef.ReturnType); varType != "" {
 		return varType
 	}
-	if !returnsTypeParameterList(jaDef) {
+	tpName, tpID, isList, ok := returnTypeParameter(jaDef.ReturnType)
+	if !ok {
 		return ""
 	}
-	return firstListType(argVars, varTypes)
+	if tpName == "" && tpID == "" {
+		// A type parameter the definition does not name: the list an argument
+		// holds, as before.
+		if !isList {
+			return ""
+		}
+		for _, p := range jaDef.Parameters {
+			if p != nil && strings.HasPrefix(bound[p.Name], "List of ") {
+				return bound[p.Name]
+			}
+		}
+		// A definition read without its parameters: the arguments, in name
+		// order so the answer does not depend on map order.
+		names := make([]string, 0, len(bound))
+		for n := range bound {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			if strings.HasPrefix(bound[n], "List of ") {
+				return bound[n]
+			}
+		}
+		return ""
+	}
+	for _, p := range jaDef.Parameters {
+		if p == nil {
+			continue
+		}
+		var entity string
+		switch t := p.ParameterType.(type) {
+		case *types.EntityTypeParameterType:
+			if sameTypeParameter(t.TypeParameterID, t.TypeParameterName, tpID, tpName) {
+				entity = bound[p.Name]
+			}
+		case *types.ListType:
+			if t.Entity == "" && sameTypeParameter(t.TypeParameterID, t.TypeParameter, tpID, tpName) {
+				entity, _ = strings.CutPrefix(bound[p.Name], "List of ")
+				if entity == bound[p.Name] {
+					entity = "" // not a list
+				}
+			}
+		case *types.TypeParameter:
+			if sameTypeParameter(t.TypeParameterID, t.TypeParameter, tpID, tpName) && !strings.HasPrefix(bound[p.Name], "List of ") {
+				entity = bound[p.Name]
+			}
+		}
+		if entity == "" {
+			continue
+		}
+		if isList {
+			return "List of " + entity
+		}
+		return entity
+	}
+	return ""
+}
+
+// returnTypeParameter names the type parameter a return type is typed by:
+// `List of T` (isList) or `T`. ok is false for any other return type.
+func returnTypeParameter(rt javaactions.CodeActionReturnType) (name string, id model.ID, isList, ok bool) {
+	switch t := rt.(type) {
+	case *types.ListType:
+		if t.Entity == "" {
+			return t.TypeParameter, t.TypeParameterID, true, true
+		}
+	case *types.TypeParameter:
+		return t.TypeParameter, t.TypeParameterID, false, true
+	}
+	return "", "", false, false
+}
+
+// sameTypeParameter reports whether two references name the same type
+// parameter: by ID when both carry one, else by name.
+func sameTypeParameter(idA model.ID, nameA string, idB model.ID, nameB string) bool {
+	if idA != "" && idB != "" {
+		return idA == idB
+	}
+	return nameA != "" && nameA == nameB
 }
 
 // returnsTypeParameterList reports whether jaDef returns a list of one of its
-// type parameters, whose entity is the one a list argument holds. ListType is
-// always stored as a pointer by the parser; there is no value form in the SDK.
+// type parameters. ListType is always stored as a pointer by the parser; there
+// is no value form in the SDK.
 func returnsTypeParameterList(jaDef *javaactions.JavaAction) bool {
 	t, ok := jaDef.ReturnType.(*javaactions.ListType)
 	return ok && t.Entity == ""
@@ -558,6 +644,36 @@ func firstListType(vars []string, varTypes map[string]string) string {
 		}
 	}
 	return ""
+}
+
+// javaActionArgTypes is the type each argument of s binds, by parameter name:
+// the entity an `entity <T>` argument names, else the type of a variable
+// passed as it stands (varTypes).
+func (fb *flowBuilder) javaActionArgTypes(s *ast.CallJavaActionStmt, jaDef *javaactions.JavaAction) map[string]string {
+	entityParams := map[string]bool{}
+	if jaDef != nil {
+		for _, p := range jaDef.Parameters {
+			if p == nil {
+				continue
+			}
+			if _, ok := p.ParameterType.(*types.EntityTypeParameterType); ok {
+				entityParams[p.Name] = true
+			}
+		}
+	}
+	bound := map[string]string{}
+	for _, arg := range s.Arguments {
+		if entityParams[arg.Name] {
+			if !isEmptyJavaActionArgument(arg.Value) {
+				bound[arg.Name] = fb.entityTypeArgument(arg.Value)
+			}
+			continue
+		}
+		if varExpr, ok := arg.Value.(*ast.VariableExpr); ok {
+			bound[arg.Name] = fb.varTypes[varExpr.Name]
+		}
+	}
+	return bound
 }
 
 // javaActionArgVariables are the variables s passes as arguments as they
@@ -1597,7 +1713,17 @@ func (fb *flowBuilder) declaringMemberRef(entityQN, memberName string) string {
 // in the generalization chain wins; failing that, an association the entity (or
 // an ancestor) owns is stored as one. Neither keeps the old attribute spelling,
 // which mxbuild names.
-func (fb *flowBuilder) bareFeedbackMember(entityQN, memberName string) (attributeName, associationName string) {
+func (fb *flowBuilder) bareFeedbackMember(variable, entityQN, memberName string) (attributeName, associationName string) {
+	// A name the entity provably does not have was written as
+	// `<entity>.<name>` anyway: CE1613 at build time (check-gap f25, measured
+	// on 11.16.1). The verdict and message are check --references' own; the
+	// refusal fails the write, so the spelling returned below is never stored.
+	if entityQN != "" && fb.backend != nil {
+		if res, _ := flowMemberVerdict(fb.backend, entityQN, memberName, true); res == memberMissing {
+			fb.addError("%s", missingMemberRefusal(feedbackMemberWhere(variable, memberName), entityQN, memberName,
+				nearMembersFor(fb.backend, entityQN)))
+		}
+	}
 	if entityQN != "" && fb.backend != nil {
 		if _, ok := DeclaringMemberRef(fb.backend, entityQN, memberName); !ok {
 			if ref, ok := DeclaringAssociationRef(fb.backend, entityQN, memberName); ok {
@@ -1657,7 +1783,7 @@ func (fb *flowBuilder) addValidationFeedbackAction(s *ast.ValidationFeedbackStmt
 			case 0:
 				// Single bare segment: an attribute, or an association the
 				// entity owns (#1322) — the dot count cannot tell them apart.
-				attributeName, associationName = fb.bareFeedbackMember(entityQName, segs[0].Name)
+				attributeName, associationName = fb.bareFeedbackMember(s.AttributePath.Variable, entityQName, segs[0].Name)
 			case 1:
 				// Qualified association names use Module.Association.
 				associationName = segs[0].Name

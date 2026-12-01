@@ -1,0 +1,2 @@
+mdl 1;
+create enumeration Sp.E71 ( Class 'Class', Other 'Other' );

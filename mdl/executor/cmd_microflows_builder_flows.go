@@ -8,6 +8,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/microflows"
+	"strings"
 )
 
 // convertErrorHandlingType converts AST error handling type to SDK error handling type.
@@ -425,10 +426,17 @@ func (fb *flowBuilder) settleBranchFlow(originID, destinationID model.ID, stmt a
 	})
 }
 
-func (fb *flowBuilder) addPendingErrorHandlerFlowForStatement(originID, destinationID model.ID, stmt ast.MicroflowStatement, futureReferencesSkipVar ...bool) {
-	futureReferences := len(futureReferencesSkipVar) > 0 && futureReferencesSkipVar[0]
+// addPendingErrorHandlerFlowForStatement settles the pending rejoins on the
+// flow from originID into stmt. rest is the statements after stmt: a handler
+// is deferred past them only while one reads ITS OWN skip variable. The
+// look-ahead was computed once, for the active handler's variable, and applied
+// to every queued one, so the handler of `$A = call …` rejoined after a later
+// `$B = call …` whose result was read further down, skipping that call on its
+// error path (CE0108, ako/mxcli#2708). settleBranchFlow already did this per
+// handler.
+func (fb *flowBuilder) addPendingErrorHandlerFlowForStatement(originID, destinationID model.ID, stmt ast.MicroflowStatement, rest []ast.MicroflowStatement) {
 	fb.rewritePendingErrorHandlers(func(state pendingErrorHandlerState) pendingErrorHandlerState {
-		return fb.addPendingErrorHandlerFlowForState(state, originID, destinationID, stmt, futureReferences)
+		return fb.addPendingErrorHandlerFlowForState(state, originID, destinationID, stmt, statementsReferenceVar(rest, state.skipVar))
 	})
 }
 
@@ -474,11 +482,14 @@ func (fb *flowBuilder) addPendingErrorHandlerFlowForState(state pendingErrorHand
 	}
 	if state.skipVar != "" {
 		if statementReferencesVar(stmt, state.skipVar) {
-			if !fb.hasDeclaredReturnValue() {
-				if derivedVar := outputDerivedVariable(stmt, state.skipVar); derivedVar != "" {
-					state.skipVar = derivedVar
-				}
-				return state
+			// The skip moves on to a variable computed from the output: it does
+			// not exist on the handler's path either. Not onto the flow's
+			// declared return variable, though, which the final return reads,
+			// so following it would skip the end. Gating on any declared
+			// return value instead left `returns … as $X` flows rejoining
+			// before the reader of `$Row = head $Rows` (ako/mxcli#2696).
+			if derivedVar := outputDerivedVariable(stmt, state.skipVar); derivedVar != "" && !fb.isDeclaredReturnVariable(derivedVar) {
+				state.skipVar = derivedVar
 			}
 			return state
 		}
@@ -836,18 +847,71 @@ func errorHandlerStatementVarRefs(stmt ast.MicroflowStatement) []string {
 		refs = append(refs, s.Item, s.List)
 	case *ast.ClearListStmt:
 		refs = append(refs, s.List)
+	// The statements below read a variable too; missing here, a handler that
+	// carries on rejoined right before one reading the output its failure
+	// never produced: CE0108 in mx check (ako/mxcli#2696).
+	case *ast.ListOperationStmt:
+		refs = append(refs, s.InputVariable, s.SecondVariable)
+		refs = append(refs, exprVarRefs(s.Condition)...)
+	case *ast.AggregateListStmt:
+		refs = append(refs, s.InputVariable)
+		refs = append(refs, exprVarRefs(s.Expression)...)
+	case *ast.CastObjectStmt:
+		refs = append(refs, s.ObjectVariable)
+	case *ast.RollbackStmt:
+		refs = append(refs, s.Variable)
+	case *ast.ShowPageStmt:
+		refs = append(refs, s.ForObject)
+		for _, arg := range s.Arguments {
+			refs = append(refs, exprVarRefs(arg.Value)...)
+		}
+	case *ast.InheritanceSplitStmt:
+		refs = append(refs, s.Variable)
+		for _, c := range s.Cases {
+			refs = append(refs, errorHandlerStatementsVarRefs(c.Body)...)
+		}
+		refs = append(refs, errorHandlerStatementsVarRefs(s.ElseBody)...)
+	case *ast.EnumSplitStmt:
+		if root, _, _ := strings.Cut(s.Variable, "/"); root != "" {
+			refs = append(refs, root)
+		}
+		refs = append(refs, exprVarRefs(s.Condition)...)
+		for _, c := range s.Cases {
+			refs = append(refs, errorHandlerStatementsVarRefs(c.Body)...)
+		}
+		refs = append(refs, errorHandlerStatementsVarRefs(s.ElseBody)...)
 	}
 	return refs
 }
 
+// outputDerivedVariable is the variable stmt computes from sourceVar, which a
+// handler that skips sourceVar's readers must skip the readers of too: on its
+// path neither exists. A list operation, an aggregate and a cast compute one
+// as a `declare` does; only the declare was known, so after `$Row = head
+// $Rows` the handler rejoined before the statement reading $Row
+// (ako/mxcli#2696).
 func outputDerivedVariable(stmt ast.MicroflowStatement, sourceVar string) string {
-	declare, ok := stmt.(*ast.DeclareStmt)
-	if !ok || declare.Variable == "" {
-		return ""
-	}
-	for _, ref := range exprVarRefs(declare.InitialValue) {
-		if ref == sourceVar {
-			return declare.Variable
+	switch s := stmt.(type) {
+	case *ast.DeclareStmt:
+		if s.Variable == "" {
+			return ""
+		}
+		for _, ref := range exprVarRefs(s.InitialValue) {
+			if ref == sourceVar {
+				return s.Variable
+			}
+		}
+	case *ast.ListOperationStmt:
+		if s.InputVariable == sourceVar || s.SecondVariable == sourceVar {
+			return s.OutputVariable
+		}
+	case *ast.AggregateListStmt:
+		if s.InputVariable == sourceVar {
+			return s.OutputVariable
+		}
+	case *ast.CastObjectStmt:
+		if s.ObjectVariable == sourceVar {
+			return s.OutputVariable
 		}
 	}
 	return ""
