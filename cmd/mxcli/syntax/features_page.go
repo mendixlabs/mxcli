@@ -182,6 +182,9 @@ LIST IMPACT OF htmlelement;
 			"-- The keyboard a native app opens (TEXTBOX): Default | NumberPad | DecimalPad |\n" +
 			"-- EmailAddress | PhonePad | URL:\n" +
 			"TEXTBOX name (Attribute: Email, KeyboardType: EmailAddress)\n" +
+			"-- \"Aria required\" (TEXTBOX, TEXTAREA, DATEPICKER, RADIOBUTTONS) and a text box's autocomplete:\n" +
+			"-- AutocompletePurpose is the HTML token (On default, Off, PostalCode, Email, StreetAddressLine1, ...).\n" +
+			"TEXTBOX name (Attribute: PostalCode, AriaRequired: true, AutocompletePurpose: PostalCode)\n" +
 			"-- Run an action when the user presses Enter in a text box (Studio Pro's \"On enter key press\").\n" +
 			"-- Same action forms as OnChange:; the stored name OnEnterKeyPressAction: is the same property.\n" +
 			"-- A TEXTBOX's only: no other widget stores it (TEXTAREA neither), so it is refused there.\n" +

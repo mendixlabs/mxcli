@@ -593,10 +593,10 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 	case *pages.TextBox:
 		g := genPg.NewTextBox()
 		applyWidgetBase(g, &x.BaseWidget)
-		g.SetAriaRequired(false)
-		g.SetAutoFocus(x.AutoFocus) // ako/mxcli#2519
-		g.SetAutocomplete(true)
-		g.SetAutocompletePurpose("On")
+		g.SetAriaRequired(x.AriaRequired) // ako/mxcli#2710
+		g.SetAutoFocus(x.AutoFocus)       // ako/mxcli#2519
+		g.SetAutocomplete(x.Autocomplete == nil || *x.Autocomplete)
+		g.SetAutocompletePurpose(orDefaultStr(x.AutocompletePurpose, "On"))
 		if ref := inputAttributeRefToGen(x.AttributePath, x.AttributeRefSteps); ref != nil {
 			g.SetAttributeRef(ref)
 		}
@@ -724,7 +724,7 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 	case *pages.TextArea:
 		g := genPg.NewTextArea()
 		applyWidgetBase(g, &x.BaseWidget)
-		g.SetAriaRequired(false)
+		g.SetAriaRequired(x.AriaRequired) // ako/mxcli#2710
 		g.SetAutoFocus(false)
 		if ref := inputAttributeRefToGen(x.AttributePath, x.AttributeRefSteps); ref != nil {
 			g.SetAttributeRef(ref)
@@ -772,7 +772,7 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 	case *pages.DatePicker:
 		g := genPg.NewDatePicker()
 		applyWidgetBase(g, &x.BaseWidget)
-		g.SetAriaRequired(false)
+		g.SetAriaRequired(x.AriaRequired) // ako/mxcli#2710
 		if ref := inputAttributeRefToGen(x.AttributePath, x.AttributeRefSteps); ref != nil {
 			g.SetAttributeRef(ref)
 		}
@@ -806,7 +806,7 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 	case *pages.RadioButtons:
 		g := genPg.NewRadioButtonGroup()
 		applyWidgetBase(g, &x.BaseWidget)
-		g.SetAriaRequired(false)
+		g.SetAriaRequired(x.AriaRequired) // ako/mxcli#2710
 		if ref := inputAttributeRefToGen(x.AttributePath, x.AttributeRefSteps); ref != nil {
 			g.SetAttributeRef(ref)
 		}

@@ -538,6 +538,14 @@ func (pb *pageBuilder) buildTextBoxV3(w *ast.WidgetV3) (*pages.TextBox, error) {
 		},
 	}
 
+	// "Aria required"; unset keeps false (ako/mxcli#2710).
+	if err := applyAriaRequired(w, &tb.AriaRequired); err != nil {
+		return nil, err
+	}
+	if err := applyTextBoxAutocomplete(w, tb); err != nil {
+		return nil, err
+	}
+
 	// Handle Attribute (attribute path)
 	if attr := inputAttributeText(w); attr != "" {
 		path, steps, sv, err := pb.resolveInputBinding(w, attr)
@@ -648,6 +656,11 @@ func (pb *pageBuilder) buildTextAreaV3(w *ast.WidgetV3) (*pages.TextArea, error)
 		},
 	}
 
+	// "Aria required"; unset keeps false (ako/mxcli#2710).
+	if err := applyAriaRequired(w, &ta.AriaRequired); err != nil {
+		return nil, err
+	}
+
 	// Handle Attribute
 	if attr := inputAttributeText(w); attr != "" {
 		path, steps, sv, err := pb.resolveInputBinding(w, attr)
@@ -733,6 +746,11 @@ func (pb *pageBuilder) buildDatePickerV3(w *ast.WidgetV3) (*pages.DatePicker, er
 			},
 			Name: w.Name,
 		},
+	}
+
+	// "Aria required"; unset keeps false (ako/mxcli#2710).
+	if err := applyAriaRequired(w, &dp.AriaRequired); err != nil {
+		return nil, err
 	}
 
 	// Handle Attribute
@@ -1005,6 +1023,11 @@ func (pb *pageBuilder) buildRadioButtonsV3(w *ast.WidgetV3) (*pages.RadioButtons
 			Name: w.Name,
 		},
 		Label: inputLabel(w),
+	}
+
+	// "Aria required"; unset keeps false (ako/mxcli#2710).
+	if err := applyAriaRequired(w, &rb.AriaRequired); err != nil {
+		return nil, err
 	}
 
 	// Get attribute path from Attribute property
