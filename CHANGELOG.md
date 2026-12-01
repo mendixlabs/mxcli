@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A workflow `decision` on a String or Integer attribute (CE0078).
 
   These checks now read return types for microflows already in the project, not only those the script creates.
+- **`check` rejects five domain and microflow mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
+  - A `call java action` argument of the wrong type, such as `'abc'` or `1.5` for an Integer parameter (CE0117). Java action arguments now follow the same rules as microflow call arguments.
+  - A `create` or `change` that sets an association to an object of another entity (CE0117).
+  - A retrieve over an association from an entity that is not one of its ends (CE0020).
+  - A scheduled event whose microflow takes a parameter (CE7247): MDL124.
+  - A constant of type Binary (CE0046): MDL125.
 - **`check` rejects six page mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - A list view or data grid whose data-source microflow does not return a list (CE0551), or a data view whose data source does not return an object (CE0552).
   - A `visible:` or `editable:` condition that is a non-Boolean attribute, such as a String, an Integer or an enumeration (CE0117).
