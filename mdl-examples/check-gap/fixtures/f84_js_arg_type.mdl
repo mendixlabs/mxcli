@@ -1,0 +1,3 @@
+mdl 1;
+create javascript action Sp.JAdd( A: Integer not null, B: Integer not null ) returns Integer as $$ return Promise.resolve(A + B); $$;
+create nanoflow Sp.N84 () returns Integer as $R begin $R = call javascript action Sp.JAdd(A = 'abc', B = 2); return $R; end;

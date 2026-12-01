@@ -99,3 +99,37 @@ Already refused by `check -p`: f55 (a checkbox on a String, CE2421), f61 (a user
 page), f66 (a path that returns nothing), f71 (a reserved enumeration value) and f73 (`length()`
 of an Integer); by `exec` itself: f65 (a REST call in a nanoflow). Build clean, so no gap: f63 (a
 Java action call leaving out an argument — mx accepts it), f64 and f69 (`String(0)`).
+
+## Fourth sweep: f75–f98, MxBuild 11.16.1, 2026-12-01
+
+Fixtures for integrations, JavaScript actions, nanoflow restrictions, snippets, data sources and
+entity access. Numbers 79 and 95 were drafts dropped before measuring. Rows here passed `check -p`
+while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE5015 the mapping does not align with the schema |
+| f76 | an import mapping naming an attribute the entity does not have | CE1613 |
+| f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 |
+| f78 | `import from mapping` fed an object instead of a String or file document | CE0239 |
+| f80 | a published REST service path starting with `/` | CE3471 |
+| f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 |
+| f82 | two published REST operations with the same method and path | CE0358 conflicting path |
+| f83 | `call javascript action` in a microflow | CE0009 not supported in microflows |
+| f84 | a JavaScript action argument of the wrong type | CE0117 |
+| f85 | a JavaScript action call leaving out a parameter | CE0115 |
+| f89 | a snippet call passing an object of another entity | CE0115 |
+| f91 | a data grid with a database source on a non-persistent entity | CE8812 not persistable |
+| f92 | a list view with a database source on a non-persistent entity | CE8812 |
+| f93 | a database `retrieve` of a non-persistent entity | CE0056 |
+
+f75 and f77 were controlled: the same mappings with matching types (`"age": 3` into an Integer, or
+`"three"` into a String) build clean.
+
+Check and exec disagree on f88 (a snippet call leaving out the snippet's parameter): `check -p`
+passes it, `exec` refuses it when it builds the page.
+
+Already refused by `check -p`: f86 (a Java action in a nanoflow), f90 (a data grid column on a missing
+attribute), f96 (a duplicate enumeration value), f97 (an attribute named like an association). Build
+clean, so no gap: f87 (an XPath function in a nanoflow retrieve), f94 (an entity-access write grant
+on an AutoNumber), f98 (`commit` of a non-persistent object in a nanoflow).

@@ -1,0 +1,5 @@
+mdl 1;
+create json structure Sp.JPet sample '{"id": 1, "name": "Fido", "age": "three"}';
+create non-persistent entity Sp.Pet ( PetId: Integer, PetName: String(50) );
+create import mapping Sp.IMM78 with json structure Sp.JPet { create Sp.Pet { PetId = id, PetName = name } };
+create microflow Sp.F78 ($I: Sp.Item) begin $P = import from mapping Sp.IMM78($I); end;

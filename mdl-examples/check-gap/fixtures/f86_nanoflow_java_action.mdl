@@ -1,0 +1,3 @@
+mdl 1;
+create java action Sp.JA86() returns string as $$ return "x"; $$;
+create nanoflow Sp.N86 () returns String as $R begin $R = call java action Sp.JA86(); return $R; end;

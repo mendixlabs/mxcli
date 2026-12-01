@@ -1,0 +1,2 @@
+mdl 1;
+create nanoflow Sp.N87 () begin retrieve $L from Sp.Item where [contains(Name, 'x')]; end;
