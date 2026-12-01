@@ -43,7 +43,7 @@ func storedComboWithContent(content ...string) (typ, obj bson.D) {
 
 const describedCombo = `combobox cbBooking (
   Label: 'Booking',
-  Attribute: Holder_Booking,
+  Association: Holder_Booking,
   DataSource: database from MyFirstModule.Booking,
   CaptionAttribute: Name,
   optionsSourceAssociationCustomContentType: 'yes'
