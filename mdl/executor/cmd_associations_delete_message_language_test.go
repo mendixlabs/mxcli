@@ -42,6 +42,7 @@ func restrictStmt(msg string, createOrModify bool) *ast.CreateAssociationStmt {
 		Child:              ast.QualifiedName{Module: "M", Name: "Parent"},
 		Type:               ast.AssocReference,
 		DeleteBehavior:     ast.DeleteIfNoReferences,
+		DeleteBehaviorSet:  true,
 		DeleteErrorMessage: msg,
 		CreateOrModify:     createOrModify,
 	}
