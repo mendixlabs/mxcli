@@ -13,15 +13,15 @@ description: "Share data between Mendix apps over OData — published services, 
 | 31-43 | Reference files |
 | 44-53 | When to Use This Skill |
 | 54-74 | MetadataUrl Formats |
-| 75-128 | Refreshing the Cached Contract |
-| 129-157 | ServiceUrl Must Be a Constant |
-| 158-166 | Writing to an External Entity |
-| 167-205 | Architecture Overview |
-| 206-238 | API Versioning |
-| 239-284 | Folder Organization |
-| 285-296 | Module Organization Conventions |
-| 297-318 | Checklist |
-| 319-346 | Exploration Commands |
+| 75-132 | Refreshing the Cached Contract |
+| 133-161 | ServiceUrl Must Be a Constant |
+| 162-170 | Writing to an External Entity |
+| 171-209 | Architecture Overview |
+| 210-242 | API Versioning |
+| 243-288 | Folder Organization |
+| 289-300 | Module Organization Conventions |
+| 301-322 | Checklist |
+| 323-350 | Exploration Commands |
 
 <!-- /skill-index -->
 # OData Data Sharing Between Mendix Apps
@@ -102,13 +102,17 @@ Read the verb it prints — it tells you which happened:
 | `Warning: could not refresh $metadata: …` | The contract could not be read; the **previously cached one is kept**, so re-run once it is reachable |
 
 Then re-import: `CREATE OR MODIFY EXTERNAL ENTITIES FROM F1Now.NowApi` maps the
-new entity sets. Do **not** `DROP CONSUMED ODATA SERVICE` and recreate it to force a
-refresh — the drop takes **every external entity imported from the client** with it,
-in every module (`into` included), and their associations; it lists each one and
-warns about the microflows and pages that use them, which then fail with CE1613.
+new entity sets and updates the existing external entities in place, so pages and
+microflows that use them keep working. Do **not** `DROP CONSUMED ODATA SERVICE` and
+recreate it to force a refresh — the drop takes **every external entity imported from
+the client** with it, in every module (`into` included), and their associations; it
+lists each one and warns about the microflows and pages that use them, which then fail
+with CE1613.
 
-Note that `ALTER CONSUMED ODATA SERVICE … SET ( MetadataUrl: … )` does *not* re-fetch. Use
-`CREATE OR MODIFY` when the contract is what changed.
+Note that `ALTER CONSUMED ODATA SERVICE … SET ( MetadataUrl: … )` does *not* re-fetch: it
+stores the URL and prints a note naming the two statements above. Use
+`CREATE OR MODIFY` when the contract is what changed (`DESCRIBE CONSUMED ODATA SERVICE`
+prints the client's statement if you do not have it).
 
 `describe` prints a client and an external entity as `create or modify …`, and
 re-running that output changes nothing: the rewrite keeps what it cannot print

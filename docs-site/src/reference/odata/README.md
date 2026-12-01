@@ -10,7 +10,9 @@ Mendix supports consuming and publishing OData services. Consumed services (ODat
 |-----------|-------------|
 | [CREATE CONSUMED ODATA SERVICE](create-odata-client.md) | Create a consumed OData service (auto-fetches $metadata) |
 | [ALTER CONSUMED ODATA SERVICE](alter-odata-client.md) | Modify OData client properties |
-| [DROP CONSUMED ODATA SERVICE](drop-odata-client.md) | Remove a consumed OData service |
+| [DROP CONSUMED ODATA SERVICE](drop-odata-client.md) | Remove a consumed OData service and its external entities |
+
+To pick up a changed `$metadata`, see [Refreshing a Changed OData Contract](refresh-odata-contract.md).
 
 ## OData Service Statements (Published)
 

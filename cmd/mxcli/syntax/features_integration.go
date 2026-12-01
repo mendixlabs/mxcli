@@ -35,12 +35,14 @@ func init() {
 		Path: "odata.consume",
 		Features: []string{"integration/odata_client", "microflows/call_external_action", "microflows/call_external_action_arguments",
 			"microflows/call_external_action_include_associations"},
-		Summary: "Create consumed OData services and external entities",
+		Summary: "Create consumed OData services and external entities; refresh a changed contract",
 		Keywords: []string{
 			"create consumed odata service", "create odata client", "odata client", "consume odata", "external entity",
 			"metadata url", "odata4", "headers", "proxy",
 			"configurationmicroflow", "headersmicroflow", "service url",
 			"call external action", "include associations", "associations to include",
+			"refresh", "refresh contract", "refresh metadata", "update metadata",
+			"metadata changed", "contract changed", "re-import",
 		},
 		Syntax: "CREATE CONSUMED ODATA SERVICE Module.Name (\n" +
 			"  Version: '1.0',\n" +
@@ -60,6 +62,13 @@ func init() {
 			"[HEADERS ('Key': 'Value')];\n\n" +
 			"ALTER CONSUMED ODATA SERVICE Module.Name SET (Key: value, ...);  -- CREATE's keys\n" +
 			"ALTER PUBLISHED ODATA SERVICE Module.Name SET (Key: value, ...);\n\n" +
+			"-- Refreshing a changed contract: ALTER ... SET (MetadataUrl: ...) only\n" +
+			"-- stores the URL; it does not re-read $metadata. Re-run the client's\n" +
+			"-- CREATE OR MODIFY CONSUMED ODATA SERVICE (DESCRIBE prints it), which\n" +
+			"-- re-reads it (\"Refreshed $metadata: ...\", or \"Unchanged\"), then\n" +
+			"-- CREATE OR MODIFY EXTERNAL ENTITIES FROM Module.Name, which updates the\n" +
+			"-- external entities in place. Do not DROP the client to refresh: that\n" +
+			"-- deletes its external entities.\n\n" +
 			"CREATE EXTERNAL ENTITY Module.Name\n" +
 			"  FROM CONSUMED ODATA SERVICE Module.Client\n" +
 			"  (EntitySet: 'Name', RemoteName: 'Name')\n" +
@@ -68,7 +77,7 @@ func init() {
 			"-- import maps it; the key must be listed, and no list takes them all.\n" +
 			"-- A name the contract lacks, a type it does not publish, or a Countable/\n" +
 			"-- Creatable/Deletable it contradicts (CE6630) is refused.\n\n" +
-			"CREATE EXTERNAL ENTITIES FROM Module.Client\n" +
+			"CREATE [OR MODIFY] EXTERNAL ENTITIES FROM Module.Client\n" +
 			"  [INTO Module] [ENTITIES (Name1, Name2)];\n\n" +
 			"ALTER ENTITY Module.Name SET (AllowCreateChangeLocally: true);\n\n" +
 			"DROP EXTERNAL ENTITY [IF EXISTS] Module.Name;  -- refuses a local entity\n\n" +

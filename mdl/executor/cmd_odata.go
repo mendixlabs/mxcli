@@ -1435,6 +1435,29 @@ func refreshCachedMetadata(ctx *ExecContext, svc *model.ConsumedODataService, st
 	return true
 }
 
+// alterChangesMetadataURL reports whether an ALTER sets the client's MetadataUrl.
+func alterChangesMetadataURL(changes map[string]any) bool {
+	for key := range changes {
+		if strings.EqualFold(key, "metadataurl") {
+			return true
+		}
+	}
+	return false
+}
+
+// printMetadataRefreshHint says that ALTER stored the URL but did not re-read
+// $metadata, and names the statements that do (ako/mxcli#2674). ALTER reads like
+// the refresh, and a user who took it for one went on to drop the client, which
+// deletes its external entities.
+func printMetadataRefreshHint(ctx *ExecContext, client string) {
+	fmt.Fprintf(ctx.Output,
+		"  Note: the cached $metadata was not re-read; ALTER only stores the new URL.\n"+
+			"  To refresh the contract and update the external entities in place, run:\n"+
+			"    create or modify consumed odata service %[1]s (...);  -- describe consumed odata service %[1]s prints it\n"+
+			"    create or modify external entities from %[1]s;\n",
+		client)
+}
+
 // alterODataClient handles ALTER ODATA CLIENT command.
 func alterODataClient(ctx *ExecContext, stmt *ast.AlterODataClientStmt) error {
 
@@ -1524,6 +1547,9 @@ func alterODataClient(ctx *ExecContext, stmt *ast.AlterODataClientStmt) error {
 			}
 			invalidateHierarchy(ctx)
 			fmt.Fprintf(ctx.Output, "Altered OData client: %s.%s\n", modName, svc.Name)
+			if alterChangesMetadataURL(stmt.Changes) {
+				printMetadataRefreshHint(ctx, modName+"."+svc.Name)
+			}
 			return nil
 		}
 	}

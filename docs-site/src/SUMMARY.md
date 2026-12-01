@@ -277,6 +277,8 @@
   - [CREATE WORKFLOW](reference/workflow/create-workflow.md)
   - [DROP WORKFLOW](reference/workflow/drop-workflow.md)
 - [OData and Integration Statements](reference/odata/README.md)
+  - [DROP CONSUMED ODATA SERVICE](reference/odata/drop-odata-client.md)
+  - [Refreshing a Changed OData Contract](reference/odata/refresh-odata-contract.md)
 - [Integration Statements](reference/integration/README.md)
   - [CREATE JSON STRUCTURE](reference/integration/create-json-structure.md)
   - [CREATE MESSAGE DEFINITION COLLECTION](reference/integration/create-message-definition-collection.md)
