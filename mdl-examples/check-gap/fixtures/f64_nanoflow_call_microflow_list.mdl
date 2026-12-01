@@ -1,0 +1,2 @@
+mdl 1;
+create nanoflow Sp.N64 () begin retrieve $L from Sp.Item; $C = count $L; $S = call microflow Sp.Helper(Text = 'x'); end;

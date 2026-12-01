@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P51 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dataview dv (datasource: $I) { textbox t (attribute: Name, visible: $currentObject/Qty) } };

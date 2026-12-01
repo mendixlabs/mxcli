@@ -1,0 +1,3 @@
+mdl 1;
+create page Sp.P56a ( title: 'a', layout: Atlas_Core.Atlas_Default, url: 'same' ) { dynamictext t (content: 'x') };
+create page Sp.P56b ( title: 'b', layout: Atlas_Core.Atlas_Default, url: 'same' ) { dynamictext t (content: 'x') };

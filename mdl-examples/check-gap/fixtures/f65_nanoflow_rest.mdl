@@ -1,0 +1,2 @@
+mdl 1;
+create nanoflow Sp.N65 () begin $R = call rest service get 'https://example.com' returns String; end;
