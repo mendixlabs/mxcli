@@ -1,0 +1,36 @@
+mdl 1;
+-- ako/mxcli#2672 (found while investigating it; not the issue's own symptom):
+-- an association's stored IsNullable was compared as a baseline fact, so a
+-- change data capture service whose baseline held IsNullable false (or no
+-- IsNullable at all) for an association member was rated a Major change on
+-- the next `create or modify`, and the unchanged entity moved to a new topic.
+--
+-- Studio Pro's CDC editor (11.17.0 editor.js: getAssociationProperties,
+-- getProperties, createBaseline) writes isNullable for an attribute only and
+-- never compares it for an association. mxbuild agrees.
+--
+-- Measured on Mendix 11.17.0 with this script on a `mxcli new --version
+-- 11.17.0` project, then the association member's IsNullable edited in the
+-- stored unit to false, and separately removed:
+--   mx check on the edited unit: 0 errors (the same edit on the attribute
+--   Number: CE1585 "There are changes in your 'OrdersCdc' document").
+--   Re-running this script, before the fix: "Modified change data capture
+--   service", entity Order revision 2.0, topic cdc.<App>.Order.2.
+--   After the fix: Order stays at 1.0 (the one write normalises IsNullable to
+--   the stored default, true), mx check 0 errors, and the next run is
+--   "already in sync", byte-identical.
+--   Control: changing Number to String(40) still moves Order to 2.0.
+--
+-- Run it (needs a Mendix 11.17.0+ project):
+--   mxcli exec mdl-examples/bug-tests/2672-cdc-association-nullable-not-a-fact.mdl -p app.mpr
+--   mxcli exec mdl-examples/bug-tests/2672-cdc-association-nullable-not-a-fact.mdl -p app.mpr   -- unchanged
+--   mxcli docker check -p app.mpr
+
+create module Issue2672;
+create or modify persistent entity Issue2672.Customer ( Name: String(100) );
+create or modify persistent entity Issue2672."Order" ( Number: String(20) );
+create or modify association Issue2672.Order_Customer from Issue2672."Order" to Issue2672.Customer;
+create or modify change data capture service Issue2672.OrdersCdc ( ServiceName: 'Issue2672Cdc' ) {
+  entity Issue2672."Order" as 'Issue2672Order' ( Number as 'Number', Order_Customer as 'Customer' );
+  entity Issue2672.Customer as 'Issue2672Customer' ( Name as 'Name' );
+};

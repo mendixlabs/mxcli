@@ -367,7 +367,8 @@ func (b *Backend) resolveCdcMember(
 			assocGUID: toGUID,
 			cdcType:   "ArrayOfInt64",
 			// The editor writes no isNullable for an association; the stored
-			// value is the metamodel default, true.
+			// value is the metamodel default, true. Written, never compared
+			// (factsChanged, ako/mxcli#2672).
 			nullable:     true,
 			multiplicity: cdcAssociationMultiplicity(assoc),
 		}, nil
@@ -664,9 +665,22 @@ func bumpCdcVersions(stored *model.ChangeBaseline, sources []resolvedSource, fac
 // factsChanged reports whether a member's 11.17 facts differ from the ones its
 // baseline recorded. A baseline that recorded none (stored == nil), or a
 // project too old to record them (facts == nil), is no change.
+//
+// An association's only fact is its multiplicity. Studio Pro's editor derives
+// no isNullable or maxLength for one (getAssociationProperties), reads a
+// stored isNullable back as undefined for an ArrayOfInt64 member (getProperties)
+// and compares a fact only when both sides have it; mxbuild agrees — measured on
+// 11.17.0, an association's stored IsNullable false, absent, or a MaxLength of
+// 7 is 0 errors, the same edit on an attribute CE1585. Comparing them rated a
+// baseline written by any tool but mxcli a Major change, and the unchanged
+// entity moved to a new topic version (ako/mxcli#2672). They are still WRITTEN,
+// as the metamodel defaults Studio Pro stores (CLAUDE.md rule 4).
 func factsChanged(stored *model.ChangePropertyFacts, rm resolvedMember, storedScale *int, facts *cdcBaselineFacts) bool {
 	if stored == nil || facts == nil {
 		return false
+	}
+	if rm.isAssoc {
+		return stored.AssociationMultiplicity != rm.multiplicity
 	}
 	if stored.AssociationMultiplicity != rm.multiplicity || stored.IsNullable != rm.nullable || stored.MaxLength != int(rm.maxLength) {
 		return true

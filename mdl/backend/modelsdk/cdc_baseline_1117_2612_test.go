@@ -203,3 +203,45 @@ func TestResolveCdcMember_OwnerBothFromTheToSide_2613(t *testing.T) {
 		t.Error("an owner Default association was accepted from its TO side")
 	}
 }
+
+// An association's IsNullable is not a fact of the baseline (ako/mxcli#2672).
+// Studio Pro's editor writes isNullable for an attribute only, and reads it back
+// as undefined for an ArrayOfInt64 member, so it never compares it; mxbuild
+// agrees — measured on 11.17.0, a stored association IsNullable false, or no
+// key at all, is 0 errors, while the same flip on an attribute is CE1585. A
+// baseline written that way used to rate the unchanged association a Major
+// change, and the rewrite moved the entity to a new topic version. The control:
+// an attribute's nullability is still a fact, and so is an association's
+// multiplicity.
+func TestBumpCdcVersions_AssociationNullabilityIsNotAFact_2672(t *testing.T) {
+	stored := func(name, typ string, facts *model.ChangePropertyFacts) *model.ChangeBaseline {
+		return &model.ChangeBaseline{Version: &model.ChangeVersion{Major: 1}, Sources: []*model.VersionedChangeSource{{
+			ExposedName: "Order", Version: &model.ChangeVersion{Major: 1},
+			Properties: []*model.VersionedChangeProperty{{ExposedName: name, Type: typ, Facts: facts}},
+		}}}
+	}
+	facts := &cdcBaselineFacts{decimalScale: 8}
+	ver := func(v cdcVersions) string { s := v.source["Order"]; return s.String() }
+
+	assoc := []resolvedSource{{exposedName: "Order", members: []resolvedMember{
+		{exposedName: "Customer", isAssoc: true, cdcType: "ArrayOfInt64", nullable: true, multiplicity: "OneToMany"}}}}
+	// IsNullable false is also what the reader reports when the key is absent.
+	// MaxLength is not an association fact either (mxbuild: 0 errors at 7).
+	if got := bumpCdcVersions(stored("Customer", "ArrayOfInt64",
+		&model.ChangePropertyFacts{AssociationMultiplicity: "OneToMany", IsNullable: false, MaxLength: 7}), assoc, facts); ver(got) != "1.0" || got.service.String() != "1.0" {
+		t.Errorf("association with a stored IsNullable false and MaxLength 7, domain unchanged: source %s, service %s, want 1.0 and 1.0",
+			ver(got), got.service.String())
+	}
+	// A changed multiplicity is still a fact of an association.
+	if got := bumpCdcVersions(stored("Customer", "ArrayOfInt64",
+		&model.ChangePropertyFacts{AssociationMultiplicity: "ManyToMany", IsNullable: true}), assoc, facts); ver(got) != "2.0" {
+		t.Errorf("association multiplicity ManyToMany -> OneToMany: source %s, want a major bump", ver(got))
+	}
+
+	attr := []resolvedSource{{exposedName: "Order", members: []resolvedMember{
+		{exposedName: "Number", cdcType: "String", maxLength: 20, nullable: true}}}}
+	if got := bumpCdcVersions(stored("Number", "String",
+		&model.ChangePropertyFacts{IsNullable: false, MaxLength: 20}), attr, facts); ver(got) != "2.0" {
+		t.Errorf("attribute nullability false -> true: source %s, want a major bump", ver(got))
+	}
+}
