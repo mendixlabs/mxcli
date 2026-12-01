@@ -335,6 +335,13 @@ func (fb *flowBuilder) hasDeclaredReturnValue() bool {
 	return fb.returnType != nil && fb.returnType.Type.Kind != ast.TypeVoid
 }
 
+// isDeclaredReturnVariable reports whether name is the flow's `returns … as
+// $Name` variable.
+func (fb *flowBuilder) isDeclaredReturnVariable(name string) bool {
+	return fb.hasDeclaredReturnValue() && fb.returnType.Variable != "" &&
+		strings.TrimPrefix(fb.returnType.Variable, "$") == strings.TrimPrefix(name, "$")
+}
+
 // addUndeclaredSetError reports `set $X = …` on a variable that is not
 // declared. When $X is the flow's `returns … as $X` name the generic message
 // reads as contradicting that clause, so it says what the clause does: it names
