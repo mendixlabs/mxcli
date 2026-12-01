@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A home page, including a role's, that takes a parameter (CE0529): MDL123. A login page may take one.
 
   URLs are compared case-sensitively, as Mendix does.
+- **`check` refuses `add attribute` on an external entity the same script creates** (ako/mxcli#2477) — `create external entity M.E from odata client …` followed by `alter entity M.E add attribute …` passed `check`, while `exec` refused the alter: an external entity's attributes come from the service contract (CE6612). This was already refused for an external entity stored in the project; it now is for one the script creates too.
 - **`check -p` rejects a call missing an argument, a retrieve constraint comparing with a literal of the wrong type, and an aggregate over a non-number expression** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - `call microflow` or `call nanoflow` that leaves out a parameter: CE0115.
   - A retrieve constraint comparing an attribute with a literal of the wrong type, such as `[Qty = 'abc']`, `[Qty = '5']`, `[Name = 5]` or an enumeration value that does not exist: CE0161. This now follows the rules access rules already followed.
