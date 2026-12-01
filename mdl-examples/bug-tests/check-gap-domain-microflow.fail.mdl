@@ -1,0 +1,11 @@
+-- check-gap f58/f72 (ako/mxcli#1258): a scheduled event and a constant MxBuild
+-- 11.16.1 rejects; check reports MDL124 and MDL125.
+mdl 1;
+create module DmBad;
+
+-- CE7247 "Microflow should not have parameters"
+create microflow DmBad.Nightly ($Since: DateTime) begin log info node 'dm' 'run'; end;
+create scheduled event DmBad.NightlyRun ( Microflow: DmBad.Nightly, Repeat: Daily, HourOfDay: 3, MinuteOfHour: 0, TimeZone: Server, Enabled: true, StartDateTime: '2026-01-01T03:00:00Z' );
+
+-- CE0046 "Invalid data type 'Binary'."
+create constant DmBad.Logo ( Type: binary, DefaultValue: '' );
