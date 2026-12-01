@@ -466,7 +466,7 @@ func TestResolveMapping_Association(t *testing.T) {
 		Source:      "Association",
 		Operation:   "association",
 	}
-	w := &ast.WidgetV3{Properties: map[string]any{"Attribute": "Order_Customer"}}
+	w := &ast.WidgetV3{Properties: map[string]any{"Association": "Order_Customer"}}
 
 	ctx, err := engine.resolveMapping(mapping, w)
 	if err != nil {

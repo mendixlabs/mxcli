@@ -1048,7 +1048,11 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 				props = append(props, fmt.Sprintf("Label: %s", mdlQuote(ctx, w.Caption)))
 			}
 			if w.Content != "" {
-				props = append(props, fmt.Sprintf("Attribute: %s", w.Content))
+				key := "Attribute"
+				if w.ContentIsAssociation {
+					key = "Association" // ako/mxcli#2709
+				}
+				props = append(props, fmt.Sprintf("%s: %s", key, w.Content))
 			}
 			// Show DataSource and CaptionAttribute for the association modes.
 			// The drop-down filter's ref mode has the same three parts as the

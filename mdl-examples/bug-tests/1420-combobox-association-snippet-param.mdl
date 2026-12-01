@@ -33,7 +33,7 @@ create or modify snippet Bug1420.SN_Asset
 ( Params: ( $Asset: Bug1420.Asset ) )
 {
   combobox cbParam (
-    Attribute: $Asset.Bug1420.Asset_Customer,
+    Association: $Asset.Bug1420.Asset_Customer,
     DataSource: database from Bug1420.Customer,
     CaptionAttribute: CustomerName
   )

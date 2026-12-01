@@ -2077,15 +2077,15 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 		}
 
 	case "Association":
-		// Accept either the explicit `Association:` keyword or the generic
-		// `attribute:` keyword for the reference the widget binds (e.g. a ComboBox
-		// in association mode). Before this, only `attribute:` was read, so a
-		// natural `combobox (Association: Mod.A_B, …)` silently dropped the binding
-		// and failed the build with CE0642. (traceops #23)
-		attr := w.GetStringProp("Association")
-		if attr == "" {
-			attr = w.GetAttribute()
+		// The reference the widget binds is written `Association:`. The
+		// `Attribute:` spelling was accepted as an alias, and check, exec and
+		// describe disagreed on it (ako/mxcli#2709): it is refused, as check
+		// refuses it (MDL-WIDGET57).
+		if attributeNamesBoundAssociation(e.currentDef, w) {
+			msg, suggestion := attributeForAssociationMessage(w)
+			return nil, mdlerrors.NewValidation(msg + ". " + suggestion)
 		}
+		attr := w.GetStringProp("Association")
 		if name, rest, named := namedObjectBinding(attr); named {
 			// `$Param.Assoc`: the association starts at a page or snippet
 			// parameter (Snip_TaskDashboard_Header's referenceSelector5).

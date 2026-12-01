@@ -36,7 +36,7 @@ create page MyFirstModule.Holder_Edit (
         dataview dvHolder (DataSource: $Holder) {
           combobox cbBooking (
             Label: 'Booking',
-            Attribute: MyFirstModule.Holder_Booking,
+            Association: MyFirstModule.Holder_Booking,
             DataSource: database from MyFirstModule.Booking,
             CaptionAttribute: Name
           )
@@ -60,7 +60,7 @@ create page MyFirstModule.Holder_Edit (
 --         dataview dvHolder (DataSource: $Holder) {
 --           combobox cbBooking (
 --             Label: 'Booking (changed)',
---             Attribute: MyFirstModule.Holder_Booking,
+--             Association: MyFirstModule.Holder_Booking,
 --             DataSource: database from MyFirstModule.Booking,
 --             CaptionAttribute: Name
 --           )
