@@ -181,7 +181,7 @@ func TestDatabaseOverAssociationKeptUnderANamedDatasourceKey(t *testing.T) {
   dataview dv1 (DataSource: $Rule) {
     combobox cb1 (
       Label: 'Business rule',
-      Attribute: Rules.RuleAction_BusinessRule,
+      Association: Rules.RuleAction_BusinessRule,
       optionsSourceAssociationDataSource: database from $RuleCategory/Rules.BusinessRule_RuleCategory/Rules.BusinessRule,
       CaptionAttribute: Name
     )

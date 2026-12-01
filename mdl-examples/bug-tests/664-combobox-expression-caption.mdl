@@ -32,7 +32,7 @@ create or modify page MyFirstModule.Office_Edit
   dataview dv (datasource: $Office) {
     combobox cmbRegion (
       Label: 'Region',
-      Attribute: Office_Region,
+      Association: Office_Region,
       DataSource: database from MyFirstModule.Region,
       optionsSourceAssociationCaptionType: expression,
       optionsSourceAssociationCaptionExpression: '$currentObject/Code + '' — '' + $currentObject/Description'

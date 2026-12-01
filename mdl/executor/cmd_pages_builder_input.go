@@ -252,7 +252,8 @@ func (pb *pageBuilder) rejectAssociationAsAttributeOn(w *ast.WidgetV3, param, na
 			"`Attribute:` and no `DataSource:` is in enumeration mode, whose attribute property cannot hold a "+
 			"reference, and the build fails CE1613 \"The selected attribute '%s.%s' no longer exists\". "+
 			"To pick the associated object, use the combo box's association mode, which a `DataSource:` "+
-			"selects: `combobox %s (Attribute: %s, DataSource: database %s, CaptionAttribute: <attribute of %s>)`",
+			"selects, with the association written `Association:`: "+
+			"`combobox %s (Association: %s, DataSource: database %s, CaptionAttribute: <attribute of %s>)`",
 		where, name, fromEntity, toEntity, entityContext, name,
 		w.Name, binding, toEntity, toEntity)
 }

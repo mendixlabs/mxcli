@@ -39,13 +39,13 @@ create or modify page MyFirstModule.Member_Edit
     -- Bare names, declared on System.User: must be written as System.*.
     combobox cmbRoles (
       label: 'User role(s)',
-      attribute: UserRoles,
+      Association: UserRoles,
       datasource: database System.UserRole,
       CaptionAttribute: Name
     )
     combobox cmbLanguage (
       label: 'Language',
-      attribute: User_Language,
+      Association: User_Language,
       datasource: database System.Language,
       CaptionAttribute: Description
     )

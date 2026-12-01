@@ -61,7 +61,7 @@ func comboBoxOptionContentPage(visible string) string {
 	return `mdl 1;
 create page M.Edit ( Title: 'Edit', Layout: Atlas_Core.PopupLayout, Params: ( $Agent: M.Agent ) ) {
   dataview dataView2 ( DataSource: $Agent ) {
-    combobox comboBox3 ( Attribute: Agent_Version_InUse, DataSource: database from M.Version, optionsSourceAssociationCustomContentType: 'yes' ) {
+    combobox comboBox3 ( Association: Agent_Version_InUse, DataSource: database from M.Version, optionsSourceAssociationCustomContentType: 'yes' ) {
       optionssourceassociationcustomcontent {
         container container5 ( Visible: ` + visible + ` )
       }
