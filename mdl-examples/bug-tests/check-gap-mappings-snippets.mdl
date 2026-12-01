@@ -1,0 +1,32 @@
+-- check-gap f75 f76 f77 f78 f88 f89 (ako/mxcli#1258): the forms MxBuild 11.16.1
+-- builds clean, each measured, one project per case. A JSON integer meets an
+-- Integer or Long attribute, a decimal a Decimal, a boolean a Boolean, a string a
+-- String, an enumeration or a DateTime; `import from mapping` reads a String or a
+-- file document; a snippet parameter takes its entity or a specialization, and
+-- may be left out inside a data context that supplies it. The rejected twins are
+-- check-gap-mapping-values.fail.mdl and check-gap-import-from-input.fail.mdl; the
+-- snippet ones need a project and are covered in
+-- mdl/executor/check_gap_mappings_snippets_test.go.
+mdl 1;
+create module MvOk;
+create enumeration MvOk.Color (Red 'Red', Blue 'Blue');
+create json structure MvOk.J sample '{"n": 5, "l": 7, "d": 5.5, "b": true, "s": "x", "c": "Red", "t": "2020-01-01T00:00:00"}';
+create non-persistent entity MvOk.E (N: Integer, L: Long, D: Decimal, B: Boolean, S: String(20), C: enumeration(MvOk.Color), T: DateTime);
+create import mapping MvOk.IM with json structure MvOk.J {
+  create MvOk.E { N = n, L = l, D = d, B = b, S = s, C = c, T = t }
+};
+create export mapping MvOk.EM with json structure MvOk.J {
+  MvOk.E { n = N, l = L, d = D, b = B, s = S, c = C }
+};
+create microflow MvOk.FromText ($Text: String) begin $E = import from mapping MvOk.IM($Text); end;
+create microflow MvOk.FromFile ($File: System.FileDocument) begin $E = import from mapping MvOk.IM($File); end;
+
+create persistent entity MvOk.Item (N: String(10));
+create persistent entity MvOk.Sub extends MvOk.Item (X: String(10));
+create snippet MvOk.S ( params: ( $I: MvOk.Item ) ) { dynamictext t (content: 'x') };
+create page MvOk.BySub ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $A: MvOk.Sub ) ) {
+  snippetcall sc ( snippet: MvOk.S, params: (I = $A) )
+};
+create page MvOk.InContext ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $A: MvOk.Item ) ) {
+  dataview dv (datasource: $A) { snippetcall sc (snippet: MvOk.S) }
+};

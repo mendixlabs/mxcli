@@ -52,6 +52,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateMappingAssociations(prog, project)...)
 	// An alter that leaves a published OData attribute published as the wrong type (CE5016).
 	violations = append(violations, ValidatePublishedAttributeTypes(prog, project)...)
+	// A mapping value of the wrong type (CE5015) or naming no attribute (CE1613),
+	// and an import from mapping fed something that is not text (CE0239).
+	violations = append(violations, ValidateMappingValues(prog, project)...)
+	violations = append(violations, ValidateImportFromMappingInputs(prog, project)...)
 	for _, stmt := range prog.Statements {
 		// Check enumeration values for reserved words
 		if enumStmt, ok := stmt.(*ast.CreateEnumerationStmt); ok {

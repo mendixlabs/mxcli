@@ -59,10 +59,13 @@ type scriptContext struct {
 	nanoflows     map[string]bool // Nanoflows created (Module.Nanoflow)
 	pages         map[string]bool // Pages created (Module.Page)
 	snippets      map[string]bool // Snippets created (Module.Snippet)
-	layouts       map[string]bool // Layouts created (Module.Layout)
-	menus         map[string]bool // Menu documents created (Module.Menu)
-	constants     map[string]bool // Constants created (Module.Constant)
-	workflows     map[string]bool // Workflows created (Module.Workflow)
+	// snippetDecls are the script's snippet declarations, by qualified name,
+	// for the snippet call parameter check (validate_mapping_snippet_gaps.go).
+	snippetDecls map[string]*ast.CreateSnippetStmtV3
+	layouts      map[string]bool // Layouts created (Module.Layout)
+	menus        map[string]bool // Menu documents created (Module.Menu)
+	constants    map[string]bool // Constants created (Module.Constant)
+	workflows    map[string]bool // Workflows created (Module.Workflow)
 	// Task queues created (Module.Queue, lower-cased — a queue is resolved
 	// case-insensitively, like buildQueueQualifiedNames). Missing, a queue the
 	// script creates was "not found" for every `in queue` call to it
@@ -188,6 +191,7 @@ func newScriptContext() *scriptContext {
 		pages:                 make(map[string]bool),
 		workflows:             make(map[string]bool),
 		snippets:              make(map[string]bool),
+		snippetDecls:          make(map[string]*ast.CreateSnippetStmtV3),
 		layouts:               make(map[string]bool),
 		menus:                 make(map[string]bool),
 		constants:             make(map[string]bool),
@@ -424,6 +428,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateSnippetStmtV3:
 		if s.Name.Module != "" {
 			sc.snippets[s.Name.String()] = true
+			sc.snippetDecls[s.Name.String()] = s
 		}
 	case *ast.AlterPageStmt:
 		if s.ContainerType == "PAGE" && s.PageName.Module != "" {
