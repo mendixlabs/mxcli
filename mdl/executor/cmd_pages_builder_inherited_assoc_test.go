@@ -16,7 +16,7 @@ import (
 //
 // Administration.Account extends System.User, and UserRoles is declared on
 // System.User. `DESCRIBE PAGE Administration.Account_New` emits
-// `combobox (Attribute: UserRoles, DataSource: database from System.UserRole)`,
+// `combobox (Association: UserRoles, DataSource: database from System.UserRole)`,
 // and exec qualified the bare name with the page entity's module, writing
 // `Administration.UserRoles`:
 //
@@ -120,7 +120,7 @@ func TestResolveMapping_Association_InheritedFromGeneralization(t *testing.T) {
 	engine := &PluggableWidgetEngine{pageBuilder: pb, outerEntityContext: "Administration.Account"}
 
 	mapping := PropertyMapping{PropertyKey: "attributeAssociation", Source: "Association", Operation: "association"}
-	w := &ast.WidgetV3{Properties: map[string]any{"Attribute": "UserRoles"}}
+	w := &ast.WidgetV3{Properties: map[string]any{"Association": "UserRoles"}}
 
 	ctx, err := engine.resolveMapping(mapping, w)
 	if err != nil {

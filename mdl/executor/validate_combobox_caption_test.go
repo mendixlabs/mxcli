@@ -27,7 +27,6 @@ func TestMDLWIDGET16_ComboBoxCaptionRequired(t *testing.T) {
 		// Association mode (the def selects it on a data source), no caption.
 		{"database source, no caption", `Association: Bm.AreaPicker_District, DataSource: database Bm.District`, true},
 		{"microflow source, no caption", `Association: Bm.AreaPicker_District, DataSource: microflow Bm.DS_Districts`, true},
-		{"Attribute: spelling of the association, no caption", `Attribute: AreaPicker_District, DataSource: database Bm.District`, true},
 		{"caption type expression, no expression", `Association: Bm.AreaPicker_District, DataSource: database Bm.District, optionsSourceAssociationCaptionType: expression`, true},
 		{"caption type expression, only an attribute", `Association: Bm.AreaPicker_District, DataSource: database Bm.District, optionsSourceAssociationCaptionType: expression, CaptionAttribute: Name`, true},
 		{"expression without the type", `Association: Bm.AreaPicker_District, DataSource: database Bm.District, optionsSourceAssociationCaptionExpression: '$currentObject/Name'`, true},

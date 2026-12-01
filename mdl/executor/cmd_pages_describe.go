@@ -888,6 +888,10 @@ type rawWidget struct {
 	Type    string
 	Name    string
 	Content string
+	// ContentIsAssociation says Content is the association a pluggable widget
+	// binds (a combo box or drop-down filter in association mode), printed
+	// `Association:` rather than `Attribute:` (ako/mxcli#2709).
+	ContentIsAssociation bool
 	// SnippetParams is a snippet call's argument list, `P = $v, …`, printed as
 	// `Params: ( … )` (ako/mxcli#826).
 	SnippetParams string

@@ -41,7 +41,7 @@ create or modify page MyFirstModule.CustomerOrder_Edit
   dataview dataView1 (datasource: $CustomerOrder) {
     combobox comboBox1 (
       Label: 'Customer',
-      Attribute: CustomerOrder_Customer,
+      Association: CustomerOrder_Customer,
       DataSource: database from MyFirstModule.Customer where [Active = true] sort by Name asc,
       CaptionAttribute: Name,
       OnChange: call microflow MyFirstModule.ACT_CustomerOrder_CustomerChanged(CustomerOrder = $currentObject),
