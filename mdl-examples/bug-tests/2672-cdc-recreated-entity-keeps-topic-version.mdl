@@ -1,0 +1,47 @@
+mdl 1;
+-- Refs ako/mxcli#2672: dropping and re-creating an entity a change data
+-- capture service tracks keeps every name but mints new GUIDs, and the next
+-- `create or modify change data capture service` kept the topic version at 1.0.
+--
+-- Studio Pro 11.17.0's CDC editor keys sources and members by GUID: a
+-- domainCanonicalGuid that differs from the baseline's is "Changed", impact
+-- Major (getSourceModificationWithImpact / getPropertyModificationWithImpact,
+-- ide-client/change-data-capture-editor/editor.js). The runtime agrees: a new
+-- GUID is a new table, so a consumer of the old topic sees a different source.
+--
+-- Run it on an 11.17.0 project, then `describe change data capture service
+-- Issue2672.OrdersCdc`: the baseline version and the Order revision must read
+-- 2.0 (topic cdc.<app>.Order.2.{space}). Before the fix both read 1.0.
+--
+-- Measured on an 11.17.0 project: main reported 1.0 / topic ...Order.1.{space};
+-- the fix reports 2.0 / ...Order.2.{space}. mx check 11.17.0 is 0 errors both
+-- ways: mxbuild does not judge the numbers, so the stale 1.0 is silent. A second
+-- run of the final statement stays at 2.0 (no repeated bump).
+
+create module Issue2672;
+
+create persistent entity Issue2672.Order (
+  OrderNumber: string(40),
+  Amount: decimal
+);
+
+create or modify change data capture service Issue2672.OrdersCdc
+{
+  entity Issue2672.Order (OrderNumber, Amount);
+};
+
+-- Same names, same types, new GUIDs. The service document survives the drop
+-- and is modified in place below.
+drop entity Issue2672.Order;
+
+create persistent entity Issue2672.Order (
+  OrderNumber: string(40),
+  Amount: decimal
+);
+
+create or modify change data capture service Issue2672.OrdersCdc
+{
+  entity Issue2672.Order (OrderNumber, Amount);
+};
+
+describe change data capture service Issue2672.OrdersCdc;

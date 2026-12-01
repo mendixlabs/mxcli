@@ -13,15 +13,15 @@ description: "Share data between Mendix apps over OData — published services, 
 | 31-43 | Reference files |
 | 44-53 | When to Use This Skill |
 | 54-74 | MetadataUrl Formats |
-| 75-126 | Refreshing the Cached Contract |
-| 127-155 | ServiceUrl Must Be a Constant |
-| 156-164 | Writing to an External Entity |
-| 165-203 | Architecture Overview |
-| 204-236 | API Versioning |
-| 237-282 | Folder Organization |
-| 283-294 | Module Organization Conventions |
-| 295-316 | Checklist |
-| 317-344 | Exploration Commands |
+| 75-128 | Refreshing the Cached Contract |
+| 129-157 | ServiceUrl Must Be a Constant |
+| 158-166 | Writing to an External Entity |
+| 167-205 | Architecture Overview |
+| 206-238 | API Versioning |
+| 239-284 | Folder Organization |
+| 285-296 | Module Organization Conventions |
+| 297-318 | Checklist |
+| 319-346 | Exploration Commands |
 
 <!-- /skill-index -->
 # OData Data Sharing Between Mendix Apps
@@ -103,7 +103,9 @@ Read the verb it prints — it tells you which happened:
 
 Then re-import: `CREATE OR MODIFY EXTERNAL ENTITIES FROM F1Now.NowApi` maps the
 new entity sets. Do **not** `DROP CONSUMED ODATA SERVICE` and recreate it to force a
-refresh — that invalidates the client ID the existing external entities point at.
+refresh — the drop takes **every external entity imported from the client** with it,
+in every module (`into` included), and their associations; it lists each one and
+warns about the microflows and pages that use them, which then fail with CE1613.
 
 Note that `ALTER CONSUMED ODATA SERVICE … SET ( MetadataUrl: … )` does *not* re-fetch. Use
 `CREATE OR MODIFY` when the contract is what changed.
