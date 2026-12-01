@@ -108,17 +108,17 @@ while `mx check` rejected the written project — the new backlog:
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE5015 the mapping does not align with the schema |
-| f76 | an import mapping naming an attribute the entity does not have | CE1613 |
-| f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 |
-| f78 | `import from mapping` fed an object instead of a String or file document | CE0239 |
+| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE5015 the mapping does not align with the schema | — now `check`: MDL127
+| f76 | an import mapping naming an attribute the entity does not have | CE1613 | — now `check`: MDL127
+| f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 | — now `check`: MDL127
+| f78 | `import from mapping` fed an object instead of a String or file document | CE0239 | — now `check`: MDL128
 | f80 | a published REST service path starting with `/` | CE3471 |
 | f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 |
 | f82 | two published REST operations with the same method and path | CE0358 conflicting path |
 | f83 | `call javascript action` in a microflow | CE0009 not supported in microflows | — now `check`: MDL126
 | f84 | a JavaScript action argument of the wrong type | CE0117 | — now `check -p`
 | f85 | a JavaScript action call leaving out a parameter | CE0115 | — now `check -p`
-| f89 | a snippet call passing an object of another entity | CE0115 |
+| f89 | a snippet call passing an object of another entity | CE0115 | — now `check -p`
 | f91 | a data grid with a database source on a non-persistent entity | CE8812 not persistable | — now `check -p`
 | f92 | a list view with a database source on a non-persistent entity | CE8812 | — now `check -p`
 | f93 | a database `retrieve` of a non-persistent entity | CE0056 | — now `check -p`
@@ -126,8 +126,8 @@ while `mx check` rejected the written project — the new backlog:
 f75 and f77 were controlled: the same mappings with matching types (`"age": 3` into an Integer, or
 `"three"` into a String) build clean.
 
-Check and exec disagree on f88 (a snippet call leaving out the snippet's parameter): `check -p`
-passes it, `exec` refuses it when it builds the page.
+Check and exec disagreed on f88 (a snippet call leaving out the snippet's parameter): `check -p`
+passed it, `exec` refused it when it built the page. `check -p` now refuses it too, in exec's words.
 
 Already refused by `check -p`: f86 (a Java action in a nanoflow), f90 (a data grid column on a missing
 attribute), f96 (a duplicate enumeration value), f97 (an attribute named like an association). Build

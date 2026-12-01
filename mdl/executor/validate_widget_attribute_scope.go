@@ -134,6 +134,10 @@ type attributeScopeValidator struct {
 	// members resolves the members a widget expression names, with the
 	// microflow expression check's verdict (validate_expr_system_member.go).
 	members *flowMemberRefs
+
+	// snippetSigs caches snippet parameter lists, lower-cased qualified name
+	// -> parameters (validate_mapping_snippet_gaps.go).
+	snippetSigs map[string][]snippetParamDecl
 }
 
 // paramEntity is the entity of the document parameter `$name`, or "".
@@ -167,6 +171,7 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	v.checkDataSourceShape(w)
 	v.checkBooleanConditions(w, enclosing)
 	v.checkActionArgTypes(w, enclosing, inner)
+	v.checkSnippetCallParams(w, enclosing)
 	v.checkQualifiedAttributePaths(w, enclosing)
 	if v.registry == nil {
 		// No registry: the pluggable half cannot run, and a pluggable widget's
