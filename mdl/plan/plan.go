@@ -429,7 +429,10 @@ func refsOf(s ast.Statement) map[string]bool {
 	seen := map[uintptr]bool{}
 	var walk func(v reflect.Value, depth int)
 	walk = func(v reflect.Value, depth int) {
-		if depth > 40 || !v.IsValid() {
+		// seen already stops a pointer cycle; the depth is only a backstop. Each
+		// level of nesting in a statement costs about four steps here (pointer,
+		// interface, struct, slice), so a small limit hid references ten levels down.
+		if depth > 10000 || !v.IsValid() {
 			return
 		}
 		switch v.Kind() {

@@ -166,11 +166,14 @@ func TestPlanReferencesDeepInAnExpression(t *testing.T) {
 	if strings.Join(lv, ",") != "CONFLICT" {
 		t.Fatalf("shallow reference: findings = %v, want CONFLICT (the script uses an entity the other drops)", lv)
 	}
-	// SUSPECT: a reference nested deeper than the walk's depth limit is not seen,
-	// so the use of a dropped entity goes unreported (a false negative).
-	lv, _ = run(t, `drop entity M.A;`, mf(30))
-	if len(lv) != 0 {
-		t.Fatalf("SUSPECT deep reference: findings = %v, want none (documents current behaviour)", lv)
+	// A reference nested many levels down is still seen: the walk's depth limit
+	// is only a backstop (a pointer already visited stops a cycle), so the use of
+	// a dropped entity is reported however deep the expression nests.
+	for _, depth := range []int{14, 30, 200} {
+		lv, _ = run(t, `drop entity M.A;`, mf(depth))
+		if strings.Join(lv, ",") != "CONFLICT" {
+			t.Fatalf("reference under %d parentheses: findings = %v, want CONFLICT", depth, lv)
+		}
 	}
 }
 
