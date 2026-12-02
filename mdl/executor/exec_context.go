@@ -65,6 +65,12 @@ type ExecContext struct {
 	// not the stored project, which does not hold it yet. Nil otherwise.
 	scriptFlows map[string]*selfFlow
 
+	// viewSourceScript is the script's context while check types a view
+	// entity's columns (validateViewEntityTypes): a source entity the script
+	// declares is not stored yet, and its attributes would otherwise leave
+	// the column untyped. Nil otherwise.
+	viewSourceScript *scriptContext
+
 	// checkMemo is what the check in progress has listed from the project,
 	// set for the length of one validateProgramWithWarnings and nil otherwise
 	// (validate_pass_memo.go).

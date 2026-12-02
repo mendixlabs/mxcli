@@ -177,6 +177,7 @@ Build clean, so no gap: f101 (a range rule on a String attribute), f102 (a regex
 attribute), f123 (a page parameter that is a list).
 
 Measured with the fixes: a view entity column declared `String(100)` over a `String(10)` source attribute
-passes `check -p` and is CE6770 "View Entity is out of sync with the OQL Query." — not yet refused. OQL
+is CE6770 "View Entity is out of sync with the OQL Query." — now `check -p`, which types a column over a
+script-declared or inherited source attribute and requires an exact match. OQL
 member names are case-sensitive (`i.name` for an attribute `Name` is CE0174), which the view entity check
 relies on.
