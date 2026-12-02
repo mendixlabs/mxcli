@@ -10,7 +10,9 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
+
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/pages"
 )
@@ -387,34 +389,34 @@ func applyStylingMutatorInner(mutator backend.PageMutator, s *ast.AlterStylingSt
 
 // findPageByName looks up a page by qualified name.
 func findPageByName(ctx *ExecContext, name ast.QualifiedName, h *ContainerHierarchy) (*pages.Page, error) {
-
-	allPages, err := ctx.Backend.ListPages()
+	// Only the pages of this name in this module are decoded, from the header
+	// listing: listing every page decoded the whole project for each ALTER
+	// PAGE, grant or styling statement (ako/mxcli#2753; describe does the
+	// same, #1850, #2160).
+	matching, err := pagesWhereHeader(ctx.Backend, func(hd types.DocumentHeader) bool {
+		return hd.Name == name.Name && (name.Module == "" || h.GetModuleName(h.FindModuleID(hd.ContainerID)) == name.Module)
+	})
 	if err != nil {
 		return nil, mdlerrors.NewBackend("list pages", err)
 	}
-	for _, p := range liveFirst(allPages, pageExcluded) {
-		modID := h.FindModuleID(p.ContainerID)
-		modName := h.GetModuleName(modID)
-		if p.Name == name.Name && (name.Module == "" || modName == name.Module) {
-			return p, nil
-		}
+	// A live page wins over an excluded twin of the same name (#1469).
+	for _, p := range liveFirst(matching, pageExcluded) {
+		return p, nil
 	}
 	return nil, mdlerrors.NewNotFound("page", name.String())
 }
 
-// findSnippetByName looks up a snippet by qualified name.
+// findSnippetByName looks up a snippet by qualified name, decoding only the
+// snippets of that name (ako/mxcli#2753).
 func findSnippetByName(ctx *ExecContext, name ast.QualifiedName, h *ContainerHierarchy) (*pages.Snippet, model.ID, error) {
-
-	allSnippets, err := ctx.Backend.ListSnippets()
+	matching, err := snippetsWhereHeader(ctx.Backend, func(hd types.DocumentHeader) bool {
+		return hd.Name == name.Name && (name.Module == "" || h.GetModuleName(h.FindModuleID(hd.ContainerID)) == name.Module)
+	})
 	if err != nil {
 		return nil, "", mdlerrors.NewBackend("list snippets", err)
 	}
-	for _, s := range allSnippets {
-		modID := h.FindModuleID(s.ContainerID)
-		modName := h.GetModuleName(modID)
-		if s.Name == name.Name && (name.Module == "" || modName == name.Module) {
-			return s, modID, nil
-		}
+	for _, s := range matching {
+		return s, h.FindModuleID(s.ContainerID), nil
 	}
 	return nil, "", mdlerrors.NewNotFound("snippet", name.String())
 }

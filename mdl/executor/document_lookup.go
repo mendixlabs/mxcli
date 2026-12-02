@@ -161,6 +161,29 @@ func pagesWhereHeader(be backend.FullBackend, keep func(types.DocumentHeader) bo
 	return out, nil
 }
 
+// snippetsWhereHeader is the project's snippets whose ID, container and name
+// keep accepts, decoding only those where the backend lists headers.
+func snippetsWhereHeader(be backend.FullBackend, keep func(types.DocumentHeader) bool) ([]*pages.Snippet, error) {
+	if l, ok := be.(snippetLookup); ok {
+		hs, err := l.ListSnippetHeaders()
+		if err != nil {
+			return nil, err
+		}
+		return decodeWhere(hs, keep, l.GetSnippet)
+	}
+	all, err := be.ListSnippets()
+	if err != nil {
+		return nil, err
+	}
+	var out []*pages.Snippet
+	for _, s := range all {
+		if keep(types.DocumentHeader{ID: s.ID, ContainerID: s.ContainerID, Name: s.Name}) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
 // layoutHeaders is every layout's ID, container and name.
 func layoutHeaders(be backend.FullBackend) ([]types.DocumentHeader, error) {
 	if l, ok := be.(layoutHeaderLister); ok {
