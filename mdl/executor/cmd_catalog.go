@@ -383,6 +383,12 @@ func ensureCatalogMode(ctx *ExecContext, requiredMode string) error {
 	if cachePath != "" {
 		valid, _ := isCacheValid(ctx, cachePath, requiredMode)
 		if valid {
+			// Reloading would overwrite ctx.Catalog without closing it, stranding
+			// the handle (and locking the file) once a context asks twice. A
+			// catalog already held at the required level is reused as is.
+			if catalogHasMode(ctx, requiredMode) {
+				return nil
+			}
 			return loadCachedCatalog(ctx, cachePath)
 		}
 	}
@@ -1422,11 +1428,17 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 // source index. Keyed off the build mode the catalog records, never the row
 // count: a source-mode catalog with no matching (or no) rows is a real answer.
 func catalogHasSourceIndex(ctx *ExecContext) bool {
+	return catalogHasMode(ctx, "source")
+}
+
+// catalogHasMode reports whether the loaded catalog was built at requiredMode
+// or richer, by the build mode it records.
+func catalogHasMode(ctx *ExecContext, requiredMode string) bool {
 	if ctx.Catalog == nil {
 		return false
 	}
 	info, err := ctx.Catalog.GetCacheInfo()
-	return err == nil && catalogModeRank(info.BuildMode) >= catalogModeRank("source")
+	return err == nil && catalogModeRank(info.BuildMode) >= catalogModeRank(requiredMode)
 }
 
 // warnIfSourceIndexMissing says, on the diagnostics channel, that a search did
