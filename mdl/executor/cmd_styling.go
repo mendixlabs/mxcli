@@ -11,6 +11,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/pages"
 )
@@ -386,18 +387,21 @@ func applyStylingMutatorInner(mutator backend.PageMutator, s *ast.AlterStylingSt
 }
 
 // findPageByName looks up a page by qualified name.
+//
+// Only the pages of that name are decoded where the backend lists headers
+// (pagesWhereHeader); the live one is taken ahead of an excluded namesake.
 func findPageByName(ctx *ExecContext, name ast.QualifiedName, h *ContainerHierarchy) (*pages.Page, error) {
-
-	allPages, err := ctx.Backend.ListPages()
+	named, err := pagesWhereHeader(ctx.Backend, func(hd types.DocumentHeader) bool {
+		if hd.Name != name.Name {
+			return false
+		}
+		return name.Module == "" || h.GetModuleName(h.FindModuleID(hd.ContainerID)) == name.Module
+	})
 	if err != nil {
 		return nil, mdlerrors.NewBackend("list pages", err)
 	}
-	for _, p := range liveFirst(allPages, pageExcluded) {
-		modID := h.FindModuleID(p.ContainerID)
-		modName := h.GetModuleName(modID)
-		if p.Name == name.Name && (name.Module == "" || modName == name.Module) {
-			return p, nil
-		}
+	if live := liveFirst(named, pageExcluded); len(live) > 0 {
+		return live[0], nil
 	}
 	return nil, mdlerrors.NewNotFound("page", name.String())
 }
