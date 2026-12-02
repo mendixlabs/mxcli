@@ -1,0 +1,858 @@
+// Package plan predicts, from the MDL alone, what several scripts touch and where two
+// of them collide. It parses each script with the mxcli parser and reads the
+// targets off the AST: no project, no copy, no execution. EXPERIMENT.
+//
+// Usage: mxcli plan a.mdl b.mdl [c.mdl ...]   (the order given is the apply order)
+// Exit code 1 when at least one CONFLICT is found.
+package plan
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
+)
+
+// touch is one thing a statement does to the model.
+type touch struct {
+	Script string
+	Unit   string // the document ("page:M.P", "microflow:M.F", "domainmodel:M"...)
+	Elem   string // element inside the unit; "" = the whole document
+	Op     string // create, replace, drop, move, set, insert, dropwidget, movewidget, wrap, replacewidget, layout, flowop, flowbody, other
+	Props  []string
+	Anchor string // insert position + target, for ordering
+	Line   int    // 1-based statement index in the script
+	Guess  bool   // statement type not modelled: treated as touching its target as a whole
+}
+
+var readOnlyPrefixes = []string{"Show", "Describe", "Connect", "Disconnect", "Status", "Lint", "Search", "Check", "Help", "Exit", "Set", "Refresh", "Update", "Import", "Export", "Test", "Run", "Explain", "Select", "Sql", "Oql", "Catalog", "Open", "Close"}
+
+func stmtTypeName(s ast.Statement) string {
+	n := reflect.TypeOf(s).String()
+	n = n[strings.LastIndexByte(n, '.')+1:]
+	return n
+}
+
+func isReadOnly(name string) bool {
+	for _, p := range readOnlyPrefixes {
+		if strings.HasPrefix(name, p) && !strings.HasPrefix(name, "SetLayout") {
+			return true
+		}
+	}
+	return false
+}
+
+func qn(v reflect.Value, field string) (ast.QualifiedName, bool) {
+	f := v.FieldByName(field)
+	if !f.IsValid() {
+		return ast.QualifiedName{}, false
+	}
+	q, ok := f.Interface().(ast.QualifiedName)
+	return q, ok
+}
+
+// firstTarget finds what an unmodelled statement is aimed at: the first
+// QualifiedName field (other than a list of roles), else the first non-empty
+// string among the usual naming fields. The Result is used as a whole-document
+// target, which is the conservative reading.
+func firstTarget(v reflect.Value) (ast.QualifiedName, bool) {
+	for i := 0; i < v.NumField(); i++ {
+		if !v.Type().Field(i).IsExported() {
+			continue
+		}
+		if q, ok := v.Field(i).Interface().(ast.QualifiedName); ok && (q.Name != "" || q.Module != "") {
+			return q, true
+		}
+	}
+	for _, n := range []string{"Name", "ModuleName", "Module", "ProfileName", "RoleName", "UserName", "ConstantId", "Language", "Target", "FolderPath", "Folder"} {
+		if f := v.FieldByName(n); f.IsValid() && f.Kind() == reflect.String && f.String() != "" {
+			return ast.QualifiedName{Name: f.String()}, true
+		}
+	}
+	return ast.QualifiedName{}, false
+}
+
+func boolField(v reflect.Value, names ...string) bool {
+	for _, n := range names {
+		if f := v.FieldByName(n); f.IsValid() && f.Kind() == reflect.Bool && f.Bool() {
+			return true
+		}
+	}
+	return false
+}
+
+func widget(r ast.WidgetRef) string {
+	if n := r.Name(); n != "" {
+		return n
+	}
+	return "(page)"
+}
+
+func sortedProps(m map[string]interface{}) []string {
+	var out []string
+	for k := range m {
+		out = append(out, strings.ToLower(k))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// touches turns one statement into the touches it implies.
+func touches(script string, idx int, s ast.Statement) []touch {
+	name := stmtTypeName(s)
+	if isReadOnly(name) {
+		return nil
+	}
+	base := touch{Script: script, Line: idx}
+	switch st := s.(type) {
+	case *ast.AlterPageStmt:
+		unit := strings.ToLower(st.ContainerType) + ":" + st.PageName.String()
+		var out []touch
+		for _, op := range st.Operations {
+			t := base
+			t.Unit = unit
+			switch o := op.(type) {
+			case *ast.SetPropertyOp:
+				t.Op, t.Elem, t.Props = "set", widget(o.Target), sortedProps(o.Properties)
+				out = append(out, t)
+			case *ast.InsertWidgetOp:
+				t.Op, t.Elem, t.Anchor = "insert", widget(o.Target), o.Position+" "+widget(o.Target)
+				out = append(out, t)
+			case *ast.DropWidgetOp:
+				for _, tg := range o.Targets {
+					d := t
+					d.Op, d.Elem = "dropwidget", widget(tg)
+					out = append(out, d)
+				}
+			case *ast.MoveWidgetOp:
+				t.Op, t.Elem = "movewidget", widget(o.Target)
+				out = append(out, t)
+				d := t
+				d.Op, d.Elem, d.Anchor = "insert", widget(o.Destination), o.Position+" "+widget(o.Destination)
+				out = append(out, d)
+			case *ast.WrapWidgetOp:
+				t.Op, t.Elem = "wrap", widget(o.Target)
+				out = append(out, t)
+			case *ast.ReplaceWidgetOp:
+				t.Op, t.Elem = "replacewidget", widget(o.Target)
+				out = append(out, t)
+			case *ast.SetLayoutOp:
+				t.Op, t.Elem = "layout", "(layout)"
+				out = append(out, t)
+			case *ast.AddVariableOp:
+				t.Op, t.Elem = "set", "$var:"+o.Variable.Name
+				t.Props = []string{"declared"}
+				out = append(out, t)
+			case *ast.DropVariableOp:
+				t.Op, t.Elem = "dropwidget", "$var:"+o.VariableName
+				out = append(out, t)
+			case *ast.AddParameterOp:
+				t.Op, t.Elem = "set", "$param:"+o.Parameter.Name
+				t.Props = []string{"declared"}
+				out = append(out, t)
+			case *ast.DropParameterOp:
+				t.Op, t.Elem = "dropwidget", "$param:"+o.ParameterName
+				out = append(out, t)
+			default:
+				t.Op, t.Elem, t.Guess = "other", "(page)", true
+				out = append(out, t)
+			}
+		}
+		return out
+	case *ast.AlterFlowStmt:
+		unit := st.Kind() + ":" + st.Name.String()
+		var out []touch
+		for _, op := range st.Operations {
+			t := base
+			t.Unit = unit
+			if op.Op == ast.AlterFlowReplaceBody {
+				t.Op, t.Elem = "flowbody", ""
+			} else {
+				t.Op, t.Elem = "flowop", op.Target
+			}
+			out = append(out, t)
+		}
+		return out
+	case *ast.AlterWorkflowStmt:
+		unit := "workflow:" + st.Name.String()
+		var out []touch
+		act := func(ref string, at int) string {
+			if at > 0 {
+				return fmt.Sprintf("act:%s@%d", ref, at)
+			}
+			return "act:" + ref
+		}
+		for _, op := range st.Operations {
+			t := base
+			t.Unit = unit
+			switch o := op.(type) {
+			case *ast.SetWorkflowPropertyOp:
+				t.Op, t.Elem, t.Props = "set", "(workflow)", []string{strings.ToLower(o.Property)}
+			case *ast.SetActivityPropertyOp:
+				t.Op, t.Elem, t.Props = "set", act(o.ActivityRef, o.AtPosition), []string{strings.ToLower(o.Property)}
+			case *ast.InsertAfterOp:
+				t.Op, t.Elem, t.Anchor = "insert", act(o.ActivityRef, o.AtPosition), "after "+act(o.ActivityRef, o.AtPosition)
+			case *ast.InsertBeforeOp:
+				t.Op, t.Elem, t.Anchor = "insert", act(o.ActivityRef, o.AtPosition), "before "+act(o.ActivityRef, o.AtPosition)
+			case *ast.DropActivityOp:
+				t.Op, t.Elem = "dropwidget", act(o.ActivityRef, o.AtPosition)
+			case *ast.ReplaceActivityOp:
+				t.Op, t.Elem = "replacewidget", act(o.ActivityRef, o.AtPosition)
+			case *ast.InsertOutcomeOp:
+				t.Op, t.Elem, t.Anchor = "insert", act(o.ActivityRef, o.AtPosition), "outcome "+o.OutcomeName+" of "+act(o.ActivityRef, o.AtPosition)
+			case *ast.DropOutcomeOp:
+				t.Op, t.Elem = "dropwidget", act(o.ActivityRef, o.AtPosition)+"/outcome:"+o.OutcomeName
+			case *ast.InsertPathOp:
+				t.Op, t.Elem, t.Anchor = "insert", act(o.ActivityRef, o.AtPosition), fmt.Sprintf("path %d of %s", o.PathNumber, act(o.ActivityRef, o.AtPosition))
+			case *ast.DropPathOp:
+				t.Op, t.Elem = "dropwidget", act(o.ActivityRef, o.AtPosition)+"/path:"+o.PathCaption
+			case *ast.InsertBranchOp:
+				t.Op, t.Elem, t.Anchor = "insert", act(o.ActivityRef, o.AtPosition), "branch "+o.Condition+" of "+act(o.ActivityRef, o.AtPosition)
+			case *ast.DropBranchOp:
+				t.Op, t.Elem = "dropwidget", act(o.ActivityRef, o.AtPosition)+"/branch:"+o.BranchName
+			default:
+				t.Op, t.Elem, t.Guess = "other", "(workflow)", true
+				t.Props = []string{fmt.Sprintf("%T", op)}
+			}
+			out = append(out, t)
+		}
+		return out
+	case *ast.AlterNavigationStmt:
+		return menuTouches(base, "navigation:"+st.ProfileName, st.Operations)
+	case *ast.AlterMenuStmt:
+		return menuTouches(base, "menu:"+st.Name.String(), st.Operations)
+	case *ast.RenameStmt:
+		if st.DryRun {
+			return nil
+		}
+		t := base
+		t.Op, t.Props = "rename", []string{st.NewName}
+		if st.ObjectType == "entity" || st.ObjectType == "association" {
+			prefix := "entity:"
+			if st.ObjectType == "association" {
+				prefix = "assoc:"
+			}
+			t.Unit, t.Elem = "domainmodel:"+st.Name.Module, prefix+st.Name.Name
+		} else {
+			t.Unit = st.ObjectType + ":" + st.Name.String()
+		}
+		return []touch{t}
+	case *ast.AlterProjectSecurityStmt:
+		t := base
+		t.Unit, t.Op, t.Elem, t.Props = "settings:security", "set", "(security)", []string{"projectsecurity"}
+		return []touch{t}
+	case *ast.AlterSettingsStmt:
+		t := base
+		t.Unit, t.Op, t.Elem = "settings:"+strings.ToLower(st.Section)+":"+st.ConfigName, "set", "(settings)"
+		switch {
+		case st.ConstantId != "":
+			t.Elem, t.Props = "constant:"+st.ConstantId, []string{"value"}
+		case st.LanguageCode != "":
+			t.Elem, t.Props = "language:"+st.LanguageCode, []string{"enabled"}
+		default:
+			t.Props = sortedProps(st.Properties)
+		}
+		return []touch{t}
+	case *ast.CreateEntityStmt:
+		op := "create"
+		if st.CreateOrModify {
+			op = "replace"
+		}
+		return []touch{{Script: script, Line: idx, Unit: "domainmodel:" + st.Name.Module, Elem: "entity:" + st.Name.Name, Op: op}}
+	case *ast.DropEntityStmt:
+		return []touch{{Script: script, Line: idx, Unit: "domainmodel:" + st.Name.Module, Elem: "entity:" + st.Name.Name, Op: "drop"}}
+	case *ast.CreateAssociationStmt:
+		return []touch{{Script: script, Line: idx, Unit: "domainmodel:" + st.Name.Module, Elem: "assoc:" + st.Name.Name, Op: "create"}}
+	case *ast.DropAssociationStmt:
+		return []touch{{Script: script, Line: idx, Unit: "domainmodel:" + st.Name.Module, Elem: "assoc:" + st.Name.Name, Op: "drop"}}
+	}
+
+	v := reflect.ValueOf(s)
+	if v.Kind() == reflect.Ptr {
+		v = v.Elem()
+	}
+
+	// Grants and revokes: an additive change to the access of one document.
+	if strings.HasPrefix(name, "Grant") || strings.HasPrefix(name, "Revoke") {
+		op := "grant"
+		kind := strings.TrimPrefix(name, "Grant")
+		if strings.HasPrefix(name, "Revoke") {
+			op, kind = "revoke", strings.TrimPrefix(name, "Revoke")
+		}
+		kind = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(kind, "Stmt"), "Access"))
+		var target ast.QualifiedName
+		found := false
+		for i := 0; i < v.NumField() && !found; i++ {
+			if v.Type().Field(i).Name == "Roles" {
+				continue
+			}
+			if q, ok := v.Field(i).Interface().(ast.QualifiedName); ok {
+				target, found = q, true
+			}
+		}
+		var roles []string
+		if r := v.FieldByName("Roles"); r.IsValid() {
+			if rs, ok := r.Interface().([]ast.QualifiedName); ok {
+				for _, q := range rs {
+					roles = append(roles, strings.ToLower(q.String()))
+				}
+			}
+		}
+		sort.Strings(roles)
+		if found {
+			unit := kind + ":" + target.String()
+			if kind == "entity" {
+				unit = "domainmodel:" + target.Module
+			}
+			base.Unit, base.Op, base.Elem, base.Props = unit, op, "access:"+target.String(), roles
+			return []touch{base}
+		}
+	}
+
+	// Generic: a statement with a qualified Name is a whole-document create,
+	// replace, drop or move of that document.
+	q, ok := qn(v, "Name")
+	if !ok {
+		q, ok = qn(v, "PageName")
+	}
+	if !ok {
+		q, ok = firstTarget(v)
+	}
+	if !ok {
+		base.Unit, base.Op, base.Guess, base.Props = "module:*", "other", true, []string{name}
+		return []touch{base}
+	}
+	kind := name
+	op := "create"
+	switch {
+	case strings.HasPrefix(kind, "Create"):
+		kind = strings.TrimPrefix(kind, "Create")
+		if boolField(v, "IsReplace", "IsModify", "CreateOrModify", "CreateOrReplace") {
+			op = "replace"
+		}
+	case strings.HasPrefix(kind, "Drop"):
+		kind, op = strings.TrimPrefix(kind, "Drop"), "drop"
+	case strings.HasPrefix(kind, "Move"):
+		kind, op = strings.TrimPrefix(kind, "Move"), "move"
+	case strings.HasPrefix(kind, "Alter"):
+		kind, op = strings.TrimPrefix(kind, "Alter"), "replace"
+		base.Guess = true
+	default:
+		base.Guess = true
+		op = "replace"
+	}
+	kind = strings.TrimSuffix(strings.TrimSuffix(kind, "StmtV3"), "Stmt")
+	base.Unit = strings.ToLower(kind) + ":" + q.String()
+	base.Op = op
+	return []touch{base}
+}
+
+// menuTouches maps the operations of ALTER NAVIGATION / ALTER MENU.
+func menuTouches(base touch, unit string, ops []ast.MenuAlterOp) []touch {
+	var out []touch
+	for _, op := range ops {
+		t := base
+		t.Unit = unit
+		switch o := op.(type) {
+		case *ast.InsertMenuItemsOp:
+			t.Op, t.Elem, t.Anchor = "insert", "(menu)", "top"
+			if o.Target != nil {
+				t.Elem, t.Anchor = o.Target.String(), o.Position+" "+o.Target.String()
+			}
+		case *ast.ReplaceMenuItemOp:
+			t.Op, t.Elem = "replacewidget", o.Target.String()
+		case *ast.MoveMenuItemOp:
+			t.Op, t.Elem = "movewidget", o.Item.String()
+			out = append(out, t)
+			t.Op, t.Elem, t.Anchor = "insert", o.Target.String(), o.Position+" "+o.Target.String()
+		case *ast.DropMenuItemsOp:
+			for _, tg := range o.Targets {
+				d := t
+				d.Op, d.Elem = "dropwidget", tg.String()
+				out = append(out, d)
+			}
+			continue
+		case *ast.SetMenuItemOp:
+			t.Op, t.Elem = "set", o.Target.String()
+			if o.Caption != nil {
+				t.Props = append(t.Props, "caption")
+			}
+			if o.SetAction {
+				t.Props = append(t.Props, "onclick")
+			}
+			if o.SetIcon {
+				t.Props = append(t.Props, "icon")
+			}
+		case *ast.SetNavPageClauseOp, *ast.DropNavPageClauseOp:
+			t.Op, t.Elem, t.Props = "set", "(page clauses)", []string{strings.ReplaceAll(op.String(), " ", "_")}
+			var clause string
+			switch c := op.(type) {
+			case *ast.SetNavPageClauseOp:
+				clause = c.Clause
+				if c.Clause == "home" && c.Home.ForRole != nil {
+					clause += ":" + c.Home.ForRole.String()
+				}
+			case *ast.DropNavPageClauseOp:
+				clause = c.Clause
+				if c.Role != nil {
+					clause += ":" + c.Role.String()
+				}
+			}
+			t.Props = []string{clause}
+		default:
+			t.Op, t.Elem, t.Guess = "other", "(navigation)", true
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+func wholeDoc(t touch) bool {
+	switch t.Op {
+	case "create", "replace", "drop", "move":
+		return t.Elem == "" || strings.HasPrefix(t.Unit, "domainmodel:")
+	}
+	return false
+}
+
+// refsOf collects every qualified name a statement mentions: QualifiedName
+// values and strings of the form Module.Name, found by walking the whole node.
+func refsOf(s ast.Statement) map[string]bool {
+	out := map[string]bool{}
+	seen := map[uintptr]bool{}
+	var walk func(v reflect.Value, depth int)
+	walk = func(v reflect.Value, depth int) {
+		if depth > 40 || !v.IsValid() {
+			return
+		}
+		switch v.Kind() {
+		case reflect.Ptr, reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			if v.Kind() == reflect.Ptr {
+				if seen[v.Pointer()] {
+					return
+				}
+				seen[v.Pointer()] = true
+			}
+			walk(v.Elem(), depth+1)
+		case reflect.Struct:
+			if q, ok := valueAs[ast.QualifiedName](v); ok {
+				if q.Module != "" && q.Name != "" {
+					out[q.Module+"."+q.Name] = true
+				}
+				return
+			}
+			for i := 0; i < v.NumField(); i++ {
+				if v.Type().Field(i).IsExported() {
+					walk(v.Field(i), depth+1)
+				}
+			}
+		case reflect.Slice, reflect.Array:
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i), depth+1)
+			}
+		case reflect.Map:
+			for _, k := range v.MapKeys() {
+				walk(v.MapIndex(k), depth+1)
+			}
+		case reflect.String:
+			if str := v.String(); strings.Count(str, ".") == 1 && !strings.ContainsAny(str, " ()'\"\n") {
+				out[str] = true
+			}
+		}
+	}
+	walk(reflect.ValueOf(s), 0)
+	return out
+}
+
+func valueAs[T any](v reflect.Value) (T, bool) {
+	var zero T
+	if v.CanInterface() {
+		if t, ok := v.Interface().(T); ok {
+			return t, true
+		}
+	}
+	return zero, false
+}
+
+// createdName is the qualified name of the document a touch creates ("" if none).
+func createdName(t touch) string {
+	if t.Op != "create" && t.Op != "replace" {
+		return ""
+	}
+	if strings.HasPrefix(t.Unit, "domainmodel:") {
+		if e, ok := strings.CutPrefix(t.Elem, "entity:"); ok {
+			return strings.TrimPrefix(t.Unit, "domainmodel:") + "." + e
+		}
+		return ""
+	}
+	if i := strings.IndexByte(t.Unit, ':'); i >= 0 && t.Elem == "" {
+		return t.Unit[i+1:]
+	}
+	return ""
+}
+
+func overlap(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type finding struct {
+	Level string // CONFLICT, ORDER, DEPENDS
+	A, B  touch
+	Why   string
+}
+
+func (t touch) String() string {
+	e := t.Elem
+	if e == "" {
+		e = "*"
+	}
+	return fmt.Sprintf("%s#%d %s %s/%s", t.Script, t.Line, t.Op, t.Unit, e)
+}
+
+// compare judges two touches of the same unit from different scripts (a is
+// applied before b).
+func compare(a, b touch) *finding {
+	f := func(level, why string) *finding { return &finding{Level: level, A: a, B: b, Why: why} }
+	if a.Unit == "module:*" {
+		return nil // statement type not modelled: reported separately
+	}
+	isAccess := func(t touch) bool { return t.Op == "grant" || t.Op == "revoke" }
+	if isAccess(a) || isAccess(b) {
+		switch {
+		case isAccess(a) && isAccess(b):
+			if a.Op != b.Op && overlap(a.Props, b.Props) {
+				return f("CONFLICT", "one grants and the other revokes the same role")
+			}
+			return nil
+		case isAccess(a) && wholeDoc(b) && b.Op != "drop":
+			return f("ORDER", "the grant is applied before the document is rewritten: apply it after")
+		case isAccess(b) && wholeDoc(a):
+			return nil
+		}
+		return nil
+	}
+	isDM := strings.HasPrefix(a.Unit, "domainmodel:")
+	if isDM {
+		if a.Elem != b.Elem {
+			return nil // different entity/association in one domain model: replays compose
+		}
+		if a.Op == "create" && b.Op == "create" {
+			return f("CONFLICT", "both create the same element")
+		}
+		return f("CONFLICT", "same element created/replaced/dropped by both")
+	}
+	if wholeDoc(a) || wholeDoc(b) {
+		if (a.Op == "create" && !wholeDoc(b)) || (b.Op == "create" && !wholeDoc(a)) {
+			return f("DEPENDS", "one script creates the document, the other alters it: create must come first")
+		}
+		return f("CONFLICT", "whole document created/replaced/dropped by one and touched by the other")
+	}
+	switch {
+	case a.Op == "flowbody" || b.Op == "flowbody":
+		return f("CONFLICT", "replace body of a flow touched by both")
+	case a.Op == "layout" && b.Op == "layout":
+		return f("CONFLICT", "both change the layout")
+	case a.Op == "set" && b.Op == "set":
+		if a.Elem == b.Elem && overlap(a.Props, b.Props) {
+			return f("CONFLICT", "same property of the same element set by both")
+		}
+		return nil
+	case a.Op == "insert" && b.Op == "insert":
+		if a.Anchor == b.Anchor {
+			return f("ORDER", "both insert at the same anchor: apply order decides the final order")
+		}
+		return nil
+	case a.Op == "flowop" && b.Op == "flowop":
+		if a.Elem == b.Elem {
+			return f("CONFLICT", "both change the same flow activity")
+		}
+		return nil
+	}
+	// Drop/move/wrap/replace on an element that the other touches.
+	destructive := func(t touch) bool {
+		return t.Op == "dropwidget" || t.Op == "movewidget" || t.Op == "wrap" || t.Op == "replacewidget"
+	}
+	if (destructive(a) || destructive(b)) && (a.Elem == b.Elem || strings.Contains(a.Anchor, b.Elem) || strings.Contains(b.Anchor, a.Elem)) {
+		return f("CONFLICT", "one script drops/moves/wraps/replaces an element the other touches or anchors on")
+	}
+	return nil
+}
+
+// Result is what analyze found.
+type Result struct {
+	Names      []string // display name of each script, in apply order
+	Touches    []touch
+	Findings   []finding
+	Unmodelled []touch // statements of a type the planner does not understand
+}
+
+func (r Result) Conflicts() int {
+	n := 0
+	for _, f := range r.Findings {
+		if f.Level == "CONFLICT" {
+			n++
+		}
+	}
+	return n
+}
+
+// removedName is the qualified name a touch drops or renames away ("" if none).
+func removedName(t touch) string {
+	if t.Op != "drop" && t.Op != "rename" {
+		return ""
+	}
+	if strings.HasPrefix(t.Unit, "domainmodel:") {
+		if e, ok := strings.CutPrefix(t.Elem, "entity:"); ok {
+			return strings.TrimPrefix(t.Unit, "domainmodel:") + "." + e
+		}
+		return ""
+	}
+	if i := strings.IndexByte(t.Unit, ':'); i >= 0 && t.Elem == "" {
+		return t.Unit[i+1:]
+	}
+	return ""
+}
+
+// analyze predicts, for scripts applied in the order given, what each touches
+// and where two of them collide. names and progs are parallel; names should be
+// unique.
+func Analyze(names []string, progs []*ast.Program) Result {
+	res := Result{Names: names}
+	order := map[string]int{}
+	refs := map[string]map[string]bool{}
+	for k, prog := range progs {
+		script := names[k]
+		order[script] = k
+		refs[script] = map[string]bool{}
+		for i, st := range prog.Statements {
+			if st == nil {
+				continue
+			}
+			res.Touches = append(res.Touches, touches(script, i+1, st)...)
+			if !isReadOnly(stmtTypeName(st)) {
+				for r := range refsOf(st) {
+					refs[script][r] = true
+				}
+			}
+		}
+	}
+	all := res.Touches
+	for _, t := range all {
+		if t.Guess && t.Unit == "module:*" {
+			res.Unmodelled = append(res.Unmodelled, t)
+		}
+	}
+	for i := range all {
+		for j := range all {
+			a, b := all[i], all[j]
+			if a.Script == b.Script || a.Unit != b.Unit || i >= j {
+				continue
+			}
+			if fi := compare(a, b); fi != nil {
+				res.Findings = append(res.Findings, *fi)
+			}
+		}
+	}
+
+	// What each script creates (a rename creates the new name) and removes.
+	creates := map[string]map[string]bool{}
+	removes := map[string]map[string]bool{}
+	add := func(m map[string]map[string]bool, s, n string) {
+		if n == "" {
+			return
+		}
+		if m[s] == nil {
+			m[s] = map[string]bool{}
+		}
+		m[s][n] = true
+	}
+	// A `create or modify` may create the document or only rewrite one the
+	// project has: it is a dependency for a script applied after it, never a
+	// reason to call a script applied before it wrong.
+	mayCreate := map[string]map[string]bool{}
+	// The documents each script acts on itself (rewrites, alters, grants): a
+	// script that does so is not a caller waiting on someone else's create.
+	actsOn := map[string]map[string]bool{}
+	for _, t := range all {
+		if i := strings.IndexByte(t.Unit, ':'); i >= 0 && !strings.HasPrefix(t.Unit, "domainmodel:") {
+			add(actsOn, t.Script, t.Unit[i+1:])
+		}
+	}
+	for _, t := range all {
+		if t.Op == "create" {
+			add(creates, t.Script, createdName(t))
+		}
+		if t.Op == "replace" && !t.Guess {
+			add(mayCreate, t.Script, createdName(t))
+		}
+		if n := removedName(t); n != "" {
+			add(removes, t.Script, n)
+		}
+		if t.Op == "rename" && len(t.Props) == 1 {
+			base := removedName(t)
+			if i := strings.LastIndexByte(base, '.'); i >= 0 {
+				add(creates, t.Script, base[:i+1]+t.Props[0])
+			}
+		}
+	}
+	scripts := make([]string, 0, len(order))
+	for s := range order {
+		scripts = append(scripts, s)
+	}
+	sort.Slice(scripts, func(i, j int) bool { return order[scripts[i]] < order[scripts[j]] })
+	uses := touch{Op: "uses", Unit: "-"}
+	makes := touch{Op: "creates", Unit: "-"}
+	for _, b := range scripts {
+		for _, a := range scripts {
+			if a == b {
+				continue
+			}
+			// b mentions a document a creates.
+			var needs []string
+			for n := range creates[a] {
+				if refs[b][n] && !creates[b][n] {
+					needs = append(needs, n)
+				}
+			}
+			if order[a] < order[b] {
+				for n := range mayCreate[a] {
+					if refs[b][n] && !creates[a][n] && !creates[b][n] && !mayCreate[b][n] && !actsOn[b][n] {
+						needs = append(needs, n)
+					}
+				}
+			}
+			sort.Strings(needs)
+			if len(needs) > 0 {
+				lvl, why := "DEPENDS", "needs "+strings.Join(needs, ", ")+" created by "+a+" (apply order ok)"
+				if order[a] > order[b] {
+					lvl, why = "CONFLICT", "needs "+strings.Join(needs, ", ")+" created by "+a+", which is applied AFTER it: wrong order"
+				}
+				u, c := uses, makes
+				u.Script, c.Script = b, a
+				res.Findings = append(res.Findings, finding{Level: lvl, A: u, B: c, Why: why})
+			}
+			// b mentions a document a drops or renames away, and a runs first.
+			if order[a] < order[b] {
+				var gone []string
+				for n := range removes[a] {
+					if refs[b][n] && !removes[b][n] && !creates[a][n] {
+						gone = append(gone, n)
+					}
+				}
+				sort.Strings(gone)
+				if len(gone) > 0 {
+					u, c := uses, touch{Op: "drops/renames", Unit: "-"}
+					u.Script, c.Script = b, a
+					res.Findings = append(res.Findings, finding{Level: "CONFLICT", A: u, B: c,
+						Why: "uses " + strings.Join(gone, ", ") + ", which " + a + " drops or renames before it runs"})
+				}
+			}
+		}
+	}
+	return res
+}
+
+// uniqueNames makes a display name for each path, distinct even when two files
+// share a base name.
+func uniqueNames(paths []string) []string {
+	out := make([]string, len(paths))
+	seen := map[string]int{}
+	for i, p := range paths {
+		b := filepath.Base(p)
+		seen[b]++
+		if seen[b] > 1 {
+			b = fmt.Sprintf("%s#%d", b, seen[b])
+		}
+		out[i] = b
+	}
+	return out
+}
+
+// AnalyzeFiles reads and parses the scripts (applied in the order given) and
+// analyses them. A script that cannot be read or parsed is an error naming it.
+func AnalyzeFiles(paths []string) (Result, error) {
+	progs := make([]*ast.Program, len(paths))
+	for i, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return Result{}, fmt.Errorf("read %s: %w", p, err)
+		}
+		raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
+		prog, errs := visitor.Build(string(raw))
+		if len(errs) > 0 {
+			return Result{}, fmt.Errorf("%s: parse error: %v", p, errs[0])
+		}
+		progs[i] = prog
+	}
+	return Analyze(uniqueNames(paths), progs), nil
+}
+
+// Write prints what each script touches, the findings, and the statements that
+// were not modelled.
+func (r Result) Write(w io.Writer) {
+	fmt.Fprintln(w, "== what each script touches")
+	for _, t := range r.Touches {
+		g := ""
+		if t.Guess {
+			g = "  [statement type not modelled: treated as the whole document]"
+		}
+		fmt.Fprintf(w, "  %s %v%s\n", t, t.Props, g)
+	}
+	r.WriteFindings(w)
+}
+
+// WriteFindings prints only the findings and the unmodelled statements.
+func (r Result) WriteFindings(w io.Writer) {
+	fmt.Fprintln(w, "== findings")
+	for _, fi := range r.Findings {
+		fmt.Fprintf(w, "  %-8s %s  <>  %s :: %s\n", fi.Level, fi.A, fi.B, fi.Why)
+	}
+	if len(r.Findings) == 0 {
+		fmt.Fprintln(w, "  none: the scripts compose in any order")
+	}
+	if len(r.Unmodelled) > 0 {
+		fmt.Fprintf(w, "== not modelled: %d statement(s) with no conflict check (review them by hand or with mxcli diff)\n", len(r.Unmodelled))
+		for _, t := range r.Unmodelled {
+			fmt.Fprintf(w, "  %s#%d %v\n", t.Script, t.Line, t.Props)
+		}
+	}
+}
+
+// Culprits names the scripts that should not run if the others are to: for each
+// CONFLICT, the script that has to give way. A conflict between two scripts that
+// change the same thing yields the one applied later; a script that uses what an
+// earlier one drops or renames, or needs what a later one creates, yields itself.
+// The value says why.
+func (r Result) Culprits() map[string]string {
+	out := map[string]string{}
+	for _, f := range r.Findings {
+		if f.Level != "CONFLICT" {
+			continue
+		}
+		who, other := f.B.Script, f.A.Script
+		if f.A.Op == "uses" {
+			who, other = f.A.Script, f.B.Script
+		}
+		if _, seen := out[who]; !seen {
+			out[who] = fmt.Sprintf("conflicts with %s: %s", other, f.Why)
+		}
+	}
+	return out
+}
