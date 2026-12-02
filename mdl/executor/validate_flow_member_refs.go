@@ -140,6 +140,9 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		report(r.bareRetrieveAssociation(s, vars))
 		report(r.retrieveNonPersistent(s))
 		report(r.retrieveAssociationStart(s, vars))
+		for _, msg := range r.retrieveSortMembers(s) {
+			report(msg)
+		}
 	case *ast.CreateObjectStmt:
 		for _, ch := range s.Changes {
 			report(r.associationSetValue(s.EntityType.String(), ch, vars))
@@ -710,5 +713,31 @@ func statementAttributePaths(st ast.MicroflowStatement) []*ast.AttributePathExpr
 		}
 	}
 	walk(reflect.ValueOf(st), true)
+	return out
+}
+
+// retrieveSortMembers refuses a database retrieve sorted by a member the
+// retrieved entity does not have (check-gap f110). Measured on MxBuild 11.16.1:
+// `retrieve $L from Sp.Item sort by Nope`, and sort by an attribute only a
+// specialization of Sp.Item has, are CE1613 "The selected attribute
+// 'Sp.Item.Nope' no longer exists."; an own or inherited attribute builds. A
+// sort through an association is not judged here.
+func (r *flowMemberRefs) retrieveSortMembers(s *ast.RetrieveStmt) []string {
+	if s.StartVariable != "" || s.Source.Module == "" {
+		return nil
+	}
+	entityQN := s.Source.String()
+	var out []string
+	for _, c := range s.SortColumns {
+		name := c.Attribute
+		if len(c.Associations) > 0 || name == "" || strings.Contains(name, ".") {
+			continue
+		}
+		if res, _ := r.member(entityQN, name, true); res != memberMissing {
+			continue
+		}
+		out = append(out, missingMemberRefusal(fmt.Sprintf("retrieve $%s from %s sort by %s", s.Variable, entityQN, name),
+			entityQN, name, r.nearMembers(entityQN)))
+	}
 	return out
 }
