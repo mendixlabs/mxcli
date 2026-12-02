@@ -1318,7 +1318,15 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 				s.Name.String(), strings.Join(objErrors, "\n  - "))
 		}
 		// Validate OQL types match declared attribute types
+		// Source entities the script declares type the columns of the view's
+		// last declaration only: an earlier one a later `create or modify`
+		// restates is gone before the build (01-domain-model-examples.mdl
+		// widens a source, then the view, in two steps).
+		if sc.viewEntityDecls[s.Name.String()] == s {
+			ctx.viewSourceScript = sc
+		}
 		typeErrors, typeWarnings := validateViewEntityTypes(ctx, s)
+		ctx.viewSourceScript = nil
 		sc.warnings = append(sc.warnings, typeWarnings...)
 		if len(typeErrors) > 0 {
 			return mdlerrors.NewValidationf("view entity '%s' has type mismatches:\n  - %s",
