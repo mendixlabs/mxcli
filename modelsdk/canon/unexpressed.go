@@ -21,6 +21,8 @@ import (
 //     Forms$ClientTemplate — no text in any language and no parameters. Studio
 //     Pro stores a widget's unset screen-reader label that way; the writer
 //     writes null. Both mean "no label".
+//     Not inside a pluggable widget's CustomWidgets$WidgetValue: there null
+//     is a property the widget hides, which must stay null (ako/mxcli#2732).
 //
 // and, measured on FactoryManagement's pages (ako/mxcli#2106):
 //
@@ -124,6 +126,14 @@ func carryUnexpressed(contents, stored []byte, patch bool) []byte {
 					changed = true
 				}
 			case nil:
+				// Not in a pluggable widget's value: there the writer writes
+				// null for a property the widget's editorConfig hides and an
+				// empty template for one it shows unset, and putting the
+				// stored template back on a hidden property is CE0463
+				// (ako/mxcli#2732).
+				if isWidgetValue(d) {
+					continue
+				}
 				if t, isDoc := ov.(bson.D); isDoc && isEmptyClientTemplate(t) && !anyIDUsed(t, used) {
 					d[i].Value = t
 					changed = true
@@ -198,6 +208,12 @@ func walkElements(v any, fn func(bson.D)) {
 			walkElements(e, fn)
 		}
 	}
+}
+
+// isWidgetValue reports whether d is a pluggable widget property's value.
+func isWidgetValue(d bson.D) bool {
+	ty, _ := docLookup(d, "$Type").(string)
+	return ty == "CustomWidgets$WidgetValue"
 }
 
 // isEmptyClientTemplate reports whether t is a Forms$ClientTemplate with no
