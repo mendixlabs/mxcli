@@ -919,6 +919,22 @@ func (e *Executor) Close() error {
 		e.sqlMgr.CloseAll()
 		e.sqlMgr = nil
 	}
+	// The catalog is a SQLite database that can be file-backed (.mxcli/catalog.db);
+	// an unclosed handle keeps that file locked (it cannot be deleted on Windows).
+	// Bumping catalogGen makes a background build that finishes after Close
+	// discard its result instead of installing a catalog nobody will close.
+	e.catalogMu.Lock()
+	cat := e.catalog
+	e.catalog = nil
+	if cat != nil {
+		e.catalogGen++
+	}
+	e.catalogMu.Unlock()
+	if cat != nil {
+		if err := cat.Close(); err != nil && closeErr == nil {
+			closeErr = err
+		}
+	}
 	return closeErr
 }
 
