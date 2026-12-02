@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P140 ( title: 'p', layout: Atlas_Core.Atlas_Default ) { dynamictext t (content: 'a') dynamictext t (content: 'b') };
