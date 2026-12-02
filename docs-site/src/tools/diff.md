@@ -21,7 +21,7 @@ script's language header — and then compares the copy with the project unit by
 unit. What it reports is therefore exactly what `exec` would write: there is no
 second judgement to disagree with exec's. The project itself is only read, and
 the scratch copy is deleted afterwards (it leaves out `.git`, `deployment`,
-`releases` and `node_modules`).
+`releases`, `packages` and `node_modules`). The copy, the hashing of the files next to the model and the cleanup run in parallel; set `MXCLI_DIFF_TIMING=1` to print the time of each stage to stderr.
 
 Each unit exec would add, rewrite, move or remove is shown as the `describe` of
 the document before and after. A domain model is shown per entity and

@@ -35,7 +35,7 @@ the first error (--continue-on-error runs every statement). A script exec
 would refuse, or a statement it would stop at, is reported as Refused.
 
 The project itself is only read. The scratch copy leaves out .git, deployment,
-releases and node_modules, and is deleted afterwards.
+releases, packages and node_modules, and is deleted afterwards.
 
 Output Formats:
   unified  - Traditional unified diff format (default)

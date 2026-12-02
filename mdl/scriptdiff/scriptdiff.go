@@ -26,6 +26,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
@@ -83,17 +84,31 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 	if opts.NewBackend == nil {
 		return nil, errors.New("scriptdiff: no backend to open the scratch copy with")
 	}
+	// MXCLI_DIFF_TIMING=1 prints how long each stage takes (to stderr).
+	timing := os.Getenv("MXCLI_DIFF_TIMING") == "1"
+	t0 := time.Now()
+	stage := func(name string) {
+		if timing {
+			fmt.Fprintf(os.Stderr, "diff-timing %-18s %6.2fs\n", name, time.Since(t0).Seconds())
+			t0 = time.Now()
+		}
+	}
 	scratch, err := NewScratch(mprPath)
 	if err != nil {
 		return nil, err
 	}
-	defer scratch.Close()
+	defer func() {
+		scratch.Close()
+		stage("cleanup")
+	}()
 	src, copyMpr := scratch.src, scratch.Mpr
+	stage("copy-project")
 
 	before, err := TakeSnapshot(copyMpr)
 	if err != nil {
 		return nil, err
 	}
+	stage("snapshot-before")
 
 	rep := &Report{}
 	var out bytes.Buffer
@@ -124,6 +139,7 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 	_ = x.Execute(&ast.DisconnectStmt{})
 	x.Close()
 	rep.Output = out.String()
+	stage("preflight+exec")
 	if g.refused != nil {
 		return nil, g.refused
 	}
@@ -132,14 +148,18 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	stage("snapshot-after")
 	rep.Units, rep.Files = before.Compare(after)
+	stage("compare")
 	if len(rep.Units) > 0 {
 		r, err := newRenderer(src, copyMpr, before, after, opts)
 		if err != nil {
 			return nil, err
 		}
+		stage("renderer-open")
 		rep.Results = r.render(rep.Units)
 		r.close()
+		stage("render")
 	}
 	return rep, nil
 }
@@ -176,8 +196,10 @@ func NewScratch(mprPath string) (*Scratch, error) {
 	return &Scratch{dir: dir, src: src, Mpr: filepath.Join(copyDir, filepath.Base(src))}, nil
 }
 
-// Close removes the scratch folder.
-func (s *Scratch) Close() error { return os.RemoveAll(s.dir) }
+// Close removes the scratch folder. The folder holds thousands of small files,
+// and removing them one by one is slow on Windows, so the first levels are
+// removed in parallel.
+func (s *Scratch) Close() error { return removeAllParallel(s.dir, 3) }
 
 // Apply executes prog against the copy as exec would — stopping at the first
 // error — and returns what exec printed. A statement that would act outside
