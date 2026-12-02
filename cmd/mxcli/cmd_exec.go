@@ -191,7 +191,7 @@ Example:
 
 		if err := runScriptAtomically(exec, prog); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
+			os.Exit(exitCodeForRunError(err))
 		}
 	},
 }
@@ -226,6 +226,12 @@ func runScriptAtomically(exec *executor.Executor, prog *ast.Program) error {
 	if err == nil || !journal.Touched() {
 		journal.Commit()
 		return err
+	}
+	if isUnitConflict(err) {
+		// The journal restores the whole .mpr as the run found it; after a
+		// conflict that would wipe out what the other writer committed.
+		journal.Commit()
+		return fmt.Errorf("%w\n%s", err, conflictKeptSummary(stoppedAt))
 	}
 	if rerr := journal.Rollback(); rerr != nil {
 		return errors.Join(err, fmt.Errorf("could not roll back the statements that ran before it, "+

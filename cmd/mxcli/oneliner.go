@@ -114,8 +114,8 @@ func runCommandLine(cmd *cobra.Command, commands, projectPath string, continueOn
 		if skipped := total - stoppedAt - 1; skipped > 0 {
 			fmt.Fprintf(errOut, "Stopped: %d later statement(s) not run. --continue-on-error runs every statement.\n", skipped)
 		}
-		return 1
+		return exitCodeForRunError(err)
 	}
 	fmt.Fprintf(errOut, "Error: %v\n", err)
-	return 1
+	return exitCodeForRunError(err)
 }
