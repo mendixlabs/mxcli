@@ -383,11 +383,11 @@ create view entity Shop.TaskQueue (
   /** Current status of the task. */
   status: enumeration(System.QueueTaskStatus),
   /** Identifier of the queue. */
-  QueueId: string,
+  QueueId: string(36),
   /** Name of the queue. */
-  QueueName: string,
+  QueueName: string(200),
   /** Name of the microflow being executed. */
-  MicroflowName: string,
+  MicroflowName: string(200),
   /** When the task was created. */
   created: datetime,
   /** Scheduled start time. */
@@ -402,11 +402,11 @@ create view entity Shop.TaskQueue (
   from System.ProcessedQueueTask as pqt
   select
     pqt.Sequence as TaskSequence
-  , pqt.status as status
+  , pqt.Status as status
   , pqt.QueueId as QueueId
   , pqt.QueueName as QueueName
   , pqt.MicroflowName as MicroflowName
-  , pqt.created as created
+  , pqt.Created as created
   , pqt.StartAt as StartedAt
   , pqt.Started as Started
   , pqt.Finished as Finished
@@ -415,11 +415,11 @@ create view entity Shop.TaskQueue (
   from System.QueuedTask as qt
   select
     qt.Sequence as TaskSequence
-  , qt.status as status
+  , qt.Status as status
   , qt.QueueId as QueueId
   , qt.QueueName as QueueName
   , qt.MicroflowName as MicroflowName
-  , qt.created as created
+  , qt.Created as created
   , qt.StartAt as StartedAt
   , qt.Started as Started
   , '[%CurrentDateTime%]' as Finished
