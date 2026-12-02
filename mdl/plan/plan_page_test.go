@@ -137,14 +137,13 @@ func TestPlanAlterPage(t *testing.T) {
 		{"page: create or modify by both", []string{pageModify, pageModify}, []string{"CONFLICT"}, "whole document"},
 	})
 
-	// Suspect, documented as it is today: the anchor test is a substring match
-	// (strings.Contains(a.Anchor, b.Elem)), so dropping w1 collides with an insert
-	// after w10, a different widget. This asserts the current behaviour; it is
-	// not a rule worth keeping, and the test should change when the match does.
-	t.Run("page: SUSPECT substring match, drop w1 vs insert after w10", func(t *testing.T) {
+	// An anchor names one widget: dropping w1 does not collide with an insert
+	// after w10, a different widget whose name only starts the same way. Run
+	// in series, the two compose (w1 is dropped and the widget lands after w10).
+	t.Run("page: drop w1 vs insert after w10 compose", func(t *testing.T) {
 		got, res := run(t, dropW1, insAfterW10)
-		if strings.Join(got, ",") != "CONFLICT" {
-			t.Fatalf("findings = %v, want [CONFLICT] (current behaviour: the anchor is matched as a substring)\n%s", got, flowFindings(res))
+		if len(got) != 0 {
+			t.Fatalf("findings = %v, want none\n%s", got, flowFindings(res))
 		}
 	})
 	t.Run("page: moving one widget to two places", func(t *testing.T) {

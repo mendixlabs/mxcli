@@ -589,7 +589,7 @@ func compare(a, b touch) *finding {
 	destructive := func(t touch) bool {
 		return t.Op == "dropwidget" || t.Op == "movewidget" || t.Op == "wrap" || t.Op == "replacewidget"
 	}
-	if (destructive(a) || destructive(b)) && (a.Elem == b.Elem || strings.Contains(a.Anchor, b.Elem) || strings.Contains(b.Anchor, a.Elem)) {
+	if (destructive(a) || destructive(b)) && a.Elem == b.Elem {
 		return f("CONFLICT", "one script drops/moves/wraps/replaces an element the other touches or anchors on")
 	}
 	return nil
