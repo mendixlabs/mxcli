@@ -358,6 +358,20 @@ func ensureCatalog(ctx *ExecContext, full bool) error {
 	return ensureCatalogMode(ctx, "fast")
 }
 
+// catalogOpenedByCall is for an Executor method that runs on a throwaway
+// ExecContext: call it before anything opens a catalog and defer the result.
+// A catalog the call loaded from the cache file belongs to it, because the
+// context is discarded on return and nothing else would close it, so its file
+// would stay locked. The catalog the executor already shares is left open.
+func catalogOpenedByCall(ctx *ExecContext) func() {
+	shared := ctx.Catalog
+	return func() {
+		if ctx.Catalog != nil && ctx.Catalog != shared {
+			ctx.Catalog.Close()
+		}
+	}
+}
+
 // ensureCatalogMode is ensureCatalog for a required build mode: "fast",
 // "full" or "source". A source requirement builds source; a full one builds at
 // the cached level when that is source (below).
@@ -369,6 +383,12 @@ func ensureCatalogMode(ctx *ExecContext, requiredMode string) error {
 	if cachePath != "" {
 		valid, _ := isCacheValid(ctx, cachePath, requiredMode)
 		if valid {
+			// Reloading would overwrite ctx.Catalog without closing it, stranding
+			// the handle (and locking the file) once a context asks twice. A
+			// catalog already held at the required level is reused as is.
+			if catalogHasMode(ctx, requiredMode) {
+				return nil
+			}
 			return loadCachedCatalog(ctx, cachePath)
 		}
 	}
@@ -1382,6 +1402,11 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 	}
 	if cachePath := getCachePath(ctx); cachePath != "" {
 		if valid, _ := isCacheValid(ctx, cachePath, "source"); valid {
+			// Reloading would overwrite ctx.Catalog without closing it, stranding
+			// the handle (and locking the file) once a context searches twice.
+			if catalogHasSourceIndex(ctx) {
+				return false, nil
+			}
 			return false, loadCachedCatalog(ctx, cachePath)
 		}
 	}
@@ -1403,11 +1428,17 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 // source index. Keyed off the build mode the catalog records, never the row
 // count: a source-mode catalog with no matching (or no) rows is a real answer.
 func catalogHasSourceIndex(ctx *ExecContext) bool {
+	return catalogHasMode(ctx, "source")
+}
+
+// catalogHasMode reports whether the loaded catalog was built at requiredMode
+// or richer, by the build mode it records.
+func catalogHasMode(ctx *ExecContext, requiredMode string) bool {
 	if ctx.Catalog == nil {
 		return false
 	}
 	info, err := ctx.Catalog.GetCacheInfo()
-	return err == nil && catalogModeRank(info.BuildMode) >= catalogModeRank("source")
+	return err == nil && catalogModeRank(info.BuildMode) >= catalogModeRank(requiredMode)
 }
 
 // warnIfSourceIndexMissing says, on the diagnostics channel, that a search did
@@ -1594,13 +1625,17 @@ func (e *Executor) Search(query, format string) error {
 // found (at most 50 per index), so a caller can act on "found something" without
 // parsing the output it just printed.
 func (e *Executor) SearchWith(query, format string, opts SearchOptions) (int, error) {
-	return searchWith(e.newExecContext(context.Background()), query, format, opts)
+	ctx := e.newExecContext(context.Background())
+	defer catalogOpenedByCall(ctx)()
+	return searchWith(ctx, query, format, opts)
 }
 
 // SearchReport is SearchWith with the outcome in full: the hits, and whether
 // MDL source went unsearched because NoBuild found no source index.
 func (e *Executor) SearchReport(query, format string, opts SearchOptions) (SearchOutcome, error) {
-	return searchReport(e.newExecContext(context.Background()), query, format, opts)
+	ctx := e.newExecContext(context.Background())
+	defer catalogOpenedByCall(ctx)()
+	return searchReport(ctx, query, format, opts)
 }
 
 // builtinWidgetMetas adapts the built-in WidgetRegistry's definitions into

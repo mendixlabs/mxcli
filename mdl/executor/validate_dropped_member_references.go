@@ -47,8 +47,15 @@ func (e *Executor) CheckDroppedMemberReferences(prog *ast.Program) []linter.Viol
 	if !ctx.Connected() {
 		return nil
 	}
+	shared := ctx.Catalog
 	if err := ensureCatalog(ctx, true); err != nil {
 		return nil
+	}
+	// A catalog ensureCatalog opened here belongs to this call: ctx is
+	// discarded on return, so nothing else would close it and its cache file
+	// would stay locked.
+	if ctx.Catalog != nil && ctx.Catalog != shared {
+		defer ctx.Catalog.Close()
 	}
 	return CheckDroppedMemberReferences(ctx, prog)
 }

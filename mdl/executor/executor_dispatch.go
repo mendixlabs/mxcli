@@ -46,6 +46,15 @@ func (e *Executor) executeInner(ctx context.Context, stmt ast.Statement) error {
 			e.catalogMu.RUnlock()
 		}
 		e.syncBack(ectx)
+	} else {
+		// Nothing syncs this context back, so a catalog its handler loaded
+		// from the cache file is installed nowhere and would stay open.
+		e.catalogMu.RLock()
+		shared := e.catalog
+		e.catalogMu.RUnlock()
+		if ectx.Catalog != nil && ectx.Catalog != shared {
+			ectx.Catalog.Close()
+		}
 	}
 	return err
 }

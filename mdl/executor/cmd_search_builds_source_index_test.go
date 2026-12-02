@@ -31,6 +31,10 @@ func searchSetup(t *testing.T) (*Executor, *ExecContext, *bytes.Buffer, *bytes.B
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
 	ctx := exec.newExecContext(t.Context())
+	// searchReport loads or builds a file-backed catalog on this throwaway
+	// context; close it before the TempDir is removed (Windows cannot delete an
+	// open .mxcli/catalog.db).
+	t.Cleanup(catalogOpenedByCall(ctx))
 	diag := &bytes.Buffer{}
 	ctx.Diagnostics = diag
 	if mode := cachedCatalogMode(ctx); mode == "source" {

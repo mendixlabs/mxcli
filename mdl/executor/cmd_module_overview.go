@@ -233,5 +233,7 @@ func sortModuleEdges(edges []moduleOverviewEdge) {
 // --- Executor method wrapper for backward compatibility ---
 
 func (e *Executor) ModuleOverview() error {
-	return ModuleOverview(e.newExecContext(context.Background()))
+	ctx := e.newExecContext(context.Background())
+	defer catalogOpenedByCall(ctx)()
+	return ModuleOverview(ctx)
 }
