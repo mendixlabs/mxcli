@@ -175,9 +175,9 @@ func validateWidgetPropertiesOf(stmt ast.Statement, registry *WidgetRegistry) []
 		for _, op := range s.Operations {
 			switch o := op.(type) {
 			case *ast.InsertWidgetOp:
-				out = append(out, validateWidgetSubtree(o.Widgets, registry, "alter "+s.PageName.String())...)
+				out = append(out, validateAlterFragment(o.Widgets, o.Target, registry, "alter "+s.PageName.String())...)
 			case *ast.ReplaceWidgetOp:
-				out = append(out, validateWidgetSubtree(o.NewWidgets, registry, "alter "+s.PageName.String())...)
+				out = append(out, validateAlterFragment(o.NewWidgets, o.Target, registry, "alter "+s.PageName.String())...)
 			case *ast.SetPropertyOp:
 				out = append(out, validateAlterSetLegacyExpressionText(o, "alter "+s.PageName.String())...)
 				out = append(out, validateAlterSetColumnVisibleScope(o, "alter "+s.PageName.String())...)
@@ -220,6 +220,22 @@ func validateDocumentWidgetTree(widgets []*ast.WidgetV3, registry *WidgetRegistr
 // into a page this pass never sees — ALTER PAGE's INSERT and REPLACE. What
 // encloses them is unknown, so rules that depend on the enclosing context stand
 // down rather than guess.
+// validateAlterFragment validates the widgets an INSERT or REPLACE places. A
+// fragment addressed `grid column(…)` is Data grid 2 columns, so its columns
+// are judged by the column schema, as they are inside the grid in CREATE PAGE;
+// judged with no parent, a declared key such as minWidth was reported as
+// dropped (ako/mxcli#2718).
+func validateAlterFragment(widgets []*ast.WidgetV3, target ast.WidgetRef, registry *WidgetRegistry, locationPrefix string) []linter.Violation {
+	if !target.IsColumnAddress() {
+		return validateWidgetSubtree(widgets, registry, locationPrefix)
+	}
+	// With a project the grid has a definition, and its columns are its
+	// object-list items, judged by the item schema (as validateWidgetTreeIn
+	// passes a widget's own children); without one, by the embedded schema.
+	grid := &ast.WidgetV3{Type: "datagrid", Name: target.Widget}
+	return validateWidgetTreeIn(widgets, registry, locationPrefix, objectListMappingSet(lookupWidgetDef(grid, registry)), grid, nil, pageArgContext{})
+}
+
 func validateWidgetSubtree(widgets []*ast.WidgetV3, registry *WidgetRegistry, locationPrefix string) []linter.Violation {
 	return validateWidgetTreeIn(widgets, registry, locationPrefix, nil, nil, nil, pageArgContext{})
 }

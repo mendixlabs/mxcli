@@ -1014,6 +1014,7 @@ func extractColumnPropertyIDs(widgetDoc bson.D, columnsTypePointerID string) (ob
 			cid := bsonnav.ExtractBinaryIDFromDoc(bsonnav.DGet(cptDoc, "$ID"))
 			cvt := bsonnav.DGetDoc(cptDoc, "ValueType")
 			var vid, vtype, defVal string
+			var enumKeys []string
 			if cvt != nil {
 				vid = bsonnav.ExtractBinaryIDFromDoc(bsonnav.DGet(cvt, "$ID"))
 				// The discriminator is the inner "Type" field on the
@@ -1021,15 +1022,25 @@ func extractColumnPropertyIDs(widgetDoc bson.D, columnsTypePointerID string) (ob
 				// "TextTemplate", "Widgets", "Enumeration", "Boolean".
 				vtype = bsonnav.DGetString(cvt, "Type")
 				defVal = bsonnav.DGetString(cvt, "DefaultValue")
+				// The declared keys, so the column builder writes the key and
+				// not a lowercased guess at it (ako/mxcli#2718).
+				for _, ev := range bsonnav.DGetArrayElements(bsonnav.DGet(cvt, "EnumerationValues")) {
+					if evDoc, ok := ev.(bson.D); ok {
+						if k := bsonnav.DGetString(evDoc, "_Key"); k != "" {
+							enumKeys = append(enumKeys, k)
+						}
+					}
+				}
 			}
 			if key == "" || cid == "" {
 				continue
 			}
 			propIDs[key] = pages.PropertyTypeIDEntry{
-				PropertyTypeID: cid,
-				ValueTypeID:    vid,
-				ValueType:      vtype,
-				DefaultValue:   defVal,
+				PropertyTypeID:  cid,
+				ValueTypeID:     vid,
+				ValueType:       vtype,
+				DefaultValue:    defVal,
+				EnumerationKeys: enumKeys,
 			}
 		}
 		return
