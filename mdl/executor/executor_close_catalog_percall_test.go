@@ -4,6 +4,7 @@ package executor
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -81,6 +82,42 @@ func TestModuleOverview_ClosesTheCatalogItOpened(t *testing.T) {
 	exec, cachePath := connectedFixtureWithCache(t)
 	if err := exec.ModuleOverview(); err != nil {
 		t.Fatalf("ModuleOverview: %v", err)
+	}
+	requireCatalogFileRemovable(t, exec, cachePath)
+}
+
+// The callers below run on a throwaway ExecContext too, but none of them reaches
+// ensureCatalog, loadCachedCatalog or buildCatalog, so they open no catalog. These
+// pin that: a later change that makes one of them ask for a catalog must close it.
+func TestThrowawayContextCallers_OpenNoCatalog(t *testing.T) {
+	exec, cachePath := connectedFixtureWithCache(t)
+	prog, errs := visitor.Build(`GRANT Module.User ON Module.Thing (CREATE) ;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	exec.CheckAccessRuleOverlap(prog)
+	exec.CheckPublishedRestOperationDrops(prog)
+	exec.ValidateProgram(prog)
+	exec.CheckEntityAccessCalls(prog)
+	exec.ListFlowNames("Module")
+	if _, _, err := exec.FlowLayoutStyle(); err != nil {
+		t.Fatalf("FlowLayoutStyle: %v", err)
+	}
+	requireCatalogFileRemovable(t, exec, cachePath)
+}
+
+// A statement the wall-clock guard gave up on is not synced back, so a catalog its
+// handler loaded from the cache file was installed nowhere and never closed.
+func TestExecuteInner_CancelledStatementClosesTheCatalogItLoaded(t *testing.T) {
+	exec, cachePath := connectedFixtureWithCache(t)
+	prog, errs := visitor.Build(`SHOW STRUCTURE;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := exec.executeInner(ctx, prog.Statements[0]); err != nil {
+		t.Fatalf("executeInner: %v", err)
 	}
 	requireCatalogFileRemovable(t, exec, cachePath)
 }
