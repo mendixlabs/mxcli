@@ -280,9 +280,7 @@ func touches(script string, idx int, s ast.Statement) []touch {
 		}
 		return []touch{t}
 	case *ast.MoveStmt:
-		if out := moveTouches(base, st); out != nil {
-			return out
-		}
+		return moveTouches(base, st)
 	case *ast.CreateEntityStmt:
 		op := "create"
 		if st.CreateOrModify {
@@ -377,24 +375,40 @@ func touches(script string, idx int, s ast.Statement) []touch {
 	return []touch{base}
 }
 
-// moveTouches reads a MOVE of one document into another module: the document
-// is then known by another name, so an alter or a drop of the old name that
-// is applied after it fails ("not found"). A move within a module (to a folder,
-// or to the module it is already in) keeps the name and composes with those, so
-// it stays with the generic path (nil). An entity lives in its domain model and
-// an ALTER ENTITY is keyed by the entity, so the move touches both.
+// moveKind is the kind word of a MOVE's document type as the unit of every
+// other statement about that document spells it (`create java action` and
+// `drop java action` are "javaaction:M.A"), so a move meets them on one key.
+func moveKind(d ast.DocumentType) string {
+	return strings.ToLower(strings.ReplaceAll(string(d), " ", ""))
+}
+
+// moveTouches reads a MOVE of one document. It is keyed by the document, like a
+// create or a drop of it, and has one of two meanings:
+//
+//   - into another module ("move"): the document is then known by another name,
+//     so an alter or a drop of the old name applied after it fails ("not found"),
+//     and it collides with anything else that touches the document.
+//   - within its module, to a folder or to the module it is already in
+//     ("movefolder"): the name and the content stay, so it composes with an alter
+//     or a rewrite of the document; compare says what it does collide with.
+//
+// An entity lives in its domain model and an ALTER ENTITY is keyed by the entity,
+// so a move into another module touches both.
 func moveTouches(base touch, st *ast.MoveStmt) []touch {
+	base.Unit = moveKind(st.DocumentType) + ":" + st.Name.String()
 	if st.TargetModule == "" || strings.EqualFold(st.TargetModule, st.Name.Module) {
-		return nil
+		base.Op = "movefolder"
+		if st.Folder != "" {
+			base.Props = []string{st.Folder}
+		}
+		return []touch{base}
 	}
 	base.Op, base.Props = "move", []string{strings.ToLower(st.TargetModule)}
 	if st.DocumentType == ast.DocumentTypeEntity {
 		dm := base
 		dm.Unit, dm.Elem = "domainmodel:"+st.Name.Module, "entity:"+st.Name.Name
-		base.Unit = "entity:" + st.Name.String()
 		return []touch{dm, base}
 	}
-	base.Unit = strings.ToLower(strings.ReplaceAll(string(st.DocumentType), " ", "")) + ":" + st.Name.String()
 	return []touch{base}
 }
 
@@ -595,9 +609,23 @@ func compare(a, b touch) *finding {
 		}
 		return nil
 	}
+	movedOut := func(t touch) bool { return t.Op == "move" && len(t.Props) == 1 }
+	// A move to a folder keeps the document's name and content: it composes with
+	// whatever else touches the document (a drop applied before it is caught by
+	// the name it mentions, a create by the order of the scripts) except another
+	// move of the same document, and a move into another module applied before
+	// it, which leaves nothing under the old name.
+	if a.Op == "movefolder" || b.Op == "movefolder" {
+		switch {
+		case a.Op == "movefolder" && b.Op == "movefolder":
+			return f("CONFLICT", "whole document moved to a folder by both")
+		case movedOut(a):
+			return f("CONFLICT", "the document was moved into another module before: nothing is left under its old name to move to a folder")
+		}
+		return nil
+	}
 	// A move into another module frees the old name: a create or replace of it,
 	// before or after the move, composes.
-	movedOut := func(t touch) bool { return t.Op == "move" && len(t.Props) == 1 }
 	makes := func(t touch) bool { return t.Op == "create" || (t.Op == "replace" && !t.Guess) }
 	if (movedOut(a) && makes(b)) || (movedOut(b) && makes(a)) {
 		return nil

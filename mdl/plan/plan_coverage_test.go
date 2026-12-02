@@ -84,9 +84,7 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 		{"move: different pages", []string{movePage, moveOther}, nil, ""},
 		{"move: one folder moved twice", []string{moveFolder, moveFolder2}, []string{"CONFLICT"}, "whole document"},
 		// A move within the module (to a folder) keeps the document's name, so it
-		// composes with an alter or a drop of it. It stays keyed by the bare name
-		// (the statement carries no document-type word), which is why two moves of
-		// one name collide above.
+		// composes with an alter or a drop of it (TestPlanMoveToFolder has the rest).
 		{"move: a page moved to a folder and altered by another script", []string{movePage, alterPage}, nil, ""},
 		{"move: a page moved to a folder and dropped by another script", []string{movePage, dropPage}, nil, ""}, // A fragment lives as long as the process that defined it. Run as separate
 		// `exec` processes two scripts defining one of the same name compose, but in
@@ -177,6 +175,78 @@ func TestPlanMoveToAnotherModule(t *testing.T) {
 		{"an entity moved, then the old name created again", []string{moveEntity, createEntity}, []string{"CONFLICT"}, "wrong order"},
 		{"an entity moved, another one created", []string{moveEntity, createEntityF}, nil, ""},
 		{"an entity moved, another one moved", []string{moveEntity, moveEntityF}, nil, ""},
+	})
+}
+
+// TestPlanMoveToFolder covers a MOVE within the document's module: it has the
+// key of the document (the one a create, a drop or an alter of it has), keeps the
+// name and the content, and so composes with an alter or a rewrite of it in either
+// order. It collides with another move of the document, and with a move into
+// another module that comes before it (the old name is gone). A drop or a rename
+// of the document before it is the "uses what another script drops" finding, a
+// create is the order-of-scripts finding.
+func TestPlanMoveToFolder(t *testing.T) {
+	const (
+		toF1           = `move page M.P to folder 'F1';`
+		toF2           = `move page M.P to folder 'F2';`
+		toRoot         = `move page M.P to M;`
+		otherPage      = `move page M.Q to folder 'F1';`
+		otherModule    = `move page N.P to folder 'F1';`
+		otherKind      = `move microflow M.P to folder 'F1';`
+		moveOut        = `move page M.P to Other;`
+		alterPage      = `alter page M.P { set (Class: 'x') on w1; };`
+		dropPage       = `drop page M.P;`
+		createPage     = `create page M.P (title: 't', layout: 'A.B') { };`
+		replacePage    = `create or replace page M.P (title: 't', layout: 'A.B') { };`
+		renamePage     = `rename page M.P to Q;`
+		grantPage      = `grant view on page M.P to M.R1;`
+		entToF1        = `move entity M.E to M;`
+		entOut         = `move entity M.E to Other;`
+		entAlter       = `alter entity M.E add attribute X: String(10);`
+		entDrop        = `drop entity M.E;`
+		entCreate      = `create persistent entity M.E ("X": String(10));`
+		entToF1Garbage = `move entity M.E to m;`
+	)
+	_, res := run(t, toF1)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "F1" || res.Touches[0].Guess {
+		t.Fatalf("touches = %+v, want one movefolder of page:M.P to F1", res.Touches)
+	}
+	_, res = run(t, toRoot)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || len(res.Touches[0].Props) != 0 {
+		t.Fatalf("touches = %+v, want one movefolder with no folder", res.Touches)
+	}
+	_, res = run(t, entToF1)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || res.Touches[0].Unit != "entity:M.E" {
+		t.Fatalf("touches = %+v, want one movefolder of entity:M.E", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"folder: the same page moved twice", []string{toF1, toF2}, []string{"CONFLICT"}, "whole document moved to a folder by both"},
+		{"folder: a page moved to a folder and to the root", []string{toF1, toRoot}, []string{"CONFLICT"}, "whole document"},
+		{"folder: different pages", []string{toF1, otherPage}, nil, ""},
+		{"folder: the same name in another module", []string{toF1, otherModule}, nil, ""},
+		{"folder: the same name of another kind of document", []string{toF1, otherKind}, nil, ""},
+		{"folder: then altered", []string{toF1, alterPage}, nil, ""},
+		{"folder: altered, then moved", []string{alterPage, toF1}, nil, ""},
+		{"folder: then replaced", []string{toF1, replacePage}, nil, ""},
+		{"folder: replaced, then moved", []string{replacePage, toF1}, nil, ""},
+		{"folder: then dropped", []string{toF1, dropPage}, nil, ""},
+		{"folder: dropped, then moved to a folder", []string{dropPage, toF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: then renamed", []string{toF1, renamePage}, nil, ""},
+		{"folder: renamed, then moved to a folder", []string{renamePage, toF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: created, then moved", []string{createPage, toF1}, []string{"DEPENDS"}, "created by s1"},
+		{"folder: moved, then created", []string{toF1, createPage}, []string{"CONFLICT"}, "wrong order"},
+		{"folder: then a grant", []string{toF1, grantPage}, nil, ""},
+		{"folder: a grant, then moved", []string{grantPage, toF1}, nil, ""},
+		{"folder: then moved into another module", []string{toF1, moveOut}, nil, ""},
+		{"folder: moved into another module, then to a folder", []string{moveOut, toF1}, []string{"CONFLICT"}, "nothing is left under its old name"},
+		{"folder: an entity moved twice", []string{entToF1, entToF1Garbage}, []string{"CONFLICT"}, "whole document"},
+		{"folder: an entity moved, then altered", []string{entToF1, entAlter}, nil, ""},
+		{"folder: an entity altered, then moved", []string{entAlter, entToF1}, nil, ""},
+		{"folder: an entity moved, then dropped", []string{entToF1, entDrop}, nil, ""},
+		{"folder: an entity dropped, then moved", []string{entDrop, entToF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: an entity moved, then into another module", []string{entToF1, entOut}, nil, ""},
+		{"folder: an entity moved into another module, then to a folder", []string{entOut, entToF1}, []string{"CONFLICT"}, "nothing is left"},
+		{"folder: an entity created, then moved", []string{entCreate, entToF1}, []string{"DEPENDS"}, "created by s1"},
 	})
 }
 
