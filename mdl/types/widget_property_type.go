@@ -16,7 +16,11 @@ type PropertyTypeIDEntry struct {
 	ValueTypeID    string
 	DefaultValue   string // Default value from the template's ValueType
 	ValueType      string // Type of value (Boolean, Integer, String, DataSource, etc.)
-	Required       bool   // Whether this property is required
+	// EnumerationKeys are an Enumeration property's declared keys, as the
+	// widget spells them; the widget compares them exactly (ako/mxcli#2718).
+	// Empty when not an enumeration or not read from the schema.
+	EnumerationKeys []string
+	Required        bool // Whether this property is required
 	// DefaultTranslations are the widget-shipped <translations> for this property.
 	// A REQUIRED TextTemplate the author leaves unset must be serialized WITH this
 	// text: a null there is CE0463 "the definition of this widget has changed",
