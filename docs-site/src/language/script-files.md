@@ -93,6 +93,34 @@ CONNECT LOCAL '/path/to/app.mpr';
 EXECUTE SCRIPT './scripts/setup_domain_model.mdl';
 ```
 
+## Writing the Same Project from More Than One Process
+
+A script that writes holds the project's write lock (`.mxcli/write.lock`) for its whole run, so two mxcli processes never write at once: the second waits, and gives up with exit code 75 after 60 seconds. The lock only keeps apart processes that take it. A tool that writes the project without it can replace a unit after a script has read it and before the script writes it back, and the script's write then discards that change without an error.
+
+Setting `MXCLI_OPTIMISTIC_WRITES=1` makes mxcli refuse such a write instead. It is off by default and has no command-line flag:
+
+```bash
+MXCLI_OPTIMISTIC_WRITES=1 mxcli exec script.mdl -p app.mpr
+```
+
+With it on, rewriting a unit succeeds only if the unit is still the one the script read. Otherwise nothing is written to that unit, and the command stops with:
+
+```text
+Error: unit Microflows$Microflow Sales.ACT_Foo (...) was changed by another writer since it was read; re-run the script. ...
+```
+
+The exit code is 75 ("try again"), as for a busy project. Statements that already ran stay applied: an `exec` that fails for any other reason rolls the project back to where it started, but after a conflict that would also erase what the other writer saved, so it does not. Statements written with `CREATE OR MODIFY` can be run again as they are.
+
+What it covers, and what it does not:
+
+- It checks the rewrite of an existing unit in an MPR v2 project (`mprcontents/`). It does not check creating, deleting or moving a unit, and it has no effect on an MPR v1 project, where mxcli says so.
+- It compares what the script read with what is stored, so it protects the time between a read and the write that follows. A unit the script never read before writing is not checked.
+- It compares with what the script first read, so it can refuse a write that would have been safe (a statement that reads the unit again itself, after the other writer saved). The refused write is not lost: run the script again.
+- In an interactive or piped session (`mxcli -p app.mpr < commands.mdl`), a refused write is an error line saying the statements "did not take effect", and the session goes on; the exit code of that session is not changed. `exec` and `-c` exit with 75.
+- Used together with the write lock it changes nothing visible; the lock already keeps two mxcli processes apart.
+- It has been measured with two mxcli processes writing one unit on Windows. It has not been tested against Studio Pro: whether Studio Pro notices a unit written this way, or overwrites it on its next save, is not known. Studio Pro still has to be closed, or `--force` used, as before.
+- A process killed during a write can leave a unit whose stored hash does not match its file. `mxcli exec` warns about that at its next run, and `mxcli fix hashes` shows and repairs it.
+
 ## Syntax Checking
 
 You can validate a script without connecting to a project:
