@@ -1,0 +1,310 @@
+package plan
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
+)
+
+// TestPlanSettings covers ALTER SETTINGS and ALTER PROJECT SECURITY. Each
+// statement is one "set" touch on a settings unit; two scripts collide only
+// when they set the same property of the same element of the same section.
+func TestPlanSettings(t *testing.T) {
+	const (
+		secProd     = `alter project security level production;`
+		secDev      = `alter project security level prototype;`
+		rtStartup   = `alter settings runtime (AfterStartupMicroflow: 'M.MF_A');`
+		rtStartup2  = `alter settings runtime (AfterStartupMicroflow: 'M.MF_B');`
+		rtShutdown  = `alter settings runtime (BeforeShutdownMicroflow: 'M.MF_B');`
+		cfgDb       = `alter settings configuration 'Default' (DatabaseName: 'a');`
+		cfgDb2      = `alter settings configuration 'Default' (DatabaseName: 'b');`
+		cfgPort     = `alter settings configuration 'Default' (HttpPortNumber: 8080);`
+		cfgOtherDb  = `alter settings configuration 'Other' (DatabaseName: 'b');`
+		constA      = `alter settings constant @M.C1 value 'a' in configuration 'Default';`
+		constA2     = `alter settings constant @M.C1 value 'b' in configuration 'Default';`
+		constDropA  = `alter settings drop constant @M.C1 in configuration 'Default';`
+		constB      = `alter settings constant @M.C2 value 'a' in configuration 'Default';`
+		constOtherA = `alter settings constant @M.C1 value 'a' in configuration 'Other';`
+		langAdd     = `alter settings language add 'de_DE';`
+		langDrop    = `alter settings language drop 'de_DE';`
+		langAddFr   = `alter settings language add 'fr_FR';`
+		langDefault = `alter settings language (DefaultLanguageCode: 'en_US');`
+	)
+	runPlanCases(t, []planCase{
+		{"project security set twice", []string{secProd, secDev}, []string{"CONFLICT"}, "same property of the same element"},
+		{"runtime: same setting set twice", []string{rtStartup, rtStartup2}, []string{"CONFLICT"}, ""},
+		{"runtime: different settings", []string{rtStartup, rtShutdown}, nil, ""},
+		{"configuration: same setting set twice", []string{cfgDb, cfgDb2}, []string{"CONFLICT"}, ""},
+		{"configuration: different settings", []string{cfgDb, cfgPort}, nil, ""},
+		{"configuration: same setting of another configuration", []string{cfgDb, cfgOtherDb}, nil, ""},
+		{"constant: same constant set twice", []string{constA, constA2}, []string{"CONFLICT"}, ""},
+		{"constant: set then dropped", []string{constA, constDropA}, []string{"CONFLICT"}, ""},
+		{"constant: different constants", []string{constA, constB}, nil, ""},
+		{"constant: same constant in another configuration", []string{constA, constOtherA}, nil, ""},
+		{"language: add then drop of one code", []string{langAdd, langDrop}, []string{"CONFLICT"}, ""},
+		{"language: different codes", []string{langAdd, langAddFr}, nil, ""},
+		{"language: an added code and the default language", []string{langAdd, langDefault}, nil, ""},
+	})
+}
+
+// TestPlanMoveFragmentAndBulkStatements covers statements the planner reads
+// through the generic path: MOVE (a move of one document), CREATE FRAGMENT
+// (a statement type it does not model, so a guess), and statements whose
+// document is not named Name (ALTER PAGES ... SET LAYOUT, ALTER MESSAGE
+// DEFINITION).
+func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
+	const (
+		movePage     = `move page M.P to folder 'F1';`
+		movePage2    = `move page M.P to folder 'F2';`
+		moveOther    = `move page M.Q to folder 'F1';`
+		moveFolder   = `move folder M.F to folder 'G1';`
+		moveFolder2  = `move folder M.F to folder 'G2';`
+		fragF        = `create fragment F as { container c1 { } };`
+		fragF2       = `create fragment F as { container c2 { } };`
+		fragG        = `create fragment G as { container c1 { } };`
+		layoutA      = `alter pages set layout = M.LayoutA;`
+		layoutB      = `alter pages set layout = M.LayoutB;`
+		msgDropX     = `alter message definition M.D drop member X;`
+		msgDropY     = `alter message definition M.D drop member Y;`
+		msgOtherDrop = `alter message definition M.E drop member X;`
+		alterPage    = `alter page M.P { set (Class: 'x') on w1; };`
+		dropPage     = `drop page M.P;`
+	)
+	runPlanCases(t, []planCase{
+		{"move: one page moved twice", []string{movePage, movePage2}, []string{"CONFLICT"}, "whole document"},
+		{"move: different pages", []string{movePage, moveOther}, nil, ""},
+		{"move: one folder moved twice", []string{moveFolder, moveFolder2}, []string{"CONFLICT"}, "whole document"},
+		// SUSPECT: a move is keyed by ":M.P" (the statement has no document-type
+		// word in its name), so it never meets an alter or a drop of the page.
+		{"SUSPECT move: a page moved and altered by another script", []string{movePage, alterPage}, nil, ""},
+		{"SUSPECT move: a page moved and dropped by another script", []string{movePage, dropPage}, nil, ""},
+		// SUSPECT: a fragment lives for one script only, yet two scripts that
+		// define one of the same name are reported as a conflict.
+		{"SUSPECT fragment: the same name defined by two scripts", []string{fragF, fragF2}, []string{"CONFLICT"}, "whole document"},
+		{"fragment: different names", []string{fragF, fragG}, nil, ""},
+		{"bulk layout: the same layout set twice", []string{layoutA, layoutA}, []string{"CONFLICT"}, ""},
+		// SUSPECT: two bulk repoints to different layouts touch the same pages
+		// but are keyed by the target layout, so they compose.
+		{"SUSPECT bulk layout: different target layouts", []string{layoutA, layoutB}, nil, ""},
+		{"message definition: one definition altered twice", []string{msgDropX, msgDropY}, []string{"CONFLICT"}, ""},
+		{"message definition: different definitions", []string{msgDropX, msgOtherDrop}, nil, ""},
+	})
+}
+
+// TestPlanGuessedOperations covers operations the planner has no model of: it
+// records them as a guess ("other"), which no other touch collides with.
+func TestPlanGuessedOperations(t *testing.T) {
+	_, res := run(t, `alter page M.P { drop template for M.E in lv; };`)
+	if len(res.Touches) != 1 {
+		t.Fatalf("touches = %v, want one", res.Touches)
+	}
+	got := res.Touches[0]
+	if got.Op != "other" || got.Unit != "page:M.P" || got.Elem != "(page)" || !got.Guess {
+		t.Fatalf("touch = %+v, want a guessed whole-page \"other\" on page:M.P", got)
+	}
+	if len(res.Unmodelled) != 0 {
+		t.Fatalf("unmodelled = %v: a guessed page operation still names its page", res.Unmodelled)
+	}
+	// SUSPECT: dropping the very list view whose template is dropped by the other
+	// script is not reported, because an "other" touch is never destructive.
+	lv, _ := run(t, `alter page M.P { drop template for M.E in lv; };`, `alter page M.P { drop widget lv; };`)
+	if len(lv) != 0 {
+		t.Fatalf("SUSPECT drop template vs drop list view: findings = %v, want none (documents current behaviour)", lv)
+	}
+}
+
+// TestPlanDropCondition covers the legacy `drop condition 'x' on <activity>`
+// of ALTER WORKFLOW, a branch drop that collides only with a drop of the same
+// branch.
+func TestPlanDropCondition(t *testing.T) {
+	const (
+		dropX = `alter workflow M.WF drop condition 'x' on p2;`
+		dropY = `alter workflow M.WF drop condition 'y' on p2;`
+		dropZ = `alter workflow M.WF drop condition 'x' on p3;`
+	)
+	_, res := run(t, dropX)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "dropwidget" || res.Touches[0].Elem != "act:p2/branch:x" {
+		t.Fatalf("touches = %+v, want one dropwidget on act:p2/branch:x", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"drop condition: the same branch twice", []string{dropX, dropX}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"drop condition: different branches of one activity", []string{dropX, dropY}, nil, ""},
+		{"drop condition: same branch name on another activity", []string{dropX, dropZ}, nil, ""},
+	})
+}
+
+// TestPlanSetMenuItemOnClick covers `set (OnClick: ...)` on a menu item: the
+// property is "onclick", distinct from caption and icon.
+func TestPlanSetMenuItemOnClick(t *testing.T) {
+	const (
+		onClick = `alter navigation Responsive { set (OnClick: nothing) on 'Users'; };`
+		caption = `alter navigation Responsive { set (Caption: 'People') on 'Users'; };`
+		menuOn  = `alter menu M.Menu { set (OnClick: nothing) on 'Users'; };`
+	)
+	_, res := run(t, onClick)
+	if len(res.Touches) != 1 || strings.Join(res.Touches[0].Props, ",") != "onclick" {
+		t.Fatalf("touches = %+v, want one set touch with property onclick", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"navigation: onclick set twice on one item", []string{onClick, onClick}, []string{"CONFLICT"}, "same property"},
+		{"navigation: onclick and caption of one item", []string{onClick, caption}, nil, ""},
+		{"menu: onclick set twice on one item", []string{menuOn, menuOn}, []string{"CONFLICT"}, "same property"},
+	})
+}
+
+// TestPlanReferencesDeepInAnExpression covers refsOf's depth limit: a
+// reference found in a shallow expression turns up, one buried under many
+// parentheses does not.
+func TestPlanReferencesDeepInAnExpression(t *testing.T) {
+	mf := func(n int) string {
+		return fmt.Sprintf("create microflow M.F ()\nbegin\n  declare $x string = %s'M.A'%s;\nend;", strings.Repeat("(", n), strings.Repeat(")", n))
+	}
+	lv, _ := run(t, `drop entity M.A;`, mf(1))
+	if strings.Join(lv, ",") != "CONFLICT" {
+		t.Fatalf("shallow reference: findings = %v, want CONFLICT (the script uses an entity the other drops)", lv)
+	}
+	// SUSPECT: a reference nested deeper than the walk's depth limit is not seen,
+	// so the use of a dropped entity goes unreported (a false negative).
+	lv, _ = run(t, `drop entity M.A;`, mf(30))
+	if len(lv) != 0 {
+		t.Fatalf("SUSPECT deep reference: findings = %v, want none (documents current behaviour)", lv)
+	}
+}
+
+// hiddenFieldStmt is not a statement the parser produces: it wraps one and
+// adds an unexported field holding a qualified name. The planner must skip an
+// unexported field (reading it by reflection would panic).
+type hiddenFieldStmt struct {
+	*ast.ExecuteScriptStmt
+	hidden ast.QualifiedName
+}
+
+// TestPlanUnexportedFieldIsSkipped is a defensive check on the reflective
+// fallback: no AST statement has an unexported field today.
+func TestPlanUnexportedFieldIsSkipped(t *testing.T) {
+	st := &hiddenFieldStmt{ExecuteScriptStmt: &ast.ExecuteScriptStmt{Path: "x.mdl"}, hidden: ast.QualifiedName{Module: "M", Name: "X"}}
+	got := touches("s", 1, st)
+	if len(got) != 1 || got[0].Unit != "module:*" || got[0].Op != "other" || !got[0].Guess {
+		t.Fatalf("touches = %+v, want one guessed module:* touch (the hidden name is not a target)", got)
+	}
+}
+
+// TestPlanNilMenuOperation is a defensive check: an operation the planner does
+// not know (here a nil one, the only value outside the parser's output that
+// still satisfies the interface) is a guessed touch of the navigation.
+func TestPlanNilMenuOperation(t *testing.T) {
+	got := menuTouches(touch{Script: "s", Line: 1}, "navigation:Responsive", []ast.MenuAlterOp{nil})
+	if len(got) != 1 || got[0].Op != "other" || got[0].Elem != "(navigation)" || !got[0].Guess || got[0].Unit != "navigation:Responsive" {
+		t.Fatalf("touches = %+v, want one guessed \"other\" touch on navigation:Responsive", got)
+	}
+}
+
+// TestAnalyzeSkipsNilStatements: a nil statement in a program contributes
+// nothing and does not stop the statements after it.
+func TestAnalyzeSkipsNilStatements(t *testing.T) {
+	drop := func(n string) *ast.DropEntityStmt {
+		return &ast.DropEntityStmt{Name: ast.QualifiedName{Module: "M", Name: n}}
+	}
+	progs := []*ast.Program{
+		{Statements: []ast.Statement{nil, drop("A")}},
+		{Statements: []ast.Statement{drop("A"), nil}},
+	}
+	res := Analyze([]string{"s1", "s2"}, progs)
+	if len(res.Touches) != 2 || res.Touches[0].Line != 2 || res.Touches[1].Line != 1 {
+		t.Fatalf("touches = %v, want the two drops (statement 2 of s1 and statement 1 of s2)", res.Touches)
+	}
+	if res.Conflicts() != 1 {
+		t.Fatalf("findings = %s, want one CONFLICT (both drop M.A)", flowFindings(res))
+	}
+}
+
+// TestRefsOfSharedAndCyclicNodes: a node reached twice, or through a cycle, is
+// walked once, so the walk ends and each reference is collected.
+func TestRefsOfSharedAndCyclicNodes(t *testing.T) {
+	w := &ast.WidgetV3{Name: "w", Properties: map[string]any{"DataSource": "M.Source"}}
+	w.Children = []*ast.WidgetV3{w, w}
+	got := refsOf(&ast.DefineFragmentStmt{Name: "F", Widgets: []*ast.WidgetV3{w, w}})
+	if len(got) != 1 || !got["M.Source"] {
+		t.Fatalf("refs = %v, want exactly M.Source", got)
+	}
+	if got := refsOf(nil); len(got) != 0 {
+		t.Fatalf("refsOf(nil) = %v, want none", got)
+	}
+}
+
+// TestCreatedAndRemovedNameContracts pins the two helpers on touches Analyze
+// never hands them: createdName is only called for create/replace, and every
+// touch Analyze builds on a non-domain-model unit has no element when it is a
+// whole-document operation. A touch outside those has no name.
+func TestCreatedAndRemovedNameContracts(t *testing.T) {
+	cases := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"createdName: not a create", createdName(touch{Op: "drop", Unit: "page:M.P"}), ""},
+		{"createdName: set", createdName(touch{Op: "set", Unit: "page:M.P", Elem: "w"}), ""},
+		{"createdName: an element of a document", createdName(touch{Op: "create", Unit: "page:M.P", Elem: "w"}), ""},
+		{"createdName: a unit with no kind", createdName(touch{Op: "create", Unit: "MP"}), ""},
+		{"createdName: a document", createdName(touch{Op: "create", Unit: "page:M.P"}), "M.P"},
+		{"createdName: an entity", createdName(touch{Op: "replace", Unit: "domainmodel:M", Elem: "entity:E"}), "M.E"},
+		{"createdName: an association is not a document", createdName(touch{Op: "create", Unit: "domainmodel:M", Elem: "assoc:A"}), ""},
+		{"removedName: not a drop", removedName(touch{Op: "create", Unit: "page:M.P"}), ""},
+		{"removedName: an element of a document", removedName(touch{Op: "drop", Unit: "page:M.P", Elem: "w"}), ""},
+		{"removedName: a unit with no kind", removedName(touch{Op: "drop", Unit: "MP"}), ""},
+		{"removedName: a document", removedName(touch{Op: "drop", Unit: "page:M.P"}), "M.P"},
+		{"removedName: a renamed entity", removedName(touch{Op: "rename", Unit: "domainmodel:M", Elem: "entity:E"}), "M.E"},
+	}
+	for _, c := range cases {
+		if c.got != c.want {
+			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
+		}
+	}
+}
+
+// TestWriteListsFindings: Write and WriteFindings print one line per finding
+// with its level, the two touches and the reason.
+func TestWriteListsFindings(t *testing.T) {
+	_, res := run(t,
+		`alter page M.P { set (Class: 'x') on w1; };`,
+		`alter page M.P { set (Class: 'z') on w1; };`)
+	want := "  CONFLICT s1#1 set page:M.P/w1  <>  s2#1 set page:M.P/w1 :: same property of the same element set by both\n"
+	var all, only bytes.Buffer
+	res.Write(&all)
+	res.WriteFindings(&only)
+	if !strings.Contains(all.String(), want) {
+		t.Errorf("Write output lacks the finding line:\n%s", all.String())
+	}
+	if !strings.Contains(only.String(), want) || !strings.HasPrefix(only.String(), "== findings\n") {
+		t.Errorf("WriteFindings output = %q, want the header and the finding line", only.String())
+	}
+	if strings.Contains(only.String(), "none: the scripts compose") {
+		t.Errorf("WriteFindings said the scripts compose although there is a CONFLICT:\n%s", only.String())
+	}
+}
+
+// TestPlanCreateOrModifyEntity: `create or modify entity` is a "replace" of
+// the entity. It may create the entity or only rewrite one the project has, so
+// it is a dependency for a script applied after it and never makes a script
+// applied before it wrong (a plain create does).
+func TestPlanCreateOrModifyEntity(t *testing.T) {
+	const (
+		modA  = `create or modify persistent entity M.A ("X": String(10));`
+		makeA = `create persistent entity M.A ("X": String(10));`
+		useA  = "create persistent entity M.C (\"R\": String(10));\ncreate association M.C_A from M.C to M.A;"
+	)
+	_, res := run(t, modA)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "replace" || res.Touches[0].Elem != "entity:A" {
+		t.Fatalf("touches = %+v, want one replace of entity:A", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"or modify then a script that uses the entity", []string{modA, useA}, []string{"DEPENDS"}, ""},
+		{"a script that uses the entity, then or modify", []string{useA, modA}, nil, ""},
+		{"create then a script that uses the entity", []string{makeA, useA}, []string{"DEPENDS"}, ""},
+		{"a script that uses the entity, then create", []string{useA, makeA}, []string{"CONFLICT"}, ""},
+		{"or modify twice", []string{modA, modA}, []string{"CONFLICT"}, ""},
+	})
+}
