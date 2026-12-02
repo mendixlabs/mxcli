@@ -56,6 +56,25 @@ Modified: Microflow Shop.ACT_Apply: moved to 'Shop/Archive'
 Files exec writes next to the model (Java sources, theme files) are listed as
 `New file:` / `Modified file:`.
 
+### JSON output
+
+`--format json` prints the report as one JSON document instead of text, for a
+tool that has to decide on the result without parsing the diff:
+
+```bash
+mxcli diff -p app.mpr changes.mdl --format json
+```
+
+| Field | Meaning |
+|---|---|
+| `refused` | Why exec's pre-flight or a statement would refuse the script; `""` when it runs |
+| `preflight` | What exec's pre-flight printed (warnings and errors), when there is any |
+| `execError` | The error exec would stop on; `""` when it would not |
+| `failures` | The statement failures a `--continue-on-error` run reports |
+| `units` | The units exec would add, rewrite, move or remove: `id`, `kind`, `type`, `name`, and `moved`, `rewritten`, `idChurnOnly` |
+| `documents` | The units as MDL, one entry per document (per entity and association for a domain model): `objectType`, `objectName`, `kind` (`added`, `modified` or `removed`), `writes`, `current`, `proposed` |
+| `files` | The files next to the model exec would write or delete: `path`, `kind` |
+| `summary` | `added`, `modified`, `removed`, `units`, `files` and `writesNothing` |
 ### What diff no longer reports
 
 Because the verdict is exec's own, a script exec has already applied diffs as
