@@ -170,9 +170,12 @@ func TestPlanDropListViewTemplate(t *testing.T) {
 // branch.
 func TestPlanDropCondition(t *testing.T) {
 	const (
-		dropX = `alter workflow M.WF drop condition 'x' on p2;`
-		dropY = `alter workflow M.WF drop condition 'y' on p2;`
-		dropZ = `alter workflow M.WF drop condition 'x' on p3;`
+		dropX  = `alter workflow M.WF drop condition 'x' on p2;`
+		dropY  = `alter workflow M.WF drop condition 'y' on p2;`
+		dropZ  = `alter workflow M.WF drop condition 'x' on p3;`
+		dropP2 = `alter workflow M.WF { drop p2; };`
+		replP2 = `alter workflow M.WF { replace p2 with { call microflow M.F as c1 caption 'x'; } };`
+		setP2  = `alter workflow M.WF { set (Description: 'd') on p2; };`
 	)
 	_, res := run(t, dropX)
 	if len(res.Touches) != 1 || res.Touches[0].Op != "dropwidget" || res.Touches[0].Elem != "act:p2/branch:x" {
@@ -182,6 +185,11 @@ func TestPlanDropCondition(t *testing.T) {
 		{"drop condition: the same branch twice", []string{dropX, dropX}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
 		{"drop condition: different branches of one activity", []string{dropX, dropY}, nil, ""},
 		{"drop condition: same branch name on another activity", []string{dropX, dropZ}, nil, ""},
+		{"drop condition: the activity dropped by the other script", []string{dropX, dropP2}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: the activity dropped first", []string{dropP2, dropX}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: the activity replaced by the other script", []string{dropX, replP2}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: another activity dropped", []string{dropZ, dropP2}, nil, ""},
+		{"drop condition: a property of its activity set", []string{dropX, setP2}, nil, ""},
 	})
 }
 

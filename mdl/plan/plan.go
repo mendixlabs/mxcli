@@ -614,6 +614,17 @@ func compare(a, b touch) *finding {
 	if (destructive(a) || destructive(b)) && a.Elem == b.Elem {
 		return f("CONFLICT", "one script drops/moves/wraps/replaces an element the other touches or anchors on")
 	}
+	// A workflow activity owns its outcomes, paths and branches (elements named
+	// "act:T1/outcome:B"): dropping or replacing the activity takes them with it,
+	// so a drop of one of them applied after that fails ("alter target not found")
+	// and one applied before it is lost. The reverse does not hold: a drop of an
+	// outcome says nothing about its task, and a set on the task composes.
+	owns := func(x, y touch) bool {
+		return destructive(x) && strings.HasPrefix(x.Unit, "workflow:") && strings.HasPrefix(y.Elem, x.Elem+"/")
+	}
+	if owns(a, b) || owns(b, a) {
+		return f("CONFLICT", "one script drops/moves/wraps/replaces an activity whose outcome, path or branch the other changes")
+	}
 	return nil
 }
 
