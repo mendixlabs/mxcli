@@ -160,6 +160,11 @@ func runBatchAtomically(exec *executor.Executor, files []string, progs []*ast.Pr
 		failedAt = -1
 		refusal  string
 	)
+	// One read-cache scope for the whole batch: every script of it lists the same
+	// documents (all pages, all microflows), and each used to read them again from
+	// the unit store. An entry is served only while its unit's hash is the one it
+	// was read under, so a script's own writes retire what they rewrote.
+	releaseReads := exec.CacheUnitReads()
 	for i, prog := range progs {
 		if r := prepare(i); r != "" {
 			refusal, failedAt = r, i
@@ -175,6 +180,7 @@ func runBatchAtomically(exec *executor.Executor, files []string, progs []*ast.Pr
 		}
 		fmt.Fprintf(os.Stderr, "-- %s applied (%d/%d)\n", files[i], i+1, len(progs))
 	}
+	releaseReads()
 	closeErr := exec.Close()
 	if runErr == nil && refusal == "" {
 		runErr = closeErr
