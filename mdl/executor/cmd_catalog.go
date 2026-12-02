@@ -1396,6 +1396,11 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 	}
 	if cachePath := getCachePath(ctx); cachePath != "" {
 		if valid, _ := isCacheValid(ctx, cachePath, "source"); valid {
+			// Reloading would overwrite ctx.Catalog without closing it, stranding
+			// the handle (and locking the file) once a context searches twice.
+			if catalogHasSourceIndex(ctx) {
+				return false, nil
+			}
 			return false, loadCachedCatalog(ctx, cachePath)
 		}
 	}
