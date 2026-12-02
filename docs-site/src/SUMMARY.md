@@ -157,6 +157,7 @@
   - [Running Tests](tools/running-tests.md)
   - [Playwright Testing](tools/playwright.md)
   - [Diff](tools/diff.md)
+- [Plan](tools/plan.md)
 - [External SQL](tools/external-sql.md)
   - [SQL CONNECT](tools/sql-connect.md)
   - [Querying External Databases](tools/sql-query.md)
