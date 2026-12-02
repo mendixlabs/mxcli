@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P113 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dataview dv (datasource: $I) { combobox c (attribute: Amount) } };

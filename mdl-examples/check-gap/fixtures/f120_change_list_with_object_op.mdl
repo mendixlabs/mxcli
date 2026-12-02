@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F120 ($L: List of Sp.Item) begin change $L (Qty = 1); end;

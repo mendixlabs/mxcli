@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F124 ($I: Sp.Item) begin change $I (Qty = $I/Amount); end;
