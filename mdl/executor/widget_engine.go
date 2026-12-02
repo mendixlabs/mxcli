@@ -105,7 +105,11 @@ const defaultSlotContainer = "template"
 //	    into it). Timeline went from 2 to 6 of 6 rules, so its hidden
 //	    enumerations are refused with MDL-WIDGET10 rather than reaching mx check
 //	    as CE0463 (ako/mxcli#1762). Bump forces existing projects to regenerate.
-const WidgetDefGeneratorVersion = 20
+//	21 — a widget whose derived name is a built-in keyword gets a name of its
+//	    own (List View Controls' DropDownFilter, ako/mxcli#2707). Bump forces
+//	    existing projects to regenerate, which removes the file under the
+//	    taken keyword.
+const WidgetDefGeneratorVersion = 21
 
 // WidgetDefinition describes how to construct a pluggable widget from MDL syntax.
 // Loaded from embedded JSON definition files (*.def.json).
