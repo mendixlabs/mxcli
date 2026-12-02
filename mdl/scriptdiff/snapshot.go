@@ -27,13 +27,25 @@ import (
 type unit struct {
 	Type, Name             string
 	Container, Containment string
-	Raw                    []byte
+	// Hash is the unit's ContentsHash as its row had it: the SHA-256 of its
+	// bytes. "" when the row has none, or the snapshot did not take it from the
+	// table.
+	Hash string
+	// Raw is the unit's bytes once they have been read (has).
+	Raw []byte
+	has bool
 }
 
 // Snapshot is a project's units by ID, and the hashes of the files next to it.
 type Snapshot struct {
 	units map[string]unit
 	files map[string][sha256.Size]byte // path relative to the project folder
+
+	// A snapshot taken from the Unit table has not read its units' bytes; it
+	// reads one from bytesMpr when Compare needs it. loaded counts those reads.
+	bytesMpr string
+	rd       *mmpr.Reader
+	loaded   int
 }
 
 // TakeSnapshot reads every unit of the project at mprPath, and hashes every
@@ -58,9 +70,95 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 		if typ == "" {
 			typ = u.Type
 		}
-		s.units[u.ID] = unit{Type: typ, Name: name, Container: u.ContainerID, Containment: u.ContainmentName, Raw: b}
+		s.units[u.ID] = unit{Type: typ, Name: name, Container: u.ContainerID, Containment: u.ContainmentName, Raw: b, has: true}
 	}
+	if err := s.hashFiles(mprPath); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
+// takeSnapshotTable is TakeSnapshot without reading the units: what the Unit
+// table and the type index know of each (type, name, place, ContentsHash) is
+// taken from the project at tableMpr, and the hashes of the files next to it
+// are taken as before. A unit's bytes are read, from the project at bytesMpr,
+// only when Compare needs them. They are read from where they can still be
+// read: a snapshot taken before a script ran reads from the project the
+// scratch copy was made from, since the copy has been rewritten since.
+//
+// A unit the reader cannot stamp (MPR v1, a unit from a package) is read now,
+// as TakeSnapshot does. Close releases the reader it opens.
+func takeSnapshotTable(tableMpr, bytesMpr string) (*Snapshot, error) {
+	r, err := mmpr.Open(tableMpr)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", tableMpr, err)
+	}
+	defer r.Close()
+	list, err := r.ListUnits()
+	if err != nil {
+		return nil, fmt.Errorf("list units: %w", err)
+	}
+	stamps, err := r.UnitStamps()
+	if err != nil {
+		return nil, fmt.Errorf("stamp units: %w", err)
+	}
+	s := &Snapshot{units: make(map[string]unit, len(list)), files: map[string][sha256.Size]byte{}, bytesMpr: bytesMpr}
+	for _, u := range list {
+		st, ok := stamps[u.ID]
+		if !ok {
+			b, err := r.GetRawUnitBytes(u.ID)
+			if err != nil {
+				return nil, fmt.Errorf("read unit %s: %w", u.ID, err)
+			}
+			typ, name := typeAndName(b)
+			if typ == "" {
+				typ = u.Type
+			}
+			s.units[u.ID] = unit{Type: typ, Name: name, Container: u.ContainerID, Containment: u.ContainmentName, Raw: b, has: true}
+			continue
+		}
+		s.units[u.ID] = unit{Type: u.Type, Name: st.Name, Container: u.ContainerID, Containment: u.ContainmentName, Hash: st.ContentsHash}
+	}
+	if err := s.hashFiles(tableMpr); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close releases what the snapshot opened to read unit bytes.
+func (s *Snapshot) Close() {
+	if s.rd != nil {
+		s.rd.Close()
+		s.rd = nil
+	}
+}
+
+// raw is the unit's bytes, read now if the snapshot has not yet.
+func (s *Snapshot) raw(id string) ([]byte, error) {
+	u := s.units[id]
+	if u.has {
+		return u.Raw, nil
+	}
+	if s.rd == nil {
+		r, err := mmpr.Open(s.bytesMpr)
+		if err != nil {
+			return nil, fmt.Errorf("open %s: %w", s.bytesMpr, err)
+		}
+		s.rd = r
+	}
+	b, err := s.rd.GetRawUnitBytes(id)
+	if err != nil {
+		return nil, fmt.Errorf("read unit %s: %w", id, err)
+	}
+	s.loaded++
+	u.Raw, u.has = b, true
+	s.units[id] = u
+	return b, nil
+}
+
+// hashFiles hashes every file in the folder of the project at mprPath that is
+// not part of the model.
+func (s *Snapshot) hashFiles(mprPath string) error {
 	dir := filepath.Dir(mprPath)
 	mprBase := filepath.Base(mprPath)
 	// The files next to the model are listed first and hashed by a pool of
@@ -68,7 +166,7 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 	// and hashing them one after another was a good part of the snapshot's time.
 	type hashJob struct{ path, rel string }
 	var toHash []hashJob
-	err = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -95,7 +193,7 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("scan %s: %w", dir, err)
+		return fmt.Errorf("scan %s: %w", dir, err)
 	}
 
 	workers := runtime.NumCPU() * 2
@@ -132,9 +230,9 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 	close(jobsChan)
 	wg.Wait()
 	if hashErr != nil {
-		return nil, fmt.Errorf("scan %s: %w", dir, hashErr)
+		return fmt.Errorf("scan %s: %w", dir, hashErr)
 	}
-	return s, nil
+	return nil
 }
 
 // hashFile is the SHA-256 of one file's contents.
@@ -214,28 +312,41 @@ type FileChange struct {
 }
 
 // Compare lists what changed from s to o: the units and files a run wrote.
+//
+// Two units with the same ContentsHash, which is the SHA-256 of their bytes,
+// are the same bytes and are not read; every other pair is compared by its
+// bytes, read now if the snapshot has not read them. A unit whose bytes cannot
+// be read is reported as rewritten, with none: a change too many, never one
+// too few.
 func (s *Snapshot) Compare(o *Snapshot) ([]UnitChange, []FileChange) {
 	var units []UnitChange
 	for id, a := range s.units {
 		b, ok := o.units[id]
 		if !ok {
-			units = append(units, UnitChange{ID: id, Kind: Removed, Type: a.Type, Name: s.qualifiedName(id), before: a.Raw})
+			before, _ := s.raw(id)
+			units = append(units, UnitChange{ID: id, Kind: Removed, Type: a.Type, Name: s.qualifiedName(id), before: before})
 			continue
 		}
-		rewritten := !bytes.Equal(a.Raw, b.Raw)
 		moved := a.Container != b.Container || a.Containment != b.Containment
+		if !moved && a.Hash != "" && a.Hash == b.Hash {
+			continue
+		}
+		before, errBefore := s.raw(id)
+		after, errAfter := o.raw(id)
+		readable := errBefore == nil && errAfter == nil
+		rewritten := !readable || !bytes.Equal(before, after)
 		if !rewritten && !moved {
 			continue
 		}
-		c := UnitChange{ID: id, Kind: Modified, Type: b.Type, Name: o.qualifiedName(id), Rewritten: rewritten, before: a.Raw, after: b.Raw}
+		c := UnitChange{ID: id, Kind: Modified, Type: b.Type, Name: o.qualifiedName(id), Rewritten: rewritten, before: before, after: after}
 		if moved {
 			c.Moved = o.folderPath(b.Container)
 			if c.Moved == "" {
 				c.Moved = "(module root)"
 			}
 		}
-		if rewritten {
-			if eq, err := canon.Equal(a.Raw, b.Raw); err == nil && eq {
+		if rewritten && readable {
+			if eq, err := canon.Equal(before, after); err == nil && eq {
 				c.IDChurnOnly = true
 			}
 		}
@@ -243,7 +354,8 @@ func (s *Snapshot) Compare(o *Snapshot) ([]UnitChange, []FileChange) {
 	}
 	for id, b := range o.units {
 		if _, ok := s.units[id]; !ok {
-			units = append(units, UnitChange{ID: id, Kind: Added, Type: b.Type, Name: o.qualifiedName(id), Rewritten: true, after: b.Raw})
+			after, _ := o.raw(id)
+			units = append(units, UnitChange{ID: id, Kind: Added, Type: b.Type, Name: o.qualifiedName(id), Rewritten: true, after: after})
 		}
 	}
 	sort.Slice(units, func(i, j int) bool {

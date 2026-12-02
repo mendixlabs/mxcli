@@ -104,10 +104,14 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 	src, copyMpr := scratch.src, scratch.Mpr
 	stage("copy-project")
 
-	before, err := TakeSnapshot(copyMpr)
+	// Neither snapshot reads the units: Compare reads those whose ContentsHash
+	// differs. The copy has been rewritten by then, so what a unit was before
+	// is read from the project the copy was made from.
+	before, err := takeSnapshotTable(copyMpr, src)
 	if err != nil {
 		return nil, err
 	}
+	defer before.Close()
 	stage("snapshot-before")
 
 	rep := &Report{}
@@ -144,12 +148,15 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 		return nil, g.refused
 	}
 
-	after, err := TakeSnapshot(copyMpr)
+	after, err := takeSnapshotTable(copyMpr, copyMpr)
 	if err != nil {
 		return nil, err
 	}
+	defer after.Close()
 	stage("snapshot-after")
 	rep.Units, rep.Files = before.Compare(after)
+	before.Close()
+	after.Close()
 	stage("compare")
 	if len(rep.Units) > 0 {
 		r, err := newRenderer(src, copyMpr, before, after, opts)
