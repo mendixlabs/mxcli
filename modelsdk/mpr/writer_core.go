@@ -600,6 +600,12 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 		return fmt.Errorf("invalid container ID (not a valid UUID): %q", containerID)
 	}
 
+	// A UnitID that already has a row is refused before the unit file is touched:
+	// the file at that path is the existing unit's.
+	if err := w.refuseExistingUnit(unitID, unitIDBlob); err != nil {
+		return err
+	}
+
 	contents, normErr := w.normalizeForStorage(unitID, contents)
 	if normErr != nil {
 		return normErr
@@ -633,8 +639,9 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 			VALUES (?, ?, ?, 0, ?, '')
 		`, unitIDBlob, containerIDBlob, containmentName, hash)
 		if err != nil {
-			// Clean up the file we just wrote — otherwise it becomes an orphan
-			os.Remove(filePath)
+			// Clean up the file we just wrote — otherwise it becomes an orphan —
+			// unless a row for this unit exists now: that row's file is this path.
+			w.removeFileOfFailedInsert(unitIDBlob, filePath)
 			return err
 		}
 		w.reader.noteUnitWritten(unitIDBlob, containerIDBlob, containmentName, contents, hash, true)
