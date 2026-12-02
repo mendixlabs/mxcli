@@ -103,45 +103,105 @@ func execShowCallers(ctx *ExecContext, s *ast.ShowStmt) error {
 	if err := ensureCatalog(ctx, true); err != nil {
 		return err
 	}
+	return showCallers(ctx, s.Name.String(), s.Transitive)
+}
 
-	targetName := s.Name.String()
-	fmt.Fprintf(ctx.progress(), "\nCallers of %s", targetName)
-	if s.Transitive {
+// refTargetTypes are the document types references to name point at, sorted.
+// A module can hold a page and a microflow of one name (ako/mxcli#2771), and
+// each is its own document to the reference walks.
+func refTargetTypes(ctx *ExecContext, name, kinds string) []string {
+	q := `select distinct TargetType from refs where TargetName = '` + sqlQuote(name) + `'`
+	if kinds != "" {
+		q += ` and RefKind in ` + kinds
+	}
+	r, err := ctx.Catalog.Query(q + ` order by TargetType`)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, row := range r.Rows {
+		if len(row) > 0 {
+			out = append(out, fmt.Sprint(row[0]))
+		}
+	}
+	return out
+}
+
+// sqlQuote doubles the single quotes in s for a SQL string literal.
+func sqlQuote(s string) string { return strings.ReplaceAll(s, "'", "''") }
+
+// showCallers prints the callers of targetName from the loaded catalog. A
+// node of the walk is a document's type and name: keyed by name alone, a
+// flow opening the PAGE Sales.Order_Revoke was reported as a direct caller of
+// the MICROFLOW Sales.Order_Revoke (ako/mxcli#2771). When the name names more
+// than one kind of document, each gets its own block, and the callers' types
+// are shown.
+func showCallers(ctx *ExecContext, targetName string, transitive bool) error {
+	types := refTargetTypes(ctx, targetName, callerRefKindsSQL())
+	if len(types) <= 1 {
+		typ := ""
+		if len(types) == 1 {
+			typ = types[0]
+		}
+		return showCallersOf(ctx, targetName, typ, transitive, false)
+	}
+	for _, typ := range types {
+		if err := showCallersOf(ctx, targetName, typ, transitive, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func showCallersOf(ctx *ExecContext, targetName, targetType string, transitive, labelled bool) error {
+	heading := "Callers of " + targetName
+	if labelled {
+		heading += " (" + targetType + ")"
+	}
+	fmt.Fprintf(ctx.progress(), "\n%s", heading)
+	if transitive {
 		fmt.Fprintln(ctx.progress(), " (transitive)")
 	} else {
 		fmt.Fprintln(ctx.progress(), "")
 	}
 
+	seed := `TargetName = '` + sqlQuote(targetName) + `'`
+	if targetType != "" {
+		seed += ` and TargetType = '` + sqlQuote(targetType) + `'`
+	}
+	cols := "Caller, min(Depth) as Depth"
+	if labelled {
+		cols = "Caller, CallerType as Type, min(Depth) as Depth"
+	}
 	var query string
-	if s.Transitive {
-		// Recursive CTE for transitive callers
+	if transitive {
 		query = `
 			with RECURSIVE callers_cte as (
-				select SourceName as Caller, 1 as Depth
+				select SourceName as Caller, SourceType as CallerType, 1 as Depth
 				from refs
-				where TargetName = ? and RefKind in ` + callerRefKindsSQL() + `
+				where ` + seed + ` and RefKind in ` + callerRefKindsSQL() + `
 				union all
-				select r.SourceName, c.Depth + 1
+				select r.SourceName, r.SourceType, c.Depth + 1
 				from refs r
-				join callers_cte c on r.TargetName = c.Caller
+				join callers_cte c on r.TargetName = c.Caller and r.TargetType = c.CallerType
 				where r.RefKind in ` + callerRefKindsSQL() + ` and c.Depth < 10
 			)
-			select distinct Caller, min(Depth) as Depth
+			select ` + cols + `
 			from callers_cte
-			GROUP by Caller
+			GROUP by Caller, CallerType
 			ORDER by Depth, Caller
 		`
 	} else {
-		// Direct callers only
 		query = `
-			select distinct SourceName as Caller, 1 as Depth
-			from refs
-			where TargetName = ? and RefKind in ` + callerRefKindsSQL() + `
+			select ` + cols + `
+			from (select SourceName as Caller, SourceType as CallerType, 1 as Depth from refs
+				where ` + seed + ` and RefKind in ` + callerRefKindsSQL() + `)
+			GROUP by Caller, CallerType
 			ORDER by Caller
 		`
 	}
 
-	result, err := ctx.Catalog.Query(strings.Replace(query, "?", "'"+targetName+"'", 1))
+	result, err := ctx.Catalog.Query(query)
 	if err != nil {
 		return mdlerrors.NewBackend("query callers", err)
 	}
@@ -165,27 +225,33 @@ func execShowCallees(ctx *ExecContext, s *ast.ShowStmt) error {
 	if err := ensureCatalog(ctx, true); err != nil {
 		return err
 	}
+	return showCallees(ctx, s.Name.String(), s.Transitive)
+}
 
-	sourceName := s.Name.String()
+// showCallees prints the callees of sourceName from the loaded catalog. Only
+// a flow calls (RefKind call), so the seed is the flow of that name, not a
+// page sharing it; the walk joins on type as showCallers does
+// (ako/mxcli#2771).
+func showCallees(ctx *ExecContext, sourceName string, transitive bool) error {
 	fmt.Fprintf(ctx.progress(), "\nCallees of %s", sourceName)
-	if s.Transitive {
+	if transitive {
 		fmt.Fprintln(ctx.progress(), " (transitive)")
 	} else {
 		fmt.Fprintln(ctx.progress(), "")
 	}
 
+	src := `'` + sqlQuote(sourceName) + `'`
 	var query string
-	if s.Transitive {
-		// Recursive CTE for transitive callees
+	if transitive {
 		query = `
 			with RECURSIVE callees_cte as (
-				select TargetName as Callee, 1 as Depth
+				select TargetName as Callee, TargetType as CalleeType, 1 as Depth
 				from refs
-				where SourceName = ? and RefKind = 'call'
+				where SourceName = ` + src + ` and SourceType in ('MICROFLOW', 'NANOFLOW') and RefKind = 'call'
 				union all
-				select r.TargetName, c.Depth + 1
+				select r.TargetName, r.TargetType, c.Depth + 1
 				from refs r
-				join callees_cte c on r.SourceName = c.Callee
+				join callees_cte c on r.SourceName = c.Callee and r.SourceType = c.CalleeType
 				where r.RefKind = 'call' and c.Depth < 10
 			)
 			select distinct Callee, min(Depth) as Depth
@@ -194,16 +260,15 @@ func execShowCallees(ctx *ExecContext, s *ast.ShowStmt) error {
 			ORDER by Depth, Callee
 		`
 	} else {
-		// Direct callees only
 		query = `
 			select distinct TargetName as Callee, 1 as Depth
 			from refs
-			where SourceName = ? and RefKind = 'call'
+			where SourceName = ` + src + ` and SourceType in ('MICROFLOW', 'NANOFLOW') and RefKind = 'call'
 			ORDER by Callee
 		`
 	}
 
-	result, err := ctx.Catalog.Query(strings.Replace(query, "?", "'"+sourceName+"'", 1))
+	result, err := ctx.Catalog.Query(query)
 	if err != nil {
 		return mdlerrors.NewBackend("query callees", err)
 	}
@@ -254,8 +319,7 @@ func showReferences(ctx *ExecContext, typed string) error {
 	// target's type, a menu item calling the microflow read as a use of the
 	// snippet (ako/mxcli#2730). Shown only when the name names more than one
 	// kind, so an ordinary listing is unchanged.
-	if kinds, err := ctx.Catalog.Query(`select count(distinct TargetType) as N from refs where ` + where); err == nil &&
-		len(kinds.Rows) == 1 && len(kinds.Rows[0]) == 1 && fmt.Sprint(kinds.Rows[0][0]) != "1" && fmt.Sprint(kinds.Rows[0][0]) != "0" {
+	if namesSeveralKinds(ctx, where) {
 		cols, order = cols+", TargetType", order+", TargetType"
 	}
 	query := `select distinct ` + cols + ` from refs where ` + where + ` order by ` + order
@@ -272,6 +336,18 @@ func showReferences(ctx *ExecContext, typed string) error {
 	fmt.Fprintf(ctx.progress(), "Found %d reference(s)\n", result.Count)
 	outputCatalogResults(ctx, result)
 	return nil
+}
+
+// namesSeveralKinds reports whether the references matching where point at
+// more than one type of document — a page and a microflow of one name
+// (ako/mxcli#2730, #2771).
+func namesSeveralKinds(ctx *ExecContext, where string) bool {
+	r, err := ctx.Catalog.Query(`select count(distinct TargetType) as N from refs where ` + where)
+	if err != nil || len(r.Rows) != 1 || len(r.Rows[0]) != 1 {
+		return false
+	}
+	n := fmt.Sprint(r.Rows[0][0])
+	return n != "0" && n != "1"
 }
 
 // execShowImpact handles SHOW IMPACT OF Module.Entity.
@@ -304,6 +380,11 @@ func showImpact(ctx *ExecContext, typed string) error {
 	cols, order := "SourceType, SourceName, RefKind", "SourceType, SourceName, RefKind"
 	if viaValues {
 		cols, order = cols+", TargetName as Target", order+", Target"
+	}
+	// As in showReferences: a name of several kinds of document says which one
+	// each reference is to (ako/mxcli#2771).
+	if namesSeveralKinds(ctx, where) {
+		cols, order = cols+", TargetType", order+", TargetType"
 	}
 	directQuery := `select distinct ` + cols + ` from refs where ` + where + ` order by ` + order
 
