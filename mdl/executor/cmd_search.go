@@ -250,6 +250,14 @@ func showReferences(ctx *ExecContext, typed string) error {
 	if viaValues {
 		cols, order = cols+", TargetName as Target", order+", Target"
 	}
+	// A module can hold a microflow and a snippet of one name; without the
+	// target's type, a menu item calling the microflow read as a use of the
+	// snippet (ako/mxcli#2730). Shown only when the name names more than one
+	// kind, so an ordinary listing is unchanged.
+	if kinds, err := ctx.Catalog.Query(`select count(distinct TargetType) as N from refs where ` + where); err == nil &&
+		len(kinds.Rows) == 1 && len(kinds.Rows[0]) == 1 && fmt.Sprint(kinds.Rows[0][0]) != "1" && fmt.Sprint(kinds.Rows[0][0]) != "0" {
+		cols, order = cols+", TargetType", order+", TargetType"
+	}
 	query := `select distinct ` + cols + ` from refs where ` + where + ` order by ` + order
 
 	result, err := ctx.Catalog.Query(query)

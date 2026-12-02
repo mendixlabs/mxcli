@@ -150,10 +150,10 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f104 | `add` of an object of another entity to a list | CE0117 |
-| f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type |
-| f108 | `download file` of an object that is not a System.FileDocument | CE0480 |
-| f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 |
+| f104 | `add` of an object of another entity to a list | CE0117 | — now `check`: MDL130
+| f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type | — now `check`: MDL130
+| f108 | `download file` of an object that is not a System.FileDocument | CE0480 | — now `check`: MDL130
+| f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 | — now `check -p`
 | f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint | — now `check -p`
 | f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query | — now `check -p`
 | f119 | an index on a calculated attribute | CE0083 | — now `check`: MDL131
@@ -164,7 +164,7 @@ Check and exec disagree on four, which `check -p` passes and `exec` refuses:
 |---|---|---|
 | f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity | — now `check`: MDL131
 | f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type | — now `check`: MDL131
-| f120 | `change` of a list variable | validation errors |
+| f120 | `change` of a list variable | validation errors | — now `check`: MDL130
 | f125 | a calculated attribute naming a microflow the script creates later | microflow not found | — now `check`: MDL131
 
 f125 is the natural order for a calculated attribute, whose microflow takes the entity: the entity
