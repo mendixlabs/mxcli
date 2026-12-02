@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An error handler ending in an `if` with one terminating branch rejoins after the failing activity** (ako/mxcli#2733, upstream mendixlabs/mxcli#2007) — if one branch ended in `raise error` or `return` and the other did not, the other branch was wired back in front of the guarded activity. The activity then ran again for as long as it kept failing, and `check`, `exec` and `mx check` reported nothing. The handler now continues at the statement after the activity, as the syntax help says and as it already did with any statement after the `end if`. **Breaking:** a script that relied on the implicit loop now builds a handler that carries on. Write the retry explicitly with `merge attempt;` before the activity and `join attempt;` in the branch, which is what `describe` prints for a retry loop.
 
 ### Fixed
+- **`check` rejects calculated attribute, index, data grid constraint and view entity mistakes** (ako/mxcli#1258) — these passed `check -p`, and `exec` refused them or MxBuild 11.16.1 failed the build:
+  - A calculated attribute on a non-persistent entity: MDL131. `exec` already refused this.
+  - A calculation microflow that takes another entity, more than one parameter, or returns another type: MDL131. `exec` already refused this.
+  - A calculated attribute naming a microflow the script creates later: MDL131. `exec` already refused this. The message says to add the attribute after the microflow with `alter entity … add attribute`.
+  - An index on a calculated attribute (CE0083): MDL131.
+  - A data grid or list database constraint comparing an attribute with a literal of another type, such as `[Qty = 'abc']` (CE0161).
+  - A view entity whose OQL reads a member the source entity does not have (CE0174). Member names are case-sensitive in OQL.
+- **Example fixed:** `mdl-examples/bug-tests/security-524-autonumber-write-rights.mdl` named a calculation microflow before creating it, which `exec` refused; it now adds the attribute afterwards.
 - **`check` rejects published REST service and workflow outcome mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - A published REST service path starting with `/` (CE3471): MDL129.
   - A resource name starting with `/` (CE0357), or a resource declared twice (CE0331): MDL129.

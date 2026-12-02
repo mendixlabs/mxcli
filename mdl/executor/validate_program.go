@@ -59,6 +59,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// A published REST service path, resource or operation the build rejects
 	// (CE3471, CE0357, CE0331, CE0358).
 	violations = append(violations, ValidatePublishedRestShape(prog)...)
+	// A calculated attribute exec refuses, or an index on one (CE0083).
+	violations = append(violations, ValidateCalculatedAttributes(prog, project)...)
 	for _, stmt := range prog.Statements {
 		// Check enumeration values for reserved words
 		if enumStmt, ok := stmt.(*ast.CreateEnumerationStmt); ok {

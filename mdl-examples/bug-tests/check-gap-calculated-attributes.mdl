@@ -1,0 +1,20 @@
+-- check-gap f99 f100 f114 f117 f119 f125 (ako/mxcli#1258): the forms MxBuild
+-- 11.16.1 builds clean. A calculated attribute lives on a persistent entity; its
+-- microflow takes the owning entity (or nothing) and returns the attribute's
+-- type, and exists before the attribute does — so an attribute whose microflow
+-- takes the entity is added after it with `alter entity … add attribute`. An
+-- index holds stored attributes. A data grid constraint compares an attribute
+-- with a literal of its type; a view entity reads the members its source has.
+-- The rejected twins are check-gap-calculated-attributes.fail.mdl and
+-- mdl/executor/check_gap_sweep5_domain_test.go.
+mdl 1;
+create module CaOk;
+create persistent entity CaOk.Item ( Name: String(100), Qty: Integer );
+create microflow CaOk.CalcOne () returns Integer as $R begin return 1; end;
+create persistent entity CaOk.Stat ( X: Integer, One: Integer calculated by CaOk.CalcOne ) index (X);
+create microflow CaOk.CalcTwice ($S: CaOk.Stat) returns Integer as $R begin return $S/X * 2; end;
+alter entity CaOk.Stat add attribute Twice: Integer calculated by CaOk.CalcTwice;
+create page CaOk.Items ( title: 'Items', layout: Atlas_Core.Atlas_Default ) {
+  datagrid g (datasource: database CaOk.Item where [Qty = 5]) { column (attribute: Name) }
+};
+create view entity CaOk.ItemNames ( Label: String(100) ) as ( select i.Name as Label from CaOk.Item as i );
