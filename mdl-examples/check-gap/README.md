@@ -199,7 +199,7 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 | f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match |
 | f138 | a workflow due date that is a String | CE0117 |
 | f141 | `equals` of lists of two unrelated entities | CE0024 |
-| f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" |
+| f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" | — now `check`: MDL118, and exec refuses it
 | f144 | `show page` without the argument the page requires | CE0115 |
 
 f142 is the worst kind: `exec` writes a validation feedback whose attribute reference MxBuild cannot

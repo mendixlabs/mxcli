@@ -4,6 +4,7 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/linter"
@@ -82,6 +83,19 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 			name, action, code, wants = st.Variable, "commit", "CE0041", "Object or List"
 		case *ast.RollbackStmt:
 			name, action, code, wants = st.Variable, "rollback", "CE0856", "Object"
+		case *ast.ValidationFeedbackStmt:
+			// No CE number: exec would write the member unqualified and MxBuild
+			// cannot load the project (check-gap f142), so it is said in exec's words.
+			if st.AttributePath == nil {
+				return
+			}
+			fb := strings.TrimPrefix(st.AttributePath.Variable, "$")
+			if kind, known := v.varKinds[fb]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					feedbackOnPrimitiveRefusal(fb, kindName(kind)),
+					"Give the feedback the object whose member is wrong.")
+			}
+			return
 		default:
 			return
 		}
