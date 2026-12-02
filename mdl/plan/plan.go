@@ -104,8 +104,13 @@ func sortedProps(m map[string]interface{}) []string {
 	return out
 }
 
-// touches turns one statement into the touches it implies.
+// touches turns one statement into the touches it implies, with no project.
 func touches(script string, idx int, s ast.Statement) []touch {
+	return touchesWith(script, idx, s, Options{})
+}
+
+// touchesWith is touches with what the caller can tell about the project.
+func touchesWith(script string, idx int, s ast.Statement, opts Options) []touch {
 	name := stmtTypeName(s)
 	if isReadOnly(name) {
 		return nil
@@ -281,6 +286,12 @@ func touches(script string, idx int, s ast.Statement) []touch {
 		return []touch{t}
 	case *ast.MoveStmt:
 		return moveTouches(base, st)
+	case *ast.MoveFolderStmt:
+		// Into another module, the folder takes every document in it along. Within
+		// its module it is the generic move of one folder, below.
+		if st.TargetModule != "" && !strings.EqualFold(st.TargetModule, st.Name.Module) {
+			return moveFolderTouches(base, st, opts)
+		}
 	case *ast.CreateEntityStmt:
 		op := "create"
 		if st.CreateOrModify {
@@ -419,6 +430,51 @@ func moveTouches(base touch, st *ast.MoveStmt) []touch {
 	}
 	arrived.Unit = moveKind(st.DocumentType) + ":" + st.TargetModule + "." + st.Name.Name
 	return []touch{base, arrived}
+}
+
+// FolderDoc is a document a folder holds, as a project names it: Kind is the
+// noun for its type ("page", "json structure", "task queue").
+type FolderDoc struct{ Kind, Name string }
+
+// Options is what the planner may be given besides the scripts. The zero value
+// is the planner with no project, which is what plan has always been.
+type Options struct {
+	// FolderDocs lists the documents a folder of a module holds, the folders below
+	// it included, as the project has them now (scripts applied earlier may have
+	// put others there). Without it, a move of a folder into another module is a
+	// statement the planner does not model, since it cannot tell what moves.
+	FolderDocs func(module, folder string) ([]FolderDoc, error)
+}
+
+// moveFolderTouches reads a MOVE FOLDER into another module: every document in
+// the folder changes module, so it is one move into another module per document,
+// when the project says which they are; the folder is one touch itself, so two
+// moves of one folder collide. A folder whose contents are not known, or hold a
+// document of a type MOVE does not know, is a statement not modelled.
+func moveFolderTouches(base touch, st *ast.MoveFolderStmt, opts Options) []touch {
+	unmodelled := func(why string) []touch {
+		base.Unit, base.Op, base.Guess = "module:*", "other", true
+		base.Props = []string{"move folder " + st.Name.String() + " to " + st.TargetModule + ": " + why}
+		return []touch{base}
+	}
+	if opts.FolderDocs == nil {
+		return unmodelled("every document in the folder changes module and the planner does not know which they are (give it the project with --use-project)")
+	}
+	docs, err := opts.FolderDocs(st.Name.Module, st.Name.Name)
+	if err != nil {
+		return unmodelled("the project could not list the folder: " + err.Error())
+	}
+	folder := base
+	folder.Unit, folder.Op = "folder:"+st.Name.String(), "move"
+	out := []touch{folder}
+	for _, d := range docs {
+		dt, ok := ast.MoveDocumentTypeByKeyword[strings.ToUpper(strings.ReplaceAll(d.Kind, " ", ""))]
+		if !ok {
+			return unmodelled("the folder holds " + d.Name + ", a " + d.Kind + ", which MOVE does not know")
+		}
+		out = append(out, moveTouches(base, &ast.MoveStmt{DocumentType: dt, Name: ast.QualifiedName{Module: st.Name.Module, Name: d.Name}, TargetModule: st.TargetModule})...)
+	}
+	return out
 }
 
 // menuTouches maps the operations of ALTER NAVIGATION / ALTER MENU.
@@ -736,6 +792,11 @@ func removedName(t touch) string {
 // and where two of them collide. names and progs are parallel; names should be
 // unique.
 func Analyze(names []string, progs []*ast.Program) Result {
+	return AnalyzeWith(names, progs, Options{})
+}
+
+// AnalyzeWith is Analyze with options.
+func AnalyzeWith(names []string, progs []*ast.Program, opts Options) Result {
 	res := Result{Names: names}
 	order := map[string]int{}
 	refs := map[string]map[string]bool{}
@@ -747,7 +808,7 @@ func Analyze(names []string, progs []*ast.Program) Result {
 			if st == nil {
 				continue
 			}
-			res.Touches = append(res.Touches, touches(script, i+1, st)...)
+			res.Touches = append(res.Touches, touchesWith(script, i+1, st, opts)...)
 			if !isReadOnly(stmtTypeName(st)) {
 				for r := range refsOf(st) {
 					refs[script][r] = true
@@ -890,6 +951,11 @@ func uniqueNames(paths []string) []string {
 // AnalyzeFiles reads and parses the scripts (applied in the order given) and
 // analyses them. A script that cannot be read or parsed is an error naming it.
 func AnalyzeFiles(paths []string) (Result, error) {
+	return AnalyzeFilesWith(paths, Options{})
+}
+
+// AnalyzeFilesWith is AnalyzeFiles with options.
+func AnalyzeFilesWith(paths []string, opts Options) (Result, error) {
 	progs := make([]*ast.Program, len(paths))
 	for i, p := range paths {
 		raw, err := os.ReadFile(p)
@@ -903,7 +969,7 @@ func AnalyzeFiles(paths []string) (Result, error) {
 		}
 		progs[i] = prog
 	}
-	return Analyze(uniqueNames(paths), progs), nil
+	return AnalyzeWith(uniqueNames(paths), progs, opts), nil
 }
 
 // Write prints what each script touches, the findings, and the statements that

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
 )
 
 // TestPlanSettings covers ALTER SETTINGS and ALTER PROJECT SECURITY. Each
@@ -283,6 +284,132 @@ func TestPlanMoveToFolder(t *testing.T) {
 		{"folder: an entity moved into another module, then to a folder", []string{entOut, entToF1}, []string{"CONFLICT"}, "nothing is left"},
 		{"folder: an entity created, then moved", []string{entCreate, entToF1}, []string{"DEPENDS"}, "created by s1"},
 	})
+}
+
+// TestPlanMoveFolderToAnotherModule covers MOVE FOLDER into another module: the
+// documents in the folder change module with it. Without a project the planner
+// cannot tell which they are, so the statement is not modelled; given the
+// folder's contents (Options.FolderDocs) it is one move into another module per
+// document. A move of a folder within its module is the generic move of the
+// folder and needs no project.
+func TestPlanMoveFolderToAnotherModule(t *testing.T) {
+	const (
+		folderOut    = `move folder M.F to Other;`
+		folderOutIn  = `move folder M.F to folder 'G' in Other;`
+		folderIn     = `move folder M.F to folder 'G';`
+		folderSame   = `move folder M.F to M;`
+		folderOther  = `move folder M.H to Other;`
+		alterPage    = `alter page M.P { set (Class: 'x') on w1; };`
+		alterOutside = `alter page M.Z { set (Class: 'x') on w1; };`
+		alterFlow    = `alter microflow M.F { insert after $x { log info 'a'; } };`
+		dropPage     = `drop page M.P;`
+		createNew    = `create page Other.P (title: 't', layout: 'A.B') { };`
+		createNewQ   = `create queue Other.Q;`
+		moveDoc      = `move page M.P to Third;`
+		useNew       = `alter navigation Responsive { set home page Other.P; };`
+	)
+	var asked []string
+	docs := []FolderDoc{{"page", "P"}, {"microflow", "F"}, {"task queue", "Q"}}
+	withDocs := Options{FolderDocs: func(module, folder string) ([]FolderDoc, error) {
+		asked = append(asked, module+"/"+folder)
+		if folder == "H" {
+			return []FolderDoc{{"page", "H1"}}, nil
+		}
+		return docs, nil
+	}}
+
+	// No project: not modelled, and said so.
+	_, res := run(t, folderOut)
+	if len(res.Touches) != 1 || res.Touches[0].Unit != "module:*" || !res.Touches[0].Guess || len(res.Unmodelled) != 1 {
+		t.Fatalf("touches = %+v, unmodelled = %+v, want one statement not modelled", res.Touches, res.Unmodelled)
+	}
+	if p := strings.Join(res.Touches[0].Props, ""); !strings.Contains(p, "move folder M.F to Other") || !strings.Contains(p, "does not know which they are") {
+		t.Fatalf("props = %q, want the statement and why it is not modelled", p)
+	}
+	var out bytes.Buffer
+	res.WriteFindings(&out)
+	if !strings.Contains(out.String(), "not modelled: 1 statement(s)") || !strings.Contains(out.String(), "move folder M.F to Other") {
+		t.Fatalf("findings output = %s, want the statement listed as not modelled", out.String())
+	}
+	for _, src := range []string{folderIn, folderSame} {
+		_, res = run(t, src)
+		if len(res.Unmodelled) != 0 || len(res.Touches) != 1 || res.Touches[0].Unit != "folder:M.F" || res.Touches[0].Op != "move" {
+			t.Fatalf("%s: touches = %+v, want one move of folder:M.F that is modelled", src, res.Touches)
+		}
+	}
+
+	// With the contents of the folder.
+	_, res = runWith(t, withDocs, folderOutIn)
+	if len(asked) != 1 || asked[0] != "M/F" {
+		t.Fatalf("asked %v, want the folder M/F", asked)
+	}
+	var units []string
+	for _, tc := range res.Touches {
+		units = append(units, tc.Op+" "+tc.Unit)
+	}
+	want := "move folder:M.F,move page:M.P,create page:Other.P,move microflow:M.F,create microflow:Other.F,move queue:M.Q,create queue:Other.Q"
+	if strings.Join(units, ",") != want || len(res.Unmodelled) != 0 {
+		t.Fatalf("touches = %v, want %s", units, want)
+	}
+	cases := []struct {
+		name    string
+		scripts []string
+		want    []string
+		why     string
+	}{
+		{"a document of the folder altered after", []string{folderOut, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder altered before", []string{alterPage, folderOut}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder dropped after", []string{folderOut, dropPage}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder moved elsewhere", []string{folderOut, moveDoc}, []string{"CONFLICT"}, "whole document"},
+		{"a microflow of the folder altered", []string{folderOut, alterFlow}, []string{"CONFLICT"}, "whole document"},
+		{"a document outside the folder altered", []string{folderOut, alterOutside}, nil, ""},
+		{"another folder moved", []string{folderOut, folderOther}, nil, ""},
+		{"the folder moved twice", []string{folderOut, folderOutIn}, []string{"CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT"}, "whole document"},
+		{"the folder moved to a folder after", []string{folderOut, folderIn}, []string{"CONFLICT"}, "whole document"},
+		{"a new name created by another script", []string{folderOut, createNew}, []string{"CONFLICT"}, "whole document"},
+		{"a new queue created by another script", []string{createNewQ, folderOut}, []string{"CONFLICT"}, "whole document"},
+		{"a new name used after", []string{folderOut, useNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"a new name used before", []string{useNew, folderOut}, []string{"CONFLICT"}, "wrong order"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, res := runWith(t, withDocs, c.scripts...)
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Fatalf("findings = %v, want %v\n%s", got, c.want, flowFindings(res))
+			}
+			if c.why != "" && !strings.Contains(flowFindings(res), c.why) {
+				t.Fatalf("no finding says %q\n%s", c.why, flowFindings(res))
+			}
+		})
+	}
+
+	// A folder the project could not list, or holding what MOVE does not know,
+	// stays a statement not modelled.
+	failing := Options{FolderDocs: func(string, string) ([]FolderDoc, error) { return nil, fmt.Errorf("no such folder") }}
+	_, res = runWith(t, failing, folderOut)
+	if len(res.Unmodelled) != 1 || !strings.Contains(strings.Join(res.Unmodelled[0].Props, ""), "could not list the folder: no such folder") {
+		t.Fatalf("unmodelled = %+v, want the folder that could not be listed", res.Unmodelled)
+	}
+	strange := Options{FolderDocs: func(string, string) ([]FolderDoc, error) {
+		return []FolderDoc{{"page", "P"}, {"message definition", "D"}}, nil
+	}}
+	_, res = runWith(t, strange, folderOut)
+	if len(res.Unmodelled) != 1 || len(res.Touches) != 1 || !strings.Contains(strings.Join(res.Unmodelled[0].Props, ""), "D, a message definition, which MOVE does not know") {
+		t.Fatalf("touches = %+v, unmodelled = %+v, want the whole statement not modelled", res.Touches, res.Unmodelled)
+	}
+	empty := Options{FolderDocs: func(string, string) ([]FolderDoc, error) { return nil, nil }}
+	_, res = runWith(t, empty, folderOut)
+	if len(res.Unmodelled) != 0 || len(res.Touches) != 1 || res.Touches[0].Unit != "folder:M.F" {
+		t.Fatalf("touches = %+v, want only the folder for an empty folder", res.Touches)
+	}
+	// Analyze is AnalyzeWith with no options.
+	prog, errs := visitor.Build("mdl 1;\n" + folderOut)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	if got := Analyze([]string{"s1"}, []*ast.Program{prog}); len(got.Unmodelled) != 1 {
+		t.Fatalf("unmodelled = %+v, want the folder move not modelled", got.Unmodelled)
+	}
 }
 
 // TestPlanGuessedOperations covers an operation the planner has no model of:

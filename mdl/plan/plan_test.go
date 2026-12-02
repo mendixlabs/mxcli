@@ -15,6 +15,12 @@ import (
 // level of every finding, plus the whole Result.
 func run(t *testing.T, scripts ...string) ([]string, Result) {
 	t.Helper()
+	return runWith(t, Options{}, scripts...)
+}
+
+// runWith is run for a planner given options.
+func runWith(t *testing.T, opts Options, scripts ...string) ([]string, Result) {
+	t.Helper()
 	names := make([]string, len(scripts))
 	progs := make([]*ast.Program, len(scripts))
 	for i, s := range scripts {
@@ -25,7 +31,7 @@ func run(t *testing.T, scripts ...string) ([]string, Result) {
 		}
 		progs[i] = prog
 	}
-	res := Analyze(names, progs)
+	res := AnalyzeWith(names, progs, opts)
 	var lv []string
 	for _, f := range res.Findings {
 		lv = append(lv, f.Level)
