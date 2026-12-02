@@ -81,6 +81,8 @@ func newV2WriterForCommitTest(t *testing.T, unitID string, storedBSON []byte) (*
 		version:     MPRVersionV2,
 		contentsDir: contentsDir,
 	}
+	// Registered after the db's cleanup, so it runs first, and before TempDir's.
+	t.Cleanup(func() { _ = r.Close() })
 	return NewWriterWithReader(r), unitPath
 }
 
