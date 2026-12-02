@@ -926,9 +926,9 @@ func (e *Executor) Close() error {
 	e.catalogMu.Lock()
 	cat := e.catalog
 	e.catalog = nil
-	if cat != nil {
-		e.catalogGen++
-	}
+	// Bump even with no catalog: a first background build started while there
+	// was none still holds the generation it saw and must be discarded too.
+	e.catalogGen++
 	e.catalogMu.Unlock()
 	if cat != nil {
 		if err := cat.Close(); err != nil && closeErr == nil {
