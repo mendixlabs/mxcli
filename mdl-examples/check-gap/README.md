@@ -154,18 +154,18 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 | f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type | — now `check`: MDL130
 | f108 | `download file` of an object that is not a System.FileDocument | CE0480 | — now `check`: MDL130
 | f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 | — now `check -p`
-| f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint |
-| f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query |
-| f119 | an index on a calculated attribute | CE0083 |
+| f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint | — now `check -p`
+| f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query | — now `check -p`
+| f119 | an index on a calculated attribute | CE0083 | — now `check`: MDL131
 
 Check and exec disagree on four, which `check -p` passes and `exec` refuses:
 
 | fixture | mistake | exec |
 |---|---|---|
-| f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity |
-| f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type |
+| f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity | — now `check`: MDL131
+| f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type | — now `check`: MDL131
 | f120 | `change` of a list variable | validation errors | — now `check`: MDL130
-| f125 | a calculated attribute naming a microflow the script creates later | microflow not found |
+| f125 | a calculated attribute naming a microflow the script creates later | microflow not found | — now `check`: MDL131
 
 f125 is the natural order for a calculated attribute, whose microflow takes the entity: the entity
 must exist first, so the attribute has to be added afterwards with `alter entity … add attribute`.
@@ -175,3 +175,8 @@ Integer), f113 (a combo box on a Decimal), f115 (a menu item opening a page that
 f116 (a user task page for another entity), f124 (a Decimal assigned to an Integer attribute).
 Build clean, so no gap: f101 (a range rule on a String attribute), f102 (a regex rule on an Integer
 attribute), f123 (a page parameter that is a list).
+
+Measured with the fixes: a view entity column declared `String(100)` over a `String(10)` source attribute
+passes `check -p` and is CE6770 "View Entity is out of sync with the OQL Query." — not yet refused. OQL
+member names are case-sensitive (`i.name` for an attribute `Name` is CE0174), which the view entity check
+relies on.

@@ -1,0 +1,14 @@
+-- check-gap f99 f125 f119 (ako/mxcli#1258): calculated attributes exec refuses
+-- or MxBuild 11.16.1 rejects. A calculated attribute on a non-persistent entity
+-- and one naming a microflow the script creates only later are refused by exec;
+-- an index on a calculated attribute is CE0083 "Index cannot contain attribute
+-- 'N' of which the value is computed by a microflow." check reports MDL131.
+mdl 1;
+create module CaBad;
+create non-persistent entity CaBad.Draft ( N: Integer calculated );
+create persistent entity CaBad.Order ( Total: Integer calculated by CaBad.CalcTotal );
+create microflow CaBad.CalcTotal ($O: CaBad.Order) returns Integer as $R begin return 1; end;
+create persistent entity CaBad.Line ( X: Integer );
+create microflow CaBad.CalcLine ($L: CaBad.Line) returns Integer as $R begin return 1; end;
+alter entity CaBad.Line add attribute N: Integer calculated by CaBad.CalcLine;
+alter entity CaBad.Line add index (N);

@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **`check -p` types a view entity column over a script-declared or inherited source attribute** (ako/mxcli#1258). Such a column was left untyped, so `check -p` passed any declared type, and MxBuild 11.16.1 then failed the build with CE6770 "View Entity is out of sync with the OQL Query". The column must match its source attribute exactly: the same type, with no widening from Integer to Long, and for a String the same length. A view declaration that a later `create or modify` restates is judged only in its last form.
+- **`check` rejects calculated attribute, index, data grid constraint and view entity mistakes** (ako/mxcli#1258) — these passed `check -p`, and `exec` refused them or MxBuild 11.16.1 failed the build:
+  - A calculated attribute on a non-persistent entity: MDL131. `exec` already refused this.
+  - A calculation microflow that takes another entity, more than one parameter, or returns another type: MDL131. `exec` already refused this.
+  - A calculated attribute naming a microflow the script creates later: MDL131. `exec` already refused this. The message says to add the attribute after the microflow with `alter entity … add attribute`.
+  - An index on a calculated attribute (CE0083): MDL131.
+  - A data grid or list database constraint comparing an attribute with a literal of another type, such as `[Qty = 'abc']` (CE0161).
+  - A view entity whose OQL reads a member the source entity does not have (CE0174). Member names are case-sensitive in OQL.
+- **Example fixed:** `mdl-examples/bug-tests/security-524-autonumber-write-rights.mdl` named a calculation microflow before creating it, which `exec` refused; it now adds the attribute afterwards.
 - **`check` rejects microflow list, download and sort mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - `add` or `remove` of an object or list of another entity to or from a list (CE0117): MDL130. The item must be the list's entity or a specialization of it; a generalization is rejected too.
   - A `union`, `intersect` or `subtract` whose second list holds another entity (CE0024): MDL130, by the same rule.
