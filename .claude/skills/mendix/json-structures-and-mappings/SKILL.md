@@ -13,17 +13,17 @@ description: "Create and manage JSON structures, import mappings and export mapp
 | 33-110 | Key Concepts |
 | 111-122 | Export Mappings |
 | 123-188 | JSON Structures |
-| 189-235 | Message Definitions |
-| 236-401 | Import Mappings |
-| 402-499 | Export Mappings |
-| 500-517 | Starting a Mapping Below the Payload Root |
-| 518-601 | Microflow Actions |
-| 602-614 | Browse |
-| 615-662 | Export Workflow: PE → NPE → JSON |
-| 663-669 | Realistic Example: Countries REST API |
-| 670-693 | Placing Documents in Folders |
-| 694-709 | Documentation |
-| 710-724 | Common Mistakes |
+| 189-234 | Message Definitions |
+| 235-400 | Import Mappings |
+| 401-498 | Export Mappings |
+| 499-516 | Starting a Mapping Below the Payload Root |
+| 517-600 | Microflow Actions |
+| 601-613 | Browse |
+| 614-661 | Export Workflow: PE → NPE → JSON |
+| 662-668 | Realistic Example: Countries REST API |
+| 669-692 | Placing Documents in Folders |
+| 693-708 | Documentation |
+| 709-724 | Common Mistakes |
 
 <!-- /skill-index -->
 # JSON Structures, Import Mappings & Export Mappings
@@ -231,7 +231,6 @@ create import mapping Sales.IMM_Order with message definition Sales.OrderMessage
 The full vocabulary, the ALTER statements, inherited attributes and what mxcli
 deliberately does not guess:
 [reference/message-definitions.md](reference/message-definitions.md).
-
 
 ## Import Mappings
 
@@ -722,3 +721,4 @@ create or modify import mapping Sales.IMM_Order
 | `Param: parameter` with no `parameter Module.Entity` on the header | Declare the mapping's input object, or the build reports CE0279 |
 | `parameter` on an EXPORT mapping | Export mappings have no input object — their parameter is the root object |
 | Arrays in import with container entity | Import arrays map directly to item entity, no container |
+| A value's JSON type differs from the attribute's (MDL127) | Import converts any member into a String attribute and an integer into a Decimal; export a String attribute into any member and an Integer/Long into a decimal. Anything else: match the types or convert in a microflow (CE6099 / CE0227) |

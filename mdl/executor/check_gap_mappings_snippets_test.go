@@ -48,33 +48,31 @@ create export mapping MB.EM with json structure MB.J { MB.E { v = V } };
 `
 }
 
-// f75 f77: the value's JSON type and the attribute's type must match exactly —
-// CE5015 "The mapping does not align with the underlying schema anymore."
+// f75 f77, re-measured for ako/mxcli#2714 on 11.12.6: a value builds when its
+// JSON type and the attribute's align, or the mapping converts in a direction
+// mxbuild allows; otherwise CE6099 (import) or CE0227 (export).
 func TestMappingValueTypes(t *testing.T) {
 	rejected := []struct{ name, src string }{
 		{"import string to integer", importMappingSrc(`"three"`, "Integer")},
 		{"import string to long", importMappingSrc(`"x"`, "Long")},
 		{"import string to decimal", importMappingSrc(`"x"`, "Decimal")},
 		{"import string to boolean", importMappingSrc(`"yes"`, "Boolean")},
-		{"import integer to string", importMappingSrc(`5`, "String(20)")},
-		{"import integer to decimal", importMappingSrc(`5`, "Decimal")},
 		{"import decimal to integer", importMappingSrc(`5.5`, "Integer")},
 		{"import decimal to long", importMappingSrc(`5.5`, "Long")},
-		{"import decimal to string", importMappingSrc(`5.5`, "String(20)")},
-		{"import boolean to string", importMappingSrc(`true`, "String(20)")},
 		{"import boolean to integer", importMappingSrc(`true`, "Integer")},
 		{"export integer to string value", exportMappingSrc(`"x"`, "Integer")},
-		{"export string to integer value", exportMappingSrc(`5`, "String(20)")},
 		{"export decimal to integer value", exportMappingSrc(`5`, "Decimal")},
-		{"export integer to decimal value", exportMappingSrc(`5.5`, "Integer")},
 		{"export boolean to string value", exportMappingSrc(`"x"`, "Boolean")},
-		{"export string to boolean value", exportMappingSrc(`true`, "String(20)")},
 	}
 	for _, c := range rejected {
 		t.Run(c.name, func(t *testing.T) {
 			got := mbViolations(t, c.src, "MDL127")
-			if len(got) != 1 || !strings.Contains(got[0], "CE5015") {
-				t.Errorf("want one MDL127 naming CE5015, got %q", got)
+			code := "CE6099"
+			if strings.HasPrefix(c.name, "export") {
+				code = "CE0227"
+			}
+			if len(got) != 1 || !strings.Contains(got[0], code) {
+				t.Errorf("want one MDL127 naming %s, got %q", code, got)
 			}
 		})
 	}
@@ -92,6 +90,17 @@ func TestMappingValueTypes(t *testing.T) {
 		{"export string", exportMappingSrc(`"x"`, "String(20)")},
 		{"export enumeration", exportMappingSrc(`"Red"`, "enumeration(MB.Color)")},
 		{"export boolean", exportMappingSrc(`true`, "Boolean")},
+		// The conversions mxbuild allows once the writer stores the member's
+		// type for them (ako/mxcli#2714): into a String attribute and integer
+		// into Decimal on import; out of a String attribute, and Integer into
+		// a decimal, on export.
+		{"import integer to string", importMappingSrc(`5`, "String(20)")},
+		{"import integer to decimal", importMappingSrc(`5`, "Decimal")},
+		{"import decimal to string", importMappingSrc(`5.5`, "String(20)")},
+		{"import boolean to string", importMappingSrc(`true`, "String(20)")},
+		{"export string to integer value", exportMappingSrc(`5`, "String(20)")},
+		{"export integer to decimal value", exportMappingSrc(`5.5`, "Integer")},
+		{"export string to boolean value", exportMappingSrc(`true`, "String(20)")},
 	}
 	for _, c := range accepted {
 		t.Run(c.name, func(t *testing.T) {

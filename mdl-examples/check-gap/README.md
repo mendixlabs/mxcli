@@ -108,9 +108,9 @@ while `mx check` rejected the written project — the new backlog:
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE5015 the mapping does not align with the schema | — now `check`: MDL127
+| f75 | an import mapping putting a JSON string (`"three"`) into an Integer attribute | CE6099 the schema type is not compatible with the attribute (CE5015 before ako/mxcli#2714) | — now `check`: MDL127
 | f76 | an import mapping naming an attribute the entity does not have | CE1613 | — now `check`: MDL127
-| f77 | an export mapping putting an Integer attribute into a JSON string value | CE5015 | — now `check`: MDL127
+| f77 | an export mapping putting an Integer attribute into a JSON string value | CE0227 (CE5015 before ako/mxcli#2714) | — now `check`: MDL127
 | f78 | `import from mapping` fed an object instead of a String or file document | CE0239 | — now `check`: MDL128
 | f80 | a published REST service path starting with `/` | CE3471 | — now `check`: MDL129
 | f81 | a published REST operation path `{id}` with no `$id` microflow parameter | CE1613 | — now `check -p`

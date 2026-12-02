@@ -1,7 +1,8 @@
--- check-gap f75 f76 f77 (ako/mxcli#1258): mapping values MxBuild 11.16.1
--- rejects. A JSON string into an Integer attribute, and an Integer attribute
--- into a JSON string, are CE5015 (the two types must match exactly); a value
--- naming an attribute the entity does not have is CE1613. check reports MDL127.
+-- check-gap f75 f76 f77 (ako/mxcli#1258): mapping values MxBuild rejects. A
+-- JSON string into an Integer attribute is CE6099, and an Integer attribute
+-- into a JSON string CE0227 (re-measured on 11.12.6 for ako/mxcli#2714); a
+-- value naming an attribute the entity does not have is CE1613. check reports
+-- MDL127.
 mdl 1;
 create module MvBad;
 create json structure MvBad.J sample '{"age": "three", "name": "x"}';

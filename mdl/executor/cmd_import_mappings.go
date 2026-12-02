@@ -854,7 +854,7 @@ func buildImportMappingElementModel(moduleName string, def *ast.ImportMappingEle
 		// Value mapping — bind to attribute
 		elem.Kind = "Value"
 		elem.TypeName = "ImportMappings$ValueMappingElement"
-		elem.DataType = resolveAttributeType(parentEntity, def.Attribute, b)
+		elem.DataType = mappingValueDataType(jsElem, parentEntity, def.Attribute, b)
 		elem.IsKey = def.IsKey
 		// The value may pass through a microflow on its way to the attribute
 		// (#266). The stored element carries only the microflow — its input is
@@ -1054,6 +1054,57 @@ func (i *jsonSchemaIndex) memberNames(parentPath string) []string {
 		out = append(out, raw)
 	}
 	return out
+}
+
+// mappingValueDataType is the type a value mapping element stores. mxbuild
+// compares it twice: with the schema member's type (CE5015 when they do not
+// align) and with the bound attribute's (CE6099 on import, CE0227 on export).
+// The attribute's type was always stored, so every pairing that converts — a
+// JSON integer into a String attribute, a decimal into a String — failed the
+// first comparison (ako/mxcli#2714). Measured on 11.12.6 over every member ×
+// attribute pairing, import and export:
+//
+//   - where the member's type takes the attribute's as it is (an integer into
+//     Integer or Long, a string into String, Enumeration or DateTime, …), the
+//     attribute's type is stored, as before; a String member bound to a
+//     DateTime attribute needs it, the member's type there is CE6099/CE0227;
+//   - otherwise the member's type is stored, and the conversions mxbuild
+//     allows build: anything into a String attribute, and an integer into a
+//     Decimal on import; a String attribute into any member, and an Integer
+//     or Long into a decimal on export (mappingValueAccepted).
+//
+// The attribute's type is also the fallback when the member's type is not
+// known: no structure, or a member whose sample was null.
+func mappingValueDataType(member *types.JsonElement, entityQN, attrName string, b backend.DomainModelBackend) string {
+	attr := resolveAttributeType(entityQN, attrName, b)
+	if member == nil {
+		return attr
+	}
+	switch member.PrimitiveType {
+	case "String", "Integer", "Decimal", "Boolean", "DateTime":
+	default:
+		return attr
+	}
+	if mappingTypesAlign(member.PrimitiveType, attr) {
+		return attr
+	}
+	return member.PrimitiveType
+}
+
+// mappingTypesAlign reports whether a value element of the attribute's type
+// aligns with a schema member of type member — the pairings that store the
+// attribute's type.
+func mappingTypesAlign(member, attr string) bool {
+	if member == attr {
+		return true
+	}
+	switch member {
+	case "Integer":
+		return attr == "Long" || attr == "AutoNumber"
+	case "String":
+		return attr == "Enumeration" || attr == "DateTime"
+	}
+	return false
 }
 
 // resolveAttributeType looks up the data type of an entity attribute from the project.
