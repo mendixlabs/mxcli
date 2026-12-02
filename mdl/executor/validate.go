@@ -1304,6 +1304,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("view entity '%s':\n  - %s",
 				s.Name.String(), strings.Join(srcErrors, "\n  - "))
 		}
+		// An attribute of a source the query names but the entity does not have
+		// (check-gap f117).
+		if attrErrors := viewSourceAttributeErrors(ctx, s.Query.RawQuery, sc); len(attrErrors) > 0 {
+			return mdlerrors.NewValidationf("view entity '%s':\n  - %s",
+				s.Name.String(), strings.Join(attrErrors, "\n  - "))
+		}
 		// An `<alias>.ID` column names an association, and the name has to be
 		// free in the module — reported here because the fix is a rename, and a
 		// rename is cheapest before the name spreads (FINDINGS §1).
