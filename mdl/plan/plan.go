@@ -279,6 +279,10 @@ func touches(script string, idx int, s ast.Statement) []touch {
 			t.Props = sortedProps(st.Properties)
 		}
 		return []touch{t}
+	case *ast.MoveStmt:
+		if out := moveTouches(base, st); out != nil {
+			return out
+		}
 	case *ast.CreateEntityStmt:
 		op := "create"
 		if st.CreateOrModify {
@@ -370,6 +374,27 @@ func touches(script string, idx int, s ast.Statement) []touch {
 	kind = strings.TrimSuffix(strings.TrimSuffix(kind, "StmtV3"), "Stmt")
 	base.Unit = strings.ToLower(kind) + ":" + q.String()
 	base.Op = op
+	return []touch{base}
+}
+
+// moveTouches reads a MOVE of one document into another module: the document
+// is then known by another name, so an alter or a drop of the old name that
+// is applied after it fails ("not found"). A move within a module (to a folder,
+// or to the module it is already in) keeps the name and composes with those, so
+// it stays with the generic path (nil). An entity lives in its domain model and
+// an ALTER ENTITY is keyed by the entity, so the move touches both.
+func moveTouches(base touch, st *ast.MoveStmt) []touch {
+	if st.TargetModule == "" || strings.EqualFold(st.TargetModule, st.Name.Module) {
+		return nil
+	}
+	base.Op, base.Props = "move", []string{strings.ToLower(st.TargetModule)}
+	if st.DocumentType == ast.DocumentTypeEntity {
+		dm := base
+		dm.Unit, dm.Elem = "domainmodel:"+st.Name.Module, "entity:"+st.Name.Name
+		base.Unit = "entity:" + st.Name.String()
+		return []touch{dm, base}
+	}
+	base.Unit = strings.ToLower(strings.ReplaceAll(string(st.DocumentType), " ", "")) + ":" + st.Name.String()
 	return []touch{base}
 }
 
@@ -568,6 +593,13 @@ func compare(a, b touch) *finding {
 		case isAccess(b) && wholeDoc(a):
 			return nil
 		}
+		return nil
+	}
+	// A move into another module frees the old name: a create or replace of it,
+	// before or after the move, composes.
+	movedOut := func(t touch) bool { return t.Op == "move" && len(t.Props) == 1 }
+	makes := func(t touch) bool { return t.Op == "create" || (t.Op == "replace" && !t.Guess) }
+	if (movedOut(a) && makes(b)) || (movedOut(b) && makes(a)) {
 		return nil
 	}
 	isDM := strings.HasPrefix(a.Unit, "domainmodel:")

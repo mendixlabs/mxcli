@@ -83,11 +83,12 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 		{"move: one page moved twice", []string{movePage, movePage2}, []string{"CONFLICT"}, "whole document"},
 		{"move: different pages", []string{movePage, moveOther}, nil, ""},
 		{"move: one folder moved twice", []string{moveFolder, moveFolder2}, []string{"CONFLICT"}, "whole document"},
-		// SUSPECT: a move is keyed by ":M.P" (the statement has no document-type
-		// word in its name), so it never meets an alter or a drop of the page.
-		{"SUSPECT move: a page moved and altered by another script", []string{movePage, alterPage}, nil, ""},
-		{"SUSPECT move: a page moved and dropped by another script", []string{movePage, dropPage}, nil, ""},
-		// A fragment lives as long as the process that defined it. Run as separate
+		// A move within the module (to a folder) keeps the document's name, so it
+		// composes with an alter or a drop of it. It stays keyed by the bare name
+		// (the statement carries no document-type word), which is why two moves of
+		// one name collide above.
+		{"move: a page moved to a folder and altered by another script", []string{movePage, alterPage}, nil, ""},
+		{"move: a page moved to a folder and dropped by another script", []string{movePage, dropPage}, nil, ""}, // A fragment lives as long as the process that defined it. Run as separate
 		// `exec` processes two scripts defining one of the same name compose, but in
 		// a batch (one process) the second fails with "fragment already exists" and
 		// the whole batch is rolled back, so reporting a conflict is right where the
@@ -105,6 +106,77 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 		{"bulk layout: different filters", []string{layoutWhereA, layoutWhereOther}, nil, ""},
 		{"message definition: one definition altered twice", []string{msgDropX, msgDropY}, []string{"CONFLICT"}, ""},
 		{"message definition: different definitions", []string{msgDropX, msgOtherDrop}, nil, ""},
+	})
+}
+
+// TestPlanMoveToAnotherModule covers a MOVE into another module: the document
+// is known by another name afterwards, so an alter or a drop of the old name
+// applied after it fails ("not found"), and it collides with anything else that
+// touches the document. A move to a folder or to the module the document is
+// already in keeps its name and composes.
+func TestPlanMoveToAnotherModule(t *testing.T) {
+	const (
+		moveOut        = `move page M.P to Other;`
+		moveOutFolder  = `move page M.P to folder 'F' in Other;`
+		moveSameModule = `move page M.P to M;`
+		moveSameFolder = `move page M.P to folder 'F' in m;`
+		moveOutOther   = `move page M.Q to Other;`
+		moveFolder     = `move page M.P to folder 'F1';`
+		moveMicroflow  = `move microflow M.P to Other;`
+		moveSnippet    = `move snippet M.P to Other;`
+		moveJava       = `move java action M.A to Other;`
+		alterPage      = `alter page M.P { set (Class: 'x') on w1; };`
+		alterSnippet   = `alter snippet M.P { set (Class: 'x') on w1; };`
+		dropPage       = `drop page M.P;`
+		dropMicroflow  = `drop microflow M.P;`
+		dropJava       = `drop java action M.A;`
+		createPage     = `create page M.P (title: 't', layout: 'A.B') { };`
+		createPageMod  = `create or replace page M.P (title: 't', layout: 'A.B') { };`
+		moveEntity     = `move entity M.E to Other;`
+		moveEntityF    = `move entity M.F to Other;`
+		alterEntity    = `alter entity M.E add attribute X: String(10);`
+		dropEntity     = `drop entity M.E;`
+		createEntity   = `create persistent entity M.E ("X": String(10));`
+		createEntityF  = `create persistent entity M.F ("X": String(10));`
+	)
+	_, res := run(t, moveOut)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "move" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "other" || res.Touches[0].Guess {
+		t.Fatalf("touches = %+v, want one move of page:M.P into other", res.Touches)
+	}
+	_, res = run(t, moveEntity)
+	if len(res.Touches) != 2 || res.Touches[0].Unit != "domainmodel:M" || res.Touches[0].Elem != "entity:E" || res.Touches[1].Unit != "entity:M.E" {
+		t.Fatalf("touches = %+v, want the move of an entity in its domain model and in entity:M.E", res.Touches)
+	}
+	_, res = run(t, moveJava)
+	if len(res.Touches) != 1 || res.Touches[0].Unit != "javaaction:M.A" {
+		t.Fatalf("touches = %+v, want a move of javaaction:M.A (the document type without its space)", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"into another module, then altered", []string{moveOut, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"altered, then moved into another module", []string{alterPage, moveOut}, []string{"CONFLICT"}, "whole document"},
+		{"into another module, then dropped", []string{moveOut, dropPage}, []string{"CONFLICT"}, "whole document"},
+		{"dropped, then moved into another module", []string{dropPage, moveOut}, []string{"CONFLICT", "CONFLICT"}, "whole document"},
+		{"into a folder of another module, then altered", []string{moveOutFolder, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"into another module, then the old name created again", []string{moveOut, createPage}, []string{"CONFLICT"}, "wrong order"},
+		{"the old name created, then moved into another module", []string{createPage, moveOut}, []string{"DEPENDS"}, "created by s1"},
+		{"into another module, then the old name replaced", []string{moveOut, createPageMod}, nil, ""},
+		{"the old name replaced, then moved into another module", []string{createPageMod, moveOut}, nil, ""},
+		{"moved into another module twice", []string{moveOut, moveOutFolder}, []string{"CONFLICT"}, "whole document"},
+		{"to the module it is already in, then altered", []string{moveSameModule, alterPage}, nil, ""},
+		{"to a folder of the module it is already in, then dropped", []string{moveSameFolder, dropPage}, nil, ""},
+		{"to a folder, then altered", []string{moveFolder, alterPage}, nil, ""},
+		{"another page moved into another module", []string{moveOutOther, alterPage}, nil, ""},
+		{"a microflow of the same name moved, a page altered", []string{moveMicroflow, alterPage}, nil, ""},
+		{"a snippet of the same name moved, a page dropped", []string{moveSnippet, dropPage}, nil, ""},
+		{"a snippet of the same name moved, a snippet altered", []string{moveSnippet, alterSnippet}, []string{"CONFLICT"}, "whole document"},
+		{"a microflow moved, then dropped", []string{moveMicroflow, dropMicroflow}, []string{"CONFLICT"}, "whole document"},
+		{"a java action moved, then dropped", []string{moveJava, dropJava}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, then altered", []string{moveEntity, alterEntity}, []string{"CONFLICT"}, "whole document"},
+		{"an entity altered, then moved", []string{alterEntity, moveEntity}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, then dropped", []string{moveEntity, dropEntity}, []string{"CONFLICT"}, "same element"},
+		{"an entity moved, then the old name created again", []string{moveEntity, createEntity}, []string{"CONFLICT"}, "wrong order"},
+		{"an entity moved, another one created", []string{moveEntity, createEntityF}, nil, ""},
+		{"an entity moved, another one moved", []string{moveEntity, moveEntityF}, nil, ""},
 	})
 }
 
