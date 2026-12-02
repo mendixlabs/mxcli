@@ -11,6 +11,7 @@ import (
 	"github.com/mendixlabs/mxcli/cmd/mxcli/docker"
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/executor"
+	"github.com/mendixlabs/mxcli/mdl/plan"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	mmpr "github.com/mendixlabs/mxcli/modelsdk/mpr"
 	"github.com/spf13/cobra"
@@ -22,6 +23,9 @@ import (
 // batch is all or nothing, like one script: if a script is refused by its
 // pre-flight or a statement fails, every script already applied in this run is
 // rolled back.
+//
+// Before anything is written the scripts are put through the conflict planner
+// (mxcli plan); a predicted conflict refuses the batch (--no-plan skips it).
 //
 // Each script's pre-flight runs right before that script is applied, so a
 // script may use what an earlier one in the batch created (the order is the
@@ -75,6 +79,25 @@ func runExecBatch(cmd *cobra.Command, files []string) {
 		}
 	}
 
+	// Predict, from the scripts alone, where they collide, before anything is
+	// written: a conflict (the same property set twice, a script that uses what
+	// an earlier one drops, a dependency applied after its user) is refused here
+	// rather than discovered half-way. --no-plan skips it.
+	if noPlan, _ := cmd.Flags().GetBool("no-plan"); !noPlan && writes {
+		res, err := plan.AnalyzeFiles(files)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not plan the scripts (%v); continuing without the conflict prediction\n", err)
+		} else {
+			if len(res.Findings) > 0 || len(res.Unmodelled) > 0 {
+				res.WriteFindings(os.Stderr)
+			}
+			if res.Conflicts() > 0 {
+				fmt.Fprintf(os.Stderr, "\nRefusing to execute: %d conflict(s) between the scripts above. Nothing was written.\n"+
+					"  Resolve them (one script, or another order), or re-run with --no-plan to apply the scripts anyway.\n", res.Conflicts())
+				os.Exit(1)
+			}
+		}
+	}
 	// One lock for the whole batch, held until the last deferred write landed.
 	if writes {
 		release, code := acquireProjectWriteLock(projectPath, fmt.Sprintf("exec batch of %d scripts", len(files)), os.Stderr)

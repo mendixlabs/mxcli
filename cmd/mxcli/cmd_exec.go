@@ -27,6 +27,12 @@ connection and one journal, and the whole batch lands or is rolled back. Each
 script's checks run right before it is applied, so a script can use what an
 earlier one in the batch created.
 
+Before anything is written the scripts are also put through the conflict planner
+(mxcli plan): if it predicts a conflict between them (the same property of the
+same element set twice, a script that uses what an earlier one drops, a script
+that needs a document a later one creates) the batch is refused and nothing is
+written. --no-plan applies them anyway.
+
 Before anything is written, the script is put through the same semantic checks
 as "mxcli check". If any of them reports an error, nothing is executed.
 Warnings are printed and do not
@@ -261,6 +267,8 @@ func rolledBackSummary(stoppedAt int) string {
 }
 
 func init() {
+	execCmd.Flags().Bool("no-plan", false,
+		"With several files: skip the prediction of conflicts between the scripts (mxcli plan) that runs before anything is written")
 	execCmd.Flags().Bool("no-check", false,
 		"Skip the pre-flight semantic checks and apply the script even if mxcli check would report errors")
 	execCmd.Flags().Bool("verbose", false,

@@ -228,6 +228,63 @@ func TestExecBatchIsAllOrNothing(t *testing.T) {
 	}
 }
 
+// Two scripts that each recreate the same entity set the same properties twice:
+// the plan refuses them before anything is written.
+const (
+	batchConflict1 = "create or modify persistent entity MyFirstModule.Repro_BatchC (Name: String(50));"
+	batchConflict2 = "create or modify persistent entity MyFirstModule.Repro_BatchC (Code: Integer);"
+)
+
+func TestExecBatchRefusesConflictingScripts(t *testing.T) {
+	c1 := batchScript(t, "c1.mdl", batchConflict1)
+	c2 := batchScript(t, "c2.mdl", batchConflict2)
+	mpr := batchProject(t)
+	base := takeBatchSnapshot(t, mpr)
+
+	out, code := execFiles(t, mpr, nil, c1, c2)
+	if code == 0 {
+		t.Fatalf("conflicting scripts were accepted\n%s", out)
+	}
+	if !strings.Contains(out, "Refusing to execute") || !strings.Contains(out, "Nothing was written") {
+		t.Errorf("output does not say the batch was refused:\n%s", out)
+	}
+	if !strings.Contains(out, "Repro_BatchC") {
+		t.Errorf("output does not cite the conflicting element:\n%s", out)
+	}
+	if got := changesSince(t, base, mpr); len(got) != 0 {
+		t.Errorf("a refused batch wrote:\n  %s", strings.Join(got, "\n  "))
+	}
+}
+
+// --no-plan turns the refusal off: both scripts run and the last one wins.
+func TestExecBatchNoPlanAppliesConflictingScripts(t *testing.T) {
+	c1 := batchScript(t, "c1.mdl", batchConflict1)
+	c2 := batchScript(t, "c2.mdl", batchConflict2)
+	mpr := batchProject(t)
+	base := takeBatchSnapshot(t, mpr)
+
+	out, code := execFiles(t, mpr, []string{"--no-plan"}, c1, c2)
+	if code != 0 {
+		t.Fatalf("--no-plan exec: exit %d\n%s", code, out)
+	}
+	if strings.Contains(out, "Refusing to execute") {
+		t.Errorf("--no-plan still refused:\n%s", out)
+	}
+	if !hasEntity(entityListing(t, mpr), "Repro_BatchC") {
+		t.Errorf("the entity was not written")
+	}
+	if got := changesSince(t, base, mpr); len(got) == 0 {
+		t.Errorf("no unit changed")
+	}
+	desc, code := runBatchCLI(t, "-p", mpr, "-c", "describe entity MyFirstModule.Repro_BatchC;")
+	if code != 0 {
+		t.Fatalf("describe: exit %d\n%s", code, desc)
+	}
+	if !strings.Contains(desc, "Code") || strings.Contains(desc, "Name:") {
+		t.Errorf("the last script should win (Code, not Name):\n%s", desc)
+	}
+}
+
 // --continue-on-error: a bad statement in the middle of a script is reported and
 // the statements around it, and the other scripts, still apply.
 func TestExecBatchContinueOnError(t *testing.T) {
