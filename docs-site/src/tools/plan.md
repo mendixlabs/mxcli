@@ -55,6 +55,7 @@ $ mxcli plan a.mdl c.mdl
 |--------|--------|
 | `--findings-only` | Print only the findings, not what each script touches. |
 | `--strict` | Exit 3 when a statement type is not modelled by the planner. |
+| `--use-project` | Read the project given by `-p` (read-only, no lock) to learn which documents a folder moved into another module holds. Without it `plan` never opens a project. |
 
 | Exit status | Meaning |
 |-------------|---------|
@@ -64,7 +65,10 @@ $ mxcli plan a.mdl c.mdl
 | 3 | With `--strict`: no conflict, but a statement was not modelled. |
 
 Statements of a type the planner does not model are listed after the findings
-and are treated as touching the whole module.
+and are treated as touching the whole module. `move folder M.F to Other` (a folder
+into another module, with everything in it) is one of them, because the scripts do
+not say what the folder holds; with `--use-project` it is planned as one move per
+document the folder holds in the project now.
 
 ## Limits
 
@@ -81,3 +85,18 @@ and are treated as touching the whole module.
 - Page `insert`, `move`, `wrap` and layout changes, workflow outcomes and paths,
   navigation and menus, security, and domain model associations have no test
   coverage yet.
+- A move of a document into another module is planned as a move of the old name
+  and the creation of the new one. A drop of the new name by a later script is
+  reported although it works, like any create followed by a drop in another script.
+- A move to a folder composes with alters and rewrites of the document, and
+  `create or replace` keeps the folder; a `create or replace ... folder 'X'` that
+  names a folder as well is not compared with a move.
+- Associations that cross modules when an entity is moved are not modelled.
+- `--use-project` knows the folder as the project has it now: documents that an
+  earlier script puts in the folder, or takes out of it, are not seen. A folder
+  holding a document type that `move` does not accept stays not modelled.
+- Widget nesting is known only from what the scripts write out (a `create page`,
+  or the body of an insert, replace, wrap or move into). Dropping a container
+  that is not shown to hold a list view in any script of the batch does not collide
+  with a change of that list view; the page as the project has it is not read.
+

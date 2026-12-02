@@ -109,3 +109,84 @@ func TestPlanCommandExitCodes(t *testing.T) {
 		}
 	})
 }
+
+// TestPlanCommandUseProject covers `plan --use-project`: with the project the
+// planner knows what a folder moved into another module holds; without it the
+// statement is not modelled, and the project is never opened unless asked for.
+func TestPlanCommandUseProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("spawns mxcli")
+	}
+	project, err := filepath.Abs(filepath.Join("..", "..", "testdata", "pedapp", "PedApp.mpr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(project); err != nil {
+		t.Skip("fixture project not available:", err)
+	}
+	const (
+		moveFolder  = `move folder Administration."User Management/User" to Other;`
+		moveMissing = `move folder Administration."No Such Folder" to Other;`
+		alterFlow   = `alter microflow Administration.ManageMyAccount { insert after $x { log info 'a'; } };`
+		dropFlow    = `drop microflow Administration.ShowMyPasswordForm;`
+		moveToF     = `move folder Administration."User Management/User" to folder 'X';`
+		entA        = `create persistent entity MyModule.Customer ("Name": String(10));`
+	)
+	t.Run("without the project the folder move is not modelled", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveFolder, alterFlow)
+		res := runMainStreams(t, dir, append([]string{"plan", "--strict", "-p", project}, paths...)...)
+		if res.exitCode != 3 || !strings.Contains(res.stdout, "not modelled: 1 statement(s)") || !strings.Contains(res.stdout, "--use-project") {
+			t.Fatalf("exit = %d, want 3 and the statement listed as not modelled\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+	t.Run("with the project the documents of the folder are moved", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveFolder, alterFlow)
+		res := runMainStreams(t, dir, append([]string{"plan", "--use-project", "-p", project}, paths...)...)
+		if res.exitCode != 1 {
+			t.Fatalf("exit = %d, want 1\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+		for _, w := range []string{"move microflow:Administration.ManageMyAccount", "create microflow:Other.ManageMyAccount", "move folder:Administration.User Management/User", "CONFLICT"} {
+			if !strings.Contains(res.stdout, w) {
+				t.Errorf("stdout lacks %q:\n%s", w, res.stdout)
+			}
+		}
+		if strings.Contains(res.stdout, "not modelled") || strings.Contains(res.stdout, "Account_Edit") {
+			t.Errorf("stdout names a document outside the folder or says it is not modelled:\n%s", res.stdout)
+		}
+	})
+	t.Run("a document of the folder dropped by another script", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveFolder, dropFlow)
+		res := runMainStreams(t, dir, append([]string{"plan", "--use-project", "-p", project}, paths...)...)
+		if res.exitCode != 1 {
+			t.Fatalf("exit = %d, want 1 (ShowMyPasswordForm is in the folder)\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+	t.Run("a folder moved within its module needs no project", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveToF, entA)
+		res := runMainStreams(t, dir, append([]string{"plan", "--strict"}, paths...)...)
+		if res.exitCode != 0 || strings.Contains(res.stdout, "not modelled") {
+			t.Fatalf("exit = %d, want 0 and nothing not modelled\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+	t.Run("a folder the project does not have stays not modelled", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveMissing, entA)
+		res := runMainStreams(t, dir, append([]string{"plan", "--strict", "--use-project", "-p", project}, paths...)...)
+		if res.exitCode != 3 || !strings.Contains(res.stdout, "could not list the folder") {
+			t.Fatalf("exit = %d, want 3 and the folder that could not be listed\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+	t.Run("--use-project without a project exits 2", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveFolder, alterFlow)
+		res := runMainStreams(t, dir, append([]string{"plan", "--use-project"}, paths...)...)
+		if res.exitCode != 2 || !strings.Contains(res.stderr, "needs a project") {
+			t.Fatalf("exit = %d, want 2 and the usage error\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+	t.Run("a project that cannot be opened exits 2", func(t *testing.T) {
+		dir, paths := writePlanScripts(t, moveFolder, alterFlow)
+		res := runMainStreams(t, dir, append([]string{"plan", "--use-project", "-p", filepath.Join(dir, "missing.mpr")}, paths...)...)
+		if res.exitCode != 2 || !strings.Contains(res.stderr, "open ") {
+			t.Fatalf("exit = %d, want 2 and the open error\nstdout:\n%s\nstderr:\n%s", res.exitCode, res.stdout, res.stderr)
+		}
+	})
+}

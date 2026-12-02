@@ -10,35 +10,38 @@ import (
 // or name@n when several match.
 func TestPlanAlterWorkflow(t *testing.T) {
 	const (
-		insOutcomeT1   = `alter workflow M.WF { insert into T1 { outcomes 'Rejected' { } } };`
-		insOutcomeT1c  = `alter workflow M.WF { insert into T1 { outcomes 'Escalated' { } } };`
-		insOutcomeT2   = `alter workflow M.WF { insert into T2 { outcomes 'Rejected' { } } };`
-		dropOutcomeT1  = `alter workflow M.WF { drop T1 outcome 'Rejected'; };`
-		dropOutcomeT1c = `alter workflow M.WF { drop T1 outcome 'Escalated'; };`
-		insPathS1      = `alter workflow M.WF { insert into S1 { path { } } };`
-		dropPathS1     = `alter workflow M.WF { drop S1 path 2; };`
-		insDecision    = `alter workflow M.WF { insert into D1 { outcomes 'M.Status.Urgent' -> { } } };`
-		insDecisionB   = `alter workflow M.WF { insert into D1 { outcomes 'M.Status.Normal' -> { } } };`
-		dropT1         = `alter workflow M.WF { drop T1; };`
-		dropS1         = `alter workflow M.WF { drop S1; };`
-		replT1         = `alter workflow M.WF { replace T1 with { call microflow M.F as c1 caption 'x'; } };`
-		replT1b        = `alter workflow M.WF { replace T1 with { call microflow M.G as c1 caption 'x'; } };`
-		setPageT1      = `alter workflow M.WF { set (Page: M.PageA) on T1; };`
-		setPageT1b     = `alter workflow M.WF { set (Page: M.PageB) on T1; };`
-		setDescT1      = `alter workflow M.WF { set (Description: 'd') on T1; };`
-		setPageT2      = `alter workflow M.WF { set (Page: M.PageB) on T2; };`
-		setPageT1At2   = `alter workflow M.WF { set (Page: M.PageB) on T1@2; };`
-		setDisplayA    = `alter workflow M.WF { set (Display: 'a'); };`
-		setDisplayB    = `alter workflow M.WF { set (Display: 'b'); };`
-		setDueDate     = `alter workflow M.WF { set (DueDate: addDays([%CurrentDateTime%], 7)); };`
-		insAfterT1     = `alter workflow M.WF { insert after T1 { call microflow M.F as c1 caption 'x'; } };`
-		insAfterT1b    = `alter workflow M.WF { insert after T1 { call microflow M.G as c2 caption 'y'; } };`
-		insBeforeT1    = `alter workflow M.WF { insert before T1 { call microflow M.G as c2 caption 'y'; } };`
-		insAfterT1At2  = `alter workflow M.WF { insert after T1@2 { call microflow M.G as c2 caption 'y'; } };`
-		boundaryT1     = `alter workflow M.WF { insert into T1 { boundary event non interrupting timer addDays([%CurrentDateTime%], 1) { } } };`
-		otherWf        = `alter workflow M.Other { drop T1; };`
-		wfCreate       = "create workflow M.WF\n  parameter $WorkflowContext: M.Entity\nbegin\n  user task T1 'x' outcomes 'Done' { };\nend workflow;"
-		wfDrop         = `drop workflow M.WF;`
+		insOutcomeT1     = `alter workflow M.WF { insert into T1 { outcomes 'Rejected' { } } };`
+		insOutcomeT1c    = `alter workflow M.WF { insert into T1 { outcomes 'Escalated' { } } };`
+		insOutcomeT2     = `alter workflow M.WF { insert into T2 { outcomes 'Rejected' { } } };`
+		dropOutcomeT1    = `alter workflow M.WF { drop T1 outcome 'Rejected'; };`
+		dropOutcomeT1c   = `alter workflow M.WF { drop T1 outcome 'Escalated'; };`
+		insPathS1        = `alter workflow M.WF { insert into S1 { path { } } };`
+		dropPathS1       = `alter workflow M.WF { drop S1 path 2; };`
+		insDecision      = `alter workflow M.WF { insert into D1 { outcomes 'M.Status.Urgent' -> { } } };`
+		insDecisionB     = `alter workflow M.WF { insert into D1 { outcomes 'M.Status.Normal' -> { } } };`
+		dropT1           = `alter workflow M.WF { drop T1; };`
+		dropT2           = `alter workflow M.WF { drop T2; };`
+		dropT1At2        = `alter workflow M.WF { drop T1@2; };`
+		dropOutcomeT1At2 = `alter workflow M.WF { drop T1@2 outcome 'Rejected'; };`
+		dropS1           = `alter workflow M.WF { drop S1; };`
+		replT1           = `alter workflow M.WF { replace T1 with { call microflow M.F as c1 caption 'x'; } };`
+		replT1b          = `alter workflow M.WF { replace T1 with { call microflow M.G as c1 caption 'x'; } };`
+		setPageT1        = `alter workflow M.WF { set (Page: M.PageA) on T1; };`
+		setPageT1b       = `alter workflow M.WF { set (Page: M.PageB) on T1; };`
+		setDescT1        = `alter workflow M.WF { set (Description: 'd') on T1; };`
+		setPageT2        = `alter workflow M.WF { set (Page: M.PageB) on T2; };`
+		setPageT1At2     = `alter workflow M.WF { set (Page: M.PageB) on T1@2; };`
+		setDisplayA      = `alter workflow M.WF { set (Display: 'a'); };`
+		setDisplayB      = `alter workflow M.WF { set (Display: 'b'); };`
+		setDueDate       = `alter workflow M.WF { set (DueDate: addDays([%CurrentDateTime%], 7)); };`
+		insAfterT1       = `alter workflow M.WF { insert after T1 { call microflow M.F as c1 caption 'x'; } };`
+		insAfterT1b      = `alter workflow M.WF { insert after T1 { call microflow M.G as c2 caption 'y'; } };`
+		insBeforeT1      = `alter workflow M.WF { insert before T1 { call microflow M.G as c2 caption 'y'; } };`
+		insAfterT1At2    = `alter workflow M.WF { insert after T1@2 { call microflow M.G as c2 caption 'y'; } };`
+		boundaryT1       = `alter workflow M.WF { insert into T1 { boundary event non interrupting timer addDays([%CurrentDateTime%], 1) { } } };`
+		otherWf          = `alter workflow M.Other { drop T1; };`
+		wfCreate         = "create workflow M.WF\n  parameter $WorkflowContext: M.Entity\nbegin\n  user task T1 'x' outcomes 'Done' { };\nend workflow;"
+		wfDrop           = `drop workflow M.WF;`
 	)
 	runPlanCases(t, []planCase{
 		// outcomes (an insert anchors on the task and the outcome name)
@@ -48,11 +51,17 @@ func TestPlanAlterWorkflow(t *testing.T) {
 		{"workflow: insert and drop of one outcome", []string{insOutcomeT1, dropOutcomeT1}, nil, ""},
 		{"workflow: drop of different outcomes", []string{dropOutcomeT1, dropOutcomeT1c}, nil, ""},
 		{"workflow: drop the task the other adds an outcome to", []string{insOutcomeT1, dropT1}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
-		// SUSPECT, current behaviour: the outcome is the element "act:T1/outcome:Rejected", which
-		// neither equals "act:T1" nor appears in an anchor, so dropping a task and one of
-		// its outcomes is not reported (an insert of an outcome is, through its anchor).
-		{"workflow: SUSPECT drop an outcome of a task the other drops is not reported", []string{dropOutcomeT1, dropT1}, nil, ""},
-		// decisions: an outcome with a value
+		// the outcome is the element "act:T1/outcome:Rejected", owned by the task
+		{"workflow: drop an outcome of a task the other drops", []string{dropOutcomeT1, dropT1}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"workflow: drop a task and then one of its outcomes", []string{dropT1, dropOutcomeT1}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"workflow: drop an outcome of a task the other replaces", []string{replT1, dropOutcomeT1}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"workflow: drop a path of a split the other drops", []string{dropS1, dropPathS1}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"workflow: drop an outcome of one task and another task", []string{dropOutcomeT1, dropT2}, nil, ""},
+		{"workflow: drop an outcome of a task and the same task at another position", []string{dropOutcomeT1, dropT1At2}, nil, ""},
+		{"workflow: drop an outcome of a task at one position and that task", []string{dropOutcomeT1At2, dropT1At2}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"workflow: drop an outcome and set a property of its task", []string{dropOutcomeT1, setPageT1}, nil, ""},
+		{"workflow: set a property of a task and drop one of its outcomes", []string{setPageT1, dropOutcomeT1}, nil, ""},
+		{"workflow: drop an outcome of a task in another workflow's task drop", []string{dropOutcomeT1, otherWf}, nil, ""}, // decisions: an outcome with a value
 		{"workflow: different decision outcomes", []string{insDecision, insDecisionB}, nil, ""},
 		{"workflow: the same decision outcome twice", []string{insDecision, insDecision}, []string{"ORDER"}, "same anchor"},
 		// paths

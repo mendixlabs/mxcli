@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
 )
 
 // TestPlanSettings covers ALTER SETTINGS and ALTER PROJECT SECURITY. Each
@@ -83,11 +84,10 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 		{"move: one page moved twice", []string{movePage, movePage2}, []string{"CONFLICT"}, "whole document"},
 		{"move: different pages", []string{movePage, moveOther}, nil, ""},
 		{"move: one folder moved twice", []string{moveFolder, moveFolder2}, []string{"CONFLICT"}, "whole document"},
-		// SUSPECT: a move is keyed by ":M.P" (the statement has no document-type
-		// word in its name), so it never meets an alter or a drop of the page.
-		{"SUSPECT move: a page moved and altered by another script", []string{movePage, alterPage}, nil, ""},
-		{"SUSPECT move: a page moved and dropped by another script", []string{movePage, dropPage}, nil, ""},
-		// A fragment lives as long as the process that defined it. Run as separate
+		// A move within the module (to a folder) keeps the document's name, so it
+		// composes with an alter or a drop of it (TestPlanMoveToFolder has the rest).
+		{"move: a page moved to a folder and altered by another script", []string{movePage, alterPage}, nil, ""},
+		{"move: a page moved to a folder and dropped by another script", []string{movePage, dropPage}, nil, ""}, // A fragment lives as long as the process that defined it. Run as separate
 		// `exec` processes two scripts defining one of the same name compose, but in
 		// a batch (one process) the second fails with "fragment already exists" and
 		// the whole batch is rolled back, so reporting a conflict is right where the
@@ -108,26 +108,365 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 	})
 }
 
-// TestPlanGuessedOperations covers operations the planner has no model of: it
-// records them as a guess ("other"), which no other touch collides with.
+// TestPlanMoveToAnotherModule covers a MOVE into another module: the document
+// is known by another name afterwards, so an alter or a drop of the old name
+// applied after it fails ("not found"), and it collides with anything else that
+// touches the document. A move to a folder or to the module the document is
+// already in keeps its name and composes.
+func TestPlanMoveToAnotherModule(t *testing.T) {
+	const (
+		moveOut        = `move page M.P to Other;`
+		moveOutFolder  = `move page M.P to folder 'F' in Other;`
+		moveSameModule = `move page M.P to M;`
+		moveSameFolder = `move page M.P to folder 'F' in m;`
+		moveOutOther   = `move page M.Q to Other;`
+		moveFolder     = `move page M.P to folder 'F1';`
+		moveMicroflow  = `move microflow M.P to Other;`
+		moveSnippet    = `move snippet M.P to Other;`
+		moveJava       = `move java action M.A to Other;`
+		alterPage      = `alter page M.P { set (Class: 'x') on w1; };`
+		alterSnippet   = `alter snippet M.P { set (Class: 'x') on w1; };`
+		dropPage       = `drop page M.P;`
+		dropMicroflow  = `drop microflow M.P;`
+		dropJava       = `drop java action M.A;`
+		createPage     = `create page M.P (title: 't', layout: 'A.B') { };`
+		createPageMod  = `create or replace page M.P (title: 't', layout: 'A.B') { };`
+		moveEntity     = `move entity M.E to Other;`
+		moveEntityF    = `move entity M.F to Other;`
+		alterEntity    = `alter entity M.E add attribute X: String(10);`
+		dropEntity     = `drop entity M.E;`
+		createEntity   = `create persistent entity M.E ("X": String(10));`
+		createEntityF  = `create persistent entity M.F ("X": String(10));`
+		// What the move creates, under the name it has afterwards.
+		createNew    = `create page Other.P (title: 't', layout: 'A.B') { };`
+		createNewOth = `create page Other.Q (title: 't', layout: 'A.B') { };`
+		alterNew     = `alter page Other.P { set (Class: 'x') on w1; };`
+		dropNew      = `drop page Other.P;`
+		moveNew      = `move page Other.P to folder 'F';`
+		moveNewOut   = `move page Other.P to Third;`
+		useNew       = `alter navigation Responsive { set home page Other.P; };`
+		moveClash    = `move page N.P to Other;`
+		createNewEnt = `create persistent entity Other.E ("X": String(10));`
+		alterNewEnt  = `alter entity Other.E add attribute X: String(10);`
+		moveNewEnt   = `move entity Other.E to Third;`
+	)
+	_, res := run(t, moveOut)
+	if len(res.Touches) != 2 || res.Touches[0].Op != "move" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "other" || res.Touches[0].Guess {
+		t.Fatalf("touches = %+v, want a move of page:M.P into other", res.Touches)
+	}
+	if got := res.Touches[1]; got.Op != "create" || got.Unit != "page:Other.P" || got.Elem != "" || got.Guess || strings.Join(got.Props, ",") != "moved from M.P" {
+		t.Fatalf("touch = %+v, want the creation of page:Other.P", got)
+	}
+	_, res = run(t, moveEntity)
+	if len(res.Touches) != 3 || res.Touches[0].Unit != "domainmodel:M" || res.Touches[0].Elem != "entity:E" || res.Touches[1].Unit != "entity:M.E" {
+		t.Fatalf("touches = %+v, want the move of an entity in its domain model and in entity:M.E", res.Touches)
+	}
+	if got := res.Touches[2]; got.Op != "create" || got.Unit != "domainmodel:Other" || got.Elem != "entity:E" {
+		t.Fatalf("touch = %+v, want the creation of entity E in the domain model of Other", got)
+	}
+	_, res = run(t, moveJava)
+	if len(res.Touches) != 2 || res.Touches[0].Unit != "javaaction:M.A" || res.Touches[1].Unit != "javaaction:Other.A" {
+		t.Fatalf("touches = %+v, want a move of javaaction:M.A and the creation of javaaction:Other.A (the document type without its space)", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"into another module, then altered", []string{moveOut, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"altered, then moved into another module", []string{alterPage, moveOut}, []string{"CONFLICT"}, "whole document"},
+		{"into another module, then dropped", []string{moveOut, dropPage}, []string{"CONFLICT"}, "whole document"},
+		{"dropped, then moved into another module", []string{dropPage, moveOut}, []string{"CONFLICT", "CONFLICT"}, "whole document"},
+		{"into a folder of another module, then altered", []string{moveOutFolder, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"into another module, then the old name created again", []string{moveOut, createPage}, []string{"CONFLICT"}, "wrong order"},
+		{"the old name created, then moved into another module", []string{createPage, moveOut}, []string{"DEPENDS"}, "created by s1"},
+		{"into another module, then the old name replaced", []string{moveOut, createPageMod}, nil, ""},
+		{"the old name replaced, then moved into another module", []string{createPageMod, moveOut}, nil, ""},
+		{"moved into another module twice", []string{moveOut, moveOutFolder}, []string{"CONFLICT", "CONFLICT"}, "whole document"},
+		{"to the module it is already in, then altered", []string{moveSameModule, alterPage}, nil, ""},
+		{"to a folder of the module it is already in, then dropped", []string{moveSameFolder, dropPage}, nil, ""},
+		{"to a folder, then altered", []string{moveFolder, alterPage}, nil, ""},
+		{"another page moved into another module", []string{moveOutOther, alterPage}, nil, ""},
+		{"a microflow of the same name moved, a page altered", []string{moveMicroflow, alterPage}, nil, ""},
+		{"a snippet of the same name moved, a page dropped", []string{moveSnippet, dropPage}, nil, ""},
+		{"a snippet of the same name moved, a snippet altered", []string{moveSnippet, alterSnippet}, []string{"CONFLICT"}, "whole document"},
+		{"a microflow moved, then dropped", []string{moveMicroflow, dropMicroflow}, []string{"CONFLICT"}, "whole document"},
+		{"a java action moved, then dropped", []string{moveJava, dropJava}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, then altered", []string{moveEntity, alterEntity}, []string{"CONFLICT"}, "whole document"},
+		{"an entity altered, then moved", []string{alterEntity, moveEntity}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, then dropped", []string{moveEntity, dropEntity}, []string{"CONFLICT"}, "same element"},
+		{"an entity moved, then the old name created again", []string{moveEntity, createEntity}, []string{"CONFLICT"}, "wrong order"},
+		{"an entity moved, another one created", []string{moveEntity, createEntityF}, nil, ""},
+		{"an entity moved, another one moved", []string{moveEntity, moveEntityF}, nil, ""},
+		// The new name.
+		{"the new name created by another script", []string{moveOut, createNew}, []string{"CONFLICT"}, "whole document"},
+		{"the new name created first, then the move", []string{createNew, moveOut}, []string{"CONFLICT"}, "whole document"},
+		{"another name in the target module created", []string{moveOut, createNewOth}, nil, ""},
+		{"the new name altered after the move", []string{moveOut, alterNew}, []string{"DEPENDS", "DEPENDS"}, "create must come first"},
+		{"the new name altered before the move", []string{alterNew, moveOut}, []string{"CONFLICT", "DEPENDS"}, "wrong order"},
+		{"the new name used after the move", []string{moveOut, useNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"the new name used before the move", []string{useNew, moveOut}, []string{"CONFLICT"}, "wrong order"},
+		{"the new name dropped after the move", []string{moveOut, dropNew}, []string{"CONFLICT", "DEPENDS"}, "whole document"},
+		{"the new name moved to a folder after the move", []string{moveOut, moveNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"the new name moved to a folder before the move", []string{moveNew, moveOut}, []string{"CONFLICT"}, "wrong order"},
+		{"the new name moved on after the move", []string{moveOut, moveNewOut}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"another page moved into the same name", []string{moveOut, moveClash}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, the new name created by another script", []string{moveEntity, createNewEnt}, []string{"CONFLICT"}, "same element"},
+		{"an entity moved, the new name altered after", []string{moveEntity, alterNewEnt}, []string{"DEPENDS"}, "needs Other.E created by s1"},
+		{"an entity moved, the new name altered before", []string{alterNewEnt, moveEntity}, []string{"CONFLICT"}, "wrong order"},
+		{"an entity moved on after it was moved in", []string{moveEntity, moveNewEnt}, []string{"DEPENDS"}, "needs Other.E created by s1"},
+	})
+}
+
+// TestPlanMoveToFolder covers a MOVE within the document's module: it has the
+// key of the document (the one a create, a drop or an alter of it has), keeps the
+// name and the content, and so composes with an alter or a rewrite of it in either
+// order. It collides with another move of the document, and with a move into
+// another module that comes before it (the old name is gone). A drop or a rename
+// of the document before it is the "uses what another script drops" finding, a
+// create is the order-of-scripts finding.
+func TestPlanMoveToFolder(t *testing.T) {
+	const (
+		toF1           = `move page M.P to folder 'F1';`
+		toF2           = `move page M.P to folder 'F2';`
+		toRoot         = `move page M.P to M;`
+		otherPage      = `move page M.Q to folder 'F1';`
+		otherModule    = `move page N.P to folder 'F1';`
+		otherKind      = `move microflow M.P to folder 'F1';`
+		moveOut        = `move page M.P to Other;`
+		alterPage      = `alter page M.P { set (Class: 'x') on w1; };`
+		dropPage       = `drop page M.P;`
+		createPage     = `create page M.P (title: 't', layout: 'A.B') { };`
+		replacePage    = `create or replace page M.P (title: 't', layout: 'A.B') { };`
+		renamePage     = `rename page M.P to Q;`
+		grantPage      = `grant view on page M.P to M.R1;`
+		entToF1        = `move entity M.E to M;`
+		entOut         = `move entity M.E to Other;`
+		entAlter       = `alter entity M.E add attribute X: String(10);`
+		entDrop        = `drop entity M.E;`
+		entCreate      = `create persistent entity M.E ("X": String(10));`
+		entToF1Garbage = `move entity M.E to m;`
+	)
+	_, res := run(t, toF1)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "F1" || res.Touches[0].Guess {
+		t.Fatalf("touches = %+v, want one movefolder of page:M.P to F1", res.Touches)
+	}
+	_, res = run(t, toRoot)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || len(res.Touches[0].Props) != 0 {
+		t.Fatalf("touches = %+v, want one movefolder with no folder", res.Touches)
+	}
+	_, res = run(t, entToF1)
+	if len(res.Touches) != 1 || res.Touches[0].Op != "movefolder" || res.Touches[0].Unit != "entity:M.E" {
+		t.Fatalf("touches = %+v, want one movefolder of entity:M.E", res.Touches)
+	}
+	runPlanCases(t, []planCase{
+		{"folder: the same page moved twice", []string{toF1, toF2}, []string{"CONFLICT"}, "whole document moved to a folder by both"},
+		{"folder: a page moved to a folder and to the root", []string{toF1, toRoot}, []string{"CONFLICT"}, "whole document"},
+		{"folder: different pages", []string{toF1, otherPage}, nil, ""},
+		{"folder: the same name in another module", []string{toF1, otherModule}, nil, ""},
+		{"folder: the same name of another kind of document", []string{toF1, otherKind}, nil, ""},
+		{"folder: then altered", []string{toF1, alterPage}, nil, ""},
+		{"folder: altered, then moved", []string{alterPage, toF1}, nil, ""},
+		{"folder: then replaced", []string{toF1, replacePage}, nil, ""},
+		{"folder: replaced, then moved", []string{replacePage, toF1}, nil, ""},
+		{"folder: then dropped", []string{toF1, dropPage}, nil, ""},
+		{"folder: dropped, then moved to a folder", []string{dropPage, toF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: then renamed", []string{toF1, renamePage}, nil, ""},
+		{"folder: renamed, then moved to a folder", []string{renamePage, toF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: created, then moved", []string{createPage, toF1}, []string{"DEPENDS"}, "created by s1"},
+		{"folder: moved, then created", []string{toF1, createPage}, []string{"CONFLICT"}, "wrong order"},
+		{"folder: then a grant", []string{toF1, grantPage}, nil, ""},
+		{"folder: a grant, then moved", []string{grantPage, toF1}, nil, ""},
+		{"folder: then moved into another module", []string{toF1, moveOut}, nil, ""},
+		{"folder: moved into another module, then to a folder", []string{moveOut, toF1}, []string{"CONFLICT"}, "nothing is left under its old name"},
+		{"folder: an entity moved twice", []string{entToF1, entToF1Garbage}, []string{"CONFLICT"}, "whole document"},
+		{"folder: an entity moved, then altered", []string{entToF1, entAlter}, nil, ""},
+		{"folder: an entity altered, then moved", []string{entAlter, entToF1}, nil, ""},
+		{"folder: an entity moved, then dropped", []string{entToF1, entDrop}, nil, ""},
+		{"folder: an entity dropped, then moved", []string{entDrop, entToF1}, []string{"CONFLICT"}, "drops or renames before"},
+		{"folder: an entity moved, then into another module", []string{entToF1, entOut}, nil, ""},
+		{"folder: an entity moved into another module, then to a folder", []string{entOut, entToF1}, []string{"CONFLICT"}, "nothing is left"},
+		{"folder: an entity created, then moved", []string{entCreate, entToF1}, []string{"DEPENDS"}, "created by s1"},
+	})
+}
+
+// TestPlanMoveFolderToAnotherModule covers MOVE FOLDER into another module: the
+// documents in the folder change module with it. Without a project the planner
+// cannot tell which they are, so the statement is not modelled; given the
+// folder's contents (Options.FolderDocs) it is one move into another module per
+// document. A move of a folder within its module is the generic move of the
+// folder and needs no project.
+func TestPlanMoveFolderToAnotherModule(t *testing.T) {
+	const (
+		folderOut    = `move folder M.F to Other;`
+		folderOutIn  = `move folder M.F to folder 'G' in Other;`
+		folderIn     = `move folder M.F to folder 'G';`
+		folderSame   = `move folder M.F to M;`
+		folderOther  = `move folder M.H to Other;`
+		alterPage    = `alter page M.P { set (Class: 'x') on w1; };`
+		alterOutside = `alter page M.Z { set (Class: 'x') on w1; };`
+		alterFlow    = `alter microflow M.F { insert after $x { log info 'a'; } };`
+		dropPage     = `drop page M.P;`
+		createNew    = `create page Other.P (title: 't', layout: 'A.B') { };`
+		createNewQ   = `create queue Other.Q;`
+		moveDoc      = `move page M.P to Third;`
+		useNew       = `alter navigation Responsive { set home page Other.P; };`
+	)
+	var asked []string
+	docs := []FolderDoc{{"page", "P"}, {"microflow", "F"}, {"task queue", "Q"}}
+	withDocs := Options{FolderDocs: func(module, folder string) ([]FolderDoc, error) {
+		asked = append(asked, module+"/"+folder)
+		if folder == "H" {
+			return []FolderDoc{{"page", "H1"}}, nil
+		}
+		return docs, nil
+	}}
+
+	// No project: not modelled, and said so.
+	_, res := run(t, folderOut)
+	if len(res.Touches) != 1 || res.Touches[0].Unit != "module:*" || !res.Touches[0].Guess || len(res.Unmodelled) != 1 {
+		t.Fatalf("touches = %+v, unmodelled = %+v, want one statement not modelled", res.Touches, res.Unmodelled)
+	}
+	if p := strings.Join(res.Touches[0].Props, ""); !strings.Contains(p, "move folder M.F to Other") || !strings.Contains(p, "does not know which they are") {
+		t.Fatalf("props = %q, want the statement and why it is not modelled", p)
+	}
+	var out bytes.Buffer
+	res.WriteFindings(&out)
+	if !strings.Contains(out.String(), "not modelled: 1 statement(s)") || !strings.Contains(out.String(), "move folder M.F to Other") {
+		t.Fatalf("findings output = %s, want the statement listed as not modelled", out.String())
+	}
+	for _, src := range []string{folderIn, folderSame} {
+		_, res = run(t, src)
+		if len(res.Unmodelled) != 0 || len(res.Touches) != 1 || res.Touches[0].Unit != "folder:M.F" || res.Touches[0].Op != "move" {
+			t.Fatalf("%s: touches = %+v, want one move of folder:M.F that is modelled", src, res.Touches)
+		}
+	}
+
+	// With the contents of the folder.
+	_, res = runWith(t, withDocs, folderOutIn)
+	if len(asked) != 1 || asked[0] != "M/F" {
+		t.Fatalf("asked %v, want the folder M/F", asked)
+	}
+	var units []string
+	for _, tc := range res.Touches {
+		units = append(units, tc.Op+" "+tc.Unit)
+	}
+	want := "move folder:M.F,move page:M.P,create page:Other.P,move microflow:M.F,create microflow:Other.F,move queue:M.Q,create queue:Other.Q"
+	if strings.Join(units, ",") != want || len(res.Unmodelled) != 0 {
+		t.Fatalf("touches = %v, want %s", units, want)
+	}
+	cases := []struct {
+		name    string
+		scripts []string
+		want    []string
+		why     string
+	}{
+		{"a document of the folder altered after", []string{folderOut, alterPage}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder altered before", []string{alterPage, folderOut}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder dropped after", []string{folderOut, dropPage}, []string{"CONFLICT"}, "whole document"},
+		{"a document of the folder moved elsewhere", []string{folderOut, moveDoc}, []string{"CONFLICT"}, "whole document"},
+		{"a microflow of the folder altered", []string{folderOut, alterFlow}, []string{"CONFLICT"}, "whole document"},
+		{"a document outside the folder altered", []string{folderOut, alterOutside}, nil, ""},
+		{"another folder moved", []string{folderOut, folderOther}, nil, ""},
+		{"the folder moved twice", []string{folderOut, folderOutIn}, []string{"CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT", "CONFLICT"}, "whole document"},
+		{"the folder moved to a folder after", []string{folderOut, folderIn}, []string{"CONFLICT"}, "whole document"},
+		{"a new name created by another script", []string{folderOut, createNew}, []string{"CONFLICT"}, "whole document"},
+		{"a new queue created by another script", []string{createNewQ, folderOut}, []string{"CONFLICT"}, "whole document"},
+		{"a new name used after", []string{folderOut, useNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"a new name used before", []string{useNew, folderOut}, []string{"CONFLICT"}, "wrong order"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, res := runWith(t, withDocs, c.scripts...)
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Fatalf("findings = %v, want %v\n%s", got, c.want, flowFindings(res))
+			}
+			if c.why != "" && !strings.Contains(flowFindings(res), c.why) {
+				t.Fatalf("no finding says %q\n%s", c.why, flowFindings(res))
+			}
+		})
+	}
+
+	// A folder the project could not list, or holding what MOVE does not know,
+	// stays a statement not modelled.
+	failing := Options{FolderDocs: func(string, string) ([]FolderDoc, error) { return nil, fmt.Errorf("no such folder") }}
+	_, res = runWith(t, failing, folderOut)
+	if len(res.Unmodelled) != 1 || !strings.Contains(strings.Join(res.Unmodelled[0].Props, ""), "could not list the folder: no such folder") {
+		t.Fatalf("unmodelled = %+v, want the folder that could not be listed", res.Unmodelled)
+	}
+	strange := Options{FolderDocs: func(string, string) ([]FolderDoc, error) {
+		return []FolderDoc{{"page", "P"}, {"message definition", "D"}}, nil
+	}}
+	_, res = runWith(t, strange, folderOut)
+	if len(res.Unmodelled) != 1 || len(res.Touches) != 1 || !strings.Contains(strings.Join(res.Unmodelled[0].Props, ""), "D, a message definition, which MOVE does not know") {
+		t.Fatalf("touches = %+v, unmodelled = %+v, want the whole statement not modelled", res.Touches, res.Unmodelled)
+	}
+	empty := Options{FolderDocs: func(string, string) ([]FolderDoc, error) { return nil, nil }}
+	_, res = runWith(t, empty, folderOut)
+	if len(res.Unmodelled) != 0 || len(res.Touches) != 1 || res.Touches[0].Unit != "folder:M.F" {
+		t.Fatalf("touches = %+v, want only the folder for an empty folder", res.Touches)
+	}
+	// Analyze is AnalyzeWith with no options.
+	prog, errs := visitor.Build("mdl 1;\n" + folderOut)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	if got := Analyze([]string{"s1"}, []*ast.Program{prog}); len(got.Unmodelled) != 1 {
+		t.Fatalf("unmodelled = %+v, want the folder move not modelled", got.Unmodelled)
+	}
+}
+
+// TestPlanGuessedOperations covers an operation the planner has no model of:
+// it records it as a guess ("other") on the whole page, which no other touch
+// collides with. Every operation the parser produces is modelled, so a nil one
+// (the only other value that satisfies the interface) stands in for it.
 func TestPlanGuessedOperations(t *testing.T) {
-	_, res := run(t, `alter page M.P { drop template for M.E in lv; };`)
+	st := &ast.AlterPageStmt{ContainerType: "PAGE", PageName: ast.QualifiedName{Module: "M", Name: "P"}, Operations: []ast.AlterPageOperation{nil}}
+	got := touches("s", 1, st)
+	if len(got) != 1 {
+		t.Fatalf("touches = %v, want one", got)
+	}
+	if got[0].Op != "other" || got[0].Unit != "page:M.P" || got[0].Elem != "(page)" || !got[0].Guess {
+		t.Fatalf("touch = %+v, want a guessed whole-page \"other\" on page:M.P", got[0])
+	}
+}
+
+// TestPlanDropListViewTemplate covers `drop template for X in lv`: a change of
+// the list view widget. Applied after another script has dropped, replaced,
+// moved or wrapped that list view it fails ("widget not found"), so it
+// collides with those; it composes with changes to anything else.
+func TestPlanDropListViewTemplate(t *testing.T) {
+	const (
+		dropTpl      = `alter page M.P { drop template for M.E in lv; };`
+		dropTplOther = `alter page M.P { drop template for M.F in lv; };`
+		dropTplLv2   = `alter page M.P { drop template for M.E in lv2; };`
+		dropTplSnip  = `alter snippet M.P { drop template for M.E in lv; };`
+		dropLv       = `alter page M.P { drop widget lv; };`
+		dropLv2      = `alter page M.P { drop widget lv2; };`
+		replaceLv    = `alter page M.P { replace lv with { dynamictext t (Content: 'x') } };`
+		wrapLv       = `alter page M.P { wrap lv in { container c9 { } }; };`
+		moveLv       = `alter page M.P { move lv after w1; };`
+		setLv        = `alter page M.P { set (Class: 'x') on lv; };`
+		insertInLv   = `alter page M.P { insert after dt { dynamictext t (Content: 'x') } };`
+	)
+	_, res := run(t, dropTpl)
 	if len(res.Touches) != 1 {
 		t.Fatalf("touches = %v, want one", res.Touches)
 	}
 	got := res.Touches[0]
-	if got.Op != "other" || got.Unit != "page:M.P" || got.Elem != "(page)" || !got.Guess {
-		t.Fatalf("touch = %+v, want a guessed whole-page \"other\" on page:M.P", got)
+	if got.Op != "set" || got.Unit != "page:M.P" || got.Elem != "lv" || strings.Join(got.Props, ",") != "template:m.e" || got.Guess {
+		t.Fatalf("touch = %+v, want a modelled set of template:m.e on lv", got)
 	}
-	if len(res.Unmodelled) != 0 {
-		t.Fatalf("unmodelled = %v: a guessed page operation still names its page", res.Unmodelled)
-	}
-	// SUSPECT: dropping the very list view whose template is dropped by the other
-	// script is not reported, because an "other" touch is never destructive.
-	lv, _ := run(t, `alter page M.P { drop template for M.E in lv; };`, `alter page M.P { drop widget lv; };`)
-	if len(lv) != 0 {
-		t.Fatalf("SUSPECT drop template vs drop list view: findings = %v, want none (documents current behaviour)", lv)
-	}
+	runPlanCases(t, []planCase{
+		{"template: the list view dropped by the other script", []string{dropTpl, dropLv}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view dropped first", []string{dropLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view replaced", []string{dropTpl, replaceLv}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view wrapped", []string{wrapLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view moved", []string{moveLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the same template dropped twice", []string{dropTpl, dropTpl}, []string{"CONFLICT"}, "same property"},
+		{"template: different templates of one list view", []string{dropTpl, dropTplOther}, nil, ""},
+		{"template: the same entity in another list view", []string{dropTpl, dropTplLv2}, nil, ""},
+		{"template: another list view dropped", []string{dropTpl, dropLv2}, nil, ""},
+		{"template: another property of the list view set", []string{dropTpl, setLv}, nil, ""},
+		{"template: an insert beside a widget of the list view", []string{dropTpl, insertInLv}, nil, ""},
+		{"template: the same list view name on a snippet", []string{dropTpl, dropTplSnip}, nil, ""},
+	})
 }
 
 // TestPlanDropCondition covers the legacy `drop condition 'x' on <activity>`
@@ -135,9 +474,12 @@ func TestPlanGuessedOperations(t *testing.T) {
 // branch.
 func TestPlanDropCondition(t *testing.T) {
 	const (
-		dropX = `alter workflow M.WF drop condition 'x' on p2;`
-		dropY = `alter workflow M.WF drop condition 'y' on p2;`
-		dropZ = `alter workflow M.WF drop condition 'x' on p3;`
+		dropX  = `alter workflow M.WF drop condition 'x' on p2;`
+		dropY  = `alter workflow M.WF drop condition 'y' on p2;`
+		dropZ  = `alter workflow M.WF drop condition 'x' on p3;`
+		dropP2 = `alter workflow M.WF { drop p2; };`
+		replP2 = `alter workflow M.WF { replace p2 with { call microflow M.F as c1 caption 'x'; } };`
+		setP2  = `alter workflow M.WF { set (Description: 'd') on p2; };`
 	)
 	_, res := run(t, dropX)
 	if len(res.Touches) != 1 || res.Touches[0].Op != "dropwidget" || res.Touches[0].Elem != "act:p2/branch:x" {
@@ -147,6 +489,11 @@ func TestPlanDropCondition(t *testing.T) {
 		{"drop condition: the same branch twice", []string{dropX, dropX}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
 		{"drop condition: different branches of one activity", []string{dropX, dropY}, nil, ""},
 		{"drop condition: same branch name on another activity", []string{dropX, dropZ}, nil, ""},
+		{"drop condition: the activity dropped by the other script", []string{dropX, dropP2}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: the activity dropped first", []string{dropP2, dropX}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: the activity replaced by the other script", []string{dropX, replP2}, []string{"CONFLICT"}, "an activity whose outcome"},
+		{"drop condition: another activity dropped", []string{dropZ, dropP2}, nil, ""},
+		{"drop condition: a property of its activity set", []string{dropX, setP2}, nil, ""},
 	})
 }
 

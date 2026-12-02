@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,9 +28,11 @@ type touch struct {
 	Elem   string // element inside the unit; "" = the whole document
 	Op     string // create, replace, drop, move, set, insert, dropwidget, movewidget, wrap, replacewidget, layout, flowop, flowbody, other
 	Props  []string
-	Anchor string // insert position + target, for ordering
-	Line   int    // 1-based statement index in the script
-	Guess  bool   // statement type not modelled: treated as touching its target as a whole
+	Anchor string   // insert position + target, for ordering
+	Line   int      // 1-based statement index in the script
+	Guess  bool     // statement type not modelled: treated as touching its target as a whole
+	Keeps  []string // replacewidget: the widgets the replacement brings, which stay
+	Below  []string // dropwidget, replacewidget: the widgets the scripts show inside Elem
 }
 
 var readOnlyPrefixes = []string{"Show", "Describe", "Connect", "Disconnect", "Status", "Lint", "Search", "Check", "Help", "Exit", "Set", "Refresh", "Update", "Import", "Export", "Test", "Run", "Explain", "Select", "Sql", "Oql", "Catalog", "Open", "Close"}
@@ -104,8 +107,13 @@ func sortedProps(m map[string]interface{}) []string {
 	return out
 }
 
-// touches turns one statement into the touches it implies.
+// touches turns one statement into the touches it implies, with no project.
 func touches(script string, idx int, s ast.Statement) []touch {
+	return touchesWith(script, idx, s, Options{})
+}
+
+// touchesWith is touches with what the caller can tell about the project.
+func touchesWith(script string, idx int, s ast.Statement, opts Options) []touch {
 	name := stmtTypeName(s)
 	if isReadOnly(name) {
 		return nil
@@ -142,6 +150,13 @@ func touches(script string, idx int, s ast.Statement) []touch {
 				out = append(out, t)
 			case *ast.ReplaceWidgetOp:
 				t.Op, t.Elem = "replacewidget", widget(o.Target)
+				t.Keeps = widgetNames(o.NewWidgets)
+				out = append(out, t)
+			case *ast.DropListViewTemplateOp:
+				// The template lives inside its list view: it is a change of that widget,
+				// and it fails once the other script has dropped, replaced or moved the
+				// list view (widget not found).
+				t.Op, t.Elem, t.Props = "set", o.ListView, []string{"template:" + strings.ToLower(o.Specialization)}
 				out = append(out, t)
 			case *ast.SetLayoutOp:
 				t.Op, t.Elem = "layout", "(layout)"
@@ -273,6 +288,14 @@ func touches(script string, idx int, s ast.Statement) []touch {
 			t.Props = sortedProps(st.Properties)
 		}
 		return []touch{t}
+	case *ast.MoveStmt:
+		return moveTouches(base, st)
+	case *ast.MoveFolderStmt:
+		// Into another module, the folder takes every document in it along. Within
+		// its module it is the generic move of one folder, below.
+		if st.TargetModule != "" && !strings.EqualFold(st.TargetModule, st.Name.Module) {
+			return moveFolderTouches(base, st, opts)
+		}
 	case *ast.CreateEntityStmt:
 		op := "create"
 		if st.CreateOrModify {
@@ -365,6 +388,188 @@ func touches(script string, idx int, s ast.Statement) []touch {
 	base.Unit = strings.ToLower(kind) + ":" + q.String()
 	base.Op = op
 	return []touch{base}
+}
+
+// moveKind is the kind word of a MOVE's document type as the unit of every
+// other statement about that document spells it (`create java action` and
+// `drop java action` are "javaaction:M.A"), so a move meets them on one key.
+func moveKind(d ast.DocumentType) string {
+	return strings.ToLower(strings.ReplaceAll(string(d), " ", ""))
+}
+
+// moveTouches reads a MOVE of one document. It is keyed by the document, like a
+// create or a drop of it, and has one of two meanings:
+//
+//   - into another module ("move"): the document is then known by another name,
+//     so an alter or a drop of the old name applied after it fails ("not found"),
+//     and it collides with anything else that touches the document.
+//   - within its module, to a folder or to the module it is already in
+//     ("movefolder"): the name and the content stay, so it composes with an alter
+//     or a rewrite of the document; compare says what it does collide with.
+//
+// A move into another module also creates the document under its new name, which
+// is what lets a script that creates, drops or alters Other.P collide with the move
+// and one that uses it be ordered after it, by the rules of any other create.
+//
+// An entity lives in its domain model and an ALTER ENTITY is keyed by the entity,
+// so a move into another module touches both on the old name; under the new one
+// it is an entity created in the domain model of the target module.
+func moveTouches(base touch, st *ast.MoveStmt) []touch {
+	base.Unit = moveKind(st.DocumentType) + ":" + st.Name.String()
+	if st.TargetModule == "" || strings.EqualFold(st.TargetModule, st.Name.Module) {
+		base.Op = "movefolder"
+		if st.Folder != "" {
+			base.Props = []string{st.Folder}
+		}
+		return []touch{base}
+	}
+	base.Op, base.Props = "move", []string{strings.ToLower(st.TargetModule)}
+	arrived := base
+	arrived.Op, arrived.Props = "create", []string{"moved from " + st.Name.String()}
+	if st.DocumentType == ast.DocumentTypeEntity {
+		dm := base
+		dm.Unit, dm.Elem = "domainmodel:"+st.Name.Module, "entity:"+st.Name.Name
+		arrived.Unit, arrived.Elem = "domainmodel:"+st.TargetModule, "entity:"+st.Name.Name
+		return []touch{dm, base, arrived}
+	}
+	arrived.Unit = moveKind(st.DocumentType) + ":" + st.TargetModule + "." + st.Name.Name
+	return []touch{base, arrived}
+}
+
+// widgetTree is what the scripts show of how a page or snippet nests its widgets:
+// for each unit, the widgets named inside each widget. Only the widgets written
+// out in a script are known (a `create page`, or the body of an insert, replace
+// or wrap); the tree of the page as the project has it is not.
+type widgetTree map[string]map[string][]string
+
+func (w widgetTree) add(unit, parent, child string) {
+	if w[unit] == nil {
+		w[unit] = map[string][]string{}
+	}
+	w[unit][parent] = append(w[unit][parent], child)
+}
+
+// adopt records that the named widgets of ws sit inside parent ("" when the
+// script does not say), and those of their children inside them. A widget with
+// no name (a list view template) lets its children sit inside the parent.
+func (w widgetTree) adopt(unit, parent string, ws []*ast.WidgetV3) {
+	for _, x := range ws {
+		p := parent
+		if x.Name != "" {
+			if parent != "" {
+				w.add(unit, parent, x.Name)
+			}
+			p = x.Name
+		}
+		w.adopt(unit, p, x.Children)
+	}
+}
+
+// widgetNames lists the names of the widgets of ws and of all they hold.
+func widgetNames(ws []*ast.WidgetV3) []string {
+	var out []string
+	for _, x := range ws {
+		if x.Name != "" {
+			out = append(out, x.Name)
+		}
+		out = append(out, widgetNames(x.Children)...)
+	}
+	return out
+}
+
+// read adds the nesting a statement writes out.
+func (w widgetTree) read(s ast.Statement) {
+	switch st := s.(type) {
+	case *ast.CreatePageStmtV3:
+		w.adopt("page:"+st.Name.String(), "", st.Widgets)
+		for _, p := range st.Placeholders {
+			w.adopt("page:"+st.Name.String(), "", p.Widgets)
+		}
+	case *ast.CreateSnippetStmtV3:
+		w.adopt("snippet:"+st.Name.String(), "", st.Widgets)
+	case *ast.AlterPageStmt:
+		unit := strings.ToLower(st.ContainerType) + ":" + st.PageName.String()
+		for _, op := range st.Operations {
+			switch o := op.(type) {
+			case *ast.InsertWidgetOp:
+				parent := ""
+				if o.Position == "INTO" {
+					parent = widget(o.Target)
+				}
+				w.adopt(unit, parent, o.Widgets)
+			case *ast.ReplaceWidgetOp:
+				w.adopt(unit, "", o.NewWidgets)
+			case *ast.WrapWidgetOp:
+				w.adopt(unit, "", o.Container)
+			case *ast.MoveWidgetOp:
+				if o.Position == "INTO" {
+					w.add(unit, widget(o.Destination), widget(o.Target))
+				}
+			}
+		}
+	}
+}
+
+// below lists every widget the scripts show inside elem of unit, at any depth.
+func (w widgetTree) below(unit, elem string) []string {
+	seen := map[string]bool{elem: true}
+	var out []string
+	for queue := []string{elem}; len(queue) > 0; queue = queue[1:] {
+		for _, c := range w[unit][queue[0]] {
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+				queue = append(queue, c)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// FolderDoc is a document a folder holds, as a project names it: Kind is the
+// noun for its type ("page", "json structure", "task queue").
+type FolderDoc struct{ Kind, Name string }
+
+// Options is what the planner may be given besides the scripts. The zero value
+// is the planner with no project, which is what plan has always been.
+type Options struct {
+	// FolderDocs lists the documents a folder of a module holds, the folders below
+	// it included, as the project has them now (scripts applied earlier may have
+	// put others there). Without it, a move of a folder into another module is a
+	// statement the planner does not model, since it cannot tell what moves.
+	FolderDocs func(module, folder string) ([]FolderDoc, error)
+}
+
+// moveFolderTouches reads a MOVE FOLDER into another module: every document in
+// the folder changes module, so it is one move into another module per document,
+// when the project says which they are; the folder is one touch itself, so two
+// moves of one folder collide. A folder whose contents are not known, or hold a
+// document of a type MOVE does not know, is a statement not modelled.
+func moveFolderTouches(base touch, st *ast.MoveFolderStmt, opts Options) []touch {
+	unmodelled := func(why string) []touch {
+		base.Unit, base.Op, base.Guess = "module:*", "other", true
+		base.Props = []string{"move folder " + st.Name.String() + " to " + st.TargetModule + ": " + why}
+		return []touch{base}
+	}
+	if opts.FolderDocs == nil {
+		return unmodelled("every document in the folder changes module and the planner does not know which they are (give it the project with --use-project)")
+	}
+	docs, err := opts.FolderDocs(st.Name.Module, st.Name.Name)
+	if err != nil {
+		return unmodelled("the project could not list the folder: " + err.Error())
+	}
+	folder := base
+	folder.Unit, folder.Op = "folder:"+st.Name.String(), "move"
+	out := []touch{folder}
+	for _, d := range docs {
+		dt, ok := ast.MoveDocumentTypeByKeyword[strings.ToUpper(strings.ReplaceAll(d.Kind, " ", ""))]
+		if !ok {
+			return unmodelled("the folder holds " + d.Name + ", a " + d.Kind + ", which MOVE does not know")
+		}
+		out = append(out, moveTouches(base, &ast.MoveStmt{DocumentType: dt, Name: ast.QualifiedName{Module: st.Name.Module, Name: d.Name}, TargetModule: st.TargetModule})...)
+	}
+	return out
 }
 
 // menuTouches maps the operations of ALTER NAVIGATION / ALTER MENU.
@@ -564,6 +769,27 @@ func compare(a, b touch) *finding {
 		}
 		return nil
 	}
+	movedOut := func(t touch) bool { return t.Op == "move" && len(t.Props) == 1 }
+	// A move to a folder keeps the document's name and content: it composes with
+	// whatever else touches the document (a drop applied before it is caught by
+	// the name it mentions, a create by the order of the scripts) except another
+	// move of the same document, and a move into another module applied before
+	// it, which leaves nothing under the old name.
+	if a.Op == "movefolder" || b.Op == "movefolder" {
+		switch {
+		case a.Op == "movefolder" && b.Op == "movefolder":
+			return f("CONFLICT", "whole document moved to a folder by both")
+		case movedOut(a):
+			return f("CONFLICT", "the document was moved into another module before: nothing is left under its old name to move to a folder")
+		}
+		return nil
+	}
+	// A move into another module frees the old name: a create or replace of it,
+	// before or after the move, composes.
+	makes := func(t touch) bool { return t.Op == "create" || (t.Op == "replace" && !t.Guess) }
+	if (movedOut(a) && makes(b)) || (movedOut(b) && makes(a)) {
+		return nil
+	}
 	isDM := strings.HasPrefix(a.Unit, "domainmodel:")
 	if isDM {
 		if a.Elem != b.Elem {
@@ -608,6 +834,26 @@ func compare(a, b touch) *finding {
 	if (destructive(a) || destructive(b)) && a.Elem == b.Elem {
 		return f("CONFLICT", "one script drops/moves/wraps/replaces an element the other touches or anchors on")
 	}
+	// A workflow activity owns its outcomes, paths and branches (elements named
+	// "act:T1/outcome:B"): dropping or replacing the activity takes them with it,
+	// so a drop of one of them applied after that fails ("alter target not found")
+	// and one applied before it is lost. The reverse does not hold: a drop of an
+	// outcome says nothing about its task, and a set on the task composes.
+	owns := func(x, y touch) bool {
+		return destructive(x) && strings.HasPrefix(x.Unit, "workflow:") && strings.HasPrefix(y.Elem, x.Elem+"/")
+	}
+	if owns(a, b) || owns(b, a) {
+		return f("CONFLICT", "one script drops/moves/wraps/replaces an activity whose outcome, path or branch the other changes")
+	}
+	// A widget holds the widgets the scripts show inside it: dropping or replacing
+	// it takes them with it, so a change of one of them applied after it fails
+	// ("widget not found") and one applied before it is lost. A drop of an inner
+	// widget before the outer one is dropped loses nothing. Wrapping or moving the
+	// outer widget takes them along and leaves them where they can be found.
+	holds := func(x, y touch) bool { return slices.Contains(x.Below, y.Elem) }
+	if holds(a, b) || (holds(b, a) && a.Op != "dropwidget") {
+		return f("CONFLICT", "one script drops/replaces a widget that holds a widget the other changes")
+	}
 	return nil
 }
 
@@ -650,6 +896,11 @@ func removedName(t touch) string {
 // and where two of them collide. names and progs are parallel; names should be
 // unique.
 func Analyze(names []string, progs []*ast.Program) Result {
+	return AnalyzeWith(names, progs, Options{})
+}
+
+// AnalyzeWith is Analyze with options.
+func AnalyzeWith(names []string, progs []*ast.Program, opts Options) Result {
 	res := Result{Names: names}
 	order := map[string]int{}
 	refs := map[string]map[string]bool{}
@@ -661,10 +912,30 @@ func Analyze(names []string, progs []*ast.Program) Result {
 			if st == nil {
 				continue
 			}
-			res.Touches = append(res.Touches, touches(script, i+1, st)...)
+			res.Touches = append(res.Touches, touchesWith(script, i+1, st, opts)...)
 			if !isReadOnly(stmtTypeName(st)) {
 				for r := range refsOf(st) {
 					refs[script][r] = true
+				}
+			}
+		}
+	}
+	// Dropping or replacing a widget takes the widgets inside it along, and a
+	// script cannot say what the project has inside it: the nesting is what the
+	// scripts write out.
+	tree := widgetTree{}
+	for _, prog := range progs {
+		for _, st := range prog.Statements {
+			if st != nil {
+				tree.read(st)
+			}
+		}
+	}
+	for i, t := range res.Touches {
+		if t.Op == "dropwidget" || t.Op == "replacewidget" {
+			for _, n := range tree.below(t.Unit, t.Elem) {
+				if !slices.Contains(t.Keeps, n) {
+					res.Touches[i].Below = append(res.Touches[i].Below, n)
 				}
 			}
 		}
@@ -804,6 +1075,11 @@ func uniqueNames(paths []string) []string {
 // AnalyzeFiles reads and parses the scripts (applied in the order given) and
 // analyses them. A script that cannot be read or parsed is an error naming it.
 func AnalyzeFiles(paths []string) (Result, error) {
+	return AnalyzeFilesWith(paths, Options{})
+}
+
+// AnalyzeFilesWith is AnalyzeFiles with options.
+func AnalyzeFilesWith(paths []string, opts Options) (Result, error) {
 	progs := make([]*ast.Program, len(paths))
 	for i, p := range paths {
 		raw, err := os.ReadFile(p)
@@ -817,7 +1093,7 @@ func AnalyzeFiles(paths []string) (Result, error) {
 		}
 		progs[i] = prog
 	}
-	return Analyze(uniqueNames(paths), progs), nil
+	return AnalyzeWith(uniqueNames(paths), progs, opts), nil
 }
 
 // Write prints what each script touches, the findings, and the statements that

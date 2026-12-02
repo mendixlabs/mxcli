@@ -153,3 +153,93 @@ func TestPlanAlterPage(t *testing.T) {
 		}
 	})
 }
+
+// TestPlanWidgetContainment covers a widget that holds other widgets: dropping
+// or replacing it takes the widgets inside it along, so a change of one of them
+// collides with it. The planner knows only the nesting the scripts write out
+// (an insert, a replace, a wrap, a create page), so the tree comes from one of
+// the scripts of the batch. Wrapping or moving the outer widget leaves the
+// inner ones where they can be found, and a widget of another page, or of the
+// outside of the container, is not held.
+func TestPlanWidgetContainment(t *testing.T) {
+	const (
+		tree         = `alter page M.P { insert after w0 { container c1 { listview lv (DataSource: database from M.E) { dynamictext dt (Content: 'x') } } } };`
+		treeSnippet  = `alter snippet M.P { insert after w0 { container c1 { listview lv (DataSource: database from M.E) { dynamictext dt (Content: 'x') } } } };`
+		treeInto     = `alter page M.P { insert into c1 { listview lv2 (DataSource: database from M.E) { } } };`
+		treeMove     = `alter page M.P { move w1 into c1; };`
+		treeReplace  = `alter page M.P { replace w5 with { container c5 { dynamictext d5 (Content: 'x') } } };`
+		treeWrap     = `alter page M.P { wrap w6 in { container c6 { } } };`
+		dropC1       = `alter page M.P { drop widget c1; };`
+		dropC5       = `alter page M.P { drop widget c5; };`
+		dropC1Other  = `alter page M.Q { drop widget c1; };`
+		dropC1Snip   = `alter snippet M.P { drop widget c1; };`
+		dropLv       = `alter page M.P { drop widget lv; };`
+		dropTpl      = `alter page M.P { drop template for M.E in lv; };`
+		setLv        = `alter page M.P { set (Class: 'x') on lv; };`
+		setDt        = `alter page M.P { set (Class: 'x') on dt; };`
+		setLv2       = `alter page M.P { set (Class: 'x') on lv2; };`
+		setW1        = `alter page M.P { set (Class: 'x') on w1; };`
+		setC1        = `alter page M.P { set (Class: 'x') on c1; };`
+		setD5        = `alter page M.P { set (Class: 'x') on d5; };`
+		insAfterLv   = `alter page M.P { insert after lv { dynamictext t2 (Content: 'y') } };`
+		replaceC1    = `alter page M.P { replace c1 with { dynamictext t3 (Content: 'x') } };`
+		replaceKeeps = `alter page M.P { replace c1 with { container c1 { listview lv (DataSource: database from M.E) { } } } };`
+		wrapC1       = `alter page M.P { wrap c1 in { container c9 { } }; };`
+		moveC1       = `alter page M.P { move c1 after w1; };`
+		replaceC5    = `alter page M.P { replace c5 with { dynamictext t5 (Content: 'x') } };`
+		createTree   = `create page M.P (title: 't', layout: 'A.B') { container c1 { listview lv (DataSource: database from M.E) { template for M.F { dynamictext dtf (Content: 'f') } dynamictext dt (Content: 'x') } } placeholder Side { container cs { dynamictext ds (Content: 's') } } };`
+		createSnip   = `create snippet M.S { container c1 { dynamictext dt (Content: 'x') } };`
+	)
+	runPlanCases(t, []planCase{
+		{"containment: the container dropped, then a template of a list view in it", []string{tree, dropC1, dropTpl}, []string{"CONFLICT"}, "holds a widget the other changes"},
+		{"containment: a template dropped, then the container", []string{tree, dropTpl, dropC1}, []string{"CONFLICT"}, "holds a widget the other changes"},
+		{"containment: the container dropped, then a property of the list view", []string{tree, dropC1, setLv}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: a property of the list view, then the container dropped", []string{tree, setLv, dropC1}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: a widget two levels down", []string{tree, dropC1, setDt}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: an insert after a widget of the container", []string{tree, dropC1, insAfterLv}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: the container dropped, then a widget inside it dropped", []string{tree, dropC1, dropLv}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: a widget inside dropped, then the container", []string{tree, dropLv, dropC1}, nil, ""},
+		{"containment: the container replaced, then a property of a widget in it", []string{tree, replaceC1, setLv}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: the container replaced by one with the same widgets", []string{tree, replaceKeeps, setLv}, nil, ""},
+		{"containment: the container wrapped, then a widget in it changed", []string{tree, wrapC1, setLv}, nil, ""},
+		{"containment: the container moved, then a widget in it changed", []string{tree, moveC1, setLv}, nil, ""},
+		{"containment: a property of the container itself", []string{tree, dropC1, setC1}, []string{"CONFLICT"}, "drops/moves/wraps/replaces an element"},
+		{"containment: a widget outside the container", []string{tree, dropC1, setW1}, nil, ""},
+		{"containment: the same widget names on another page", []string{tree, dropC1Other, setLv}, nil, ""},
+		{"containment: the same widget names in a snippet", []string{tree, dropC1Snip, setLv}, nil, ""},
+		{"containment: the container of a snippet", []string{treeSnippet, dropC1Snip, setLv}, nil, ""},
+		{"containment: no script shows what the container holds", []string{dropC1, dropTpl}, nil, ""},
+		{"containment: an insert into the container, then the container dropped and the new widget changed", []string{tree, treeInto, dropC1, setLv2}, []string{"CONFLICT", "CONFLICT"}, "holds a widget"},
+		{"containment: a widget a replace brings", []string{treeReplace, dropC5, setD5}, []string{"CONFLICT"}, "holds a widget"},
+		{"containment: the container the replace brings replaced again", []string{treeReplace, replaceC5, setD5}, []string{"CONFLICT"}, "holds a widget"},
+	})
+	// Which widgets a drop is shown to take along, from what a create page writes
+	// out: through an unnamed list view template, through a placeholder, and of a
+	// snippet.
+	below := func(src, unit, elem string) string {
+		_, res := run(t, src, `alter `+strings.SplitN(unit, ":", 2)[0]+` `+strings.SplitN(unit, ":", 2)[1]+` { drop widget `+elem+`; };`)
+		for _, tc := range res.Touches {
+			if tc.Op == "dropwidget" {
+				return strings.Join(tc.Below, ",")
+			}
+		}
+		return "?"
+	}
+	for _, c := range []struct{ name, src, unit, elem, want string }{
+		{"a create page: through the list view and its template", createTree, "page:M.P", "c1", "dt,dtf,lv"},
+		{"a create page: the list view", createTree, "page:M.P", "lv", "dt,dtf"},
+		{"a create page: a widget with nothing inside", createTree, "page:M.P", "dt", ""},
+		{"a create page: a placeholder", createTree, "page:M.P", "cs", "ds"},
+		{"a create snippet", createSnip, "snippet:M.S", "c1", "dt"},
+		{"another page", createTree, "page:M.Q", "c1", ""},
+		{"a widget moved into it", treeMove, "page:M.P", "c1", "w1"},
+		{"a widget an insert into it brings", treeInto, "page:M.P", "c1", "lv2"},
+		{"a wrap does not say where the widget goes", treeWrap, "page:M.P", "c6", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := below(c.src, c.unit, c.elem); got != c.want {
+				t.Fatalf("below = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
