@@ -17,9 +17,15 @@ import (
 )
 
 var execCmd = &cobra.Command{
-	Use:   "exec <file|->",
-	Short: "Execute an MDL script file",
+	Use:   "exec <file|-> [more files...]",
+	Short: "Execute an MDL script file (or several, in one run)",
 	Long: `Execute an MDL script file containing MDL commands.
+
+Several files may be given (mxcli exec -p app.mpr a.mdl b.mdl c.mdl): they are
+applied in the order given by one process, with one project lock, one
+connection and one journal, and the whole batch lands or is rolled back. Each
+script's checks run right before it is applied, so a script can use what an
+earlier one in the batch created.
 
 Before anything is written, the script is put through the same semantic checks
 as "mxcli check". If any of them reports an error, nothing is executed.
@@ -66,19 +72,25 @@ Writers of one project run one at a time: a script that writes (and a -c that
 does) holds the project's lock, .mxcli/write.lock, for its whole run, and a
 second one waits up to 60 seconds for it. Past that it changes nothing and
 exits 75 ("try again"), naming the process that holds the lock. Scripts that
-only read take no lock.
+only read take no lock. A batch of several files takes the lock once, for the
+whole batch.
 
 Example:
   mxcli exec setup.mdl
   mxcli exec -p app.mpr script.mdl
   mxcli exec -p app.mpr script.mdl --continue-on-error
   mxcli exec -p app.mpr script.mdl --no-check
+  mxcli exec -p app.mpr a.mdl b.mdl c.mdl
   mxcli exec -p app.mpr - <<'EOF'
   SHOW STRUCTURE DEPTH 1;
   EOF
 `,
-	Args: cobra.ExactArgs(1),
+	Args: cobra.MinimumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
+		if len(args) > 1 {
+			runExecBatch(cmd, args)
+			return
+		}
 		filePath := args[0]
 		projectPath, _ := cmd.Flags().GetString("project")
 		continueOnError, _ := cmd.Flags().GetBool("continue-on-error")
