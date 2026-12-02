@@ -57,21 +57,27 @@ func TestPlanSettings(t *testing.T) {
 // DEFINITION).
 func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 	const (
-		movePage     = `move page M.P to folder 'F1';`
-		movePage2    = `move page M.P to folder 'F2';`
-		moveOther    = `move page M.Q to folder 'F1';`
-		moveFolder   = `move folder M.F to folder 'G1';`
-		moveFolder2  = `move folder M.F to folder 'G2';`
-		fragF        = `create fragment F as { container c1 { } };`
-		fragF2       = `create fragment F as { container c2 { } };`
-		fragG        = `create fragment G as { container c1 { } };`
-		layoutA      = `alter pages set layout = M.LayoutA;`
-		layoutB      = `alter pages set layout = M.LayoutB;`
-		msgDropX     = `alter message definition M.D drop member X;`
-		msgDropY     = `alter message definition M.D drop member Y;`
-		msgOtherDrop = `alter message definition M.E drop member X;`
-		alterPage    = `alter page M.P { set (Class: 'x') on w1; };`
-		dropPage     = `drop page M.P;`
+		movePage         = `move page M.P to folder 'F1';`
+		movePage2        = `move page M.P to folder 'F2';`
+		moveOther        = `move page M.Q to folder 'F1';`
+		moveFolder       = `move folder M.F to folder 'G1';`
+		moveFolder2      = `move folder M.F to folder 'G2';`
+		fragF            = `create fragment F as { container c1 { } };`
+		fragF2           = `create fragment F as { container c2 { } };`
+		fragG            = `create fragment G as { container c1 { } };`
+		layoutA          = `alter pages set layout = M.LayoutA;`
+		layoutB          = `alter pages set layout = M.LayoutB;`
+		layoutModA       = `alter pages in M set layout = M.LayoutA;`
+		layoutModB       = `alter pages in M set layout = M.LayoutB;`
+		layoutOtherMod   = `alter pages in N set layout = M.LayoutA;`
+		layoutWhereA     = `alter pages set layout = M.LayoutA where layout = M.Old1;`
+		layoutWhereB     = `alter pages set layout = M.LayoutB where layout = M.Old1;`
+		layoutWhereOther = `alter pages set layout = M.LayoutB where layout = M.Old2;`
+		msgDropX         = `alter message definition M.D drop member X;`
+		msgDropY         = `alter message definition M.D drop member Y;`
+		msgOtherDrop     = `alter message definition M.E drop member X;`
+		alterPage        = `alter page M.P { set (Class: 'x') on w1; };`
+		dropPage         = `drop page M.P;`
 	)
 	runPlanCases(t, []planCase{
 		{"move: one page moved twice", []string{movePage, movePage2}, []string{"CONFLICT"}, "whole document"},
@@ -81,14 +87,22 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 		// word in its name), so it never meets an alter or a drop of the page.
 		{"SUSPECT move: a page moved and altered by another script", []string{movePage, alterPage}, nil, ""},
 		{"SUSPECT move: a page moved and dropped by another script", []string{movePage, dropPage}, nil, ""},
-		// SUSPECT: a fragment lives for one script only, yet two scripts that
-		// define one of the same name are reported as a conflict.
-		{"SUSPECT fragment: the same name defined by two scripts", []string{fragF, fragF2}, []string{"CONFLICT"}, "whole document"},
+		// A fragment lives as long as the process that defined it. Run as separate
+		// `exec` processes two scripts defining one of the same name compose, but in
+		// a batch (one process) the second fails with "fragment already exists" and
+		// the whole batch is rolled back, so reporting a conflict is right where the
+		// planner matters.
+		{"fragment: the same name defined by two scripts", []string{fragF, fragF2}, []string{"CONFLICT"}, "whole document"},
 		{"fragment: different names", []string{fragF, fragG}, nil, ""},
 		{"bulk layout: the same layout set twice", []string{layoutA, layoutA}, []string{"CONFLICT"}, ""},
-		// SUSPECT: two bulk repoints to different layouts touch the same pages
-		// but are keyed by the target layout, so they compose.
-		{"SUSPECT bulk layout: different target layouts", []string{layoutA, layoutB}, nil, ""},
+		// Two bulk repoints of the same pages overwrite each other whatever their
+		// target layouts are (the last one wins), so the touch is keyed by the pages
+		// it covers: the module and the WHERE LAYOUT filter, not the target.
+		{"bulk layout: different target layouts for the same pages", []string{layoutA, layoutB}, []string{"CONFLICT"}, "both change the layout"},
+		{"bulk layout: the same module in both", []string{layoutModA, layoutModB}, []string{"CONFLICT"}, "both change the layout"},
+		{"bulk layout: different modules", []string{layoutModA, layoutOtherMod}, nil, ""},
+		{"bulk layout: the same filter in both", []string{layoutWhereA, layoutWhereB}, []string{"CONFLICT"}, "both change the layout"},
+		{"bulk layout: different filters", []string{layoutWhereA, layoutWhereOther}, nil, ""},
 		{"message definition: one definition altered twice", []string{msgDropX, msgDropY}, []string{"CONFLICT"}, ""},
 		{"message definition: different definitions", []string{msgDropX, msgOtherDrop}, nil, ""},
 	})

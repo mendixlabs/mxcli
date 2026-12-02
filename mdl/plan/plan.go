@@ -244,6 +244,19 @@ func touches(script string, idx int, s ast.Statement) []touch {
 			t.Unit = st.ObjectType + ":" + st.Name.String()
 		}
 		return []touch{t}
+	case *ast.AlterPagesLayoutStmt:
+		// Two bulk repoints of the same pages to different layouts overwrite each
+		// other: key the touch by the pages it covers, not by the target layout.
+		scope := st.Module
+		if scope == "" {
+			scope = "*"
+		}
+		if st.WhereLayout != nil {
+			scope += " where " + st.WhereLayout.String()
+		}
+		t := base
+		t.Unit, t.Op, t.Elem = "pageslayout:"+scope, "layout", "(layout)"
+		return []touch{t}
 	case *ast.AlterProjectSecurityStmt:
 		t := base
 		t.Unit, t.Op, t.Elem, t.Props = "settings:security", "set", "(security)", []string{"projectsecurity"}
