@@ -392,8 +392,13 @@ func moveKind(d ast.DocumentType) string {
 //     ("movefolder"): the name and the content stay, so it composes with an alter
 //     or a rewrite of the document; compare says what it does collide with.
 //
+// A move into another module also creates the document under its new name, which
+// is what lets a script that creates, drops or alters Other.P collide with the move
+// and one that uses it be ordered after it, by the rules of any other create.
+//
 // An entity lives in its domain model and an ALTER ENTITY is keyed by the entity,
-// so a move into another module touches both.
+// so a move into another module touches both on the old name; under the new one
+// it is an entity created in the domain model of the target module.
 func moveTouches(base touch, st *ast.MoveStmt) []touch {
 	base.Unit = moveKind(st.DocumentType) + ":" + st.Name.String()
 	if st.TargetModule == "" || strings.EqualFold(st.TargetModule, st.Name.Module) {
@@ -404,12 +409,16 @@ func moveTouches(base touch, st *ast.MoveStmt) []touch {
 		return []touch{base}
 	}
 	base.Op, base.Props = "move", []string{strings.ToLower(st.TargetModule)}
+	arrived := base
+	arrived.Op, arrived.Props = "create", []string{"moved from " + st.Name.String()}
 	if st.DocumentType == ast.DocumentTypeEntity {
 		dm := base
 		dm.Unit, dm.Elem = "domainmodel:"+st.Name.Module, "entity:"+st.Name.Name
-		return []touch{dm, base}
+		arrived.Unit, arrived.Elem = "domainmodel:"+st.TargetModule, "entity:"+st.Name.Name
+		return []touch{dm, base, arrived}
 	}
-	return []touch{base}
+	arrived.Unit = moveKind(st.DocumentType) + ":" + st.TargetModule + "." + st.Name.Name
+	return []touch{base, arrived}
 }
 
 // menuTouches maps the operations of ALTER NAVIGATION / ALTER MENU.

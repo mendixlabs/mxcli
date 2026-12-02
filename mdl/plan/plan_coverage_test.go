@@ -136,18 +136,36 @@ func TestPlanMoveToAnotherModule(t *testing.T) {
 		dropEntity     = `drop entity M.E;`
 		createEntity   = `create persistent entity M.E ("X": String(10));`
 		createEntityF  = `create persistent entity M.F ("X": String(10));`
+		// What the move creates, under the name it has afterwards.
+		createNew    = `create page Other.P (title: 't', layout: 'A.B') { };`
+		createNewOth = `create page Other.Q (title: 't', layout: 'A.B') { };`
+		alterNew     = `alter page Other.P { set (Class: 'x') on w1; };`
+		dropNew      = `drop page Other.P;`
+		moveNew      = `move page Other.P to folder 'F';`
+		moveNewOut   = `move page Other.P to Third;`
+		useNew       = `alter navigation Responsive { set home page Other.P; };`
+		moveClash    = `move page N.P to Other;`
+		createNewEnt = `create persistent entity Other.E ("X": String(10));`
+		alterNewEnt  = `alter entity Other.E add attribute X: String(10);`
+		moveNewEnt   = `move entity Other.E to Third;`
 	)
 	_, res := run(t, moveOut)
-	if len(res.Touches) != 1 || res.Touches[0].Op != "move" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "other" || res.Touches[0].Guess {
-		t.Fatalf("touches = %+v, want one move of page:M.P into other", res.Touches)
+	if len(res.Touches) != 2 || res.Touches[0].Op != "move" || res.Touches[0].Unit != "page:M.P" || strings.Join(res.Touches[0].Props, ",") != "other" || res.Touches[0].Guess {
+		t.Fatalf("touches = %+v, want a move of page:M.P into other", res.Touches)
+	}
+	if got := res.Touches[1]; got.Op != "create" || got.Unit != "page:Other.P" || got.Elem != "" || got.Guess || strings.Join(got.Props, ",") != "moved from M.P" {
+		t.Fatalf("touch = %+v, want the creation of page:Other.P", got)
 	}
 	_, res = run(t, moveEntity)
-	if len(res.Touches) != 2 || res.Touches[0].Unit != "domainmodel:M" || res.Touches[0].Elem != "entity:E" || res.Touches[1].Unit != "entity:M.E" {
+	if len(res.Touches) != 3 || res.Touches[0].Unit != "domainmodel:M" || res.Touches[0].Elem != "entity:E" || res.Touches[1].Unit != "entity:M.E" {
 		t.Fatalf("touches = %+v, want the move of an entity in its domain model and in entity:M.E", res.Touches)
 	}
+	if got := res.Touches[2]; got.Op != "create" || got.Unit != "domainmodel:Other" || got.Elem != "entity:E" {
+		t.Fatalf("touch = %+v, want the creation of entity E in the domain model of Other", got)
+	}
 	_, res = run(t, moveJava)
-	if len(res.Touches) != 1 || res.Touches[0].Unit != "javaaction:M.A" {
-		t.Fatalf("touches = %+v, want a move of javaaction:M.A (the document type without its space)", res.Touches)
+	if len(res.Touches) != 2 || res.Touches[0].Unit != "javaaction:M.A" || res.Touches[1].Unit != "javaaction:Other.A" {
+		t.Fatalf("touches = %+v, want a move of javaaction:M.A and the creation of javaaction:Other.A (the document type without its space)", res.Touches)
 	}
 	runPlanCases(t, []planCase{
 		{"into another module, then altered", []string{moveOut, alterPage}, []string{"CONFLICT"}, "whole document"},
@@ -159,7 +177,7 @@ func TestPlanMoveToAnotherModule(t *testing.T) {
 		{"the old name created, then moved into another module", []string{createPage, moveOut}, []string{"DEPENDS"}, "created by s1"},
 		{"into another module, then the old name replaced", []string{moveOut, createPageMod}, nil, ""},
 		{"the old name replaced, then moved into another module", []string{createPageMod, moveOut}, nil, ""},
-		{"moved into another module twice", []string{moveOut, moveOutFolder}, []string{"CONFLICT"}, "whole document"},
+		{"moved into another module twice", []string{moveOut, moveOutFolder}, []string{"CONFLICT", "CONFLICT"}, "whole document"},
 		{"to the module it is already in, then altered", []string{moveSameModule, alterPage}, nil, ""},
 		{"to a folder of the module it is already in, then dropped", []string{moveSameFolder, dropPage}, nil, ""},
 		{"to a folder, then altered", []string{moveFolder, alterPage}, nil, ""},
@@ -175,6 +193,23 @@ func TestPlanMoveToAnotherModule(t *testing.T) {
 		{"an entity moved, then the old name created again", []string{moveEntity, createEntity}, []string{"CONFLICT"}, "wrong order"},
 		{"an entity moved, another one created", []string{moveEntity, createEntityF}, nil, ""},
 		{"an entity moved, another one moved", []string{moveEntity, moveEntityF}, nil, ""},
+		// The new name.
+		{"the new name created by another script", []string{moveOut, createNew}, []string{"CONFLICT"}, "whole document"},
+		{"the new name created first, then the move", []string{createNew, moveOut}, []string{"CONFLICT"}, "whole document"},
+		{"another name in the target module created", []string{moveOut, createNewOth}, nil, ""},
+		{"the new name altered after the move", []string{moveOut, alterNew}, []string{"DEPENDS", "DEPENDS"}, "create must come first"},
+		{"the new name altered before the move", []string{alterNew, moveOut}, []string{"CONFLICT", "DEPENDS"}, "wrong order"},
+		{"the new name used after the move", []string{moveOut, useNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"the new name used before the move", []string{useNew, moveOut}, []string{"CONFLICT"}, "wrong order"},
+		{"the new name dropped after the move", []string{moveOut, dropNew}, []string{"CONFLICT", "DEPENDS"}, "whole document"},
+		{"the new name moved to a folder after the move", []string{moveOut, moveNew}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"the new name moved to a folder before the move", []string{moveNew, moveOut}, []string{"CONFLICT"}, "wrong order"},
+		{"the new name moved on after the move", []string{moveOut, moveNewOut}, []string{"DEPENDS"}, "needs Other.P created by s1"},
+		{"another page moved into the same name", []string{moveOut, moveClash}, []string{"CONFLICT"}, "whole document"},
+		{"an entity moved, the new name created by another script", []string{moveEntity, createNewEnt}, []string{"CONFLICT"}, "same element"},
+		{"an entity moved, the new name altered after", []string{moveEntity, alterNewEnt}, []string{"DEPENDS"}, "needs Other.E created by s1"},
+		{"an entity moved, the new name altered before", []string{alterNewEnt, moveEntity}, []string{"CONFLICT"}, "wrong order"},
+		{"an entity moved on after it was moved in", []string{moveEntity, moveNewEnt}, []string{"DEPENDS"}, "needs Other.E created by s1"},
 	})
 }
 
