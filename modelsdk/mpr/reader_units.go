@@ -707,6 +707,16 @@ func (r *Reader) readMprContentsShared(unitUUID string, shared bool) ([]byte, er
 // a key like any other: a row without one gets one from the first write.
 // With shared, what is returned while caching is the slice the cache holds.
 func (r *Reader) readMprContentsUnder(unitUUID, rowHash string, known, shared bool) ([]byte, error) {
+	data, err := r.readMprContentsFrom(unitUUID, rowHash, known, shared)
+	if err == nil {
+		r.noteRead(unitUUID, data) // a no-op unless an optimistic writer asked
+	}
+	return data, err
+}
+
+// readMprContentsFrom is readMprContentsUnder: the cache, the persisted store or
+// the file, whichever has the unit.
+func (r *Reader) readMprContentsFrom(unitUUID, rowHash string, known, shared bool) ([]byte, error) {
 	r.contentMu.Lock()
 	caching := r.contentCache != nil && known
 	cached, ok := r.contentCache[unitUUID]

@@ -50,6 +50,10 @@ type Writer struct {
 	writesOffered int
 	writesLanded  int
 
+	// optimisticUnits makes an MPR v2 unit rewrite a compare-and-swap on its
+	// ContentsHash (writer_optimistic.go). Off unless SetOptimisticUnitWrites.
+	optimisticUnits bool
+
 	// removedUnits holds what this session deleted, keyed by unit ID, so a unit
 	// RE-INSERTED under the same ID can be reconciled against what it replaced.
 	// See carryIdentityFromRemovedUnit.
@@ -638,6 +642,7 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 			return err
 		}
 		w.reader.noteUnitWritten(unitIDBlob, containerIDBlob, containmentName, contents, hash, true)
+		w.reader.setReadBase(blobToUUID(unitIDBlob), hash)
 		w.updateTransactionID()
 		w.restoreTransactionID(restoreTransactionID)
 		return nil
@@ -723,6 +728,10 @@ func (w *Writer) updateUnit(unitID string, contents []byte, opts ...canon.Option
 			swappedUUID[2:4],
 			swappedUUID+".mxunit",
 		)
+
+		if w.optimisticUnits {
+			return w.updateUnitOptimistic(unitID, unitIDBlob, filePath, contents)
+		}
 
 		// Write to a temp file then atomically rename into place.
 		// Direct WriteFile would overwrite the shared inode when the target
@@ -1041,6 +1050,7 @@ func (w *Writer) deleteUnit(unitID string) error {
 		os.Remove(dir2) // Only succeeds if empty
 		dir1 := filepath.Join(w.reader.contentsDir, subDir1)
 		os.Remove(dir1) // Only succeeds if empty
+		w.reader.forgetReadBase(blobToUUID(unitIDBlob))
 	}
 
 	result, err := w.reader.db.Exec(`DELETE FROM Unit WHERE UnitID = ?`, unitIDBlob)
