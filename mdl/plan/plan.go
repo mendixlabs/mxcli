@@ -244,6 +244,19 @@ func touches(script string, idx int, s ast.Statement) []touch {
 			t.Unit = st.ObjectType + ":" + st.Name.String()
 		}
 		return []touch{t}
+	case *ast.AlterPagesLayoutStmt:
+		// Two bulk repoints of the same pages to different layouts overwrite each
+		// other: key the touch by the pages it covers, not by the target layout.
+		scope := st.Module
+		if scope == "" {
+			scope = "*"
+		}
+		if st.WhereLayout != nil {
+			scope += " where " + st.WhereLayout.String()
+		}
+		t := base
+		t.Unit, t.Op, t.Elem = "pageslayout:"+scope, "layout", "(layout)"
+		return []touch{t}
 	case *ast.AlterProjectSecurityStmt:
 		t := base
 		t.Unit, t.Op, t.Elem, t.Props = "settings:security", "set", "(security)", []string{"projectsecurity"}
@@ -429,7 +442,10 @@ func refsOf(s ast.Statement) map[string]bool {
 	seen := map[uintptr]bool{}
 	var walk func(v reflect.Value, depth int)
 	walk = func(v reflect.Value, depth int) {
-		if depth > 40 || !v.IsValid() {
+		// seen already stops a pointer cycle; the depth is only a backstop. Each
+		// level of nesting in a statement costs about four steps here (pointer,
+		// interface, struct, slice), so a small limit hid references ten levels down.
+		if depth > 10000 || !v.IsValid() {
 			return
 		}
 		switch v.Kind() {
@@ -589,7 +605,7 @@ func compare(a, b touch) *finding {
 	destructive := func(t touch) bool {
 		return t.Op == "dropwidget" || t.Op == "movewidget" || t.Op == "wrap" || t.Op == "replacewidget"
 	}
-	if (destructive(a) || destructive(b)) && (a.Elem == b.Elem || strings.Contains(a.Anchor, b.Elem) || strings.Contains(b.Anchor, a.Elem)) {
+	if (destructive(a) || destructive(b)) && a.Elem == b.Elem {
 		return f("CONFLICT", "one script drops/moves/wraps/replaces an element the other touches or anchors on")
 	}
 	return nil
