@@ -12,17 +12,21 @@ import (
 )
 
 // MDL130 — a microflow operand of the wrong entity, or a list where the
-// activity takes an object. Check-gap sweep 5, batch A (f104 f105 f108 f120).
+// activity takes an object. Check-gap sweep 5, batch A (f104 f105 f108 f120),
+// and sweep 6 (f131 f141: contains and equals, by the union rule).
 // Measured on MxBuild 11.16.1, one flow per case, Sp.Item extends Sp.Base and
 // Sp.Sub extends Sp.Item:
 //
 //	add / remove $O to/from a List of Sp.Item
 //	    $O a Sp.Item or a Sp.Sub                       clean
 //	    $O a Sp.Base, a Sp.Other, a List of Sp.Other   CE0117 "Error(s) in expression."
-//	union / intersect / subtract $A with $B, $A a List of Sp.Item
+//	union / intersect / subtract / equals $A with $B, $A a List of Sp.Item
 //	    $B a List of Sp.Item or of Sp.Sub              clean
 //	    $B a List of Sp.Base or of Sp.Other            CE0024 "The type of the second variable 'B' … is not
 //	                                                   (a specialization of) the type of …"
+//	contains $O in $A, $A a List of Sp.Item
+//	    $O a Sp.Item or a Sp.Sub                       clean
+//	    $O a Sp.Base or a Sp.Other                     CE0024
 //	download file $F
 //	    a System.FileDocument, System.Image, or an entity extending FileDocument   clean
 //	    a Sp.Item                                      CE0480 "Variable type should be of
@@ -119,12 +123,27 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 					strings.TrimPrefix(list, "$"), strings.TrimPrefix(item, "$"), what, strings.TrimPrefix(list, "$"), lv.entity),
 					"Add the object to a list of its own entity (or of an entity it extends).")
 			case *ast.ListOperationStmt:
-				if st.Operation != ast.ListOpUnion && st.Operation != ast.ListOpIntersect && st.Operation != ast.ListOpSubtract {
+				// contains takes an object as its second operand, the others a list
+				// (check-gap f131 f141, measured like union on 11.16.1).
+				secondIsObject := st.Operation == ast.ListOpContains
+				if st.Operation != ast.ListOpUnion && st.Operation != ast.ListOpIntersect && st.Operation != ast.ListOpSubtract &&
+					st.Operation != ast.ListOpEquals && st.Operation != ast.ListOpContains {
 					break
 				}
 				a, ok1 := get(st.InputVariable)
 				b, ok2 := get(st.SecondVariable)
-				if !ok1 || !ok2 || !a.list || !b.list {
+				if !ok1 || !ok2 || !a.list || b.list == secondIsObject {
+					break
+				}
+				if secondIsObject {
+					if yes, judged := extends(b.entity, a.entity); !yes && judged {
+						report(fmt.Sprintf("`contains $%s in $%s`: $%s is a %s, and $%s holds %s objects — the object must be that entity "+
+							"or a specialization of it; mxbuild reports CE0024 \"The type of the second variable '%s' (%s) is not "+
+							"(a specialization of) the type of …\"", strings.TrimPrefix(st.SecondVariable, "$"),
+							strings.TrimPrefix(st.InputVariable, "$"), strings.TrimPrefix(st.SecondVariable, "$"), b.entity,
+							strings.TrimPrefix(st.InputVariable, "$"), a.entity, strings.TrimPrefix(st.SecondVariable, "$"), b.entity),
+							"Look the object up in a list of its own entity (or of an entity it extends).")
+					}
 					break
 				}
 				if yes, judged := extends(b.entity, a.entity); !yes && judged {

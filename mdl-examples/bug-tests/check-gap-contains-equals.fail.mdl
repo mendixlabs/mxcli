@@ -1,0 +1,11 @@
+-- check-gap f131 f141 (ako/mxcli#1258): `contains` of an object, and `equals`
+-- of a list, of another entity than the first list's. MxBuild 11.16.1 reports
+-- CE0024 "The type of the second variable … is not (a specialization of) the
+-- type of …"; check reports MDL130. The same entity, or a specialization of it,
+-- builds clean.
+mdl 1;
+create module CeBad;
+create persistent entity CeBad.Item ( N: String(10) );
+create persistent entity CeBad.Other ( L: String(10) );
+create microflow CeBad.Has ($L: List of CeBad.Item, $O: CeBad.Other) returns Boolean as $R begin $b = contains $O in $L; return $b; end;
+create microflow CeBad.Same ($A: List of CeBad.Item, $B: List of CeBad.Other) returns Boolean as $R begin $b = equals $A and $B; return $b; end;
