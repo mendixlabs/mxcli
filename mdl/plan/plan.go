@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,9 +28,11 @@ type touch struct {
 	Elem   string // element inside the unit; "" = the whole document
 	Op     string // create, replace, drop, move, set, insert, dropwidget, movewidget, wrap, replacewidget, layout, flowop, flowbody, other
 	Props  []string
-	Anchor string // insert position + target, for ordering
-	Line   int    // 1-based statement index in the script
-	Guess  bool   // statement type not modelled: treated as touching its target as a whole
+	Anchor string   // insert position + target, for ordering
+	Line   int      // 1-based statement index in the script
+	Guess  bool     // statement type not modelled: treated as touching its target as a whole
+	Keeps  []string // replacewidget: the widgets the replacement brings, which stay
+	Below  []string // dropwidget, replacewidget: the widgets the scripts show inside Elem
 }
 
 var readOnlyPrefixes = []string{"Show", "Describe", "Connect", "Disconnect", "Status", "Lint", "Search", "Check", "Help", "Exit", "Set", "Refresh", "Update", "Import", "Export", "Test", "Run", "Explain", "Select", "Sql", "Oql", "Catalog", "Open", "Close"}
@@ -147,6 +150,7 @@ func touchesWith(script string, idx int, s ast.Statement, opts Options) []touch 
 				out = append(out, t)
 			case *ast.ReplaceWidgetOp:
 				t.Op, t.Elem = "replacewidget", widget(o.Target)
+				t.Keeps = widgetNames(o.NewWidgets)
 				out = append(out, t)
 			case *ast.DropListViewTemplateOp:
 				// The template lives inside its list view: it is a change of that widget,
@@ -430,6 +434,97 @@ func moveTouches(base touch, st *ast.MoveStmt) []touch {
 	}
 	arrived.Unit = moveKind(st.DocumentType) + ":" + st.TargetModule + "." + st.Name.Name
 	return []touch{base, arrived}
+}
+
+// widgetTree is what the scripts show of how a page or snippet nests its widgets:
+// for each unit, the widgets named inside each widget. Only the widgets written
+// out in a script are known (a `create page`, or the body of an insert, replace
+// or wrap); the tree of the page as the project has it is not.
+type widgetTree map[string]map[string][]string
+
+func (w widgetTree) add(unit, parent, child string) {
+	if w[unit] == nil {
+		w[unit] = map[string][]string{}
+	}
+	w[unit][parent] = append(w[unit][parent], child)
+}
+
+// adopt records that the named widgets of ws sit inside parent ("" when the
+// script does not say), and those of their children inside them. A widget with
+// no name (a list view template) lets its children sit inside the parent.
+func (w widgetTree) adopt(unit, parent string, ws []*ast.WidgetV3) {
+	for _, x := range ws {
+		p := parent
+		if x.Name != "" {
+			if parent != "" {
+				w.add(unit, parent, x.Name)
+			}
+			p = x.Name
+		}
+		w.adopt(unit, p, x.Children)
+	}
+}
+
+// widgetNames lists the names of the widgets of ws and of all they hold.
+func widgetNames(ws []*ast.WidgetV3) []string {
+	var out []string
+	for _, x := range ws {
+		if x.Name != "" {
+			out = append(out, x.Name)
+		}
+		out = append(out, widgetNames(x.Children)...)
+	}
+	return out
+}
+
+// read adds the nesting a statement writes out.
+func (w widgetTree) read(s ast.Statement) {
+	switch st := s.(type) {
+	case *ast.CreatePageStmtV3:
+		w.adopt("page:"+st.Name.String(), "", st.Widgets)
+		for _, p := range st.Placeholders {
+			w.adopt("page:"+st.Name.String(), "", p.Widgets)
+		}
+	case *ast.CreateSnippetStmtV3:
+		w.adopt("snippet:"+st.Name.String(), "", st.Widgets)
+	case *ast.AlterPageStmt:
+		unit := strings.ToLower(st.ContainerType) + ":" + st.PageName.String()
+		for _, op := range st.Operations {
+			switch o := op.(type) {
+			case *ast.InsertWidgetOp:
+				parent := ""
+				if o.Position == "INTO" {
+					parent = widget(o.Target)
+				}
+				w.adopt(unit, parent, o.Widgets)
+			case *ast.ReplaceWidgetOp:
+				w.adopt(unit, "", o.NewWidgets)
+			case *ast.WrapWidgetOp:
+				w.adopt(unit, "", o.Container)
+			case *ast.MoveWidgetOp:
+				if o.Position == "INTO" {
+					w.add(unit, widget(o.Destination), widget(o.Target))
+				}
+			}
+		}
+	}
+}
+
+// below lists every widget the scripts show inside elem of unit, at any depth.
+func (w widgetTree) below(unit, elem string) []string {
+	seen := map[string]bool{elem: true}
+	var out []string
+	for queue := []string{elem}; len(queue) > 0; queue = queue[1:] {
+		for _, c := range w[unit][queue[0]] {
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+				queue = append(queue, c)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // FolderDoc is a document a folder holds, as a project names it: Kind is the
@@ -750,6 +845,15 @@ func compare(a, b touch) *finding {
 	if owns(a, b) || owns(b, a) {
 		return f("CONFLICT", "one script drops/moves/wraps/replaces an activity whose outcome, path or branch the other changes")
 	}
+	// A widget holds the widgets the scripts show inside it: dropping or replacing
+	// it takes them with it, so a change of one of them applied after it fails
+	// ("widget not found") and one applied before it is lost. A drop of an inner
+	// widget before the outer one is dropped loses nothing. Wrapping or moving the
+	// outer widget takes them along and leaves them where they can be found.
+	holds := func(x, y touch) bool { return slices.Contains(x.Below, y.Elem) }
+	if holds(a, b) || (holds(b, a) && a.Op != "dropwidget") {
+		return f("CONFLICT", "one script drops/replaces a widget that holds a widget the other changes")
+	}
 	return nil
 }
 
@@ -812,6 +916,26 @@ func AnalyzeWith(names []string, progs []*ast.Program, opts Options) Result {
 			if !isReadOnly(stmtTypeName(st)) {
 				for r := range refsOf(st) {
 					refs[script][r] = true
+				}
+			}
+		}
+	}
+	// Dropping or replacing a widget takes the widgets inside it along, and a
+	// script cannot say what the project has inside it: the nesting is what the
+	// scripts write out.
+	tree := widgetTree{}
+	for _, prog := range progs {
+		for _, st := range prog.Statements {
+			if st != nil {
+				tree.read(st)
+			}
+		}
+	}
+	for i, t := range res.Touches {
+		if t.Op == "dropwidget" || t.Op == "replacewidget" {
+			for _, n := range tree.below(t.Unit, t.Elem) {
+				if !slices.Contains(t.Keeps, n) {
+					res.Touches[i].Below = append(res.Touches[i].Below, n)
 				}
 			}
 		}
