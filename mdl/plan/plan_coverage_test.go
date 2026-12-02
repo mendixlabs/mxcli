@@ -108,26 +108,61 @@ func TestPlanMoveFragmentAndBulkStatements(t *testing.T) {
 	})
 }
 
-// TestPlanGuessedOperations covers operations the planner has no model of: it
-// records them as a guess ("other"), which no other touch collides with.
+// TestPlanGuessedOperations covers an operation the planner has no model of:
+// it records it as a guess ("other") on the whole page, which no other touch
+// collides with. Every operation the parser produces is modelled, so a nil one
+// (the only other value that satisfies the interface) stands in for it.
 func TestPlanGuessedOperations(t *testing.T) {
-	_, res := run(t, `alter page M.P { drop template for M.E in lv; };`)
+	st := &ast.AlterPageStmt{ContainerType: "PAGE", PageName: ast.QualifiedName{Module: "M", Name: "P"}, Operations: []ast.AlterPageOperation{nil}}
+	got := touches("s", 1, st)
+	if len(got) != 1 {
+		t.Fatalf("touches = %v, want one", got)
+	}
+	if got[0].Op != "other" || got[0].Unit != "page:M.P" || got[0].Elem != "(page)" || !got[0].Guess {
+		t.Fatalf("touch = %+v, want a guessed whole-page \"other\" on page:M.P", got[0])
+	}
+}
+
+// TestPlanDropListViewTemplate covers `drop template for X in lv`: a change of
+// the list view widget. Applied after another script has dropped, replaced,
+// moved or wrapped that list view it fails ("widget not found"), so it
+// collides with those; it composes with changes to anything else.
+func TestPlanDropListViewTemplate(t *testing.T) {
+	const (
+		dropTpl      = `alter page M.P { drop template for M.E in lv; };`
+		dropTplOther = `alter page M.P { drop template for M.F in lv; };`
+		dropTplLv2   = `alter page M.P { drop template for M.E in lv2; };`
+		dropTplSnip  = `alter snippet M.P { drop template for M.E in lv; };`
+		dropLv       = `alter page M.P { drop widget lv; };`
+		dropLv2      = `alter page M.P { drop widget lv2; };`
+		replaceLv    = `alter page M.P { replace lv with { dynamictext t (Content: 'x') } };`
+		wrapLv       = `alter page M.P { wrap lv in { container c9 { } }; };`
+		moveLv       = `alter page M.P { move lv after w1; };`
+		setLv        = `alter page M.P { set (Class: 'x') on lv; };`
+		insertInLv   = `alter page M.P { insert after dt { dynamictext t (Content: 'x') } };`
+	)
+	_, res := run(t, dropTpl)
 	if len(res.Touches) != 1 {
 		t.Fatalf("touches = %v, want one", res.Touches)
 	}
 	got := res.Touches[0]
-	if got.Op != "other" || got.Unit != "page:M.P" || got.Elem != "(page)" || !got.Guess {
-		t.Fatalf("touch = %+v, want a guessed whole-page \"other\" on page:M.P", got)
+	if got.Op != "set" || got.Unit != "page:M.P" || got.Elem != "lv" || strings.Join(got.Props, ",") != "template:m.e" || got.Guess {
+		t.Fatalf("touch = %+v, want a modelled set of template:m.e on lv", got)
 	}
-	if len(res.Unmodelled) != 0 {
-		t.Fatalf("unmodelled = %v: a guessed page operation still names its page", res.Unmodelled)
-	}
-	// SUSPECT: dropping the very list view whose template is dropped by the other
-	// script is not reported, because an "other" touch is never destructive.
-	lv, _ := run(t, `alter page M.P { drop template for M.E in lv; };`, `alter page M.P { drop widget lv; };`)
-	if len(lv) != 0 {
-		t.Fatalf("SUSPECT drop template vs drop list view: findings = %v, want none (documents current behaviour)", lv)
-	}
+	runPlanCases(t, []planCase{
+		{"template: the list view dropped by the other script", []string{dropTpl, dropLv}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view dropped first", []string{dropLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view replaced", []string{dropTpl, replaceLv}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view wrapped", []string{wrapLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the list view moved", []string{moveLv, dropTpl}, []string{"CONFLICT"}, "drops/moves/wraps/replaces"},
+		{"template: the same template dropped twice", []string{dropTpl, dropTpl}, []string{"CONFLICT"}, "same property"},
+		{"template: different templates of one list view", []string{dropTpl, dropTplOther}, nil, ""},
+		{"template: the same entity in another list view", []string{dropTpl, dropTplLv2}, nil, ""},
+		{"template: another list view dropped", []string{dropTpl, dropLv2}, nil, ""},
+		{"template: another property of the list view set", []string{dropTpl, setLv}, nil, ""},
+		{"template: an insert beside a widget of the list view", []string{dropTpl, insertInLv}, nil, ""},
+		{"template: the same list view name on a snippet", []string{dropTpl, dropTplSnip}, nil, ""},
+	})
 }
 
 // TestPlanDropCondition covers the legacy `drop condition 'x' on <activity>`

@@ -143,6 +143,12 @@ func touches(script string, idx int, s ast.Statement) []touch {
 			case *ast.ReplaceWidgetOp:
 				t.Op, t.Elem = "replacewidget", widget(o.Target)
 				out = append(out, t)
+			case *ast.DropListViewTemplateOp:
+				// The template lives inside its list view: it is a change of that widget,
+				// and it fails once the other script has dropped, replaced or moved the
+				// list view (widget not found).
+				t.Op, t.Elem, t.Props = "set", o.ListView, []string{"template:" + strings.ToLower(o.Specialization)}
+				out = append(out, t)
 			case *ast.SetLayoutOp:
 				t.Op, t.Elem = "layout", "(layout)"
 				out = append(out, t)
