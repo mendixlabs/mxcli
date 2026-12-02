@@ -313,6 +313,49 @@ func TestExecBatchContinueOnError(t *testing.T) {
 	}
 }
 
+// --skip-failed: the failing script is undone alone, the independent ones stay,
+// and a script that needs what the failing one would have created is skipped.
+func TestExecBatchSkipFailed(t *testing.T) {
+	s1 := batchScript(t, "s1.mdl", batchEntityA)
+	s2 := batchScript(t, "s2.mdl", "create or modify persistent entity MyFirstModule.Repro_BatchS2 (Name: String(50));\n"+
+		"alter entity MyFirstModule.Repro_DoesNotExist add attribute X: String(10);")
+	s3 := batchScript(t, "s3.mdl", batchEntityB)
+	s4 := batchScript(t, "s4.mdl", "create or modify persistent entity MyFirstModule.Repro_BatchS4 (Note: String(20));\n"+
+		"alter entity MyFirstModule.Repro_BatchS2 add attribute Extra: String(10);")
+	mpr := batchProject(t)
+	base := takeBatchSnapshot(t, mpr)
+
+	out, code := execFiles(t, mpr, []string{"--skip-failed", "--no-check"}, s1, s2, s3, s4)
+	if code == 0 {
+		t.Errorf("skipped scripts should give a non-zero exit\n%s", out)
+	}
+	listing := entityListing(t, mpr)
+	for _, name := range []string{"Repro_BatchA", "Repro_BatchB"} {
+		if !hasEntity(listing, name) {
+			t.Errorf("%s (independent script) was not applied:\n%s\noutput:\n%s", name, listing, out)
+		}
+	}
+	for _, name := range []string{"Repro_BatchS2", "Repro_BatchS4"} {
+		if hasEntity(listing, name) {
+			t.Errorf("%s belongs to a skipped script and must not be written:\n%s", name, listing)
+		}
+	}
+	if got := changesSince(t, base, mpr); len(got) == 0 {
+		t.Errorf("no unit changed")
+	}
+	for _, f := range []string{"s2.mdl", "s4.mdl"} {
+		if !strings.Contains(out, f+" skipped") && !strings.Contains(out, f+": ") {
+			t.Errorf("report does not say %s was skipped:\n%s", f, out)
+		}
+	}
+	if !strings.Contains(out, "2 skipped") || !strings.Contains(out, "2 of 4 scripts applied") {
+		t.Errorf("summary line missing:\n%s", out)
+	}
+	if !strings.Contains(out, "Repro_DoesNotExist") {
+		t.Errorf("report does not say why s2.mdl failed:\n%s", out)
+	}
+}
+
 // A second run of the same batch writes nothing.
 func TestExecBatchSecondRunWritesNothing(t *testing.T) {
 	a := batchScript(t, "a.mdl", batchEntityA)

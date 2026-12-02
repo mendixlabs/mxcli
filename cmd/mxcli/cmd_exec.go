@@ -33,6 +33,13 @@ same element set twice, a script that uses what an earlier one drops, a script
 that needs a document a later one creates) the batch is refused and nothing is
 written. --no-plan applies them anyway.
 
+With --skip-failed the batch is not all or nothing: a script that is refused by
+its checks, held back by the plan or fails is undone alone (the write journal
+keeps a savepoint before each script) and skipped, the scripts before it stay
+applied and the ones after it still run. A script that needs what a skipped one
+would have created is refused by its own checks and skipped in turn. The run
+reports every script that was skipped and exits 1.
+
 Before anything is written, the script is put through the same semantic checks
 as "mxcli check". If any of them reports an error, nothing is executed.
 Warnings are printed and do not
@@ -267,6 +274,8 @@ func rolledBackSummary(stoppedAt int) string {
 }
 
 func init() {
+	execCmd.Flags().Bool("skip-failed", false,
+		"With several files: a script that is refused, conflicts with an earlier one or fails is undone alone and skipped; the others stay applied (the default is all or nothing)")
 	execCmd.Flags().Bool("no-plan", false,
 		"With several files: skip the prediction of conflicts between the scripts (mxcli plan) that runs before anything is written")
 	execCmd.Flags().Bool("no-check", false,

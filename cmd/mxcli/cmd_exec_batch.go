@@ -83,6 +83,8 @@ func runExecBatch(cmd *cobra.Command, files []string) {
 	// written: a conflict (the same property set twice, a script that uses what
 	// an earlier one drops, a dependency applied after its user) is refused here
 	// rather than discovered half-way. --no-plan skips it.
+	skipFailed, _ := cmd.Flags().GetBool("skip-failed")
+	planned := map[int]string{} // script index -> why the plan says it must give way (--skip-failed only)
 	if noPlan, _ := cmd.Flags().GetBool("no-plan"); !noPlan && writes {
 		res, err := plan.AnalyzeFiles(files)
 		if err != nil {
@@ -91,9 +93,18 @@ func runExecBatch(cmd *cobra.Command, files []string) {
 			if len(res.Findings) > 0 || len(res.Unmodelled) > 0 {
 				res.WriteFindings(os.Stderr)
 			}
-			if res.Conflicts() > 0 {
+			switch {
+			case res.Conflicts() > 0 && skipFailed:
+				culprits := res.Culprits()
+				for i, n := range res.Names {
+					if why, ok := culprits[n]; ok {
+						planned[i] = why
+					}
+				}
+			case res.Conflicts() > 0:
 				fmt.Fprintf(os.Stderr, "\nRefusing to execute: %d conflict(s) between the scripts above. Nothing was written.\n"+
-					"  Resolve them (one script, or another order), or re-run with --no-plan to apply the scripts anyway.\n", res.Conflicts())
+					"  Resolve them (one script, or another order), or re-run with --no-plan to apply the scripts anyway,\n"+
+					"  or with --skip-failed to apply what does not conflict and skip the rest.\n", res.Conflicts())
 				os.Exit(1)
 			}
 		}
@@ -165,10 +176,100 @@ func runExecBatch(cmd *cobra.Command, files []string) {
 		return
 	}
 
+	if skipFailed {
+		if err := runBatchSkippingFailed(exec, files, progs, prepare, planned, connect); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := runBatchAtomically(exec, files, progs, prepare); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// runBatchSkippingFailed applies progs in order, and a script that is refused, is
+// held back by the plan, or fails is undone ALONE and skipped: the scripts that
+// ran before it stay written and the ones after it still run. Before each script
+// the journal takes a savepoint; undoing one means releasing the project,
+// putting that script's before-images back, and connecting again. A script that
+// needed the skipped one is refused by its own pre-flight and skipped in turn.
+// The error returned names every script that was skipped; nothing is lost
+// silently.
+func runBatchSkippingFailed(exec *executor.Executor, files []string, progs []*ast.Program, prepare func(i int) string, planned map[int]string, connect func() error) error {
+	journal, jerr := mmpr.BeginJournal()
+	if jerr != nil {
+		return fmt.Errorf("--skip-failed needs the write journal: %w", jerr)
+	}
+	type skip struct{ file, why string }
+	var skipped []skip
+	applied := 0
+	releaseReads := exec.CacheUnitReads()
+	for i, prog := range progs {
+		if why, ok := planned[i]; ok {
+			fmt.Fprintf(os.Stderr, "-- %s skipped: %s\n", files[i], why)
+			skipped = append(skipped, skip{files[i], why})
+			continue
+		}
+		journal.Savepoint()
+		failure := ""
+		if r := prepare(i); r != "" {
+			fmt.Fprint(os.Stderr, r)
+			failure = "refused by its pre-flight"
+		} else {
+			_, err := exec.ExecuteProgramReportingStop(prog)
+			if errors.Is(err, executor.ErrExit) {
+				err = nil
+			}
+			if err != nil {
+				failure = err.Error()
+			}
+		}
+		if failure == "" {
+			applied++
+			fmt.Fprintf(os.Stderr, "-- %s applied\n", files[i])
+			continue
+		}
+		releaseReads()
+		if derr := exec.Execute(&ast.DisconnectStmt{}); derr != nil {
+			journal.Commit()
+			return fmt.Errorf("%s failed (%s) and the project could not be released to undo it: %w", files[i], failure, derr)
+		}
+		if rerr := journal.RollbackToSavepoint(); rerr != nil {
+			journal.Commit()
+			return fmt.Errorf("%s failed (%s) and undoing it failed, so the project may be partly updated: %w", files[i], failure, rerr)
+		}
+		if cerr := connect(); cerr != nil {
+			journal.Commit()
+			return fmt.Errorf("%s was undone but the project could not be reopened: %w", files[i], cerr)
+		}
+		releaseReads = exec.CacheUnitReads()
+		fmt.Fprintf(os.Stderr, "-- %s skipped and undone: %s\n", files[i], failure)
+		skipped = append(skipped, skip{files[i], failure})
+	}
+	releaseReads()
+	closeErr := exec.Close()
+	journal.Commit()
+	fmt.Fprintf(os.Stderr, "Batch: %d of %d scripts applied", applied, len(progs))
+	if len(skipped) == 0 {
+		fmt.Fprintln(os.Stderr, ".")
+		return closeErr
+	}
+	fmt.Fprintf(os.Stderr, ", %d skipped (each undone alone):\n", len(skipped))
+	for _, s := range skipped {
+		fmt.Fprintf(os.Stderr, "  %s: %s\n", s.file, batchFirstLine(s.why))
+	}
+	return fmt.Errorf("%d script(s) were skipped", len(skipped))
+}
+
+func batchFirstLine(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			return s[:i]
+		}
+	}
+	return s
 }
 
 // runBatchAtomically applies progs in order under one journal and lands them
