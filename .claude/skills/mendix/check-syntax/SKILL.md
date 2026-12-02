@@ -530,6 +530,8 @@ Statement 5: create page (never executed)
 
 Not restored: generated `.java`/`.js`. Not atomic: `--continue-on-error`, REPL, `-c`.
 
+**Several scripts in one run.** `mxcli exec -p app.mpr a.mdl b.mdl c.mdl` applies them in the order given under one lock, one connection and one journal, and is atomic for the whole batch: a failure in any script undoes all of them. It first runs `mxcli plan` and refuses a predicted conflict (`--no-plan` skips that). `--skip-failed` undoes only the failing script and skips it and the scripts that depend on it.
+
 **Recommendations:**
 1. Split scripts into phases when experimenting with uncertain syntax
 2. Use `create or modify` to make scripts idempotent

@@ -3,7 +3,9 @@
 `mxcli plan` predicts, from the scripts alone, what several MDL scripts touch and
 where two of them collide. It needs no project and executes nothing, so it is
 cheap to run before `mxcli exec a.mdl b.mdl ...`, for example when scripts were
-written by different people or agents.
+written by different people or agents. `mxcli exec` with several files runs it
+itself first and refuses a predicted conflict; `--no-plan` turns that off (see
+[Script Files](../language/script-files.md)).
 
 ```bash
 mxcli plan a.mdl b.mdl [more.mdl ...]
