@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P112 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dataview dv (datasource: $I) { datepicker d (attribute: Qty) } };

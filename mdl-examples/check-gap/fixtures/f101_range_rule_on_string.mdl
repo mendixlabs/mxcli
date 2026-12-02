@@ -1,0 +1,2 @@
+mdl 1;
+create validation rule for Sp.Item.Name range from 1 to 10 error message 'out of range';

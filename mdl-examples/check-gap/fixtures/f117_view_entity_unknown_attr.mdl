@@ -1,0 +1,2 @@
+mdl 1;
+create view entity Sp.V117 ( N: String(100) ) as ( select i.Nope as N from Sp.Item as i );

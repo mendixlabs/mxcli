@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create microflow Sp.F105 ($A: List of Sp.Item, $B: List of Sp.Other) begin $U = union $A with $B; end;

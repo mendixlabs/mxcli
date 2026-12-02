@@ -1,0 +1,3 @@
+mdl 1;
+create regular expression Sp.Digits ( Expression: '^[0-9]+$' );
+create validation rule for Sp.Item.Qty regex Sp.Digits error message 'digits';

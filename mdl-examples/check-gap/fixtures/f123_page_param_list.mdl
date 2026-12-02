@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P123 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $L: List of Sp.Item ) ) { dynamictext t (content: 'x') };
