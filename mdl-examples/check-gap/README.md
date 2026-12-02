@@ -139,3 +139,39 @@ Already refused by `check -p`: f86 (a Java action in a nanoflow), f90 (a data gr
 attribute), f96 (a duplicate enumeration value), f97 (an attribute named like an association). Build
 clean, so no gap: f87 (an XPath function in a nanoflow retrieve), f94 (an entity-access write grant
 on an AutoNumber), f98 (`commit` of a non-persistent object in a nanoflow).
+
+## Fifth sweep: f99–f125, MxBuild 11.16.1, 2026-12-02
+
+Fixtures for calculated attributes, validation rules, list operations, file downloads, input
+widgets, data grid constraints, menus, user task pages, view entities, indexes and page
+parameters. Numbers 103, 106, 107, 109, 118, 121 and 122 were drafts dropped before measuring:
+`check` already refused them, or (122, sorting by an association) MDL has no spelling for them.
+Rows here passed `check -p` while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f104 | `add` of an object of another entity to a list | CE0117 |
+| f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type |
+| f108 | `download file` of an object that is not a System.FileDocument | CE0480 |
+| f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 |
+| f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint |
+| f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query |
+| f119 | an index on a calculated attribute | CE0083 |
+
+Check and exec disagree on four, which `check -p` passes and `exec` refuses:
+
+| fixture | mistake | exec |
+|---|---|---|
+| f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity |
+| f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type |
+| f120 | `change` of a list variable | validation errors |
+| f125 | a calculated attribute naming a microflow the script creates later | microflow not found |
+
+f125 is the natural order for a calculated attribute, whose microflow takes the entity: the entity
+must exist first, so the attribute has to be added afterwards with `alter entity … add attribute`.
+
+Already refused by `check -p`: f111 (a `create` member of the wrong type), f112 (a date picker on an
+Integer), f113 (a combo box on a Decimal), f115 (a menu item opening a page that takes a parameter),
+f116 (a user task page for another entity), f124 (a Decimal assigned to an Integer attribute).
+Build clean, so no gap: f101 (a range rule on a String attribute), f102 (a regex rule on an Integer
+attribute), f123 (a page parameter that is a list).

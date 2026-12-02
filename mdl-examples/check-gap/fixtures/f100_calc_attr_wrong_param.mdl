@@ -1,3 +1,3 @@
 mdl 1;
-create persistent entity Sp.Calc100E ( N: Integer calculated by Sp.Calc100 );
 create microflow Sp.Calc100 ($I: Sp.Item) returns Integer as $R begin return 1; end;
+create persistent entity Sp.Calc100E ( N: Integer calculated by Sp.Calc100 );
