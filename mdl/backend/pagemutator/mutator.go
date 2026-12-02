@@ -3364,6 +3364,15 @@ func setRawWidgetPropertyMut(widget bson.D, propName string, value any) error {
 	if pages.PluggableKeyShadowsCoreName(propName) && pluggableDeclaresOwnKey(widget, propName) {
 		return setPluggableWidgetPropertyMut(widget, propName, value)
 	}
+	if typ := bsonnav.DGetString(widget, "$Type"); typ == "Forms$Title" || typ == "Pages$Title" {
+		switch strings.ToLower(propName) {
+		case "caption", "content", "captionparams", "contentparams":
+			// A page title shows its page's Title and stores no text of its
+			// own (ako/mxcli#2768).
+			return fmt.Errorf("a page title has no %s property — it shows the page's Title, which `alter page … { set (Title: '…'); }` "+
+				"changes; for heading text of its own replace it with a `dynamictext` (RenderMode: H2)", propName)
+		}
+	}
 	switch strings.ToLower(propName) {
 	case "caption":
 		return setWidgetCaptionMut(widget, value)
