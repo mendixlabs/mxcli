@@ -302,18 +302,24 @@ func (wt *WriteTransaction) WriteUnit(unitID string, contents []byte) error {
 		})
 
 		// Update hash in DB
-		_, err := wt.tx.Exec(`
+		res, err := wt.tx.Exec(`
 			UPDATE Unit SET ContentsHash = ? WHERE UnitID = ?
 		`, contentsHashOf(contents), unitIDBlob)
-		return err
+		if err != nil {
+			return err
+		}
+		return requireUnitRow(res, unitID)
 	}
 
 	// V1: contents live in the row, and so does their hash. Studio Pro fills
 	// ContentsHash on every v1 unit too (ako/mxcli#1159), so it moves with them.
-	_, err = wt.tx.Exec(`
+	res, err := wt.tx.Exec(`
 		UPDATE Unit SET Contents = ?, ContentsHash = ? WHERE UnitID = ?
 	`, contents, contentsHashOf(contents), unitIDBlob)
-	return err
+	if err != nil {
+		return err
+	}
+	return requireUnitRow(res, unitID)
 }
 
 // Commit commits the transaction.
@@ -627,21 +633,10 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 			return fmt.Errorf("failed to create directory %s: %w", dir, err)
 		}
 
-		// Write content file
-		if err := os.WriteFile(filePath, contents, 0644); err != nil {
-			return fmt.Errorf("failed to write unit file: %w", err)
-		}
-
-		// Insert reference to database
+		// The row is inserted, and the file written, under one transaction that
+		// already holds the row: see writeNewUnitV2.
 		hash := contentsHashOf(contents)
-		_, err := w.reader.db.Exec(`
-			INSERT INTO Unit (UnitID, ContainerID, ContainmentName, TreeConflict, ContentsHash, ContentsConflicts)
-			VALUES (?, ?, ?, 0, ?, '')
-		`, unitIDBlob, containerIDBlob, containmentName, hash)
-		if err != nil {
-			// Clean up the file we just wrote — otherwise it becomes an orphan —
-			// unless a row for this unit exists now: that row's file is this path.
-			w.removeFileOfFailedInsert(unitIDBlob, filePath)
+		if err := w.writeNewUnitV2(unitIDBlob, containerIDBlob, containmentName, filePath, contents, hash); err != nil {
 			return err
 		}
 		w.reader.noteUnitWritten(unitIDBlob, containerIDBlob, containmentName, contents, hash, true)
