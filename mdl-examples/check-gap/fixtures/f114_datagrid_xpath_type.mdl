@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P114 ( title: 'p', layout: Atlas_Core.Atlas_Default ) { datagrid g (datasource: database Sp.Item where [Qty = 'abc']) { column (attribute: Name) } };

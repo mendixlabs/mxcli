@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10) );
+create page Sp.P116 ( title: 'p', layout: Atlas_Core.Atlas_Default, params: ( $I: Sp.Item ) ) { dynamictext t (content: 'x') };
+create workflow Sp.WF116 parameter $WorkflowContext: Sp.Ctx display 'W' begin user task T1 'Do it' page Sp.P116 outcomes 'Done' { } ; end workflow;

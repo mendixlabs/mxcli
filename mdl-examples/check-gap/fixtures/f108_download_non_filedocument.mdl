@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F108 ($I: Sp.Item) begin download file $I; end;

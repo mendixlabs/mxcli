@@ -75,23 +75,51 @@ func (r *ReachablePageReadAccessRule) RequiredCatalogMode() linter.CatalogMode {
 
 type reachEdge struct{ kind, targetType, target string }
 
+// A node of the walk is a document's kind and name (node). A Marketplace
+// module can hold a microflow and a snippet of the same name, and keyed by
+// name alone the two were one node: a menu item calling the microflow reached
+// the snippet, without the execute check, and the walk followed both
+// documents' references (ako/mxcli#2730).
+const (
+	nodePage      = "PAGE"
+	nodeSnippet   = "SNIPPET"
+	nodeMicroflow = "MICROFLOW"
+	nodeNanoflow  = "NANOFLOW"
+)
+
+func node(kind, name string) string { return kind + "\x00" + name }
+
+// nodeName is the qualified name of a node.
+func nodeName(n string) string {
+	_, name, _ := strings.Cut(n, "\x00")
+	return name
+}
+
+// nodeKind is the kind of a node.
+func nodeKind(n string) string {
+	kind, _, _ := strings.Cut(n, "\x00")
+	return kind
+}
+
 // reachModel is the project as the walk needs it.
 type reachModel struct {
-	edges        map[string][]reachEdge         // source document -> refs out of it
+	edges        map[string][]reachEdge         // source node -> refs out of it
 	snippets     map[string]bool                // qualified names of snippets
-	module       map[string]string              // page/snippet -> module
+	pages        map[string]bool                // qualified names of pages
+	nanoflows    map[string]bool                // qualified names of nanoflows
+	module       map[string]string              // page/snippet node -> module
 	market       map[string]bool                // module -> is a Marketplace module
 	views        map[string]map[string]bool     // page -> module roles that may view it
-	executes     map[string]map[string]bool     // microflow/nanoflow -> module roles that may execute it
+	executes     map[string]map[string]bool     // microflow/nanoflow node -> module roles that may execute it
 	gen          map[string]string              // entity -> generalization
 	reads        map[string]map[string]bool     // entity -> module roles with a READ rule
 	members      map[string]map[string]bool     // entity+"\x00"+member -> module roles reading it
 	listed       map[string]map[string]bool     // entity -> module roles whose rule lists members
 	defaultRO    map[string]map[string]bool     // entity -> module roles whose rule's default reads
-	entries      []string                       // menu pages and microflows
-	profileHomes map[string]string              // navigation profile -> its home page
-	roleHomes    map[string]map[string][]string // profile -> user role -> role-based home pages/microflows
-	ids          map[string]string              // page/snippet -> unit id
+	entries      []string                       // menu page and flow nodes
+	profileHomes map[string]string              // navigation profile -> its home node
+	roleHomes    map[string]map[string][]string // profile -> user role -> role-based home nodes
+	ids          map[string]string              // page/snippet node -> unit id
 }
 
 // Check reports, per page or snippet a user role reaches, each attribute or
@@ -183,27 +211,28 @@ func (r *ReachablePageReadAccessRule) Check(ctx *linter.LintContext) []linter.Vi
 		f := found[k]
 		sort.Strings(f.roles)
 		kind := "page"
-		if m.snippets[f.doc] {
+		if nodeKind(f.doc) == nodeSnippet {
 			kind = "snippet"
 		}
+		docName := nodeName(f.doc)
 		v := linter.Violation{
 			RuleID:   r.ID(),
 			Severity: r.DefaultSeverity(),
 			Location: linter.Location{
 				Module:       m.module[f.doc],
 				DocumentType: kind,
-				DocumentName: docNameFromQualified(f.doc),
+				DocumentName: docNameFromQualified(docName),
 			},
 		}
 		who := fmt.Sprintf("user role%s %s", plural(f.roles), quoteList(f.roles))
 		if f.member == "" {
 			v.Message = fmt.Sprintf("%s %s lists %s, which %s can reach but may not read at all — mxbuild reports CE2729 \"No access to entity '%s'\"",
-				kind, f.doc, f.entity, who, f.entity)
+				kind, docName, f.entity, who, f.entity)
 			v.Suggestion = fmt.Sprintf("GRANT READ on %s to a module role those user roles hold, or keep the page out of their reach", f.entity)
 		} else {
 			attr := f.member[strings.LastIndex(f.member, ".")+1:]
 			v.Message = fmt.Sprintf("%s %s shows %s, which %s can reach but may not read on %s — mxbuild reports CE2729 \"No read access to attribute '%s' in entity '%s'\"",
-				kind, f.doc, f.member, who, f.entity, attr, f.entity)
+				kind, docName, f.member, who, f.entity, attr, f.entity)
 			v.Suggestion = fmt.Sprintf("Add %s to the READ member list of %s's access rule for a module role those user roles hold (repeat that rule's XPath so the grant merges into it), or keep the page out of their reach",
 				attr, f.entity)
 		}
@@ -241,12 +270,13 @@ func (m *reachModel) reach(userRole string, roles map[string]bool) []string {
 		if seen[n] {
 			continue
 		}
-		page := m.module[n] != "" && !m.snippets[n]
+		page := nodeKind(n) == nodePage
+		flow := nodeKind(n) == nodeMicroflow || nodeKind(n) == nodeNanoflow
 		viewable := page && reachAny(m.views[n], held)
 		switch {
 		case page && !viewable && !it.home:
 			continue // a page the role may not view is not reached
-		case m.module[n] == "" && it.entry && !reachAny(m.executes[n], held):
+		case flow && it.entry && !reachAny(m.executes[n], held):
 			continue // an entry microflow the role may not execute
 		}
 		seen[n] = true
@@ -260,19 +290,21 @@ func (m *reachModel) reach(userRole string, roles map[string]bool) []string {
 			switch {
 			case e.kind == "show_page" && e.targetType == "PAGE",
 				e.kind == "snippet_call" && e.targetType == "SNIPPET":
-				queue = append(queue, item{name: e.target})
+				queue = append(queue, item{name: node(e.targetType, e.target)})
 			case (e.kind == "action" || e.kind == "datasource") && (e.targetType == "MICROFLOW" || e.targetType == "NANOFLOW"):
-				if reachAny(m.executes[e.target], held) {
-					queue = append(queue, item{name: e.target})
+				target := node(e.targetType, e.target)
+				if reachAny(m.executes[target], held) {
+					queue = append(queue, item{name: target})
 				}
 			case e.kind == "call" && (e.targetType == "MICROFLOW" || e.targetType == "NANOFLOW"):
 				// A sub-microflow runs whatever its own allowed roles say
 				// (measured). A microflow called from a nanoflow is a call from
 				// the client, which needs execute rights.
-				if e.targetType == "MICROFLOW" && isNanoflow(m, n) && !reachAny(m.executes[e.target], held) {
+				target := node(e.targetType, e.target)
+				if e.targetType == "MICROFLOW" && nodeKind(n) == nodeNanoflow && !reachAny(m.executes[target], held) {
 					continue
 				}
-				queue = append(queue, item{name: e.target})
+				queue = append(queue, item{name: target})
 			}
 		}
 	}
@@ -293,8 +325,6 @@ func (m *reachModel) homesFor(userRole string) []string {
 	sort.Strings(out)
 	return out
 }
-
-func isNanoflow(m *reachModel, n string) bool { return m.executes[n]["\x00nanoflow"] }
 
 func keys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
@@ -396,6 +426,7 @@ func loadReachModel(ctx *linter.LintContext) *reachModel {
 	m := &reachModel{
 		edges: map[string][]reachEdge{}, snippets: map[string]bool{}, module: map[string]string{},
 		market: map[string]bool{}, views: map[string]map[string]bool{}, executes: map[string]map[string]bool{},
+		pages: map[string]bool{}, nanoflows: map[string]bool{},
 		gen: map[string]string{}, reads: map[string]map[string]bool{}, members: map[string]map[string]bool{},
 		listed: map[string]map[string]bool{}, defaultRO: map[string]map[string]bool{}, roleHomes: map[string]map[string][]string{}, profileHomes: map[string]string{},
 		ids: map[string]string{},
@@ -427,58 +458,70 @@ func loadReachModel(ctx *linter.LintContext) *reachModel {
 	}
 	query(`SELECT Name, COALESCE(Source, '') FROM modules`, func(c []string) { m.market[c[0]] = c[1] != "" })
 	query(`SELECT QualifiedName, ModuleName, Id FROM pages`, func(c []string) {
-		m.module[c[0]] = c[1]
-		m.ids[c[0]] = c[2]
-		if m.views[c[0]] == nil {
-			m.views[c[0]] = map[string]bool{}
+		n := node(nodePage, c[0])
+		m.pages[c[0]] = true
+		m.module[n] = c[1]
+		m.ids[n] = c[2]
+		if m.views[n] == nil {
+			m.views[n] = map[string]bool{}
 		}
 	})
 	query(`SELECT QualifiedName, ModuleName, Id FROM snippets`, func(c []string) {
-		m.module[c[0]] = c[1]
-		m.ids[c[0]] = c[2]
+		n := node(nodeSnippet, c[0])
+		m.module[n] = c[1]
+		m.ids[n] = c[2]
 		m.snippets[c[0]] = true
 	})
-	query(`SELECT QualifiedName FROM nanoflows`, func(c []string) {
-		if m.executes[c[0]] == nil {
-			m.executes[c[0]] = map[string]bool{}
-		}
-		m.executes[c[0]]["\x00nanoflow"] = true
-	})
+	query(`SELECT QualifiedName FROM nanoflows`, func(c []string) { m.nanoflows[c[0]] = true })
 	query(`SELECT QualifiedName, COALESCE(Generalization, '') FROM entities`, func(c []string) {
 		if c[1] != "" {
 			m.gen[c[0]] = c[1]
 		}
 	})
-	query(`SELECT SourceName, RefKind, TargetType, TargetName FROM refs
+	query(`SELECT SourceType, SourceName, RefKind, TargetType, TargetName FROM refs
 		WHERE RefKind IN ('show_page', 'snippet_call', 'action', 'call', 'member', 'datasource')`, func(c []string) {
-		m.edges[c[0]] = append(m.edges[c[0]], reachEdge{kind: c[1], targetType: c[2], target: c[3]})
-	})
-	query(`SELECT COALESCE(TargetPage, ''), COALESCE(TargetMicroflow, '') FROM navigation_menu_items`, func(c []string) {
-		for _, t := range c {
-			if t != "" {
-				m.entries = append(m.entries, t)
-			}
+		e := reachEdge{kind: c[2], targetType: c[3], target: c[4]}
+		for _, kind := range m.sourceKinds(c[0], c[1]) {
+			src := node(kind, c[1])
+			m.edges[src] = append(m.edges[src], e)
 		}
 	})
-	query(`SELECT ProfileName, COALESCE(HomePage, '') FROM navigation_profiles`, func(c []string) {
-		m.profileHomes[c[0]] = c[1]
+	query(`SELECT COALESCE(TargetPage, ''), COALESCE(TargetMicroflow, '') FROM navigation_menu_items`, func(c []string) {
+		if c[0] != "" {
+			m.entries = append(m.entries, node(nodePage, c[0]))
+		}
+		if c[1] != "" {
+			m.entries = append(m.entries, m.flowNode(c[1]))
+		}
+	})
+	query(`SELECT ProfileName, COALESCE(HomePage, ''), COALESCE(HomePageType, '') FROM navigation_profiles`, func(c []string) {
+		if c[1] == "" {
+			m.profileHomes[c[0]] = ""
+			return
+		}
+		if strings.EqualFold(c[2], nodeMicroflow) || strings.EqualFold(c[2], nodeNanoflow) {
+			m.profileHomes[c[0]] = m.flowNode(c[1])
+		} else {
+			m.profileHomes[c[0]] = node(nodePage, c[1])
+		}
 	})
 	query(`SELECT ProfileName, UserRole, COALESCE(Page, ''), COALESCE(Microflow, '') FROM navigation_role_homes`, func(c []string) {
 		if m.roleHomes[c[0]] == nil {
 			m.roleHomes[c[0]] = map[string][]string{}
 		}
-		for _, t := range c[2:] {
-			if t != "" {
-				m.roleHomes[c[0]][c[1]] = append(m.roleHomes[c[0]][c[1]], t)
-			}
+		if c[2] != "" {
+			m.roleHomes[c[0]][c[1]] = append(m.roleHomes[c[0]][c[1]], node(nodePage, c[2]))
+		}
+		if c[3] != "" {
+			m.roleHomes[c[0]][c[1]] = append(m.roleHomes[c[0]][c[1]], m.flowNode(c[3]))
 		}
 	})
 	for p := range ctx.Permissions() {
 		switch {
 		case p.ElementType == "PAGE" && p.AccessType == "VIEW":
-			reachGrant(m.views, p.ElementName, p.ModuleRoleName)
+			reachGrant(m.views, node(nodePage, p.ElementName), p.ModuleRoleName)
 		case (p.ElementType == "MICROFLOW" || p.ElementType == "NANOFLOW") && p.AccessType == "EXECUTE":
-			reachGrant(m.executes, p.ElementName, p.ModuleRoleName)
+			reachGrant(m.executes, node(p.ElementType, p.ElementName), p.ModuleRoleName)
 		case p.ElementType == "ENTITY" && p.AccessType == "READ" && p.MemberName == "":
 			reachGrant(m.reads, p.ElementName, p.ModuleRoleName)
 			if p.DefaultMemberAccessRights == "ReadOnly" || p.DefaultMemberAccessRights == "ReadWrite" {
@@ -490,6 +533,35 @@ func loadReachModel(ctx *linter.LintContext) *reachModel {
 		}
 	}
 	return m
+}
+
+// flowNode is the node of a flow a navigation item or home names: the
+// nanoflow of that name if there is one, else the microflow.
+func (m *reachModel) flowNode(name string) string {
+	if m.nanoflows[name] {
+		return node(nodeNanoflow, name)
+	}
+	return node(nodeMicroflow, name)
+}
+
+// sourceKinds are the node kinds a reference's source stands for. The
+// catalog records its type (refs.SourceType), which is the one kind; a source
+// whose type is none of the four is placed by the documents of its name, and
+// failing those stands for either kind of flow.
+func (m *reachModel) sourceKinds(sourceType, name string) []string {
+	switch sourceType {
+	case nodePage, nodeSnippet, nodeMicroflow, nodeNanoflow:
+		return []string{sourceType}
+	}
+	switch {
+	case m.pages[name]:
+		return []string{nodePage}
+	case m.snippets[name]:
+		return []string{nodeSnippet}
+	case m.nanoflows[name]:
+		return []string{nodeNanoflow}
+	}
+	return []string{nodeMicroflow, nodeNanoflow}
 }
 
 func reachGrant(m map[string]map[string]bool, key, role string) {

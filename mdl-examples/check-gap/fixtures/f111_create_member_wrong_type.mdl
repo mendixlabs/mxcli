@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F111 () begin $I = create Sp.Item (Qty = 'abc'); end;

@@ -1661,7 +1661,7 @@ func (a *alterFlowContext) upstreamOf(id model.ID, including bool) map[model.ID]
 // inserted there and dropped here, and its readers read the inserted one.
 func (a *alterFlowContext) checkOutputUnused(target mfmutator.Candidate, replacement *backend.MicroflowFragment) error {
 	v := target.OutputVariable
-	if v == "" || fragmentDeclares(replacement, v) {
+	if v == "" || fragmentDeclares(replacement, v) || a.isParameter(v) {
 		return nil
 	}
 	var readers []string
@@ -1691,6 +1691,21 @@ func (a *alterFlowContext) checkOutputUnused(target mfmutator.Candidate, replace
 		return fmt.Errorf("$%s is still used by: %s", v, strings.Join(users, "; "))
 	}
 	return nil
+}
+
+// isParameter reports whether the flow the statement writes has a parameter
+// named v. A `create or modify` that turns a local variable into a parameter
+// of the same name drops the producer while its readers read the parameter;
+// counting them as left without their variable refused the change
+// (ako/mxcli#2726). a.mf carries the declared parameters once the header
+// changes (planFlowModify).
+func (a *alterFlowContext) isParameter(v string) bool {
+	for _, p := range a.mf.Parameters {
+		if p != nil && p.Name == v {
+			return true
+		}
+	}
+	return false
 }
 
 // checkDeclaredUnclashed refuses a fragment that declares a variable a stored

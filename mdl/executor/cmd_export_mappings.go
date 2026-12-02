@@ -810,7 +810,7 @@ func buildExportMappingElementModel(moduleName string, def *ast.ExportMappingEle
 		// Value mapping — bind to attribute
 		elem.Kind = "Value"
 		elem.TypeName = "ExportMappings$ValueMappingElement"
-		elem.DataType = resolveAttributeType(parentEntity, def.Attribute, b)
+		elem.DataType = mappingValueDataType(jsElem, parentEntity, def.Attribute, b)
 		// See the import twin: the value may pass through a microflow (#266).
 		if err := setMappingConverter(&elem.Converter, def.Converter, moduleName, b); err != nil {
 			return nil, err

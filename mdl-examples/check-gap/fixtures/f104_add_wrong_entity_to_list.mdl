@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create microflow Sp.F104 ($L: List of Sp.Item, $O: Sp.Other) begin add $O to $L; end;
