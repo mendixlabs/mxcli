@@ -1,0 +1,4 @@
+mdl 1;
+create enumeration Sp.Color ( Red 'Red', Blue 'Blue' );
+create persistent entity Sp.Paint ( C: enumeration(Sp.Color) );
+create microflow Sp.F132 ($L: List of Sp.Paint) begin $s = sum $L by C; end;

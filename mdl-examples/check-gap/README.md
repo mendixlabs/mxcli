@@ -181,3 +181,31 @@ is CE6770 "View Entity is out of sync with the OQL Query." — now `check -p`, w
 script-declared or inherited source attribute and requires an exact match. OQL
 member names are case-sensitive (`i.name` for an attribute `Name` is CE0174), which the view entity check
 relies on.
+
+## Sixth sweep: f131–f144, MxBuild 11.16.1, 2026-12-02
+
+Fixtures for list `contains` / `equals`, aggregates, flow return types, navigation and menu
+microflows, workflow outcomes and due dates, microflow access, widget names, validation feedback,
+association values and page arguments. Numbers 126–130 and 145 were drafts dropped before measuring:
+`check` already refused them (a template placeholder without a parameter, a zero scheduled-event
+interval, `on error continue` / `rollback` in a nanoflow, an enumeration default that is no value).
+Rows here passed `check -p` while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f131 | `contains` of an object of another entity than the list's | CE0024 not (a specialization of) the type |
+| f133 | a microflow returning a list of another entity than it declares | CE0117 |
+| f135 | a navigation home microflow that takes a parameter | CE0528 navigation microflows take no parameters |
+| f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match |
+| f138 | a workflow due date that is a String | CE0117 |
+| f141 | `equals` of lists of two unrelated entities | CE0024 |
+| f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" |
+| f144 | `show page` without the argument the page requires | CE0115 |
+
+f142 is the worst kind: `exec` writes a validation feedback whose attribute reference MxBuild cannot
+even load, so the project no longer opens.
+
+Already refused by `check -p`: f134 (a menu item calling a microflow that takes a parameter), f143 (an
+association set to an object of another entity); by `check` and `exec`: f132 (`sum` over an
+enumeration attribute), f136 (a user task with the same outcome twice), f139 (`grant execute on
+microflow` naming a nanoflow), f140 (two widgets with one name).
