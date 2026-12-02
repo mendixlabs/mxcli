@@ -1,0 +1,19 @@
+-- check-gap f104 f105 f108 f110 f120 (ako/mxcli#1258): the forms MxBuild
+-- 11.16.1 builds clean, each measured, one project per case. A list takes items
+-- of its entity or a specialization; a union, intersect or subtract takes a
+-- second list of the first's entity or a specialization; a download takes a
+-- System.FileDocument, a System.Image or an entity extending FileDocument; a
+-- database retrieve sorts by its entity's own or inherited attributes; a change
+-- takes one object. The rejected twins are check-gap-operand-entities.fail.mdl
+-- and, for the sort, mdl/executor/check_gap_sweep5_microflows_test.go.
+mdl 1;
+create module OpOk;
+create persistent entity OpOk.Base ( N: String(10) );
+create persistent entity OpOk.Item extends OpOk.Base ( Qty: Integer );
+create persistent entity OpOk.Sub extends OpOk.Item ( X: String(10) );
+create persistent entity OpOk.Doc extends System.FileDocument ( T: String(10) );
+create microflow OpOk.Add ($L: List of OpOk.Item, $I: OpOk.Item, $S: OpOk.Sub) begin add $I to $L; add $S to $L; end;
+create microflow OpOk.Union ($A: List of OpOk.Item, $B: List of OpOk.Sub) begin $U = union $A with $B; end;
+create microflow OpOk.Download ($F: System.FileDocument, $P: System.Image, $D: OpOk.Doc) begin download file $F; download file $P; download file $D; end;
+create microflow OpOk.Sorted () begin retrieve $L from OpOk.Sub sort by N asc; end;
+create microflow OpOk.Change () begin retrieve $I from OpOk.Item first; change $I (Qty = 1); end;

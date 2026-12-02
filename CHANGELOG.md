@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An error handler ending in an `if` with one terminating branch rejoins after the failing activity** (ako/mxcli#2733, upstream mendixlabs/mxcli#2007) — if one branch ended in `raise error` or `return` and the other did not, the other branch was wired back in front of the guarded activity. The activity then ran again for as long as it kept failing, and `check`, `exec` and `mx check` reported nothing. The handler now continues at the statement after the activity, as the syntax help says and as it already did with any statement after the `end if`. **Breaking:** a script that relied on the implicit loop now builds a handler that carries on. Write the retry explicitly with `merge attempt;` before the activity and `join attempt;` in the branch, which is what `describe` prints for a retry loop.
 
 ### Fixed
+- **`check` rejects microflow list, download and sort mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p`, and MxBuild 11.16.1 then failed the build:
+  - `add` or `remove` of an object or list of another entity to or from a list (CE0117): MDL130. The item must be the list's entity or a specialization of it; a generalization is rejected too.
+  - A `union`, `intersect` or `subtract` whose second list holds another entity (CE0024): MDL130, by the same rule.
+  - A `download file` of an object that is not a System.FileDocument or a specialization of it (CE0480): MDL130.
+  - A database `retrieve` sorted by an attribute the entity does not have, including one only a specialization has (CE1613).
+  - A `change` of a list variable. `exec` already refused this; `check` now reports it too (MDL130).
 - **`check` rejects published REST service and workflow outcome mistakes the build rejects** (ako/mxcli#1258) — these passed `check -p` and `exec`, and MxBuild 11.16.1 then failed the build:
   - A published REST service path starting with `/` (CE3471): MDL129.
   - A resource name starting with `/` (CE0357), or a resource declared twice (CE0331): MDL129.
