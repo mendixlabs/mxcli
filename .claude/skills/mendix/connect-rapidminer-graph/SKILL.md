@@ -15,10 +15,10 @@ description: "Fetch data from a RapidMiner graph mart or any SPARQL 1.1 HTTP end
 | 63-83 | SPARQL JSON result shape |
 | 84-103 | The full pipeline |
 | 104-243 | Step-by-step template |
-| 244-283 | Gotchas (things that burned an hour during development) |
-| 284-319 | Exploring the graph |
-| 320-323 | Credential management |
-| 324-329 | Related skills |
+| 244-278 | Gotchas (things that burned an hour during development) |
+| 279-314 | Exploring the graph |
+| 315-318 | Credential management |
+| 319-324 | Related skills |
 
 <!-- /skill-index -->
 # Connecting Mendix to RapidMiner / AnzoGraph via SPARQL
@@ -260,12 +260,7 @@ Body: template '... WHERE {1} ... {2}'
 
 ### JSON structure auto-detects ISO strings as DateTime
 
-If your JSLT emits ISO 8601 timestamps (`"2026-04-13T14:00"`) and the target Mendix attribute is `string`, `create json structure ... sample '...'` will infer `datetime` from the sample and mxbuild fails with `CE5015` ("schema type DateTime doesn't match attribute type String").
-
-**Solutions:**
-- Use a non-ISO sample value in the snippet (e.g. `"2026-04-13 14:00 CET"`).
-- Or slice/format the timestamp in JSLT so it doesn't look like ISO 8601 (`$rawTime[11 : 16]` for `HH:MM`).
-- Or change the target attribute to `datetime`.
+If your JSLT emits ISO 8601 timestamps (`"2026-04-13T14:00"`), `create json structure ... sample '...'` infers `datetime` for the member. Binding it to a `string` attribute is fine: the mapping converts it (it failed with `CE5015` before ako/mxcli#2714). Bind it to a `datetime` attribute when you want the timestamp as a date.
 
 ### Non-persistent child lists can't be extracted in microflows
 

@@ -21,15 +21,22 @@ const (
 // ---------------------------------------------------------------------------
 // MDL127 — a mapping value the build rejects.
 //
-// Measured on MxBuild 11.16.1, one mapping per project, one value `v` against
-// one attribute `V`, import and export alike. The JSON value's type and the
-// attribute's must match exactly; every other pairing is CE5015 "The mapping
-// does not align with the underlying schema anymore.":
+// Measured on MxBuild 11.12.6 over every JSON member type × attribute type,
+// import and export, once the writer stored the member's type for a pairing
+// that converts (ako/mxcli#2714; the first table here, "must match exactly",
+// was measured while the writer stored the attribute's type, which made every
+// conversion CE5015). A pairing builds when the types align —
 //
 //	JSON integer   Integer, Long
-//	JSON decimal   Decimal              (an integer does NOT widen into it)
+//	JSON decimal   Decimal
 //	JSON boolean   Boolean
 //	JSON string    String, Enumeration, DateTime
+//	JSON date      DateTime
+//
+// — or when the mapping converts in a direction mxbuild allows: on import any
+// member into a String attribute, and an integer into a Decimal; on export a
+// String attribute into any member, and an Integer or Long into a decimal.
+// Every other pairing fails, CE6099 on import and CE0227 on export.
 //
 // A value naming an attribute the entity does not have is CE1613 "The selected
 // attribute 'Sp.E.Nope' no longer exists." (f76, and the export twin).
@@ -133,24 +140,26 @@ func (r *mappingAttrResolver) attr(entity, name string) mappingAttr {
 }
 
 // mappingValueAccepted is the measured table: may a JSON value of type json meet
-// an attribute of type attr. ok is false where either side was not measured.
-func mappingValueAccepted(json, attr string) (accepted, ok bool) {
+// an attribute of type attr, on import or (export) on export. ok is false where
+// either side was not measured.
+func mappingValueAccepted(json, attr string, export bool) (accepted, ok bool) {
 	switch attr {
 	case "String", "Integer", "Long", "Decimal", "Boolean", "DateTime", "Enumeration":
 	default:
 		return false, false
 	}
 	switch json {
-	case "Integer":
-		return attr == "Integer" || attr == "Long", true
-	case "Decimal":
-		return attr == "Decimal", true
-	case "Boolean":
-		return attr == "Boolean", true
-	case "String":
-		return attr == "String" || attr == "Enumeration" || attr == "DateTime", true
+	case "Integer", "Decimal", "Boolean", "String", "DateTime":
+	default:
+		return false, false
 	}
-	return false, false
+	if mappingTypesAlign(json, attr) || attr == "String" {
+		return true, true
+	}
+	if export {
+		return json == "Decimal" && (attr == "Integer" || attr == "Long"), true
+	}
+	return json == "Integer" && attr == "Decimal", true
 }
 
 func ValidateMappingValues(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
@@ -196,16 +205,20 @@ func ValidateMappingValues(prog *ast.Program, open func() backend.FullBackend) [
 			return
 		}
 		json := memberPrimitiveType(elems, member)
-		accepted, judged := mappingValueAccepted(json, a.kind)
+		export := kind == "export mapping"
+		accepted, judged := mappingValueAccepted(json, a.kind, export)
 		if !judged || accepted {
 			return
 		}
+		code, converts := "CE6099", "An import mapping converts any value into a String attribute, and an integer into a Decimal"
+		if export {
+			code, converts = "CE0227", "An export mapping converts a String attribute into any member, and an Integer or Long into a decimal"
+		}
 		out = append(out, linter.Violation{RuleID: mappingValueRule, Severity: linter.SeverityError, Location: loc,
-			Message: fmt.Sprintf("%s %s maps the JSON %s value %s to %s.%s, %s — the two types must match exactly "+
-				"(a JSON integer meets Integer or Long, a decimal Decimal, a boolean Boolean, a string String, "+
-				"Enumeration or DateTime); mxbuild reports CE5015 \"The mapping does not align with the underlying schema anymore.\"",
-				kind, mapping, strings.ToLower(json), member, entity, attr, withAn(a.kind)),
-			Suggestion: "Give the attribute the JSON value's type, or convert it in a microflow (`attr = Module.Convert(json)`)."})
+			Message: fmt.Sprintf("%s %s maps the JSON %s value %s to %s.%s, %s — mxbuild reports %s, the attribute's type "+
+				"not being compatible with the schema's. %s; otherwise the types must match.",
+				kind, mapping, strings.ToLower(json), member, entity, attr, withAn(a.kind), code, converts),
+			Suggestion: "Give the attribute a type the JSON value converts to, or convert it in a microflow (`attr = Module.Convert(json)`)."})
 	}
 	for _, stmt := range prog.Statements {
 		switch m := stmt.(type) {
