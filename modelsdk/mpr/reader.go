@@ -70,6 +70,11 @@ type Reader struct {
 	// known to be current then, so nothing is served from contentCache or
 	// added to it.
 	rowHashes map[string]string
+	// readBasesOn and readBases are the optimistic unit write's record of the
+	// hash of the bytes first read for each unit (reader_read_bases.go).
+	// readBases is guarded by contentMu.
+	readBasesOn atomic.Bool
+	readBases   map[string]string
 	// nameIndex is where GetRawUnitByName last found each qualified name, by
 	// type: a hint it verifies before use, cleared by InvalidateCache
 	// (ako/mxcli#2043). nameIndexMu guards it.

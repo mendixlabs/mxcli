@@ -19,6 +19,7 @@ package modelsdkbackend
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -163,6 +164,16 @@ func (b *Backend) Connect(path string) error {
 	}
 	b.reader = r
 	b.writer = mmpr.NewWriterWithReader(r)
+	// Opt-in, by environment variable only: a unit changed by another writer
+	// since this connection read it is refused instead of overwritten
+	// (mendixlabs/mxcli#2015).
+	if mmpr.OptimisticWritesRequested() {
+		b.writer.SetOptimisticUnitWrites(true)
+		if !b.writer.OptimisticUnitWritesActive() {
+			fmt.Fprintf(os.Stderr, "Note: %s=1 has no effect on this project (MPR v1): unit writes are not checked for conflicts\n",
+				mmpr.OptimisticWritesEnv)
+		}
+	}
 	b.path = path
 	return nil
 }

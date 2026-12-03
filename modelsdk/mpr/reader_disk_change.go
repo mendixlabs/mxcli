@@ -96,6 +96,7 @@ func (r *Reader) SyncWithDisk() DiskChange {
 // bytes and stay.
 func (r *Reader) dropDiskViews() {
 	r.InvalidateCache()
+	r.dropReadBases()
 	// InvalidateCache keeps the cached unit bytes, each valid for the row
 	// hash it was read under — which is sound for this reader's own writes
 	// and not for another writer's, who need not move the hash.
