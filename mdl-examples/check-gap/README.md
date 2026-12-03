@@ -195,9 +195,9 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 |---|---|---|
 | f131 | `contains` of an object of another entity than the list's | CE0024 not (a specialization of) the type | — now `check`: MDL130
 | f133 | a microflow returning a list of another entity than it declares | CE0117 |
-| f135 | a navigation home microflow that takes a parameter | CE0528 navigation microflows take no parameters |
-| f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match |
-| f138 | a workflow due date that is a String | CE0117 |
+| f135 | a navigation home microflow that takes a parameter | CE0528 navigation microflows take no parameters | — now `check`: MDL123
+| f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match | — now `check`: MDL-WF24
+| f138 | a workflow due date that is a String | CE0117 | — now `check -p`
 | f141 | `equals` of lists of two unrelated entities | CE0024 | — now `check`: MDL130
 | f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" | — now `check`: MDL118, and exec refuses it
 | f144 | `show page` without the argument the page requires | CE0115 |
@@ -209,3 +209,6 @@ Already refused by `check -p`: f134 (a menu item calling a microflow that takes 
 association set to an object of another entity); by `check` and `exec`: f132 (`sum` over an
 enumeration attribute), f136 (a user task with the same outcome twice), f139 (`grant execute on
 microflow` naming a nanoflow), f140 (two widgets with one name).
+
+Measured with the fixes: a nanoflow set as a Responsive (web) profile's home passes `check -p` and is
+refused by `exec` ("a web profile's home is a page or a microflow") — not yet in `check`.

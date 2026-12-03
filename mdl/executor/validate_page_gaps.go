@@ -351,18 +351,26 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 	if prog == nil {
 		return nil
 	}
-	var homes []ast.NavHomePageDef
+	var homes, flowHomes []ast.NavHomePageDef
 	for _, stmt := range prog.Statements {
 		if s, ok := stmt.(*ast.CreateNavigationStmt); ok {
 			for _, h := range s.HomePages {
-				if h.IsPage && h.Target.Name != "" {
+				switch {
+				case h.Target.Name == "":
+				case h.IsPage:
 					homes = append(homes, h)
+				case !h.IsNanoflow:
+					flowHomes = append(flowHomes, h)
 				}
 			}
 		}
 	}
-	if len(homes) == 0 {
+	if len(homes) == 0 && len(flowHomes) == 0 {
 		return nil
+	}
+	out := homeMicroflowParameters(prog, open, flowHomes)
+	if len(homes) == 0 {
+		return out
 	}
 	params := map[string]map[string]string{}
 	for _, stmt := range prog.Statements {
@@ -375,7 +383,6 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		}
 	}
 	loaded := false
-	var out []linter.Violation
 	for _, h := range homes {
 		key := strings.ToLower(h.Target.String())
 		ps, ok := params[key]
@@ -402,6 +409,58 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 				"CE0529 \"The selected page '%s' contains a required parameter and can not be used as home page.\"",
 				who, h.Target, strings.Join(names, ", "), h.Target.Name),
 			Suggestion: "Point the home page at a page without parameters, or at a microflow that opens this one with its object.",
+		})
+	}
+	return out
+}
+
+// homeMicroflowParameters is MDL123's flow arm (check-gap f135). Measured on
+// MxBuild 11.16.1: `home microflow M` with M taking a parameter is CE0528
+// "Microflows used in navigation should have no parameters."; a parameterless
+// one builds. A microflow's parameters come from the script, then the project.
+func homeMicroflowParameters(prog *ast.Program, open func() backend.FullBackend, homes []ast.NavHomePageDef) []linter.Violation {
+	if len(homes) == 0 {
+		return nil
+	}
+	params := map[string][]string{}
+	for _, stmt := range prog.Statements {
+		if s, ok := stmt.(*ast.CreateMicroflowStmt); ok {
+			names := []string{}
+			for _, p := range s.Parameters {
+				names = append(names, "$"+p.Name)
+			}
+			params[strings.ToLower(s.Name.String())] = names
+		}
+	}
+	var project map[string]*flowSignature
+	var out []linter.Violation
+	for _, h := range homes {
+		key := strings.ToLower(h.Target.String())
+		names, ok := params[key]
+		if !ok && open != nil {
+			if project == nil {
+				project = projectFlowSignaturesFrom(open())
+			}
+			if sig := project[key]; sig != nil {
+				ok = true
+				for _, n := range sig.paramNames() {
+					names = append(names, "$"+n)
+				}
+			}
+		}
+		if !ok || len(names) == 0 {
+			continue
+		}
+		who := "the home microflow"
+		if h.ForRole != nil {
+			who = "the home microflow for " + h.ForRole.String()
+		}
+		out = append(out, linter.Violation{
+			RuleID: homePageParameterRule, Severity: linter.SeverityError,
+			Location: linter.Location{Module: h.Target.Module, DocumentType: "microflow", DocumentName: h.Target.Name},
+			Message: fmt.Sprintf("%s is %s, which takes %s — navigation calls it with nothing to pass; mxbuild reports "+
+				"CE0528 \"Microflows used in navigation should have no parameters.\"", who, h.Target, strings.Join(names, ", ")),
+			Suggestion: "Point the home at a microflow without parameters, which can call this one with what it needs.",
 		})
 	}
 	return out

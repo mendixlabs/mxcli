@@ -1,0 +1,14 @@
+-- check-gap f135 f137 (ako/mxcli#1258): MxBuild 11.16.1 rejects a navigation
+-- home microflow that takes a parameter (CE0528 "Microflows used in navigation
+-- should have no parameters.") and a workflow decision with the same outcome
+-- twice (CE6686). check reports MDL123 and MDL-WF24. (f138, a due date that is
+-- not a DateTime, needs the context entity's attributes: check -p, covered in
+-- mdl/executor/check_gap_sweep6_nav_workflow_test.go.)
+mdl 1;
+create module NwBad;
+create persistent entity NwBad.Ctx ( B: Boolean );
+create microflow NwBad.Home ($S: String) begin log info node 'x' $S; end;
+create or modify navigation Responsive home microflow NwBad.Home;
+create workflow NwBad.WF parameter $WorkflowContext: NwBad.Ctx display 'W' begin
+  decision $WorkflowContext/B outcomes true -> { } true -> { } false -> { };
+end workflow;
