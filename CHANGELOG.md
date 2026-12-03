@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A page title widget takes no `Content:`** (ako/mxcli#2768, upstream mendixlabs/mxcli#2026) — `title t (Content: 'X')` was accepted, and the title still showed the page's Title: Mendix's page title widget stores no text of its own, and nothing was written. **Breaking:** `check` and `exec` now refuse `Content:` on a `title` under `mdl 1` (MDL-WIDGET52; a warning under `mdl 0`), with a hint to use `dynamictext name (Content: '…', RenderMode: H2)` for a heading of its own. `alter page … set (Content: …) on <title>` says the same, `describe` no longer prints a `Content:` that Studio Pro ignores, and `mxcli syntax page` no longer shows it.
 
 ### Fixed
+- **`check` rejects a home microflow with parameters, a duplicate workflow outcome and a non-DateTime due date** (ako/mxcli#1258). Each passed `check -p`, and MxBuild 11.16.1 then failed the build:
+  - A navigation home microflow that takes a parameter (CE0528): MDL123, which already covered a home page with a parameter.
+  - A workflow decision or call microflow with the same outcome written twice (CE6686): MDL-WF24.
+  - A workflow due date that is a String or Boolean attribute (CE0117). A DateTime attribute or a computed date such as `addDays(…)` is fine.
 - **`check` rejects a returned value of the wrong entity and a missing page argument** (ako/mxcli#1258). Both passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - A microflow returning a list or object of another entity than it declares (CE0117): MDL130. The declared entity or a specialization of it is fine.
   - A `show page`, in a microflow or nanoflow, that leaves out a required page parameter (CE0115). A parameter declared `optional` may be left out.
