@@ -1,0 +1,11 @@
+-- check-gap f133 (ako/mxcli#1258): a microflow returning a list of another
+-- entity than it declares. MxBuild 11.16.1 reports CE0117 "Error(s) in
+-- expression."; check reports MDL130. The declared entity or a specialization
+-- of it builds clean, list or object alike. (f144, a show page leaving out a
+-- required page parameter, needs a project: check -p, covered in
+-- mdl/executor/check_gap_sweep6_returns_pageargs_test.go.)
+mdl 1;
+create module ReBad;
+create persistent entity ReBad.Item ( N: String(10) );
+create persistent entity ReBad.Other ( L: String(10) );
+create microflow ReBad.Items ($O: List of ReBad.Other) returns List of ReBad.Item as $R begin return $O; end;
