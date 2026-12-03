@@ -193,12 +193,12 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f131 | `contains` of an object of another entity than the list's | CE0024 not (a specialization of) the type |
+| f131 | `contains` of an object of another entity than the list's | CE0024 not (a specialization of) the type | — now `check`: MDL130
 | f133 | a microflow returning a list of another entity than it declares | CE0117 |
 | f135 | a navigation home microflow that takes a parameter | CE0528 navigation microflows take no parameters |
 | f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match |
 | f138 | a workflow due date that is a String | CE0117 |
-| f141 | `equals` of lists of two unrelated entities | CE0024 |
+| f141 | `equals` of lists of two unrelated entities | CE0024 | — now `check`: MDL130
 | f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" | — now `check`: MDL118, and exec refuses it
 | f144 | `show page` without the argument the page requires | CE0115 |
 
