@@ -118,7 +118,8 @@ type pageBuilder struct {
 	// Integer, …). paramScope holds only the entity-typed ones, so without this
 	// a bare `{1} = $IpAddress` template parameter was stored as the attribute
 	// path "$IpAddress", bound nothing, and mxbuild reported CE0402 "No value
-	// specified." (ako/mxcli#2132). Snippets cannot declare one (CE0046).
+	// specified." (ako/mxcli#2132). A snippet can declare one from 11.17. ALTER
+	// seeds this from the stored document (storedPrimitiveParams, #2798).
 	primitiveParams map[string]bool
 
 	// isDocumentWidget reports whether a name is a widget of the document being

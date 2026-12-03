@@ -4654,6 +4654,27 @@ func errExpressionNotAString(propName string, _ any) error {
 		propName, propName)
 }
 
+// PrimitiveParameterNames lists the stored document's primitive-typed
+// parameters (String, Integer, …) by name. ParamScope holds only the
+// entity-typed ones; ALTER's builder needs these too, or a `{1} = $Title`
+// template parameter is written unbound (ako/mxcli#2798).
+func (m *Mutator) PrimitiveParameterNames() []string {
+	var names []string
+	for _, el := range bsonnav.DGetArrayElements(bsonnav.DGet(m.rawData, "Parameters")) {
+		doc, ok := el.(bson.D)
+		if !ok {
+			continue
+		}
+		name := bsonnav.DGetString(doc, "Name")
+		pt := bsonnav.DGetDoc(doc, "ParameterType")
+		if name == "" || pt == nil || bsonnav.DGetString(pt, "$Type") == "DataTypes$ObjectType" {
+			continue
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
 // PageVariableNames lists the stored document's page variables (its
 // Forms$LocalVariable entries), by name.
 func (m *Mutator) PageVariableNames() []string {
