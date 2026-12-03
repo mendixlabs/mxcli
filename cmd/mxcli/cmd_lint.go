@@ -79,7 +79,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - No continue error handling (CONV014) - avoid silently swallowing errors
   - No validation rules (CONV015) - use microflows instead of entity validation rules
   - No event handlers (CONV016) - avoid entity event handlers
-  - No calculated attributes (CONV017) - avoid calculated attributes
+  - Calculated attributes (CONV017) - a warning when the calculation queries the database (a query per object retrieved), info otherwise
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
   - Create/change then commit (CONV021) - a create/change directly followed by a commit of the same object; set Commit on it instead
 

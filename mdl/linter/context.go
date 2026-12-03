@@ -399,6 +399,9 @@ type Attribute struct {
 	IsRequired          bool
 	DefaultValue        string
 	IsCalculated        bool
+	// CalculatedMicroflow is the microflow a calculated attribute runs,
+	// qualified; "" for a stored one (ako/mxcli#2779).
+	CalculatedMicroflow string
 	Description         string
 }
 
@@ -408,7 +411,7 @@ func (ctx *LintContext) AttributesFor(entityQualifiedName string) iter.Seq[Attri
 		rows, err := ctx.db.Query(`
 			SELECT Id, Name, EntityId, EntityQualifiedName, ModuleName,
 			       DataType, Length, IsUnique, IsRequired, DefaultValue,
-			       IsCalculated, Description
+			       IsCalculated, COALESCE(CalculatedMicroflow, ''), Description
 			FROM attributes
 			WHERE EntityQualifiedName = ?
 			ORDER BY Name
@@ -426,7 +429,7 @@ func (ctx *LintContext) AttributesFor(entityQualifiedName string) iter.Seq[Attri
 			var isUnique, isRequired, isCalculated int
 			err := rows.Scan(&a.ID, &a.Name, &a.EntityID, &a.EntityQualifiedName,
 				&a.ModuleName, &dataType, &length, &isUnique, &isRequired, &defaultVal,
-				&isCalculated, &desc)
+				&isCalculated, &a.CalculatedMicroflow, &desc)
 			if err != nil {
 				ctx.recordQueryError("AttributesFor (row scan)", err)
 				continue

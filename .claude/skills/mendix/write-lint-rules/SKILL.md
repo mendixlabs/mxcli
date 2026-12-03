@@ -11,11 +11,11 @@ description: "Write custom Starlark lint rules in .claude/lint-rules/ that run b
 | lines | section |
 |---|---|
 | 25-67 | Rule File Structure |
-| 68-170 | Available Query Functions |
-| 171-577 | Object Properties |
-| 578-591 | Helper Functions |
-| 592-678 | Common Patterns |
-| 679-687 | Validation |
+| 68-171 | Available Query Functions |
+| 172-579 | Object Properties |
+| 580-593 | Helper Functions |
+| 594-680 | Common Patterns |
+| 681-689 | Validation |
 
 <!-- /skill-index -->
 # Writing Custom Starlark Lint Rules
@@ -101,6 +101,7 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `languages()` | list of language | The languages **enabled** in the project settings, in settings order (requires MPR reader; `[]` without one). Use it to scope per-language checks: `strings()` has a row for every stored translation, including languages the project never enabled |
 | `xpath_expressions()` | list of xpath_expression | All XPath constraint expressions in the catalog (access rules, retrieve actions, widgets) (full catalog — auto-detected) |
 | `modules()` | list of module | The user's modules (not System, not Marketplace), with their domain model's documentation |
+| `mendix_version()` | string | The project's Mendix version (`"11.12.6"`), `""` when unknown. Gate a suggestion on it, e.g. a view entity only from 10.18 |
 | `folders()` | list of folder | Every folder of the user's modules, **empty folders included**, with its path, parent and the documents and folders directly in it. A document's `folder` only names folders that hold a document, so check a module's folder layout with this |
 | `annotations()` | list of annotation | Every **domain model** annotation in the user's modules, with its full caption (newlines kept) and its place on the canvas. A microflow's annotations are activities: read them with `activities_for()` (`activity_type == "Annotation"`) |
 | `associations()` | list of association | All non-system associations, same-module and cross-module, with the delete behaviour of both ends |
@@ -489,6 +490,7 @@ def count_not(node):
 | `is_required` | bool | Is required |
 | `default_value` | string | Default value |
 | `is_calculated` | bool | True if attribute is calculated (virtual) |
+| `calculated_microflow` | string | The microflow a calculated attribute runs, qualified; `""` for a stored one. Follow it with `refs_from()` to see what it does |
 | `description` | string | Documentation text |
 
 ### activity
@@ -579,7 +581,7 @@ The structs `user_roles()`, `module_roles()`, `role_mappings()`, `project_securi
 
 | Function | Description |
 |----------|-------------|
-| `violation(message, location?, suggestion?)` | Create a violation to return |
+| `violation(message, location?, suggestion?, severity?)` | Create a violation to return. `severity` (`error`, `warning`, `info`, `hint`) grades one finding apart from the rule's `SEVERITY`, as CONV017 warns for a calculation that queries the database and informs for one that does not; a `severity` in `lint-config.yaml` still applies to every finding |
 | `location(module, document_type, document_name, document_id?)` | Create a location for a violation |
 | `parse_xpath(s)` | Parse a raw XPath/expression string and return its AST as an `expr` struct tree. Outer `[ ]` are stripped automatically. Parse failures produce a `recovered` root node rather than raising. |
 | `is_pascal_case(s)` | Returns True if string is PascalCase |

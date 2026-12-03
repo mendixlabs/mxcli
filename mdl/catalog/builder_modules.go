@@ -117,8 +117,8 @@ func (b *Builder) buildEntities() error {
 	attrStmt, err := b.tx.Prepare(`
 		INSERT INTO attributes_data (Id, Name, EntityId, EntityQualifiedName, ModuleName,
 			DataType, EnumerationQualifiedName, Length, IsUnique, IsRequired, DefaultValue,
-			IsCalculated, Description, ProjectId, SnapshotId)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			IsCalculated, CalculatedMicroflow, Description, ProjectId, SnapshotId)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return err
@@ -247,10 +247,12 @@ func (b *Builder) buildEntities() error {
 
 				defaultValue := ""
 				isCalculated := 0
+				calcMicroflow := ""
 				if attr.Value != nil {
 					defaultValue = attr.Value.DefaultValue
 					if attr.Value.MicroflowName != "" || attr.Value.MicroflowID != "" {
 						isCalculated = 1
+						calcMicroflow = attr.Value.MicroflowName
 					}
 				}
 
@@ -267,6 +269,7 @@ func (b *Builder) buildEntities() error {
 					isRequired,
 					defaultValue,
 					isCalculated,
+					calcMicroflow,
 					attr.Documentation,
 					projectID, snapshotID,
 				)

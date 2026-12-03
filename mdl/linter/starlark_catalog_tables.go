@@ -104,6 +104,29 @@ func (r *StarlarkRule) builtinPublishedRestOperations(_ *starlark.Thread, _ *sta
 	return starlark.NewList(out), nil
 }
 
+// builtinMendixVersion is the project's Mendix version ("11.12.6"), or "" when
+// the catalog does not record one: a rule suggesting a construct a version
+// introduced (a view entity, 10.18) says so only where the project has it
+// (ako/mxcli#2779).
+func (r *StarlarkRule) builtinMendixVersion(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.String(""), nil
+	}
+	rows, err := r.ctx.Query(`SELECT COALESCE(MendixVersion, '') FROM projects LIMIT 1`)
+	if err != nil {
+		return starlark.String(""), nil
+	}
+	defer rows.Close()
+	v := ""
+	if rows.Next() {
+		_ = rows.Scan(&v)
+	}
+	return starlark.String(v), nil
+}
+
 func (r *StarlarkRule) builtinModules(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	if r.ctx == nil {
 		return starlark.NewList(nil), nil
