@@ -36,6 +36,19 @@ type ArchitectureOptions struct {
 	// generated code, probes and fixtures that would otherwise dominate the
 	// clusters, hubs and unused list (ako/mxcli#2443).
 	ExcludeDocs []string
+	// Units returns every unit's raw contents. When set, a document the
+	// reference graph calls unused but whose qualified name occurs in another
+	// unit is marked "verify": cross-document references are stored by
+	// qualified name, so this catches the reference kinds the catalog has no
+	// refs row for (ako/mxcli#2799). Nil skips the scan.
+	Units func() ([]ModelUnit, error)
+}
+
+// ModelUnit is one unit's raw contents, named for the report.
+type ModelUnit struct {
+	Name     string // qualified name, or "" for a unit without one
+	Type     string // BSON $Type
+	Contents []byte
 }
 
 // ArchitectureData is the collected architecture report.
@@ -434,7 +447,7 @@ func CollectArchitecture(q Querier, opt ArchitectureOptions) (*ArchitectureData,
 		}
 		d.Hotspots = append(d.Hotspots, Hotspot{Entity: r["Entity"], Flows: atoi(r["UsedByFlows"]), Modules: r["AcrossModules"]})
 	}
-	if d.Unused, err = collectUnused(q, appList, opt.SettingsMicroflows); err != nil {
+	if d.Unused, err = collectUnused(q, appList, opt.SettingsMicroflows, opt.Units); err != nil {
 		return nil, err
 	}
 	if len(excl) > 0 {
@@ -563,7 +576,7 @@ func shortName(qn string) string {
 // collectUnused lists documents nothing references, and gives each one a
 // second look: two of three "dead" entries in the prototype were in use, one
 // placed in a layout and one named in a constant's value (ako/mxcli#2222).
-func collectUnused(q Querier, appList string, settingsFlows []string) ([]UnusedDoc, error) {
+func collectUnused(q Querier, appList string, settingsFlows []string, units func() ([]ModelUnit, error)) ([]UnusedDoc, error) {
 	dead, err := rows(q, `SELECT QualifiedName, ObjectType, ModuleName FROM graph_dead_assets
 		WHERE ModuleName IN (`+appList+`) ORDER BY ModuleName, ObjectType, QualifiedName`)
 	if err != nil || len(dead) == 0 {
@@ -614,7 +627,87 @@ func collectUnused(q Querier, appList string, settingsFlows []string) ([]UnusedD
 		}
 		out = append(out, u)
 	}
+	return markNamedElsewhere(out, units)
+}
+
+// markNamedElsewhere marks "verify" each still-unused document whose
+// qualified name occurs in another unit's contents. A name in a unit is a
+// reference the graph missed (a menu document's item, a template grid's
+// button, a mapping's microflow — ako/mxcli#2799) or a name in text; either
+// way it must be checked before the document is deleted.
+func markNamedElsewhere(out []UnusedDoc, units func() ([]ModelUnit, error)) ([]UnusedDoc, error) {
+	if units == nil {
+		return out, nil
+	}
+	var names []string
+	for _, u := range out {
+		if u.Verdict == "unused" {
+			names = append(names, u.Name)
+		}
+	}
+	if len(names) == 0 {
+		return out, nil
+	}
+	all, err := units()
+	if err != nil {
+		return nil, err
+	}
+	found := findNameOccurrences(all, names)
+	for i, u := range out {
+		if where, ok := found[u.Name]; ok && u.Verdict == "unused" {
+			out[i].Verdict, out[i].Reason = "verify", "its qualified name occurs in "+where+
+				", a reference the catalog does not record (or a name in text)"
+		}
+	}
 	return out, nil
+}
+
+// findNameOccurrences returns, for each name that occurs in a unit other than
+// its own, the first such unit (its name, or its type when it has none). An
+// occurrence must stand alone: not preceded or followed by a name character,
+// so "M.Sub" is not found in "M.SubTotal". A following '.' still counts —
+// "M.Order.Code" is a use of the entity M.Order.
+//
+// One pass per unit: each run of name characters and dots is looked up, with
+// its prefixes at each dot, in a set of the names — the cost is the size of
+// the model, not names × size.
+func findNameOccurrences(units []ModelUnit, names []string) map[string]string {
+	want := make(map[string]bool, len(names))
+	for _, n := range names {
+		want[n] = true
+	}
+	found := map[string]string{}
+	for _, u := range units {
+		b := u.Contents
+		for i := 0; i < len(b); {
+			if !isNameByte(b[i]) {
+				i++
+				continue
+			}
+			j := i
+			for j < len(b) && (isNameByte(b[j]) || b[j] == '.') {
+				j++
+			}
+			tok := b[i:j]
+			for k := 0; k <= len(tok); k++ {
+				if k < len(tok) && tok[k] != '.' {
+					continue
+				}
+				n := string(tok[:k])
+				if want[n] && n != u.Name {
+					if _, done := found[n]; !done {
+						found[n] = nonEmpty(u.Name, u.Type)
+					}
+				}
+			}
+			i = j
+		}
+	}
+	return found
+}
+
+func isNameByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x80
 }
 
 func nonEmpty(s, alt string) string {
@@ -650,6 +743,7 @@ var ArchitectureMethod = []string{
 var ArchitectureLimits = []string{
 	"References made from Java actions are not in the graph (ako/mxcli#1819): a microflow called only from Java reads as unused, and a dependency through Java is invisible.",
 	"A name in a string — a constant's value, a `call microflow` by name, a URL — is not a reference. Such documents are marked \"verify\", never \"used\".",
+	"Some references have no row in the graph (a menu document's items, a template grid's content, a mapping's microflow, a disallow-concurrency error microflow — ako/mxcli#2799). Before a document is listed as unused, every other unit is searched for its qualified name; one that occurs is marked \"verify\" and names the document it occurs in.",
 	"Layers and cycles are about module dependencies, not runtime behaviour: a cycle closed by one reference is as much a cycle as one closed by a hundred.",
 	"Cluster labels are derived (dominant module, then most central member); they are not names. Name them with `--annotations`.",
 }
