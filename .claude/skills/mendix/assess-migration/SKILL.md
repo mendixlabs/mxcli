@@ -11,19 +11,19 @@ description: "Investigate an existing non-Mendix application (Java, .NET, Python
 | lines | section |
 |---|---|
 | 33-40 | When to Use This Skill |
-| 41-295 | Investigation Process |
-| 296-302 | Assessment Report Template |
-| 303-309 | Executive Summary |
-| 310-323 | Inventory Summary |
-| 324-326 | data model |
-| 327-329 | business Logic and rules |
-| 330-332 | pages and UI |
-| 333-335 | Integrations |
-| 336-338 | security |
-| 339-347 | Migration Risks |
-| 348-357 | Recommended Migration Phases |
-| 358-365 | Tips |
-| 366-371 | Related Skills |
+| 41-301 | Investigation Process |
+| 302-308 | Assessment Report Template |
+| 309-315 | Executive Summary |
+| 316-329 | Inventory Summary |
+| 330-332 | data model |
+| 333-335 | business Logic and rules |
+| 336-338 | pages and UI |
+| 339-341 | Integrations |
+| 342-344 | security |
+| 345-353 | Migration Risks |
+| 354-363 | Recommended Migration Phases |
+| 364-371 | Tips |
+| 372-377 | Related Skills |
 
 <!-- /skill-index -->
 # Migration Assessment: Investigating Non-Mendix Projects
@@ -148,11 +148,17 @@ This is the most critical part. Identify and explicitly document all business lo
 
 #### calculated Fields / Derived data
 
+Map an aggregate to a view entity rather than a calculated attribute: Mendix
+runs a calculated attribute's microflow for every object it retrieves, so one
+that sums or counts related rows is a query per row on every list (lint rule
+CONV017).
+
+
 | Field | Calculation | Location | Mendix mapping |
 |-------|-------------|----------|----------------|
-| Order.totalAmount | sum(lines.price * lines.qty) | OrderService | calculated attribute or microflow |
-| Customer.orderCount | count(orders) | sql view | microflow or calculated attribute |
-| Invoice.dueDate | invoiceDate + paymentTerms | InvoiceService | microflow |
+| Order.totalAmount | sum(lines.price * lines.qty) | OrderService | view entity (OQL `SUM` over the lines), or a stored attribute the lines update on commit |
+| Customer.orderCount | count(orders) | sql view | view entity (OQL `COUNT`) |
+| Invoice.dueDate | invoiceDate + paymentTerms | InvoiceService | stored attribute set by a before-commit event handler |
 ```
 
 ### Step 4: Inventory Pages and UI
