@@ -7,6 +7,9 @@ package catalog
 //
 // History:
 //
+//	54 (ako/mxcli#2799): refs gains menu_item edges from a menu document
+//	    (source MENU) and to a nanoflow a navigation item calls, and a call
+//	    edge to a microflow's disallow-concurrency error microflow.
 //	53 (ako/mxcli#2779): attributes gains CalculatedMicroflow, the
 //	    microflow a calculated attribute runs, so CONV017 can tell a
 //	    calculation that queries the database from one that derives a value.
@@ -290,7 +293,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "53"
+const CatalogSchemaVersion = "54"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
