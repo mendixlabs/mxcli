@@ -7,6 +7,9 @@ package catalog
 //
 // History:
 //
+//	53 (ako/mxcli#2779): attributes gains CalculatedMicroflow, the
+//	    microflow a calculated attribute runs, so CONV017 can tell a
+//	    calculation that queries the database from one that derives a value.
 //	52 (change data capture): change_data_capture_services and
 //	    change_data_capture_sources, the latter carrying the Kafka topic each
 //	    tracked entity publishes to; refs gains `expose` edges from a CDC
@@ -287,7 +290,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "52"
+const CatalogSchemaVersion = "53"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -488,6 +491,10 @@ func (c *Catalog) createTables() error {
 			IsRequired INTEGER DEFAULT 0,
 			DefaultValue TEXT,
 			IsCalculated INTEGER DEFAULT 0,
+			-- The microflow a calculated attribute runs, qualified; "" for a
+			-- stored attribute. Per attribute: the refs table's 'calculate'
+			-- edge starts at the entity (ako/mxcli#2779).
+			CalculatedMicroflow TEXT,
 			Description TEXT,
 			ProjectId TEXT,
 			SnapshotId TEXT

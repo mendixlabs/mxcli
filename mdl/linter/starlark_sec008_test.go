@@ -36,10 +36,10 @@ func TestSEC008CountsOnlyRolesThatReadAPiiMember(t *testing.T) {
 			('e1','Engineer','FS.Engineer','FS','','PERSISTENT','','',2,4,0,0,0, 0,0,0,0)`,
 		`CREATE TABLE attributes (Id TEXT, Name TEXT, EntityId TEXT, EntityQualifiedName TEXT,
 			ModuleName TEXT, DataType TEXT, Length INTEGER, IsUnique INTEGER, IsRequired INTEGER,
-			DefaultValue TEXT, IsCalculated INTEGER, Description TEXT)`,
+			DefaultValue TEXT, IsCalculated INTEGER, CalculatedMicroflow TEXT, Description TEXT)`,
 		`INSERT INTO attributes VALUES
-			('a1','FullName','e1','FS.Engineer','FS','String',200,0,0,'',0,''),
-			('a2','Email','e1','FS.Engineer','FS','String',200,0,0,'',0,'')`,
+			('a1','FullName','e1','FS.Engineer','FS','String',200,0,0,'',0,'',''),
+			('a2','Email','e1','FS.Engineer','FS','String',200,0,0,'',0,'','')`,
 		`CREATE TABLE permissions (ModuleRoleName TEXT, ElementType TEXT, ElementName TEXT,
 			MemberName TEXT, AccessType TEXT, XPathConstraint TEXT,
 			DefaultMemberAccessRights TEXT, ModuleName TEXT,

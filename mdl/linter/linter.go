@@ -201,7 +201,10 @@ func (l *Linter) Run(ctx context.Context) ([]Violation, error) {
 		// Apply configured severity if different from default. A rule
 		// failure keeps its own: configuring QUAL004 as "warning" says how
 		// much its findings matter, not how much its crashing does.
-		if config, ok := l.configs[rule.ID()]; ok {
+		// A config naming no severity carries the rule's default, and leaves
+		// a severity the rule gave one finding (a Starlark violation's
+		// `severity`, ako/mxcli#2779) as it is.
+		if config, ok := l.configs[rule.ID()]; ok && config.Severity != rule.DefaultSeverity() {
 			for i := range violations {
 				if !violations[i].RuleFailure {
 					violations[i].Severity = config.Severity
