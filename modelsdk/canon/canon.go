@@ -272,10 +272,18 @@ func blobToUUID(b []byte) string {
 	if len(b) != 16 {
 		return hex.EncodeToString(b)
 	}
-	return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-		b[3], b[2], b[1], b[0],
-		b[5], b[4],
-		b[7], b[6],
-		b[8], b[9],
-		b[10], b[11], b[12], b[13], b[14], b[15])
+	// the same rendering as a Sprintf of the 16 bytes in this order, without the
+	// formatter: blobToUUID runs for every $ID and reference of a unit on every write
+	const hexDigits = "0123456789abcdef"
+	var out [36]byte
+	j := 0
+	for i, k := range [16]int{3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15} {
+		if i == 4 || i == 6 || i == 8 || i == 10 {
+			out[j] = '-'
+			j++
+		}
+		out[j], out[j+1] = hexDigits[b[k]>>4], hexDigits[b[k]&15]
+		j += 2
+	}
+	return string(out[:])
 }
