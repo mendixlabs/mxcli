@@ -13,7 +13,9 @@ import (
 
 // MDL130 — a microflow operand of the wrong entity, or a list where the
 // activity takes an object. Check-gap sweep 5, batch A (f104 f105 f108 f120),
-// and sweep 6 (f131 f141: contains and equals, by the union rule).
+// and sweep 6 (f131 f141: contains and equals, by the union rule; f133: a
+// returned value, list or object, of another entity than the flow declares —
+// the same rule, CE0117, measured both ways).
 // Measured on MxBuild 11.16.1, one flow per case, Sp.Item extends Sp.Base and
 // Sp.Sub extends Sp.Item:
 //
@@ -66,7 +68,7 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 		}
 		return false, complete
 	}
-	check := func(kind string, name ast.QualifiedName, params []ast.MicroflowParam, body []ast.MicroflowStatement) {
+	check := func(kind string, name ast.QualifiedName, params []ast.MicroflowParam, ret *ast.MicroflowReturnType, body []ast.MicroflowStatement) {
 		loc := linter.Location{Module: name.Module, DocumentType: kind, DocumentName: name.Name}
 		report := func(msg, suggestion string) {
 			out = append(out, linter.Violation{RuleID: microflowOperandEntityRule, Severity: linter.SeverityError,
@@ -154,6 +156,29 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 						strings.TrimPrefix(st.SecondVariable, "$"), b.entity, a.entity, strings.TrimPrefix(st.SecondVariable, "$"), b.entity),
 						"Combine lists of one entity, or put the list of the more general entity first.")
 				}
+			case *ast.ReturnStmt:
+				// check-gap f133: the returned value must be the declared entity
+				// or a specialization of it, list or object alike (CE0117).
+				ve, ok := st.Value.(*ast.VariableExpr)
+				if !ok || ret == nil {
+					break
+				}
+				want := astDataTypeEntity(ret.Type)
+				v, known := get(ve.Name)
+				if want == "" || !known || v.list != (ret.Type.Kind == ast.TypeListOf) {
+					break
+				}
+				want = qualifyIn(name.Module, want)
+				if yes, judged := extends(v.entity, want); !yes && judged {
+					what, declared := "a "+v.entity, want
+					if v.list {
+						what, declared = "a list of "+v.entity, "List of "+want
+					}
+					report(fmt.Sprintf("`return $%s`: $%s is %s, but the %s returns %s — the value must be that entity or a "+
+						"specialization of it; mxbuild reports CE0117 \"Error(s) in expression.\"",
+						strings.TrimPrefix(ve.Name, "$"), strings.TrimPrefix(ve.Name, "$"), what, kind, declared),
+						"Return a value of the declared entity, or change the return type.")
+				}
 			case *ast.DownloadFileStmt:
 				v, ok := get(st.FileDocument)
 				if !ok || v.list {
@@ -200,9 +225,9 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.CreateMicroflowStmt:
-			check("microflow", s.Name, s.Parameters, s.Body)
+			check("microflow", s.Name, s.Parameters, s.ReturnType, s.Body)
 		case *ast.CreateNanoflowStmt:
-			check("nanoflow", s.Name, s.Parameters, s.Body)
+			check("nanoflow", s.Name, s.Parameters, s.ReturnType, s.Body)
 		}
 	}
 	return out
