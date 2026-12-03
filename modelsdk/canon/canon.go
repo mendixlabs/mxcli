@@ -33,8 +33,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"sort"
-	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -74,10 +74,48 @@ func DigestMasking(raw []byte, mask map[string]bool) (string, error) {
 // doc.
 func digestOfDoc(doc bson.D, mask map[string]bool) string {
 	ids := collectElementIDs(doc)
-	var b strings.Builder
-	renderValue(&b, doc, ids, mask)
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:])
+	// The rendering is hashed as it is written, in 4 KB pieces: the whole text of a
+	// large unit is never held, nor copied to bytes to be hashed.
+	w := &digestWriter{h: sha256.New()}
+	renderValue(w, doc, ids, mask)
+	w.flush()
+	return hex.EncodeToString(w.h.Sum(nil))
+}
+
+// digestWriter feeds what renderValue writes to a hash through a small buffer.
+type digestWriter struct {
+	h   hash.Hash
+	n   int
+	buf [4096]byte
+}
+
+func (w *digestWriter) flush() {
+	if w.n > 0 {
+		w.h.Write(w.buf[:w.n])
+		w.n = 0
+	}
+}
+
+func (w *digestWriter) WriteByte(c byte) error {
+	if w.n == len(w.buf) {
+		w.flush()
+	}
+	w.buf[w.n] = c
+	w.n++
+	return nil
+}
+
+func (w *digestWriter) WriteString(s string) (int, error) {
+	total := len(s)
+	for len(s) > 0 {
+		if w.n == len(w.buf) {
+			w.flush()
+		}
+		c := copy(w.buf[w.n:], s)
+		w.n += c
+		s = s[c:]
+	}
+	return total, nil
 }
 
 // collectElementIDs walks containment in a deterministic order and numbers every
@@ -110,7 +148,7 @@ func collectElementIDs(v any) map[string]int {
 
 // renderValue writes a deterministic textual form. Keys are sorted so BSON field
 // order cannot masquerade as a semantic difference.
-func renderValue(b *strings.Builder, v any, ids map[string]int, mask map[string]bool) {
+func renderValue(b *digestWriter, v any, ids map[string]int, mask map[string]bool) {
 	if d, ok := asDoc(v); ok {
 		b.WriteByte('{')
 		for _, k := range sortedKeys(d) {
@@ -134,6 +172,15 @@ func renderValue(b *strings.Builder, v any, ids map[string]int, mask map[string]
 		}
 		b.WriteByte(']')
 		return
+	}
+	if t, ok := v.(string); ok {
+		if _, isID := ids[t]; !isID {
+			// What renderScalar returns for a string that is not an element id, written
+			// without building "s:"+t first.
+			b.WriteString("s:")
+			b.WriteString(t)
+			return
+		}
 	}
 	b.WriteString(renderScalar(v, ids))
 }
