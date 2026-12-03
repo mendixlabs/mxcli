@@ -460,7 +460,7 @@ func init() {
 		"Check syntax and the no-model rules only: do not auto-detect the .mpr in the current directory (conflicts with -p, --references, --post-migration)")
 
 	// Diff command flags
-	diffCmd.Flags().StringP("format", "f", "unified", "Output format: unified, side, struct")
+	diffCmd.Flags().StringP("format", "f", "unified", "Output format: unified, side, struct, json")
 	diffCmd.Flags().BoolP("color", "", false, "Use colored output")
 	diffCmd.Flags().IntP("width", "w", 120, "Terminal width for side-by-side format")
 	diffCmd.Flags().Bool("no-check", false, "Skip exec's pre-flight checks, as exec --no-check does")
