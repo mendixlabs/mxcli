@@ -56,8 +56,11 @@ var attributeIdentifierHolders = map[string]bool{
 // read yields nothing, as DuplicateElementIDs does.
 func BareAttributeRefs(raw []byte) []string {
 	var bad []string
-	var walk func(v bson.RawValue, path string)
-	walk = func(v bson.RawValue, path string) {
+	// The path is one buffer that grows and shrinks with the walk and becomes a
+	// string only for a reference that is reported.
+	var buf []byte
+	var walk func(v bson.RawValue)
+	walk = func(v bson.RawValue) {
 		switch v.Type {
 		case bson.TypeEmbeddedDocument:
 			doc, ok := v.DocumentOK()
@@ -66,17 +69,20 @@ func BareAttributeRefs(raw []byte) []string {
 			}
 			if t, ok := doc.Lookup("$Type").StringValueOK(); ok && attributeIdentifierHolders[t] {
 				if a, ok := doc.Lookup("Attribute").StringValueOK(); ok && a != "" && strings.Count(a, ".") < 2 {
-					bad = append(bad, fmt.Sprintf("%q at %s", a, path))
+					bad = append(bad, fmt.Sprintf("%q at %s", a, buf))
 				}
 			}
 			name, _ := doc.Lookup("Name").StringValueOK()
 			elems, _ := doc.Elements()
 			for _, e := range elems {
-				p := path + "/" + e.Key()
+				l := len(buf)
+				buf = append(buf, '/')
 				if name != "" {
-					p = path + "/" + name + "." + e.Key()
+					buf = append(append(buf, name...), '.')
 				}
-				walk(e.Value(), p)
+				buf = append(buf, e.Key()...)
+				walk(e.Value())
+				buf = buf[:l]
 			}
 		case bson.TypeArray:
 			arr, ok := v.ArrayOK()
@@ -85,14 +91,14 @@ func BareAttributeRefs(raw []byte) []string {
 			}
 			vals, _ := arr.Values()
 			for _, x := range vals {
-				walk(x, path)
+				walk(x)
 			}
 		}
 	}
 	if err := bson.Raw(raw).Validate(); err != nil {
 		return nil
 	}
-	walk(bson.RawValue{Type: bson.TypeEmbeddedDocument, Value: raw}, "")
+	walk(bson.RawValue{Type: bson.TypeEmbeddedDocument, Value: raw})
 	return bad
 }
 
