@@ -254,7 +254,7 @@ func TestKeywordStorageTypesMatchBuilder(t *testing.T) {
   layoutgrid k_layoutgrid
   dynamictext k_dynamictext (Content: 'a')
   label k_label (Content: 'a')
-  title k_title (Content: 'a')
+  title k_title
   staticimage k_staticimage
   dynamicimage k_dynamicimage
   navigationlist k_navigationlist

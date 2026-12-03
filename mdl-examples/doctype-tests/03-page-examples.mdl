@@ -210,7 +210,7 @@ create page PgTest.P004_TestWidgetPage folder 'Basic'
   layoutgrid gridMain {
     row {
       column (desktopwidth: 12) {
-        title titleWelcome (content: 'Welcome to PgTest Page')
+        title titleWelcome
         dynamictext textIntro (content: 'This is a PgTest page created via MDL', rendermode: paragraph)
       }
     }

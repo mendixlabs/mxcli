@@ -1315,17 +1315,9 @@ func (pb *pageBuilder) buildTitleV3(w *ast.WidgetV3) (*pages.Title, error) {
 		},
 	}
 
-	// Set caption from Content property
-	content := w.GetContent()
-	if content != "" {
-		title.Caption = &model.Text{
-			BaseElement: model.BaseElement{
-				ID:       model.ID(types.GenerateID()),
-				TypeName: "Texts$Text",
-			},
-			Translations: map[string]string{pb.textLang(): content},
-		}
-	}
+	// No text of its own: a page title shows its page's Title, and the writer
+	// stores none (mendixlabs/mxcli#1373). `Content:` is refused at check
+	// (MDL-WIDGET52, ako/mxcli#2768).
 
 	if err := pb.registerWidgetName(w.Name, title.ID); err != nil {
 		return nil, err

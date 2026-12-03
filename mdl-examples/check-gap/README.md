@@ -150,22 +150,22 @@ Rows here passed `check -p` while `mx check` rejected the written project — th
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f104 | `add` of an object of another entity to a list | CE0117 |
-| f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type |
-| f108 | `download file` of an object that is not a System.FileDocument | CE0480 |
-| f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 |
-| f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint |
-| f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query |
-| f119 | an index on a calculated attribute | CE0083 |
+| f104 | `add` of an object of another entity to a list | CE0117 | — now `check`: MDL130
+| f105 | `union` of lists of two unrelated entities | CE0024 not (a specialization of) the type | — now `check`: MDL130
+| f108 | `download file` of an object that is not a System.FileDocument | CE0480 | — now `check`: MDL130
+| f110 | a database `retrieve` sorted by an attribute the entity does not have | CE1613 | — now `check -p`
+| f114 | a data grid XPath constraint comparing an Integer attribute with a string | CE0161 error in XPath constraint | — now `check -p`
+| f117 | a view entity whose OQL selects an attribute the entity does not have | CE0174 error in OQL query | — now `check -p`
+| f119 | an index on a calculated attribute | CE0083 | — now `check`: MDL131
 
 Check and exec disagree on four, which `check -p` passes and `exec` refuses:
 
 | fixture | mistake | exec |
 |---|---|---|
-| f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity |
-| f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type |
-| f120 | `change` of a list variable | validation errors |
-| f125 | a calculated attribute naming a microflow the script creates later | microflow not found |
+| f99 | a calculated attribute on a non-persistent entity | calculated attributes need a persistent entity | — now `check`: MDL131
+| f100 | a calculated attribute whose microflow takes another entity | the calculation microflow's parameter type | — now `check`: MDL131
+| f120 | `change` of a list variable | validation errors | — now `check`: MDL130
+| f125 | a calculated attribute naming a microflow the script creates later | microflow not found | — now `check`: MDL131
 
 f125 is the natural order for a calculated attribute, whose microflow takes the entity: the entity
 must exist first, so the attribute has to be added afterwards with `alter entity … add attribute`.
@@ -175,3 +175,37 @@ Integer), f113 (a combo box on a Decimal), f115 (a menu item opening a page that
 f116 (a user task page for another entity), f124 (a Decimal assigned to an Integer attribute).
 Build clean, so no gap: f101 (a range rule on a String attribute), f102 (a regex rule on an Integer
 attribute), f123 (a page parameter that is a list).
+
+Measured with the fixes: a view entity column declared `String(100)` over a `String(10)` source attribute
+is CE6770 "View Entity is out of sync with the OQL Query." — now `check -p`, which types a column over a
+script-declared or inherited source attribute and requires an exact match. OQL
+member names are case-sensitive (`i.name` for an attribute `Name` is CE0174), which the view entity check
+relies on.
+
+## Sixth sweep: f131–f144, MxBuild 11.16.1, 2026-12-02
+
+Fixtures for list `contains` / `equals`, aggregates, flow return types, navigation and menu
+microflows, workflow outcomes and due dates, microflow access, widget names, validation feedback,
+association values and page arguments. Numbers 126–130 and 145 were drafts dropped before measuring:
+`check` already refused them (a template placeholder without a parameter, a zero scheduled-event
+interval, `on error continue` / `rollback` in a nanoflow, an enumeration default that is no value).
+Rows here passed `check -p` while `mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f131 | `contains` of an object of another entity than the list's | CE0024 not (a specialization of) the type | — now `check`: MDL130
+| f133 | a microflow returning a list of another entity than it declares | CE0117 |
+| f135 | a navigation home microflow that takes a parameter | CE0528 navigation microflows take no parameters |
+| f137 | a workflow decision with the same outcome twice | CE6686 outcomes do not match |
+| f138 | a workflow due date that is a String | CE0117 |
+| f141 | `equals` of lists of two unrelated entities | CE0024 | — now `check`: MDL130
+| f142 | validation feedback on a String variable (`$S/Name`) | the project cannot be loaded: "'Name' is not a valid AttributeIdentifier" | — now `check`: MDL118, and exec refuses it
+| f144 | `show page` without the argument the page requires | CE0115 |
+
+f142 is the worst kind: `exec` writes a validation feedback whose attribute reference MxBuild cannot
+even load, so the project no longer opens.
+
+Already refused by `check -p`: f134 (a menu item calling a microflow that takes a parameter), f143 (an
+association set to an object of another entity); by `check` and `exec`: f132 (`sum` over an
+enumeration attribute), f136 (a user task with the same outcome twice), f139 (`grant execute on
+microflow` naming a nanoflow), f140 (two widgets with one name).

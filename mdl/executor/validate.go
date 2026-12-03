@@ -109,6 +109,10 @@ type scriptContext struct {
 	// not the declaration's, so it is not judged from it.
 	entityDecls     map[string]*ast.CreateEntityStmt
 	alteredEntities map[string]bool
+	// alterAddedAttrs are the attributes an `alter entity` adds (or renames
+	// to) earlier in the script, Module.Entity -> attribute names: the stored
+	// model has them only once the script runs (ako/mxcli#2764).
+	alterAddedAttrs map[string]map[string]bool
 	// viewEntityDecls is the same for a view entity the script declares: its
 	// columns are its members once the statement runs, the stored entity's
 	// not (mendixlabs/mxcli#1908).
@@ -180,6 +184,28 @@ type scriptContext struct {
 }
 
 // newScriptContext creates a new script context.
+// recordAlterAddedAttribute notes the attribute an `alter entity` adds, or the
+// name one is renamed to.
+func (sc *scriptContext) recordAlterAddedAttribute(s *ast.AlterEntityStmt) {
+	var name string
+	switch s.Operation {
+	case ast.AlterEntityAddAttribute:
+		if s.Attribute != nil {
+			name = s.Attribute.Name
+		}
+	case ast.AlterEntityRenameAttribute:
+		name = s.NewName
+	}
+	if name == "" || s.Name.Module == "" {
+		return
+	}
+	qn := s.Name.String()
+	if sc.alterAddedAttrs[qn] == nil {
+		sc.alterAddedAttrs[qn] = map[string]bool{}
+	}
+	sc.alterAddedAttrs[qn][name] = true
+}
+
 func newScriptContext() *scriptContext {
 	return &scriptContext{
 		modules:      make(map[string]bool),
@@ -212,6 +238,7 @@ func newScriptContext() *scriptContext {
 		entityDecls:              make(map[string]*ast.CreateEntityStmt),
 		viewEntityDecls:          make(map[string]*ast.CreateViewEntityStmt),
 		alteredEntities:          make(map[string]bool),
+		alterAddedAttrs:          make(map[string]map[string]bool),
 
 		javaActions:       make(map[string][]string),
 		javaScriptActions: make(map[string][]string),
@@ -361,6 +388,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 		}
 	case *ast.AlterEntityStmt:
 		sc.alteredEntities[s.Name.String()] = true
+		sc.recordAlterAddedAttribute(s)
 	case *ast.CreateAssociationStmt:
 		sc.recordAssociation(s)
 	case *ast.CreateViewEntityStmt:
@@ -1304,6 +1332,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("view entity '%s':\n  - %s",
 				s.Name.String(), strings.Join(srcErrors, "\n  - "))
 		}
+		// An attribute of a source the query names but the entity does not have
+		// (check-gap f117).
+		if attrErrors := viewSourceAttributeErrors(ctx, s.Query.RawQuery, sc); len(attrErrors) > 0 {
+			return mdlerrors.NewValidationf("view entity '%s':\n  - %s",
+				s.Name.String(), strings.Join(attrErrors, "\n  - "))
+		}
 		// An `<alias>.ID` column names an association, and the name has to be
 		// free in the module — reported here because the fix is a rename, and a
 		// rename is cheapest before the name spreads (FINDINGS §1).
@@ -1318,7 +1352,15 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 				s.Name.String(), strings.Join(objErrors, "\n  - "))
 		}
 		// Validate OQL types match declared attribute types
+		// Source entities the script declares type the columns of the view's
+		// last declaration only: an earlier one a later `create or modify`
+		// restates is gone before the build (01-domain-model-examples.mdl
+		// widens a source, then the view, in two steps).
+		if sc.viewEntityDecls[s.Name.String()] == s {
+			ctx.viewSourceScript = sc
+		}
 		typeErrors, typeWarnings := validateViewEntityTypes(ctx, s)
+		ctx.viewSourceScript = nil
 		sc.warnings = append(sc.warnings, typeWarnings...)
 		if len(typeErrors) > 0 {
 			return mdlerrors.NewValidationf("view entity '%s' has type mismatches:\n  - %s",

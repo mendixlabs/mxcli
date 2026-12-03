@@ -1,0 +1,7 @@
+-- check-gap f142 (ako/mxcli#1258): validation feedback on a String variable.
+-- exec wrote the member as the bare name `Name`, with no entity to qualify it,
+-- and MxBuild 11.16.1 could not load the project ("The text 'Name' is not a
+-- valid AttributeIdentifier"). check and exec now refuse it (MDL118).
+mdl 1;
+create module FbBad;
+create microflow FbBad.Check ($S: String) begin validation feedback $S/Name message 'x'; end;

@@ -313,7 +313,7 @@ func TestNativeWidgetProps_OnClickAliasControls(t *testing.T) {
 	vs := nativePropViolations(t, `mdl 1;
 create page M.P (Title: 'x', Layout: A.L) {
   container c2 (Bogus: 1) { dynamictext t2 (Content: 'a') }
-  title ttl (Content: 'x', OnClick: TOTALLY_MADE_UP)
+  title ttl (OnClick: TOTALLY_MADE_UP)
   label lbl (Content: 'x', OnClick: close page)
 };
 `)

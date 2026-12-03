@@ -1776,6 +1776,13 @@ func (fb *flowBuilder) addValidationFeedbackAction(s *ast.ValidationFeedbackStmt
 	if fb.varTypes != nil {
 		entityQName = fb.varTypes[s.AttributePath.Variable]
 	}
+	// A primitive has no members: the member would be stored with no entity to
+	// qualify it, and MxBuild cannot load the project (check-gap f142).
+	if entityQName == "" && fb.declaredVars != nil {
+		if kind, ok := fb.declaredVars[s.AttributePath.Variable]; ok && isPrimitiveTypeName(kind) {
+			fb.addError("%s", feedbackOnPrimitiveRefusal(s.AttributePath.Variable, kind))
+		}
+	}
 	if len(s.AttributePath.Segments) > 0 {
 		segs := s.AttributePath.Segments
 		if len(segs) == 1 {
@@ -1815,6 +1822,15 @@ func (fb *flowBuilder) addValidationFeedbackAction(s *ast.ValidationFeedbackStmt
 
 	activityX := fb.posX
 
+	// Backstop: a stored attribute reference is Module.Entity.Attribute. A
+	// bare name cannot be loaded, whatever led here (unloadable-model-writes).
+	if attributeName != "" && !strings.Contains(attributeName, ".") && entityQName == "" {
+		if kind := fb.declaredVars[s.AttributePath.Variable]; !isPrimitiveTypeName(kind) {
+			fb.addError("validation feedback $%s/%s: the type of $%s is not known here, so the member would be stored "+
+				"unqualified and MxBuild could not load the project — give the feedback an object of a known entity",
+				s.AttributePath.Variable, attributeName, s.AttributePath.Variable)
+		}
+	}
 	action := &microflows.ValidationFeedbackAction{
 		BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())},
 		// fb.ehType, not explicitErrorHandling — see ehType's doc comment.
@@ -2871,4 +2887,23 @@ func mappingResultType(h *microflows.ResultHandlingMapping) string {
 		return string(h.ResultEntityID)
 	}
 	return "List of " + string(h.ResultEntityID)
+}
+
+// isPrimitiveTypeName reports whether a declared variable's type name (as
+// fb.declaredVars holds it) is a primitive, which has no members.
+func isPrimitiveTypeName(kind string) bool {
+	switch kind {
+	case "String", "Integer", "Long", "Decimal", "Boolean", "DateTime", "Enumeration":
+		return true
+	}
+	return false
+}
+
+// feedbackOnPrimitiveRefusal is the refusal for validation feedback on a
+// variable of a primitive type, shared by check (MDL118) and exec (check-gap
+// f142, measured on MxBuild 11.16.1).
+func feedbackOnPrimitiveRefusal(variable, kind string) string {
+	return fmt.Sprintf("validation feedback $%s/…: $%s is %s, not an object — feedback marks a member of an object; "+
+		"written, the member would be stored without an entity and MxBuild cannot load the project "+
+		"(\"… is not a valid AttributeIdentifier\")", variable, variable, withAn(kind))
 }

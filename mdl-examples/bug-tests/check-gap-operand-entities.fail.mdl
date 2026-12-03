@@ -1,0 +1,13 @@
+-- check-gap f104 f105 f108 f120 (ako/mxcli#1258): microflow operands MxBuild
+-- 11.16.1 rejects. Adding an object of another entity to a list is CE0117; a
+-- union whose second list holds another entity is CE0024; downloading an
+-- object that is no System.FileDocument is CE0480; and a change of a list is
+-- refused by exec (CE1613 had it been written). check reports MDL130.
+mdl 1;
+create module OpBad;
+create persistent entity OpBad.Item ( Qty: Integer );
+create persistent entity OpBad.Other ( L: String(10) );
+create microflow OpBad.Add ($L: List of OpBad.Item, $O: OpBad.Other) begin add $O to $L; end;
+create microflow OpBad.Union ($A: List of OpBad.Item, $B: List of OpBad.Other) begin $U = union $A with $B; end;
+create microflow OpBad.Download ($F: OpBad.Item) begin download file $F; end;
+create microflow OpBad.Change ($L: List of OpBad.Item) begin change $L (Qty = 1); end;

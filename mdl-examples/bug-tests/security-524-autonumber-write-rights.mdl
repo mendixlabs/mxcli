@@ -28,10 +28,7 @@ create module role Issue524.Coordinator;
 create persistent entity Issue524.ServiceRequest (
   -- The autonumber. A seed is required in its own right (MDL023 / CE7247).
   RequestNumber: autonumber default 1001,
-  Description: string(500),
-  -- The control: a calculated attribute was already downgraded before the fix,
-  -- so on its own it proves nothing about this one.
-  Summary: string(200) calculated by Issue524.CALC_Summary
+  Description: string(500)
 );
 
 create microflow Issue524.CALC_Summary ($ServiceRequest: Issue524.ServiceRequest)
@@ -39,6 +36,12 @@ returns string
 begin
   return $ServiceRequest/Description;
 end;
+
+-- The control: a calculated attribute was already downgraded before the fix,
+-- so on its own it proves nothing about this one. Added after the microflow:
+-- the microflow takes the entity, so the entity comes first, and exec refuses
+-- a calculated attribute whose microflow does not exist yet (MDL131).
+alter entity Issue524.ServiceRequest add attribute Summary: string(200) calculated by Issue524.CALC_Summary;
 
 -- The reported statement: blanket write, no REVOKE narrowing it.
 grant read *, write * on entity Issue524.ServiceRequest to Issue524.Coordinator;

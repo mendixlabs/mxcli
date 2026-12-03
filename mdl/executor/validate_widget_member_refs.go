@@ -80,9 +80,51 @@ func validateXPathMembers(ctx *ExecContext, prog *ast.Program) []error {
 						"'%s' no longer exists\"",
 					where, entityQN, bad.name, bad.kind, bad.name)))
 			}
+			for _, msg := range widgetXPathLiteralTypeProblems(ctx, sc, stored, entityQN) {
+				errs = append(errs, mdlerrors.NewValidation(where+": "+msg))
+			}
 		})
 	}
 	return errs
+}
+
+// widgetXPathLiteralTypeProblems reports a literal in a database source's
+// constraint that its attribute does not take — the retrieve's and the access
+// rule's table (xpathLiteralTypeProblem), on the page (check-gap f114).
+// Measured on MxBuild 11.16.1: a data grid `where [Qty = 'abc']`, Qty an
+// Integer, is CE0161 "Error(s) in XPath constraint."
+func widgetXPathLiteralTypeProblems(ctx *ExecContext, sc *scriptContext, constraint, entityQN string) []string {
+	groups := visitor.SplitXPathPredicateGroups(constraint)
+	if len(groups) == 0 {
+		groups = []string{constraint}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, grp := range groups {
+		expr, ok := visitor.ParseXPathConstraint(grp)
+		if !ok || expr == nil {
+			continue
+		}
+		walkXPathLiteralComparisons(expr, func(attr, op string, lit xpathLiteral) {
+			at, ok := retrieveAttributeType(ctx, sc, entityQN, attr)
+			if !ok {
+				return
+			}
+			msg := xpathLiteralTypeProblem(at, op, lit, func(enumQN string) ([]string, bool) {
+				return sc.enumerationValues(ctx, enumQN)
+			})
+			if msg == "" {
+				return
+			}
+			p := fmt.Sprintf("the constraint on %s compares %s (%s) with %s — %s; mxbuild rejects the constraint "+
+				"(CE0161 \"Error(s) in XPath constraint\")", entityQN, attr, xpathOperandTypeName(at), lit.text(), msg)
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		})
+	}
+	return out
 }
 
 // badStep is one step of a constraint that resolved to nothing.

@@ -204,7 +204,7 @@ LIST IMPACT OF htmlelement;
 			"--   The bracketed Visible: [IsActive] (attributes rooted for you) is the deprecated\n" +
 			"--   spelling, MDL-DEPR081.\n\n" +
 			"-- Actions\nACTIONBUTTON name (Caption: 'C', Action: SAVE CHANGES, ButtonStyle: Primary)\nLINKBUTTON name (Caption: 'C', Action: ...)\n\n" +
-			"-- Display\nDYNAMICTEXT name (Content: 'Hello, {1}!', ContentParams: ({1} = Name))\nDYNAMICTEXT name (Content: 'Welcome', NativeTextStyle: Heading2)  -- native page: Text | Heading1..Heading6\nTITLE name (Content: 'Heading')\nIMAGE name (Image: 'Module.Collection.ImageName')\nIMAGE name (ImageType: imageUrl, ImageUrl: 'https://…')\n" +
+			"-- Display\nDYNAMICTEXT name (Content: 'Hello, {1}!', ContentParams: ({1} = Name))\nDYNAMICTEXT name (Content: 'Welcome', NativeTextStyle: Heading2)  -- native page: Text | Heading1..Heading6\nTITLE name  -- shows the page's Title; text of its own is a DYNAMICTEXT (RenderMode: H2)\nIMAGE name (Image: 'Module.Collection.ImageName')\nIMAGE name (ImageType: imageUrl, ImageUrl: 'https://…')\n" +
 			"--   IMAGE needs a source. Its default, `ImageType: image`, shows an entry from an\n" +
 			"--   image collection, named as three parts: Module.Collection.ImageName.\n" +
 			"--   `list image collections` lists the collections, `describe image collection\n" +
@@ -608,7 +608,7 @@ LIST IMPACT OF htmlelement;
 			"\n" +
 			"-- A page binds to a placeholder by name:\n" +
 			"CREATE PAGE MyModule.Home (Title: 'Home', Layout: MyModule.App_Default) {\n" +
-			"  TITLE t (Content: 'Welcome')\n" +
+			"  DYNAMICTEXT t (Content: 'Welcome', RenderMode: H2)\n" +
 			"};\n" +
 			"\n" +
 			"-- A placeholder's name is API: a page references it as Module.Layout.<Name>,\n" +
@@ -662,7 +662,7 @@ LIST IMPACT OF htmlelement;
 			"\n" +
 			"-- Pages use it like any layout:\n" +
 			"CREATE PAGE MyModule.Home (Title: 'Home', Layout: MyModule.Layout_Framed) {\n" +
-			"  TITLE t (Content: 'Welcome')\n" +
+			"  DYNAMICTEXT t (Content: 'Welcome', RenderMode: H2)\n" +
 			"};\n" +
 			"\n" +
 			"-- A block naming a placeholder the outer layout does not declare is\n" +

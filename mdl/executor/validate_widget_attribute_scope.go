@@ -422,6 +422,19 @@ func checkAttributeIndex(ctx *ExecContext, sc *scriptContext) attributeIndex {
 				ix.parents[qn] = gen
 			}
 		}
+		// What an earlier `alter entity` adds: a widget bound to it was
+		// refused as CE1613 although the script creates it first
+		// (ako/mxcli#2764).
+		for qn, names := range sc.alterAddedAttrs {
+			attrs := ix.owners[qn]
+			if attrs == nil {
+				attrs = map[string]bool{}
+				ix.owners[qn] = attrs
+			}
+			for n := range names {
+				attrs[strings.ToLower(n)] = true
+			}
+		}
 	}
 	return ix
 }

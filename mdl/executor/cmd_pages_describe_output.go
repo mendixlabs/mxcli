@@ -642,11 +642,10 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 
 	case "Forms$Title", "Pages$Title":
 		header := fmt.Sprintf("title %s", mdlIdent(w.Name))
-		props := []string{}
-		if w.Caption != "" {
-			props = append(props, fmt.Sprintf("Content: %s", mdlQuote(ctx, w.Caption)))
-		}
-		props = appendAppearanceProps(ctx, props, w)
+		// No Content: a caption a stored title still carries (an older mxcli
+		// wrote one) is ignored by Studio Pro, which shows the page's Title;
+		// printed, it re-executed into a refusal (ako/mxcli#2768).
+		props := appendAppearanceProps(ctx, []string{}, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
 
 	case "Forms$DataView", "Pages$DataView":

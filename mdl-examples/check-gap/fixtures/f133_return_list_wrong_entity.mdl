@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create microflow Sp.F133 ($O: List of Sp.Other) returns List of Sp.Item as $R begin return $O; end;

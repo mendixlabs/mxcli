@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create microflow Sp.F131 ($L: List of Sp.Item, $O: Sp.Other) returns Boolean as $R begin $b = contains $O in $L; return $b; end;

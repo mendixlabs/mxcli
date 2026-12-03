@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.F134 ($S: String) begin log info node 'x' $S; end;
+create menu Sp.M134 { menu item 'Go' (OnClick: call microflow Sp.F134) };

@@ -111,7 +111,10 @@ var nativeWidgetKinds = map[string]nativeWidgetKind{
 	// Text.
 	"dynamictext": {stored: "Forms$DynamicText", tail: true, visible: true,
 		reads: []string{"Content", "ContentParams", "Attribute", "RenderMode", "NativeTextStyle"}},
-	"title": {stored: "Forms$Title", tail: true, visible: true, reads: []string{"Content"}},
+	// A page title shows its page's Title and stores no text of its own
+	// (Forms$Title has no caption, mendixlabs/mxcli#1373); `Content:` was
+	// accepted and dropped (ako/mxcli#2768).
+	"title": {stored: "Forms$Title", tail: true, visible: true, reads: []string{}},
 	"label": {stored: "Forms$Label", tail: true, visible: true, reads: []string{"Content"}},
 
 	// Buttons. `ContentParams:` is what describe printed for a button's caption
@@ -428,12 +431,23 @@ var (
 	nativeTextKinds   = map[string]bool{"dynamictext": true, "title": true, "label": true}
 )
 
+// titleTextHint says where a heading's own text goes: a page title widget
+// always shows its page's Title (ako/mxcli#2768).
+const titleTextHint = "a page title widget shows its page's Title, which the page's `Title:` sets; " +
+	"for heading text of its own use `dynamictext name (Content: '…', RenderMode: H2)`"
+
 // nativeWidgetPropHint names what the author most likely meant: the property
 // this kind uses for the thing the key means on another widget, or the
 // nearest key it takes.
 func nativeWidgetPropHint(kind, keyword, key string) string {
 	if h := inputEventHint(kind, key); h != "" {
 		return h
+	}
+	if kind == "title" {
+		switch strings.ToLower(key) {
+		case "content", "contentparams", "caption", "captionparams":
+			return titleTextHint
+		}
 	}
 	switch strings.ToLower(key) {
 	case "caption", "captionparams":

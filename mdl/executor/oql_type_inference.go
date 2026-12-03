@@ -968,7 +968,7 @@ func inferTypeFromExpression(ctx *ExecContext, expr string, col *OQLColumnInfo, 
 			// Resolve alias to entity and look up attribute
 			col.SourceEntity = entityName
 			col.SourceAttr = attrName
-			return inferAttributeTypeFromEntity(ctx, entityName, attrName)
+			return viewSourceAttributeType(ctx, entityName, attrName)
 		}
 	}
 
@@ -1008,6 +1008,59 @@ func inferTypeFromExpression(ctx *ExecContext, expr string, col *OQLColumnInfo, 
 
 	// Unknown type
 	return ast.DataType{Kind: ast.TypeUnknown}
+}
+
+// viewSourceAttributeType is the type of the attribute a view column reads
+// through a source alias, through the entities the source extends: a view column over an
+// inherited attribute takes that attribute's type and, for a string, its
+// length — measured on MxBuild 11.16.1, `select i.N` with N a String(10) on
+// i's generalization builds declared String(10) and is CE6770 declared
+// String(100). While check types a view (ctx.viewSourceScript), an entity the
+// script declares answers from its declaration, as it will once written.
+func viewSourceAttributeType(ctx *ExecContext, entityQualifiedName, attrName string) ast.DataType {
+	unknown := ast.DataType{Kind: ast.TypeUnknown}
+	if ctx == nil {
+		return unknown
+	}
+	seen := map[string]bool{}
+	for cur := entityQualifiedName; cur != ""; {
+		if seen[cur] {
+			return unknown
+		}
+		seen[cur] = true
+		if sc := ctx.viewSourceScript; sc != nil {
+			if sc.alteredEntities[cur] {
+				return unknown
+			}
+			if decl := sc.entityDecls[cur]; decl != nil {
+				for _, a := range decl.Attributes {
+					if a.Name == attrName {
+						return a.Type
+					}
+				}
+				cur = ""
+				if decl.Generalization != nil {
+					cur = qualifyIn(decl.Name.Module, decl.Generalization.String())
+				}
+				continue
+			}
+		}
+		moduleName, entityName, ok := strings.Cut(cur, ".")
+		if !ok || strings.Contains(entityName, ".") {
+			return unknown
+		}
+		entity, err := findEntity(ctx, moduleName, entityName)
+		if err != nil || entity == nil {
+			return unknown
+		}
+		for _, attr := range entity.Attributes {
+			if attr.Name == attrName {
+				return convertDomainModelTypeToAST(attr.Type)
+			}
+		}
+		cur = entity.GeneralizationRef
+	}
+	return unknown
 }
 
 // inferAttributeTypeFromEntity looks up an attribute's type from a qualified entity name.
