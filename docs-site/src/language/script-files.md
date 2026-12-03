@@ -51,6 +51,33 @@ Use `mxcli exec` to run a `.mdl` file:
 mxcli exec setup_domain_model.mdl -p /path/to/app.mpr
 ```
 
+### Several Script Files
+
+Pass several files to apply them in the order given, in one run:
+
+```bash
+mxcli exec -p /path/to/app.mpr domain.mdl microflows.mdl pages.mdl
+```
+
+The batch takes the project's write lock once, opens one connection, verifies the
+project's hashes once and keeps one write journal, so it is faster than one
+`mxcli exec` per file and no other writer can slip in between the scripts. Each
+script's checks run right before it is applied, so a script can use what an earlier
+one created.
+
+| Flag | Effect |
+|------|--------|
+| *(none)* | All or nothing: a failure in any script rolls back every script already applied. |
+| `--skip-failed` | Undo only the script that fails (or is refused, or conflicts) and skip it; scripts that do not depend on it stay applied, and a script that needs it is skipped in turn. Exits 1 and lists what was skipped. |
+| `--continue-on-error` | Keep going after a failed statement or script; nothing is rolled back. |
+| `--no-plan` | Skip the conflict prediction. |
+
+Before anything is written the scripts are put through [`mxcli plan`](../tools/plan.md);
+a predicted conflict (the same property of one element set by two scripts, a script
+that uses what an earlier one drops) refuses the batch and writes nothing.
+Standard input (`-` ) cannot be mixed with other files, and several files need
+`--project`.
+
 ### Inline Commands (`-c`)
 
 Pass one or more semicolon-separated commands with the `-c` flag:
