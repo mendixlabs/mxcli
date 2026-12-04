@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,12 +36,14 @@ the first error (--continue-on-error runs every statement). A script exec
 would refuse, or a statement it would stop at, is reported as Refused.
 
 The project itself is only read. The scratch copy leaves out .git, deployment,
-releases and node_modules, and is deleted afterwards.
+releases, packages and node_modules, and is deleted afterwards.
 
 Output Formats:
   unified  - Traditional unified diff format (default)
   side     - Side-by-side comparison
   struct   - Structural changes summary
+  json     - One JSON document: refused, preflight, execError, units, documents,
+             files and summary (see docs-site/src/tools/diff.md)
 
 Examples:
   # Unified diff (default)
@@ -54,12 +57,17 @@ Examples:
 
   # With color output
   mxcli diff -p app.mpr changes.mdl --color
+
+  # For a tool: the report as JSON
+  mxcli diff -p app.mpr changes.mdl --format json
 `,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		filePath := args[0]
 		projectPath, _ := cmd.Flags().GetString("project")
-		format, _ := cmd.Flags().GetString("format")
+		// The global --json is --format json, as for every command with a
+		// --format (ako/mxcli#2757).
+		format := resolveFormat(cmd, "unified")
 		useColor, _ := cmd.Flags().GetBool("color")
 		width, _ := cmd.Flags().GetInt("width")
 		skipCheck, _ := cmd.Flags().GetBool("no-check")
@@ -67,7 +75,6 @@ Examples:
 		continueOnError, _ := cmd.Flags().GetBool("continue-on-error")
 		showExecOutput, _ := cmd.Flags().GetBool("exec-output")
 		depPolicy := deprecationPolicy(cmd)
-		refuseJSONFlag("diff", "--format unified|side|struct")
 
 		if projectPath == "" {
 			fmt.Fprintln(os.Stderr, "Error: --project (-p) is required")
@@ -111,9 +118,26 @@ Examples:
 		}
 
 		report, err := scriptdiff.Run(projectPath, prog, opts)
+		if refused, ok := diffRefusedReport(err); ok && format == "json" {
+			// A statement diff cannot run on the copy refuses the script; a
+			// tool asking for JSON still gets a report that says so.
+			if werr := refused.WriteJSON(os.Stdout); werr != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", werr)
+			}
+			// The --json convention: a non-zero exit says why on stderr too.
+			fmt.Fprintf(os.Stderr, "Error: refused: %v\n", err)
+			os.Exit(1)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
+		}
+		if format == "json" {
+			if err := report.WriteJSON(os.Stdout); err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			return
 		}
 		report.Write(os.Stdout, executor.DiffOptions{
 			Format:   executor.DiffFormat(format),
@@ -200,4 +224,16 @@ Examples:
 			os.Exit(1)
 		}
 	},
+}
+
+// diffRefusedReport turns diff's refusal of a statement it cannot run on the
+// scratch copy (a CONNECT elsewhere, SQL, an IMPORT) into a report that says
+// the script was refused and writes nothing. Any other error is not a
+// refusal: ok is false and the caller reports the error.
+func diffRefusedReport(err error) (*scriptdiff.Report, bool) {
+	var outside *scriptdiff.OutsideError
+	if !errors.As(err, &outside) {
+		return nil, false
+	}
+	return &scriptdiff.Report{Refused: outside.Error()}, true
 }
