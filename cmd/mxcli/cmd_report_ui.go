@@ -78,8 +78,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
-                                 lang, link, h1, heading-skip, focus,
-                                 focus-faint or focus-hidden
+                                 lang, link, h1, heading-skip, boundary,
+                                 focus, focus-faint or focus-hidden
   score:<part>:<page>            take a part out of a page's score; part is
                                  palette, type, typefaces, spacing, alignment,
                                  line-length, line-height or density`,

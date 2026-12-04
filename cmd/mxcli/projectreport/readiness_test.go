@@ -190,6 +190,7 @@ func TestReadinessUI(t *testing.T) {
 			{Check: UIWcagLang, Criterion: "3.1.1", Widget: "html", Count: 1},
 			{Check: UIWcagH1, Criterion: "1.3.1", Widget: "page", Count: 1},
 			{Check: UIWcagFocusFaint, Criterion: "1.4.11", Widget: "toggle", Count: 1},
+			{Check: UIWcagBoundary, Criterion: "1.4.11", Widget: "txtSearch", Count: 4},
 		}},
 	}
 	menu := UIPage{Name: "Shop.Menu", Status: UIPageChecked, UIModeResult: UIModeResult{Failed: 1, Failures: []UIContrast{fail("tag")}},

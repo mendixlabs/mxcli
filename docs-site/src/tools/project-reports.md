@@ -373,14 +373,15 @@ first as loaded, then tabbed through from the top. Each finding names its criter
 | no page language | 3.1.1 | `<html lang>` missing or empty |
 | link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
 | level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
+| field boundary faint | 1.4.11 | a text field, select or text area whose border and fill both stay under 3:1 against what is behind it, so nothing shows where to type — a warning. A bare field inside a box that draws the boundary is measured by the box; disabled and read-only fields are exempt. Atlas's default input border is about 1.4:1 on white |
 | focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
 | focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
 | focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
 
 A coverage table lists which pages fail each criterion. A clean page is "no
 automatic WCAG failure found", never "accessible": whether a name is meaningful,
-the focus order, keyboard operation beyond Tab, the contrast of a field's boundary
-and anything in a flow rather than on a page are for a person. The model side of
+the focus order, keyboard operation beyond Tab, the boundary of a control other
+than a text field and anything in a flow rather than on a page are for a person. The model side of
 the same checks is lint rules A11Y001, A11Y002 and A11Y005. `--focus=false` skips
 the tabbing, `--wcag=false` all of it.
 
@@ -398,7 +399,7 @@ Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
 `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
-`lang`, `link`, `h1`, `heading-skip`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
+`lang`, `link`, `h1`, `heading-skip`, `boundary`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 

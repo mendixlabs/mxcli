@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-157 | Reading it |
-| 158-183 | What it does not see |
-| 184-188 | Related |
+| 48-161 | Reading it |
+| 162-188 | What it does not see |
+| 189-193 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -132,6 +132,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *link by colour only* — underline links in running text.
   - *level-1 heading* / *heading level skipped* — warnings: one h1 per page (its
     title), and no level skipped; style a heading with a class, not its level.
+  - *field boundary faint* — a warning: a text field whose border and fill are
+    both under 3:1 against what is behind it. Atlas's default input border
+    (`$form-input-border-color`, gray-200) is about 1.4:1, so a stock Atlas form
+    shows it on every field: darken the token once, in the theme.
   - *focus not visible* — the control takes focus and no pixel changes: a theme
     rule with `outline: none` and no replacement. Give `:focus-visible` a 2 px
     ring; on a field, a `:focus-within` ring on its wrapper counts.
@@ -152,7 +156,7 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
   `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
-  `lang`, `link`, `h1`, `heading-skip`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
+  `lang`, `link`, `h1`, `heading-skip`, `boundary`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.
 
 ## What it does not see
@@ -177,9 +181,10 @@ WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image
 with no alternative text), A11Y002 (button with no caption and no tooltip, so no
 name) and A11Y005 (page with no title) run in `mxcli lint` and the scored report.
 The rendered checks read the page in light mode, as loaded and tabbed through
-with Tab only: the focus order, arrow-key and Escape handling, a field's boundary
-contrast and dialogs an action opens are not checked. Open WCAG failures are one
-readiness risk per page; the warnings never reach readiness.
+with Tab only: the focus order, arrow-key and Escape handling, the boundary of a
+control other than a text field and dialogs an action opens are not checked.
+Open WCAG failures are one readiness risk per page; the warnings never reach
+readiness.
 
 ## Related
 
