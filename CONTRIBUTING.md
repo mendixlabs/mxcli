@@ -264,6 +264,22 @@ func TestCreateEntityWithLongName(t *testing.T) {
 }
 ```
 
+### The TestApp submodule
+
+A few tests read `testdata/testapp`, a git submodule (`ako/TestApp`). In a
+checkout that has not initialised it those tests are skipped, and a skip prints
+nothing in a green run. Initialise it before relying on a run:
+
+```bash
+git submodule update --init testdata/testapp
+```
+
+A skip for a missing submodule starts with `SUBMODULE-SKIP`, so a run can be
+counted (`go test -json ./... | grep -c SUBMODULE-SKIP`), and
+`MXCLI_REQUIRE_SUBMODULES=1` turns each one into a failure. Use it where the
+submodule is expected (the release gate, CI). Tests report the gap with
+`testutil.SubmoduleMissing`, not a bare `t.Skip`.
+
 ### MDL Integration Tests
 
 For new MDL commands, add test scripts in `mdl-examples/doctype-tests/`:

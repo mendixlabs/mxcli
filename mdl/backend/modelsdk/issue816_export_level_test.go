@@ -9,6 +9,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/agenteditor"
@@ -37,7 +38,7 @@ import (
 func TestUpdatePaths_KeepStoredExportLevel(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 
 	for _, tc := range exportLevelCases {
@@ -558,7 +559,7 @@ func issue1980Constant(container, id model.ID) *model.Constant {
 func TestConstant_ExportLevelDefaultsToHidden(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised: %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	proj := copyTestAppFixture(t, src)
 	b := New()
