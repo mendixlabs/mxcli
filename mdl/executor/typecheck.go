@@ -113,8 +113,14 @@ func declareScriptTypes(reader *exprcatalog.Reader, prog *ast.Program) {
 		switch s := stmt.(type) {
 		case *ast.CreateMicroflowStmt:
 			reader.DeclareFlow(s.Name.String(), scriptFlowParams(reader, s.Parameters))
+			reader.DeclareFlowReturn(s.Name.String(), scriptReturnKind(s.ReturnType))
 		case *ast.CreateNanoflowStmt:
 			reader.DeclareFlow(s.Name.String(), scriptFlowParams(reader, s.Parameters))
+			reader.DeclareFlowReturn(s.Name.String(), scriptReturnKind(s.ReturnType))
+		case *ast.DropMicroflowStmt:
+			reader.DeclareFlowReturn(s.Name.String(), exprcheck.KindUnknown)
+		case *ast.DropNanoflowStmt:
+			reader.DeclareFlowReturn(s.Name.String(), exprcheck.KindUnknown)
 		}
 	}
 }
@@ -193,6 +199,19 @@ func scriptAttributeKind(k ast.DataTypeKind) exprcheck.TypeKind {
 		return exprcheck.KindBinary
 	case ast.TypeEnumeration:
 		return exprcheck.KindEnumeration
+	}
+	return exprcheck.KindUnknown
+}
+
+// scriptReturnKind is the primitive kind a script's flow returns, or
+// KindUnknown for an object, a list, an enumeration or nothing — the kinds
+// callResultKind types a call result by (ako/mxcli#2791).
+func scriptReturnKind(rt *ast.MicroflowReturnType) exprcheck.TypeKind {
+	if rt == nil || rt.Type.EntityRef != nil || rt.Type.EnumRef != nil {
+		return exprcheck.KindUnknown
+	}
+	if k, ok := adapters.DataTypeKind(rt.Type.Kind); ok {
+		return k
 	}
 	return exprcheck.KindUnknown
 }

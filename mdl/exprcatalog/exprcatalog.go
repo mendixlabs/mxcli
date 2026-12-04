@@ -289,6 +289,22 @@ func (r *Reader) DeclareFlow(qn string, params []FlowParam) {
 	}
 }
 
+// DeclareFlowReturn records the primitive return kind of a flow a script
+// creates, replacing the stored one; KindUnknown (an object, a list, nothing,
+// or a flow the script drops) forgets it. Without it a script that recreates a
+// flow with a different return type had its callers' results typed from the
+// stored signature (ako/mxcli#2791).
+func (r *Reader) DeclareFlowReturn(qn string, kind exprcheck.TypeKind) {
+	if qn == "" {
+		return
+	}
+	if kind == exprcheck.KindUnknown {
+		delete(r.mfReturn, qn)
+		return
+	}
+	r.mfReturn[qn] = kind
+}
+
 // KnowsEntity reports whether any attribute of entityQN is indexed. It is how
 // a script's bare `Module.Name` parameter type — which the parser cannot tell
 // from an enumeration — is settled as an entity; an entity with no attributes
