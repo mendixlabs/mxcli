@@ -105,6 +105,15 @@ func accessRuleXPathFormViolations(stmt *ast.GrantEntityAccessStmt, loc linter.L
 			Suggestion: h.fix(),
 		})
 	}
+	for _, path := range xpathBareAssociationTerms(xpath) {
+		out = append(out, linter.Violation{
+			RuleID:     "MDL047",
+			Severity:   linter.SeverityError,
+			Location:   loc,
+			Message:    bareAssociationMessage(fmt.Sprintf("access rule on %s: the constraint", entity), path),
+			Suggestion: bareAssociationFix(path),
+		})
+	}
 	return out
 }
 
