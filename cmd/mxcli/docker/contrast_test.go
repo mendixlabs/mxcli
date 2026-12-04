@@ -38,6 +38,9 @@ const cases = {
   // an opaque card inside a translucent group: the backdrop still shows
   cardInFadedGroup: m.decide([L('rgb(0, 0, 0)'), L('rgba(0, 0, 0, 0)', { op: 0.5 }), L('rgb(255, 255, 255)')], c('rgb(0, 0, 0)'), 14, 400),
   oklch:     m.decide([...page], c('oklch(0.5 0.1 200)'), 14, 400),
+  // Atlas 3's primary button: white on color-mix(), which Chromium computes
+  // as color(srgb …) with channels 0..1 — #264ae5 darkened 10%.
+  colorMix:  m.decide([...page, L('color(srgb 0.134 0.263 0.808)')], c('rgb(255, 255, 255)'), 14, 400),
 };
 console.log(JSON.stringify(cases));
 `
@@ -129,6 +132,9 @@ func TestContrastWalk_BackgroundsBelowAnOpaqueLayerDoNotCount(t *testing.T) {
 	// card towards the black backdrop, so the ground is mid grey, not white.
 	if g := got["cardInFadedGroup"]; g.Ground == "#ffffff" || g.Ratio > 6 {
 		t.Errorf("an opaque card inside a translucent group shows the backdrop: %+v", g)
+	}
+	if g := got["colorMix"]; g.Verdict != "pass" || g.Ground != "#2243ce" {
+		t.Errorf("a color(srgb …) ground is read in 0..1 channels: %+v", g)
 	}
 	if g := got["oklch"]; g.Verdict != "unchecked" {
 		t.Errorf("a colour the walk cannot parse is not checked: %+v", g)

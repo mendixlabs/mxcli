@@ -11,6 +11,12 @@ import _ "embed"
 //go:embed uiprobe/contrast.js
 var contrastWalkJS string
 
+// paletteWalkJS is the palette walk: the theme's colour tokens and every colour
+// the page paints that is not one of them. See the file's header.
+//
+//go:embed uiprobe/palette.js
+var paletteWalkJS string
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +
@@ -72,4 +78,59 @@ type HardCoded struct {
 	DarkGround  string  `json:"darkGround"`
 	Ratio       float64 `json:"ratio"` // in dark mode
 	Need        float64 `json:"need"`
+}
+
+// PaletteResult is what the palette walk found on one page in one mode.
+type PaletteResult struct {
+	// Tokens counts the colour-valued custom properties on :root; 0 means the
+	// theme declares no palette, and Off is then empty, not "everything".
+	Tokens   int `json:"tokens"`
+	Distinct int `json:"distinct"` // distinct colours among the tokens
+	// Painted counts the distinct colours the page paints; Exact + Tint +
+	// OffCount = Painted. Tint is a token's colour at another opacity.
+	Painted  int             `json:"painted"`
+	Exact    int             `json:"exact"`
+	Tint     int             `json:"tint"`
+	OffCount int             `json:"offCount"`
+	Off      []PaletteColour `json:"off"`
+	// Palette is the theme's colours, each with up to three token names.
+	Palette []PaletteToken `json:"palette,omitempty"`
+	Error   string         `json:"error,omitempty"`
+}
+
+// PaletteToken is one colour of the theme's palette and the tokens naming it.
+type PaletteToken struct {
+	Colour string   `json:"colour"` // #rrggbb
+	Names  []string `json:"names"`
+}
+
+// PaletteColour is one colour off the palette: #rrggbb, with "@50%" for a
+// translucent one, how often it is painted, as what, and a few examples with
+// the declaration that set each.
+type PaletteColour struct {
+	Colour   string           `json:"colour"`
+	Uses     int              `json:"uses"`
+	Props    []string         `json:"props"` // color, background, border
+	Examples []PaletteExample `json:"examples"`
+}
+
+// PaletteExample is one element painted with an off-palette colour.
+type PaletteExample struct {
+	Prop   string        `json:"prop"`
+	Widget string        `json:"widget"`
+	Tag    string        `json:"tag"`
+	Source PaletteSource `json:"source"`
+}
+
+// PaletteSource is the declaration the browser applied: an inline style on the
+// widget Widget, a stylesheet rule (Selector in Sheet, the path the app served
+// it from), the browser's default, or unknown. Inherited is set when the text
+// takes the colour from an ancestor.
+type PaletteSource struct {
+	Kind      string `json:"kind"` // inline, rule, default, unknown
+	Widget    string `json:"widget,omitempty"`
+	Selector  string `json:"selector,omitempty"`
+	Sheet     string `json:"sheet,omitempty"`
+	Value     string `json:"value,omitempty"`
+	Inherited bool   `json:"inherited,omitempty"`
 }

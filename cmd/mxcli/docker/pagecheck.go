@@ -88,6 +88,10 @@ type PageSignals struct {
 	// ContrastDark is the same walk with the page switched to dark mode, when
 	// ProbeOptions.Dark asked for it.
 	ContrastDark *ContrastResult `json:"contrastDark,omitempty"`
+	// Palette and PaletteDark are the palette walk's results, when
+	// ProbeOptions.Palette asked for them.
+	Palette     *PaletteResult `json:"palette,omitempty"`
+	PaletteDark *PaletteResult `json:"paletteDark,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -225,7 +229,11 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         await p.screenshot({ path: target.screenshot, fullPage: true });
         out.screenshot = target.screenshot;
       }
-      if (req.contrast && req.dark) {
+      if (req.palette) {
+        out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+      }
+      if ((req.contrast || req.palette) && req.dark) {
         // Dark mode on the loaded page: the same data in both modes, and no
         // new runtime session. Transitions are switched off first, or a theme
         // that fades its colours is measured half-way.
@@ -237,7 +245,13 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         });
         await p.emulateMedia({ colorScheme: 'dark' });
         await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (req.contrast) {
+          out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        }
+        if (req.palette) {
+          out.paletteDark = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+          await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+        }
       }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
@@ -253,8 +267,85 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 // probeScript is the probe with the contrast walk defined in front of it, as
 // contrastWalk, for page.evaluate.
 func probeScript() string {
-	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" + pageProbeJS
+	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" +
+		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
+		paletteSourcesJS + pageProbeJS
 }
+
+// paletteSourcesJS asks the browser's DevTools which declaration set each
+// off-palette colour the palette walk marked: the cascade, specificity,
+// !important and inheritance are the browser's to resolve. A colour inherited
+// by text is traced to the ancestor that declares it.
+const paletteSourcesJS = `
+async function paletteSources(p, res) {
+  if (!res || res.error || !res.off || !res.off.length) return;
+  const cdp = await p.context().newCDPSession(p);
+  const sheets = {};
+  cdp.on('CSS.styleSheetAdded', e => { sheets[e.header.styleSheetId] = e.header.sourceURL || ''; });
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const PROPS = {
+    color: ['color'],
+    background: ['background-color', 'background'],
+    border: ['border-top-color', 'border-color', 'border-top', 'border', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-right', 'border-bottom', 'border-left'],
+  };
+  const decl = (style, names, important) => {
+    for (const c of ((style && style.cssProperties) || [])) {
+      if (!c.disabled && c.value && names.includes(c.name) && !!c.important === important && c.parsedOk !== false) return c;
+    }
+    return null;
+  };
+  // winner applies the cascade to one element's own declarations: inline
+  // !important, rule !important, inline, rule — a later rule beats an earlier.
+  const winner = (inline, rules, names) => {
+    for (const imp of [true, false]) {
+      const i = decl(inline, names, imp);
+      if (imp && i) return { kind: 'inline', value: i.value };
+      for (const r of (rules || []).slice().reverse()) {
+        const d = decl(r.rule.style, names, imp);
+        if (d) {
+          const src = (sheets[r.rule.styleSheetId] || '').replace(/^https?:\/\/[^/]+/, '').replace(/\?.*$/, '');
+          return { kind: r.rule.origin === 'user-agent' ? 'default' : 'rule', value: d.value, selector: r.rule.selectorList.text, sheet: src };
+        }
+      }
+      if (!imp && i) return { kind: 'inline', value: i.value };
+    }
+    return null;
+  };
+  for (const c of res.off) {
+    for (const ex of c.examples) {
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-mxcli-pal="' + ex.mark + '"]' });
+      if (!nodeId) { ex.source = { kind: 'unknown' }; delete ex.mark; continue; }
+      const m = await cdp.send('CSS.getMatchedStylesForNode', { nodeId });
+      const names = PROPS[ex.prop] || [ex.prop];
+      let src = winner(m.inlineStyle, m.matchedCSSRules, names);
+      let level = 0;
+      if (!src && ex.prop === 'color') {
+        // Inherited: the nearest ancestor that declares it.
+        for (const [i, inh] of (m.inherited || []).entries()) {
+          src = winner(inh.inlineStyle, inh.matchedCSSRules, names);
+          if (src) { src.inherited = true; level = i + 1; break; }
+        }
+      }
+      src = src || { kind: 'unknown' };
+      src.widget = await p.evaluate(([mark, lvl]) => {
+        let e = document.querySelector('[data-mxcli-pal="' + mark + '"]');
+        for (let k = 0; k < lvl && e && e.parentElement; k++) e = e.parentElement;
+        for (; e; e = e.parentElement) {
+          const n = [...(e.classList || [])].find(x => x.startsWith('mx-name-'));
+          if (n) return n.slice('mx-name-'.length);
+        }
+        return '';
+      }, [ex.mark, level]);
+      ex.source = src;
+      delete ex.mark;
+    }
+  }
+  await p.evaluate(() => document.querySelectorAll('[data-mxcli-pal]').forEach(e => e.removeAttribute('data-mxcli-pal')));
+  await cdp.detach();
+}
+`
 
 // PageTarget is one page to probe.
 type PageTarget struct {
@@ -283,7 +374,10 @@ type ProbeOptions struct {
 	// light walk the loaded page is switched (prefers-color-scheme: dark and
 	// theme-dark on <html>, the two ways an mxcli theme turns dark) and walked
 	// again, so both modes see the same data and no new session is opened.
-	Dark        bool
+	Dark bool
+	// Palette compares every colour each page paints with the theme's colour
+	// tokens, in light mode and, with Dark, in dark mode.
+	Palette     bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -307,6 +401,7 @@ type probeRequest struct {
 	Contrast       bool         `json:"contrast,omitempty"`
 	ColorScheme    string       `json:"colorScheme,omitempty"`
 	Dark           bool         `json:"dark,omitempty"`
+	Palette        bool         `json:"palette,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -344,7 +439,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
-		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark,
+		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

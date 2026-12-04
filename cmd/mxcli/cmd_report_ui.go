@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 
 var reportUICmd = newReportKindCmd(reportKindSpec{
 	name:  "ui",
-	short: "Text contrast of every page in the running app, light and dark, measured against WCAG AA",
+	short: "Contrast, dark mode and palette of every page in the running app",
 	long: `Load every page of a running app that can be opened by URL and measure the
 contrast of each visible text run against WCAG AA (4.5:1, or 3:1 for large
 text), with the colours as the browser paints them: partly transparent
@@ -28,6 +29,13 @@ other way round — is listed as not following dark mode, even where its
 contrast passes. A theme with no dark mode is reported as having none, not as
 passing. --mode light measures light mode only.
 
+Every colour a page paints (text, backgrounds, borders) is compared with the
+theme's palette: the colour-valued custom properties on :root, in each mode. A
+colour that is not a token is traced to the declaration the browser applied —
+an inline style on a widget, a rule of the project theme, a rule of a theme
+module (themesource/<module>), or a pluggable widget's own CSS — with the fix
+for that source and the nearest token.
+
 The app must be running (mxcli run --local). Pages are found in the model: the
 home page, then each page with a URL and no parameter at /p/<url>. A page that
 needs a parameter or has no URL is listed as not checked, with why. Text over an
@@ -38,13 +46,14 @@ with that user role, --user/--password, or with only -p a demo user (an
 administrator first). One browser session measures every page.
 
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md): no
-palette or layout checks yet.
+layout checks yet.
 
 Annotation keys, with status accepted, fixed or open and a note (the page
 "home" for the root when its name is not known):
   contrast:<page>:<widget>       below AA in light mode
   contrast-dark:<page>:<widget>  below AA in dark mode
-  darkmode:<page>:<widget>       a colour that does not follow dark mode`,
+  darkmode:<page>:<widget>       a colour that does not follow dark mode
+  palette:<#rrggbb>              a colour outside the theme palette`,
 	example: `  mxcli run --local --detach -p app.mpr
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
@@ -124,15 +133,16 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
 			return nil, err
 		}
+		scss := projectreport.NewSCSSIndex(filepath.Dir(projectPath))
 		for j, s := range res.Signals {
-			uiApplySignals(&plan[idx[j]], s, res.Fails[j])
+			uiApplySignals(&plan[idx[j]], s, res.Fails[j], scss)
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
 			}
@@ -146,7 +156,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 // uiApplySignals records one page's probe result. A page counts as measured
 // when its own content was on screen and the walk ran: not the sign-in form,
 // not a page the user was refused, not somewhere else, not still loading.
-func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []string) {
+func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []string, scss *projectreport.SCSSIndex) {
 	c := s.Contrast
 	switch {
 	case s.NeedsLogin(), s.AccessDenied(), s.Unsettled, s.Status >= 400, s.WrongPage(), c == nil, c.Error != "",
@@ -166,10 +176,41 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		return
 	}
 	p.UIModeResult = uiModeResult(c)
+	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
+		r.Palette, r.PaletteError = uiPalette(s.PaletteDark, scss)
 		p.Dark = &r
 	}
+}
+
+// uiPalette is one mode's palette walk as the report keeps it, each rule
+// source given the project SCSS files that write its colour. A walk that
+// failed is left out rather than read as "no colour off the palette".
+func uiPalette(r *docker.PaletteResult, scss *projectreport.SCSSIndex) (*projectreport.UIPalette, string) {
+	if r == nil {
+		return nil, ""
+	}
+	if r.Error != "" {
+		return nil, r.Error
+	}
+	out := &projectreport.UIPalette{Tokens: r.Tokens, Distinct: r.Distinct, Painted: r.Painted, Exact: r.Exact, Tint: r.Tint, OffCount: r.OffCount}
+	for _, t := range r.Palette {
+		out.Palette = append(out.Palette, projectreport.UIPaletteToken{Colour: t.Colour, Names: t.Names})
+	}
+	for _, c := range r.Off {
+		pc := projectreport.UIPaletteColour{Colour: c.Colour, Uses: c.Uses, Props: c.Props}
+		for _, e := range c.Examples {
+			src := projectreport.UIPaletteSource{Kind: e.Source.Kind, Widget: e.Source.Widget, Selector: e.Source.Selector,
+				Sheet: e.Source.Sheet, Value: e.Source.Value, Inherited: e.Source.Inherited}
+			if src.Kind == "rule" && !strings.Contains(src.Sheet, "widgets") {
+				src.Files = scss.Find(c.Colour)
+			}
+			pc.Examples = append(pc.Examples, projectreport.UIPaletteExample{Prop: e.Prop, Widget: e.Widget, Tag: e.Tag, Source: src})
+		}
+		out.Off = append(out.Off, pc)
+	}
+	return out, ""
 }
 
 // uiModeResult is one colour mode's walk as the report keeps it.

@@ -15,6 +15,8 @@ import (
 // the DOM side decides before any colour maths: hidden, clipped out of view,
 // inactive, and over an image. Text scrolled out of view in a scrolling box
 // (Atlas's body scrolls, not the window) is still on the page and measured.
+// Atlas 3 builds its hover and tint tokens with color-mix(), which the
+// browser reports as color(srgb …), not rgb(): its primary button is one.
 // Every widget carries Mendix's mx-name-* class, which is how a failure is
 // named.
 const contrastFixture = `<!doctype html><html><head><style>
@@ -36,6 +38,7 @@ body { margin: 0; background: #f4f6f8; color: #14181f; font: 14px sans-serif; }
 <span class="mx-name-icnFaint" style="font-family:'Material Symbols Outlined';color:#888888">home</span>
 <span class="glyphicon mx-name-icnLow" style="font-family:'Glyphicons Halflings';color:#c8c8c8">trash</span>
 <a class="mx-link disabled mx-name-navCheckout" style="opacity:.4">Planted: inactive link</a>
+<button class="mx-name-btnMix" style="background: color-mix(in srgb, #ffffff, #000000 10%); color: #ffffff; border: 0">Planted: white on a color-mix() ground</button>
 <div class="mx-name-ctnHero" style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=);color:#fff">Planted: over an image</div>
 </div></body></html>`
 
@@ -67,7 +70,7 @@ func TestContrastWalk_InTheBrowser(t *testing.T) {
 		failed = append(failed, f.Widget)
 	}
 	sort.Strings(failed)
-	if got, want := strings.Join(failed, " "), "ctnBelowFold ctnLarge ctnLowGrey ctnOpacity ctnScrolledRight dtDarkLow icnLow"; got != want {
+	if got, want := strings.Join(failed, " "), "btnMix ctnBelowFold ctnLarge ctnLowGrey ctnOpacity ctnScrolledRight dtDarkLow icnLow"; got != want {
 		t.Errorf("failed widgets = %q, want %q\n%+v", got, want, c.Failed)
 	}
 	// An icon glyph is non-text (WCAG 1.4.11): 3:1, so the faint icon at

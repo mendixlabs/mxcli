@@ -41,6 +41,20 @@ body { margin: 0; background: #ffffff; color: #222222; font: 14px sans-serif; }
 
 func serveFixtures(t *testing.T, pages map[string]string) *httptest.Server {
 	t.Helper()
+	typed := map[string]fixture{}
+	for k, v := range pages {
+		typed[k] = fixture{"text/html", v}
+	}
+	return serveFixturesTyped(t, typed)
+}
+
+// fixture is one file a fixture server answers with.
+type fixture struct{ contentType, body string }
+
+// serveFixturesTyped serves each path with its content type, and skips the
+// test where node or Playwright is missing.
+func serveFixturesTyped(t *testing.T, files map[string]fixture) *httptest.Server {
+	t.Helper()
 	if resolveNodeForScript("") == "" {
 		t.Skip("node not found")
 	}
@@ -50,8 +64,9 @@ func serveFixtures(t *testing.T, pages map[string]string) *httptest.Server {
 		t.Skip("playwright not installed for node")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte(pages[r.URL.Path]))
+		f := files[r.URL.Path]
+		w.Header().Set("Content-Type", f.contentType)
+		_, _ = w.Write([]byte(f.body))
 	}))
 	t.Cleanup(srv.Close)
 	return srv

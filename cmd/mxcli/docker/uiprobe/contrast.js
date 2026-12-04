@@ -34,14 +34,19 @@
   const WHITE = { r: 255, g: 255, b: 255, a: 1 };
 
   // parse reads a computed colour. Chromium serialises computed colours as
-  // rgb()/rgba(); a colour() or oklch() value (possible since CSS Color 4) is
-  // reported as unparsed, so the element is not checked rather than guessed.
+  // rgb()/rgba(), except a color-mix() result, which it keeps in the mixing
+  // space: color(srgb r g b / a) with channels 0..1. Atlas 3 builds its
+  // hover and tint tokens that way, its primary button among them. Any other
+  // space (display-p3, oklch, …) is reported as unparsed, so the element is
+  // not checked rather than guessed.
   function parse(s) {
-    const m = /^rgba?\(([^)]+)\)$/.exec(String(s || '').trim());
+    s = String(s || '').trim();
+    let m = /^rgba?\(([^)]+)\)$/.exec(s), k = 1;
+    if (!m) { m = /^color\(srgb\s+([^)]+)\)$/.exec(s); k = 255; }
     if (!m) return null;
     const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
     if (p.length < 3 || p.some((x) => Number.isNaN(x))) return null;
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    return { r: p[0] * k, g: p[1] * k, b: p[2] * k, a: p.length > 3 ? p[3] : 1 };
   }
   const pm = (c) => ({ r: c.r * c.a, g: c.g * c.a, b: c.b * c.a, a: c.a });
   // over: premultiplied source-over.
@@ -68,7 +73,7 @@
     if (/url\(|image-set|cross-fade|element\(|conic-gradient|paint\(/.test(bi)) return null;
     const layers = bi.split(/,(?![^(]*\))(?=\s*(?:repeating-)?(?:linear|radial)-gradient)/);
     return layers.map((g) => {
-      const stops = (g.match(/rgba?\([^)]*\)/g) || []).map(parse).filter(Boolean);
+      const stops = (g.match(/rgba?\([^)]*\)|color\(srgb[^)]*\)/g) || []).map(parse).filter(Boolean);
       const out = stops.slice();
       for (let k = 0; k + 1 < stops.length; k++) {
         const a = stops[k], b = stops[k + 1];
