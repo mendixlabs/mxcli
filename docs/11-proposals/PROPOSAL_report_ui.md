@@ -456,6 +456,35 @@ GitPizza, an 11.16.1 app with its own theme.
   by `!important` and order and falls back to inherited styles for `color`. A
   heuristic over the stylesheets would have to reimplement the cascade.
 
+**Layout, the first slice, measured while building it** (GitPizza and the Spike
+blank app with planted defects, 1280/768/390, 2026-12-04). Shipped: horizontal
+scroll, cut off, painted over, overlap, small targets, spill and touching buttons;
+the rest of the Layer 3 table is later. Each rule below was a false positive first:
+
+- **Text is measured by its em box, not its line box.** A 24 px icon's line box is
+  28 px; every icon span clipped to 24 px read as "cut by 2 px".
+- **A box that scrolls hides nothing.** Atlas scrolls `.region-content`, not the
+  document: counting a scroller as a clip hid every text below the fold, and a code
+  block or carousel read as cut. Text is clamped to the scroller's window instead.
+- **The page is not a box.** Atlas gives the body a background and the window's
+  height, so every text below the first screen "spilled out of the body".
+- **A fixed bar overlaps only if scrolling never frees the control:** GitPizza's
+  bottom navigation covers a call-to-action at 390 px until the page scrolls.
+- **Touching buttons must both look like buttons.** Mendix gives clickable
+  containers `role=button`; GitPizza's menu rows and tabs sit edge to edge by design
+  and were 35 of the first 40 findings. Data Grid 2's pager (`.pagination-bar`)
+  joins its buttons on purpose, like a `btn-group`.
+- **"Spill under a neighbour" is too narrow.** Data Grid 2's "Unable to get filter
+  store" alert at 768 px is inside its own box, so it spills out of nothing — the
+  box is wider than its column and the next column, positioned, paints over it. The
+  check asks the browser what is on top (`elementFromPoint`) at points along each
+  line, a window at a time with the page scrolled to it: *painted over*.
+- **Found on Spike** (all confirmed by screenshot): the planted cut, spill and wide
+  box; the filter row's operator buttons overlapping at 768 and 390; the column
+  sort button 17 px tall (WCAG 2.5.8); and Data Grid 2's dropdown filter cutting
+  the descenders of "Select" at every width — a 14 px box for a 20 px line.
+  GitPizza: no layout finding.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 

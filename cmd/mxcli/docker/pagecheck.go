@@ -92,6 +92,8 @@ type PageSignals struct {
 	// ProbeOptions.Palette asked for them.
 	Palette     *PaletteResult `json:"palette,omitempty"`
 	PaletteDark *PaletteResult `json:"paletteDark,omitempty"`
+	// Layout is the layout walk at each width ProbeOptions.Layout named.
+	Layout []LayoutResult `json:"layout,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -233,6 +235,22 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
         await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
       }
+      if (req.layout && req.layout.length) {
+        // Each width on the loaded page, then back: a resize is a reflow, not
+        // a reload, so every width sees the same data in the same session.
+        const vp = p.viewportSize();
+        out.layout = [];
+        for (const w of req.layout) {
+          await p.setViewportSize({ width: w, height: vp ? vp.height : 720 });
+          await p.waitForTimeout(300);
+          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          out.layout.push(await p.evaluate(layoutWalk, {}).catch(e => ({ width: w, error: String(e && e.message || e).split('\n')[0] })));
+        }
+        if (vp) {
+          await p.setViewportSize(vp);
+          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        }
+      }
       if ((req.contrast || req.palette) && req.dark) {
         // Dark mode on the loaded page: the same data in both modes, and no
         // new runtime session. Transitions are switched off first, or a theme
@@ -269,6 +287,7 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 func probeScript() string {
 	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" +
 		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
+		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
 		paletteSourcesJS + pageProbeJS
 }
 
@@ -377,7 +396,10 @@ type ProbeOptions struct {
 	Dark bool
 	// Palette compares every colour each page paints with the theme's colour
 	// tokens, in light mode and, with Dark, in dark mode.
-	Palette     bool
+	Palette bool
+	// Layout lists viewport widths (CSS px) at which each page is resized and
+	// the layout walk run, in light mode; empty runs none.
+	Layout      []int
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -402,6 +424,7 @@ type probeRequest struct {
 	ColorScheme    string       `json:"colorScheme,omitempty"`
 	Dark           bool         `json:"dark,omitempty"`
 	Palette        bool         `json:"palette,omitempty"`
+	Layout         []int        `json:"layout,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -439,7 +462,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
-		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette,
+		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

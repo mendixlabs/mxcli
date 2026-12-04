@@ -45,15 +45,23 @@ Sign-in is as 'mxcli playwright check': --role R for the project's demo user
 with that user role, --user/--password, or with only -p a demo user (an
 administrator first). One browser session measures every page.
 
-This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md): no
-layout checks yet.
+Each page is then resized in place to each --widths (1280, 768 and 390 CSS px
+by default) and its boxes read: text cut off by a box that clips it without an
+ellipsis, text running out of its box (worse when a neighbour paints over it),
+a page wider than the window, controls that overlap (a fixed bar only when no
+scrolling frees what it covers), buttons that touch, and targets under 24×24
+px with no room around them (WCAG 2.5.8). --layout=false skips it.
+
+This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
 Annotation keys, with status accepted, fixed or open and a note (the page
 "home" for the root when its name is not known):
   contrast:<page>:<widget>       below AA in light mode
   contrast-dark:<page>:<widget>  below AA in dark mode
   darkmode:<page>:<widget>       a colour that does not follow dark mode
-  palette:<#rrggbb>              a colour outside the theme palette`,
+  palette:<#rrggbb>              a colour outside the theme palette
+  layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
+                                 covered, overlap, small, spill or touching`,
 	example: `  mxcli run --local --detach -p app.mpr
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
@@ -62,6 +70,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
+		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
+		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
 		cmd.Flags().String("user", "", "Sign in as this user")
@@ -87,6 +97,15 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		return nil, fmt.Errorf("--mode is both or light, not %q", mode)
 	}
 	dark := mode == "both"
+	var widths []int
+	if on, _ := cmd.Flags().GetBool("layout"); on {
+		widths, _ = cmd.Flags().GetIntSlice("widths")
+		for _, w := range widths {
+			if w < 200 || w > 4000 {
+				return nil, fmt.Errorf("--widths: %d px is not a viewport width", w)
+			}
+		}
+	}
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -133,7 +152,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -176,6 +195,9 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		return
 	}
 	p.UIModeResult = uiModeResult(c)
+	if len(s.Layout) > 0 {
+		p.Layout = uiLayout(s.Layout)
+	}
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
@@ -235,4 +257,68 @@ func uiModeResult(c *docker.ContrastResult) projectreport.UIModeResult {
 		})
 	}
 	return r
+}
+
+// uiLayout turns the layout walk at each width into findings, one per check
+// and widget with the widths it was seen at.
+func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
+	out := &projectreport.UILayout{}
+	per := map[int][]projectreport.UILayoutFinding{}
+	var errs []string
+	for _, l := range ls {
+		out.Widths = append(out.Widths, l.Width)
+		if l.Error != "" {
+			errs = append(errs, fmt.Sprintf("%d px: %s", l.Width, l.Error))
+			continue
+		}
+		var fs []projectreport.UILayoutFinding
+		add := func(check, widget, text, detail string) {
+			fs = append(fs, projectreport.UILayoutFinding{Check: check, Widget: widget, Text: text, Detail: detail})
+		}
+		if h := l.HScroll; h != nil {
+			widget, detail := "page", fmt.Sprintf("the page is %d px wide in a %d px window", h.ScrollWidth, h.ClientWidth)
+			if h.Widest != nil {
+				widget = h.Widest.Widget
+				if widget == "" {
+					widget = h.Widest.Tag
+				}
+				detail += fmt.Sprintf("; it reaches %d px", h.Widest.Right)
+			}
+			add(projectreport.UILayoutHScroll, widget, "", detail)
+		}
+		for _, c := range l.Cut {
+			edge := "at the side"
+			if c.Axis == "y" {
+				edge = "at the top or bottom"
+			}
+			add(projectreport.UILayoutCut, c.Widget, c.Text, fmt.Sprintf("%d px cut off %s by `%s`, with no ellipsis", c.Px, edge, c.By))
+		}
+		for _, c := range l.Covered {
+			if c.Px > 0 {
+				add(projectreport.UILayoutCovered, c.Widget, c.Text, fmt.Sprintf("runs %d px out of `%s`, under `%s`", c.Px, c.Box, c.Under))
+			} else {
+				add(projectreport.UILayoutCovered, c.Widget, c.Text, fmt.Sprintf("painted over by `%s`", c.Under))
+			}
+		}
+		for _, s := range l.Spill {
+			add(projectreport.UILayoutSpill, s.Widget, s.Text, fmt.Sprintf("runs %d px out of `%s`", s.Px, s.Box))
+		}
+		for _, o := range l.Overlap {
+			add(projectreport.UILayoutOverlap, o.A+" + "+o.B, "", fmt.Sprintf("overlap by %d×%d px", o.W, o.H))
+		}
+		for _, s := range l.Small {
+			w := s.Widget
+			if w == "" {
+				w = s.Tag
+			}
+			add(projectreport.UILayoutSmall, w, s.Text, fmt.Sprintf("%d×%d px, too close to another target", s.W, s.H))
+		}
+		for _, t := range l.Touching {
+			add(projectreport.UILayoutTouching, t.A+" + "+t.B, "", fmt.Sprintf("%.0f px apart", t.Gap))
+		}
+		per[l.Width] = fs
+	}
+	out.Findings = projectreport.UILayoutMerge(out.Widths, per)
+	out.Error = strings.Join(errs, "; ")
+	return out
 }
