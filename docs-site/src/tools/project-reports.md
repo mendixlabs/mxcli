@@ -15,7 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
-| `ui` | Is the text in the running app readable, in light and dark mode — and which colours do not follow dark mode or the theme palette? |
+| `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, and what is cut off, covered, overlapping or too small at desktop, tablet and phone width? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -322,16 +322,39 @@ in `theme/web/main.scss`, since the module's files are replaced on update), or t
 project's own SCSS (use the token there). A theme that declares no colour tokens has
 no palette to check, and is reported so.
 
+Each page is then resized in place to each **width** (`--widths`, default 1280, 768
+and 390 CSS px) and its element boxes read:
+
+| Check | Is | Means |
+|---|---|---|
+| horizontal scroll | a problem | the page is wider than the window; the element reaching furthest is named |
+| cut off | a problem | text partly outside a box that clips (`overflow: hidden`) with no ellipsis |
+| painted over | a problem | another element is on top of the text — at points along each line, the browser is asked what is painted there |
+| controls overlap | a problem | two controls on top of each other; a fixed bar only if no scrolling frees the control |
+| small target | a problem | under 24×24 px with another target within reach (WCAG 2.5.8) |
+| spills out of its box | a warning | text running past the box it sits in, still readable |
+| buttons touch | a warning | two buttons less than 4 px apart, outside a button group, pager or toolbar |
+
+A box that scrolls hides nothing, so text below its fold or past its edge is not
+cut off; an ellipsis is a choice, not a defect; text clipped away entirely is hidden
+on purpose; an icon-font glyph is a picture, not text. Text is sampled for what is
+painted over it a window at a time, with the page scrolled to it. A finding is one
+check on one widget, with the widths it appears at and how often at worst (a list
+repeats its widgets). `--layout=false` skips the step.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. The layout
-checks of the
-[proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md)
-follow. Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
+playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
+alignment and spacing scale, and a baseline to compare screenshots against, are later
+steps of the
+[proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
+Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
-not follow dark mode) or `palette:<#rrggbb>` (off the palette).
+not follow dark mode), `palette:<#rrggbb>` (off the palette) or
+`layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
+`spill`, `touching`; a pair is `a + b`).
 
 ## readiness
 

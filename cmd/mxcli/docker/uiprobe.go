@@ -17,6 +17,13 @@ var contrastWalkJS string
 //go:embed uiprobe/palette.js
 var paletteWalkJS string
 
+// layoutWalkJS is the layout walk: text cut off or spilling out of its box,
+// horizontal scroll, and controls that overlap, touch or are too small, at
+// one viewport width.
+//
+//go:embed uiprobe/layout.js
+var layoutWalkJS string
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +
@@ -133,4 +140,64 @@ type PaletteSource struct {
 	Sheet     string `json:"sheet,omitempty"`
 	Value     string `json:"value,omitempty"`
 	Inherited bool   `json:"inherited,omitempty"`
+}
+
+// LayoutResult is what the layout walk found on one page at one width. Each
+// list is capped; Counts has the full numbers.
+type LayoutResult struct {
+	Width    int            `json:"width"`
+	Texts    int            `json:"texts"`    // text runs measured
+	Controls int            `json:"controls"` // controls measured
+	HScroll  *LayoutHScroll `json:"hscroll,omitempty"`
+	Cut      []LayoutText   `json:"cut"`
+	Spill    []LayoutText   `json:"spill"`
+	Covered  []LayoutText   `json:"covered"`
+	Overlap  []LayoutPair   `json:"overlap"`
+	Small    []LayoutTarget `json:"small"`
+	Touching []LayoutPair   `json:"touching"`
+	Counts   map[string]int `json:"counts"`
+	Error    string         `json:"error,omitempty"`
+}
+
+// LayoutHScroll is a page wider than the window, with the element reaching
+// furthest right.
+type LayoutHScroll struct {
+	ScrollWidth int `json:"scrollWidth"`
+	ClientWidth int `json:"clientWidth"`
+	Widest      *struct {
+		Right  int    `json:"right"`
+		Widget string `json:"widget"`
+		Tag    string `json:"tag"`
+	} `json:"widest,omitempty"`
+}
+
+// LayoutText is a text run cut off by the clipping ancestor By (Axis x or y,
+// Px hidden), spilling Px out of the box Box, or painted over by Under (and
+// then also spilling when Px > 0).
+type LayoutText struct {
+	Widget string `json:"widget"`
+	Text   string `json:"text"`
+	By     string `json:"by,omitempty"`
+	Axis   string `json:"axis,omitempty"`
+	Box    string `json:"box,omitempty"`
+	Under  string `json:"under,omitempty"`
+	Px     int    `json:"px"`
+}
+
+// LayoutPair is two controls that overlap (W×H px) or touch (Gap px apart).
+type LayoutPair struct {
+	A   string  `json:"a"`
+	B   string  `json:"b"`
+	W   int     `json:"w,omitempty"`
+	H   int     `json:"h,omitempty"`
+	Gap float64 `json:"gap,omitempty"`
+}
+
+// LayoutTarget is a control under 24×24 CSS px with no room around it.
+type LayoutTarget struct {
+	Widget string `json:"widget"`
+	Tag    string `json:"tag"`
+	Text   string `json:"text"`
+	W      int    `json:"w"`
+	H      int    `json:"h"`
 }

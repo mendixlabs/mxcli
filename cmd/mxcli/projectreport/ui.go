@@ -49,6 +49,8 @@ type UIPage struct {
 	UIModeResult
 	// Dark is the same page switched to dark mode, when that was measured.
 	Dark *UIModeResult `json:"dark,omitempty"`
+	// Layout is the page's layout at each viewport width, in light mode.
+	Layout *UILayout `json:"layout,omitempty"`
 }
 
 // UIModeResult is what one colour mode of a page measured.
@@ -160,11 +162,13 @@ var UIMethod = []string{
 	"The whole page is measured, not only what fits the window: text below the fold of a scrolling area counts.",
 	"The text colour and the background are taken as the browser paints them: the element's ancestors are composited in order, including partly transparent backgrounds and `opacity`, which is applied to the whole group as the browser does. Backgrounds hidden under an opaque one do not count.",
 	"A gradient behind text is decided from its colour stops: every combination of stops and the midpoints between them is tried, and the worst ratio is reported.",
+	"Layout: each page is resized in place to each width (a reflow, not a reload: the same data at every width) and its element boxes read. Text is cut off when part of it lies outside an ancestor that clips without scrolling and without an ellipsis; text entirely outside is hidden on purpose (a collapsed menu) and skipped. Vertically, text is measured by its font size, not its taller line box. Text spills when it runs past the nearest ancestor that draws a background or border; the page itself is not such a box. A bar fixed to the bottom overlaps a control only if it still covers it with the page scrolled to its end; one at the top, at the start. A target under 24×24 px is reported only when a 24 px circle on its centre meets another target (WCAG 2.5.8's spacing exception); links inside a sentence and controls the browser draws unstyled are exempt.",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
 var UILimits = []string{
-	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Colours outside the theme palette and layout checks are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
+	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Column balance, alignment, spacing, typefaces and lengthened text (`--stretch-text`) are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
+	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
@@ -270,7 +274,7 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	case "none":
 		modes = "light mode (the theme has no dark mode)"
 	}
-	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode and palette in the running app"}
+	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode, palette and layout in the running app"}
 	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s: %s below WCAG AA on %s, %s.",
 		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, modes,
 		count(fails, "text run", "text runs"), count(pagesWithFails, "page", "pages"),
@@ -310,6 +314,19 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 			doc.Stats = append(doc.Stats, Stat{Label: "palette", Value: "none", Note: "the theme declares no colour tokens", Status: "warn"})
 		}
 	}
+	var laySec Section
+	layOn := len(uiLayoutWidths(d)) > 0
+	if layOn {
+		var layOpen, layBad, layTotal int
+		laySec, layOpen, layBad, layTotal = uiLayoutSection(d, ann)
+		var ws []string
+		for _, w := range uiLayoutWidths(d) {
+			ws = append(ws, fmt.Sprint(w))
+		}
+		doc.Stats = append(doc.Stats, Stat{Label: "layout findings, open", Value: fmt.Sprint(layOpen),
+			Note:   fmt.Sprintf("of %d, at %s px wide; %d cut off, overlapping, too small or scrolling sideways", layTotal, strings.Join(ws, ", "), layBad),
+			Status: statusIf(layBad > 0, layOpen > layBad)})
+	}
 	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
 	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
@@ -318,6 +335,9 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if palState != "" {
 		doc.Sections = append(doc.Sections, palSec)
+	}
+	if layOn {
+		doc.Sections = append(doc.Sections, laySec)
 	}
 	doc.Sections = append(doc.Sections, uiUndecidedSection(d, darkOn), uiPagesSection(d, darkOn))
 	return Frame(env, ann, doc), nil
