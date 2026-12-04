@@ -51,6 +51,9 @@ type UIPage struct {
 	Dark *UIModeResult `json:"dark,omitempty"`
 	// Layout is the page's layout at each viewport width, in light mode.
 	Layout *UILayout `json:"layout,omitempty"`
+	// Score is what the score walk measured, in light mode at the probe's
+	// window; the parts are scored when the report is rendered.
+	Score *UIScoreMeasures `json:"score,omitempty"`
 }
 
 // UIModeResult is what one colour mode of a page measured.
@@ -163,11 +166,13 @@ var UIMethod = []string{
 	"The text colour and the background are taken as the browser paints them: the element's ancestors are composited in order, including partly transparent backgrounds and `opacity`, which is applied to the whole group as the browser does. Backgrounds hidden under an opaque one do not count.",
 	"A gradient behind text is decided from its colour stops: every combination of stops and the midpoints between them is tried, and the worst ratio is reported.",
 	"Layout: each page is resized in place to each width (a reflow, not a reload: the same data at every width) and its element boxes read. Text is cut off when part of it lies outside an ancestor that clips without scrolling and without an ellipsis; text entirely outside is hidden on purpose (a collapsed menu) and skipped. Vertically, text is measured by its font size, not its taller line box. Text spills when it runs past the nearest ancestor that draws a background or border; the page itself is not such a box. A bar fixed to the bottom overlaps a control only if it still covers it with the page scrolled to its end; one at the top, at the start. A target under 24×24 px is reported only when a 24 px circle on its centre meets another target (WCAG 2.5.8's spacing exception); links inside a sentence and controls the browser draws unstyled are exempt.",
+	"Visual consistency: each page is scored in light mode, at the probe's window, from eight parts, each 0–100 and shown with what it measured: palette (the share of the painted area, on an 8 px grid, in a theme colour token), type scale (the share of text, by characters, on the theme's `--font-size-*` scale; without one, 6 sizes or fewer), typefaces (2 families, 3 weights or fewer), spacing (the share of margins, paddings and gaps on the `--spacing-*` scale; equal side margins are centring and not counted), alignment (per container of two or more blocks, the columns its children form over the lines their content starts, centres or ends on, edges within 1 px merged and a line 1–3 px from another counted again; a child spanning the container aligns with any line), line length (paragraphs — text that wraps, of 90 characters or more — at 45–75 characters a line), line height (paragraphs at 1.4 × their size or more) and density (text, images, controls and boxes that draw covering 30–60% of the first screen). A banded part scores 100 inside its band and falls linearly to 0 at twice its upper bound, or at zero. A part with nothing to measure is left out, not given full marks; the page score is the mean of the rest. Icon-font glyphs count as content, not text.",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
 var UILimits = []string{
-	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Column balance, alignment, spacing, typefaces and lengthened text (`--stretch-text`) are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
+	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Column balance and lengthened text (`--stretch-text`) are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
+	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights. Dark mode and other widths are not scored, and there is no trend against an earlier run yet; balance, colourfulness and visual complexity, the proposal's advisory measures, are not computed.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
@@ -274,7 +279,7 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	case "none":
 		modes = "light mode (the theme has no dark mode)"
 	}
-	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode, palette and layout in the running app"}
+	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode, palette, layout and visual consistency in the running app"}
 	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s: %s below WCAG AA on %s, %s.",
 		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, modes,
 		count(fails, "text run", "text runs"), count(pagesWithFails, "page", "pages"),
@@ -327,6 +332,17 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 			Note:   fmt.Sprintf("of %d, at %s px wide; %d cut off, overlapping, too small or scrolling sideways", layTotal, strings.Join(ws, ", "), layBad),
 			Status: statusIf(layBad > 0, layOpen > layBad)})
 	}
+	var scoreSec Section
+	scoreOn := uiScoreOn(d)
+	if scoreOn {
+		var mean, lo, hi float64
+		var n int
+		scoreSec, mean, lo, hi, n = uiScoreSection(d, ann)
+		if n > 0 {
+			note := fmt.Sprintf("mean of %s, %.0f–%.0f; information, not a verdict", count(n, "page", "pages"), lo, hi)
+			doc.Stats = append(doc.Stats, Stat{Label: "visual consistency", Value: fmt.Sprintf("%.0f", mean), Note: note})
+		}
+	}
 	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
 	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
@@ -338,6 +354,9 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if layOn {
 		doc.Sections = append(doc.Sections, laySec)
+	}
+	if scoreOn {
+		doc.Sections = append(doc.Sections, scoreSec)
 	}
 	doc.Sections = append(doc.Sections, uiUndecidedSection(d, darkOn), uiPagesSection(d, darkOn))
 	return Frame(env, ann, doc), nil

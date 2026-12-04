@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,6 +53,11 @@ a page wider than the window, controls that overlap (a fixed bar only when no
 scrolling frees what it covers), buttons that touch, and targets under 24×24
 px with no room around them (WCAG 2.5.8). --layout=false skips it.
 
+Each page is also scored for visual consistency, 0-100, in light mode at the
+window's width: palette, type scale, typefaces, spacing, alignment, line
+length, line height and density, each part with what it measured and what to
+change. It is information, never a verdict. --score=false skips it.
+
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
 Annotation keys, with status accepted, fixed or open and a note (the page
@@ -61,7 +67,10 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   darkmode:<page>:<widget>       a colour that does not follow dark mode
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
-                                 covered, overlap, small, spill or touching`,
+                                 covered, overlap, small, spill or touching
+  score:<part>:<page>            take a part out of a page's score; part is
+                                 palette, type, typefaces, spacing, alignment,
+                                 line-length, line-height or density`,
 	example: `  mxcli run --local --detach -p app.mpr
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
@@ -71,6 +80,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
+		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -106,6 +116,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			}
 		}
 	}
+	score, _ := cmd.Flags().GetBool("score")
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -152,7 +163,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -198,6 +209,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	if len(s.Layout) > 0 {
 		p.Layout = uiLayout(s.Layout)
 	}
+	p.Score = uiScore(s.Score)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
@@ -321,4 +333,17 @@ func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
 	out.Findings = projectreport.UILayoutMerge(out.Widths, per)
 	out.Error = strings.Join(errs, "; ")
 	return out
+}
+
+// uiScore reads the score walk's measures; nil when the walk was not run. A
+// result the report cannot read is the walk failing, and says so.
+func uiScore(raw json.RawMessage) *projectreport.UIScoreMeasures {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var m projectreport.UIScoreMeasures
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return &projectreport.UIScoreMeasures{Error: "unreadable measures: " + err.Error()}
+	}
+	return &m
 }
