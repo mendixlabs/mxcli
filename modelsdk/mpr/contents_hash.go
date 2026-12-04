@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -103,31 +105,73 @@ func (r *Reader) VerifyContentsHashes() (*ContentsHashReport, error) {
 
 	rep := &ContentsHashReport{Version: MPRVersionV2, Units: len(units)}
 	indexed := make(map[string]bool, len(units))
-	for _, u := range units {
-		if len(u.blob) != 16 {
+
+	// Reading and hashing every unit file is the whole cost of the check, and
+	// the files are independent, so a pool reads them concurrently. Verdicts
+	// are kept by position so the report lists issues in the Unit table's
+	// order, as the sequential loop did.
+	type verdict struct {
+		skip     bool
+		missing  bool
+		mismatch bool
+		path     string
+		issue    ContentsHashIssue
+		err      error
+	}
+	verdicts := make([]verdict, len(units))
+	workers := min(max(runtime.NumCPU(), 1), 16)
+	next := make(chan int, len(units))
+	for i := range units {
+		next <- i
+	}
+	close(next)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				u := units[i]
+				v := &verdicts[i]
+				if len(u.blob) != 16 {
+					v.skip = true
+					continue
+				}
+				v.path = unitFilePath(r.contentsDir, u.blob)
+				v.issue = ContentsHashIssue{UnitID: blobToUUID(u.blob), Path: v.path, Stored: u.hash, blob: u.blob}
+				contents, err := os.ReadFile(v.path)
+				if err != nil {
+					if os.IsNotExist(err) {
+						v.missing = true
+					} else {
+						v.err = fmt.Errorf("read %s: %w", v.path, err)
+					}
+					continue
+				}
+				v.issue.Actual = contentsHashOf(contents)
+				v.mismatch = v.issue.Actual != u.hash
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range verdicts {
+		v := &verdicts[i]
+		if v.err != nil {
+			return nil, v.err
+		}
+		if v.skip {
 			continue
 		}
-		path := unitFilePath(r.contentsDir, u.blob)
-		indexed[filepath.Clean(path)] = true
-		issue := ContentsHashIssue{UnitID: blobToUUID(u.blob), Path: path, Stored: u.hash, blob: u.blob}
-		contents, err := os.ReadFile(path)
-		if err != nil {
-			if os.IsNotExist(err) {
-				rep.MissingFiles = append(rep.MissingFiles, issue)
-				continue
-			}
-			return nil, fmt.Errorf("read %s: %w", path, err)
-		}
-		issue.Actual = contentsHashOf(contents)
-		if issue.Actual != u.hash {
-			rep.Mismatches = append(rep.Mismatches, issue)
+		indexed[filepath.Clean(v.path)] = true
+		switch {
+		case v.missing:
+			rep.MissingFiles = append(rep.MissingFiles, v.issue)
+		case v.mismatch:
+			rep.Mismatches = append(rep.Mismatches, v.issue)
 		}
 	}
 
-	files, err := filepath.Glob(filepath.Join(r.contentsDir, "*", "*", "*.mxunit"))
-	if err != nil {
-		return nil, fmt.Errorf("scan mprcontents: %w", err)
-	}
+	files := listUnitFiles(r.contentsDir)
 	rep.Files = len(files)
 	for _, f := range files {
 		if !indexed[filepath.Clean(f)] {
@@ -139,6 +183,65 @@ func (r *Reader) VerifyContentsHashes() (*ContentsHashReport, error) {
 	sortIssues(rep.MissingFiles)
 	sort.Strings(rep.OrphanFiles)
 	return rep, nil
+}
+
+// listUnitFiles lists the .mxunit files under contentsDir, two directory levels
+// down (mprcontents/XX/YY/<uuid>.mxunit): the files filepath.Glob would find for
+// "*/*/*.mxunit", without Glob's per-entry work, which costs more than the rest
+// of the check on a project of thousands of units. A directory it cannot read
+// contributes nothing, as in Glob.
+func listUnitFiles(contentsDir string) []string {
+	top, err := os.ReadDir(contentsDir)
+	if err != nil {
+		return nil
+	}
+	// Each first-level folder is walked by one goroutine of a pool: opening
+	// a directory is a system call of its own, and a project has about two
+	// thousand of them.
+	perTop := make([][]string, len(top))
+	next := make(chan int, len(top))
+	for i := range top {
+		next <- i
+	}
+	close(next)
+	var wg sync.WaitGroup
+	for w := 0; w < min(max(runtime.NumCPU(), 1), 16); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				a := top[i]
+				if !a.IsDir() {
+					continue
+				}
+				mid, err := os.ReadDir(filepath.Join(contentsDir, a.Name()))
+				if err != nil {
+					continue
+				}
+				for _, b := range mid {
+					if !b.IsDir() {
+						continue
+					}
+					dir := filepath.Join(contentsDir, a.Name(), b.Name())
+					leaves, err := os.ReadDir(dir)
+					if err != nil {
+						continue
+					}
+					for _, f := range leaves {
+						if strings.HasSuffix(f.Name(), ".mxunit") {
+							perTop[i] = append(perTop[i], filepath.Join(dir, f.Name()))
+						}
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	var files []string
+	for _, f := range perTop {
+		files = append(files, f...)
+	}
+	return files
 }
 
 // verifyContentsHashesV1 is VerifyContentsHashes for MPR v1: each row's hash

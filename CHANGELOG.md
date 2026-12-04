@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A project opened for the first time (or after a save by Studio Pro) is read faster** (ako/mxcli#2754, upstream mendixlabs/mxcli#2011) — a process that finds no usable unit index now reads and types the unit files from several goroutines instead of one at a time, verifies the contents hashes with a worker pool, lists unit files without a `Glob` per directory, and compresses the unit store's pending copies in parallel before the write transaction. No output changes. Measured on a project of about 3,000 units, cold: `show entities` 2.4 s to about 1.1 s, a one-line `exec` 3.2-3.7 s to 2.1 s; the gain depends on the machine and on antivirus scanning of small files.
+
 ### Fixed
 - **A failed `exec` also puts back a code action's generated source** (ako/mxcli#2829) — the rollback restored the model but not `javasource/…/X.java` or `javascriptsource/…/X.js`. A script that created, changed, renamed, moved or dropped a Java or JavaScript action and then failed left the source written, renamed or deleted, while `exec` said "the project is as it was before exec". Those files are now journaled with the model and rolled back with it. This is prerequisite P1 of the MDL change plans proposal.
 
