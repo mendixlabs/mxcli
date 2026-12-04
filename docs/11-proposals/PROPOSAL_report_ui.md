@@ -531,6 +531,30 @@ dark-mode colours and the score never reach it. On GitPizza: 12 risks over 4 pag
 — 4–11 contrast failures each in both modes (its theme is dark already, so the same
 `#6e6e6e` text fails in both) and 1–13 "painted over" defects.
 
+**WCAG model rules, the first three, measured while writing them** (PedApp,
+Studio Pro-authored, and GitPizza, Mendix 11.16, 2026-12-04):
+
+- **A11Y001, image alternative text.** The Image widget keeps it as the pluggable
+  property `alternativeText`, found by key through each value's `TypePointer`; the
+  catalog now stores it with the image's datasource (`ImageSource`). Measured in the
+  browser, an empty one renders `<img alt="" role="img">`: the explicit role cancels
+  the decorative reading of `alt=""`, so it is a failure, not a choice. The widget
+  has no "decorative" setting. Background images and icons draw no `<img>` and are
+  not checked; the older image viewers are not either, until their rendering is
+  measured. PedApp: 10 findings, all on its home page; GitPizza: 10, among them the
+  three the browser showed as `alt=""` beside logos and photos that have text.
+- **A11Y002, button name.** Studio Pro writes an icon-only button as an `Icon`, an
+  empty `CaptionTemplate` and an empty `Tooltip` (the Administration module's grid
+  edit and delete buttons). The client renders the tooltip as `aria-label` and the
+  icon as `aria-hidden`, so caption or tooltip is the name. No finding on the three
+  apps' own modules; lint skips the Administration module, where they are.
+- **A11Y005, page title.** Shared titles are not flagged: PedApp's four pairs are
+  each one page in two variants (with and without a logo), and WCAG 2.4.2 asks for
+  a descriptive title, not a unique one.
+- **Waiting:** the unlabelled-input rule needs a Studio Pro-authored input with its
+  label hidden (and one with a screen-reader label) — none of the projects at hand
+  has one; the clickable-container rule needs the client's rendering measured first.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 
@@ -545,7 +569,7 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/projectreport/ui_score.go` (new) | visual consistency parts, bands, weights, page and app score, trend |
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
-| `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`) |
+| `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`). A11Y001, A11Y002 and A11Y005 written; `widgets_data` gains `AlternativeText` and `ImageSource` (catalog schema 56) |
 | `cmd/mxcli/docker/uiprobe/wcag.js` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |

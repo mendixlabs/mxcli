@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	56 (ako/mxcli#2808): widgets_data gains AlternativeText and ImageSource,
+//	    an image's alternative text and how it is shown, for A11Y001. A CREATE
+//	    TABLE IF NOT EXISTS does not add a column to a cached catalog, so
+//	    without the bump widgets() fails with "no such column".
 //	55 (ako/mxcli#2799): refs gains `read` edges to the constants a document
 //	    reads, call edges from a mapping to its find-by microflow and value
 //	    converter, mapping_call edges from a published REST operation, and
@@ -297,7 +301,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "55"
+const CatalogSchemaVersion = "56"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1101,6 +1105,11 @@ func (c *Catalog) createTables() error {
 			-- in strings, under its Forms$ClientTemplate's id.
 			Caption TEXT DEFAULT '',
 			Tooltip TEXT DEFAULT '',
+			-- An image's alternative text in the default language, and how it
+			-- is shown: the Image widget's datasource (image, imageUrl, icon),
+			-- background, static or dynamic; '' for any other widget (A11Y001).
+			AlternativeText TEXT DEFAULT '',
+			ImageSource TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,

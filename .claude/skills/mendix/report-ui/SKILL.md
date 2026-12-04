@@ -12,8 +12,8 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 |---|---|
 | 29-47 | Run it |
 | 48-134 | Reading it |
-| 135-152 | What it does not see |
-| 153-157 | Related |
+| 135-156 | What it does not see |
+| 157-161 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -149,6 +149,10 @@ scrolled to each window). The score is light mode at one width, with equal weigh
 and no trend against an earlier run yet. Column balance, screenshot baselines,
 score weights and trends, and the advisory measures (balance, colourfulness,
 complexity) are later steps of the proposal.
+
+WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image
+with no alternative text), A11Y002 (button with no caption and no tooltip, so no
+name) and A11Y005 (page with no title) run in `mxcli lint` and the scored report.
 
 ## Related
 
