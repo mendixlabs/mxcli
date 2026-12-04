@@ -364,6 +364,22 @@ full marks. The score is for comparing the pages of one app and following a page
 between releases — not for comparing apps, and never for readiness. The page keeps
 the measures, so `--from` re-scores an older run. `--score=false` skips it.
 
+Each page is also read for the **WCAG** criteria a tool can decide without
+interacting, in light mode. Each finding names its criterion:
+
+| Check | Criterion | Finding |
+|---|---|---|
+| no accessible name | 1.1.1, 4.1.2, 3.3.2 | a button, link, form control or image with an empty name (from `aria-labelledby`, `aria-label`, a label, `alt`, its text or `title`). The Image widget renders an empty alternative text as `alt="" role="img"`, which is unnamed, not decorative |
+| no page language | 3.1.1 | `<html lang>` missing or empty |
+| link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
+| level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
+
+A coverage table lists which pages fail each criterion. A clean page is "no
+automatic WCAG failure found", never "accessible": whether a name is meaningful,
+focus, keyboard operation, component contrast and anything in a flow rather than on
+a page are for a person. The model side of the same checks is lint rules A11Y001,
+A11Y002 and A11Y005. `--wcag=false` skips it.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
@@ -377,7 +393,8 @@ Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-`spill`, `touching`; a pair is `a + b`), or take a score part out of a page's score
+`spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
+`lang`, `link`, `h1`, `heading-skip`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 

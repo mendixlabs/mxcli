@@ -555,6 +555,31 @@ Studio Pro-authored, and GitPizza, Mendix 11.16, 2026-12-04):
   label hidden (and one with a screen-reader label) — none of the projects at hand
   has one; the clickable-container rule needs the client's rendering measured first.
 
+**Rendered WCAG checks, the first slice** (`wcag.js`, after the score walk, light
+mode; Spike and GitPizza, Mendix 11.16, 2026-12-04): accessible name, page
+language, links told apart by colour only, and headings. Component and focus
+contrast, focus visible and focus not hidden are the next slice: they need the
+page tabbed through, which the other checks do not.
+
+- **Accessible name.** Hidden elements, `aria-hidden` subtrees and the demo-user
+  switcher are not read; `<img alt="">` with no role is decorative, the Image
+  widget's `alt="" role="img"` is not. The name is the common subset of the
+  algorithm; a control it finds no name for is a finding rather than *not
+  decided* — none of the controls on the two apps needed more than the subset, and
+  the data grid's pager, sort and filter controls read named. Findings: the Atlas
+  layout's logo (`staticImage1`) on every Spike page; GitPizza's three photos
+  (`ps1Img`–`ps3Img`), its footer logo and its illustration — the same images
+  A11Y001 flags from the model.
+- **Language.** Both apps write `<html lang>` from the user's language; no finding.
+- **Colour-only links.** No finding on either app (Atlas underlines links in text).
+  Only links with 10 characters or more of text beside them in the same parent are
+  running text; a link alone is told apart by where it is.
+- **Headings.** WCAG does not require headings, so these are warnings (1.3.1):
+  GitPizza's menu goes h1 → h3, its checkout has no h1 and its three error pages
+  no heading at all; Spike's account overview goes h2 → h4 and has no h1.
+- **Not yet:** a finding is not a readiness risk; whether it should be, and at what
+  weight, waits for the remaining checks.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 
@@ -570,7 +595,7 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
 | `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`). A11Y001, A11Y002 and A11Y005 written; `widgets_data` gains `AlternativeText` and `ImageSource` (catalog schema 56) |
-| `cmd/mxcli/docker/uiprobe/wcag.js` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings |
+| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links and headings written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`) |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |
 

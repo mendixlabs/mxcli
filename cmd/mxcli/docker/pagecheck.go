@@ -98,6 +98,9 @@ type PageSignals struct {
 	// width, when ProbeOptions.Score asked for them: kept raw, for the report
 	// to score (projectreport.UIScoreMeasures).
 	Score json.RawMessage `json:"score,omitempty"`
+	// Wcag is the WCAG walk's findings, in light mode, when ProbeOptions.Wcag
+	// asked for them: kept raw, in the report's shape (projectreport.UIWcag).
+	Wcag json.RawMessage `json:"wcag,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -242,6 +245,9 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       if (req.score) {
         out.score = await p.evaluate(scoreWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
       }
+      if (req.wcag) {
+        out.wcag = await p.evaluate(wcagWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
       if (req.layout && req.layout.length) {
         // Each width on the loaded page, then back: a resize is a reflow, not
         // a reload, so every width sees the same data in the same session.
@@ -296,6 +302,7 @@ func probeScript() string {
 		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
 		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
 		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
+		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
 		paletteSourcesJS + pageProbeJS
 }
 
@@ -409,7 +416,9 @@ type ProbeOptions struct {
 	// the layout walk run, in light mode; empty runs none.
 	Layout []int
 	// Score runs the score walk in light mode at the window's width.
-	Score       bool
+	Score bool
+	// Wcag runs the WCAG walk in light mode.
+	Wcag        bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -436,6 +445,7 @@ type probeRequest struct {
 	Palette        bool         `json:"palette,omitempty"`
 	Layout         []int        `json:"layout,omitempty"`
 	Score          bool         `json:"score,omitempty"`
+	Wcag           bool         `json:"wcag,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -474,7 +484,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
-		Score: opts.Score,
+		Score: opts.Score, Wcag: opts.Wcag,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

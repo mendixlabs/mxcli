@@ -54,6 +54,8 @@ type UIPage struct {
 	// Score is what the score walk measured, in light mode at the probe's
 	// window; the parts are scored when the report is rendered.
 	Score *UIScoreMeasures `json:"score,omitempty"`
+	// Wcag is what the WCAG walk read beyond contrast, in light mode.
+	Wcag *UIWcag `json:"wcag,omitempty"`
 }
 
 // UIModeResult is what one colour mode of a page measured.
@@ -167,6 +169,7 @@ var UIMethod = []string{
 	"A gradient behind text is decided from its colour stops: every combination of stops and the midpoints between them is tried, and the worst ratio is reported.",
 	"Layout: each page is resized in place to each width (a reflow, not a reload: the same data at every width) and its element boxes read. Text is cut off when part of it lies outside an ancestor that clips without scrolling and without an ellipsis; text entirely outside is hidden on purpose (a collapsed menu) and skipped. Vertically, text is measured by its font size, not its taller line box. Text spills when it runs past the nearest ancestor that draws a background or border; the page itself is not such a box. A bar fixed to the bottom overlaps a control only if it still covers it with the page scrolled to its end; one at the top, at the start. A target under 24×24 px is reported only when a 24 px circle on its centre meets another target (WCAG 2.5.8's spacing exception); links inside a sentence and controls the browser draws unstyled are exempt.",
 	"Visual consistency: each page is scored in light mode, at the probe's window, from eight parts, each 0–100 and shown with what it measured: palette (the share of the painted area, on an 8 px grid, in a theme colour token), type scale (the share of text, by characters, on the theme's `--font-size-*` scale; without one, 6 sizes or fewer), typefaces (2 families, 3 weights or fewer), spacing (the share of margins, paddings and gaps on the `--spacing-*` scale; equal side margins are centring and not counted), alignment (per container of two or more blocks, the columns its children form over the lines their content starts, centres or ends on, edges within 1 px merged and a line 1–3 px from another counted again; a child spanning the container aligns with any line), line length (paragraphs — text that wraps, of 90 characters or more — at 45–75 characters a line), line height (paragraphs at 1.4 × their size or more) and density (text, images, controls and boxes that draw covering 30–60% of the first screen). A banded part scores 100 inside its band and falls linearly to 0 at twice its upper bound, or at zero. A part with nothing to measure is left out, not given full marks; the page score is the mean of the rest. Icon-font glyphs count as content, not text.",
+	"WCAG beyond contrast: each page, in light mode, is read without being interacted with. Every visible button, link, form control and image must have an accessible name (1.1.1, 4.1.2, 3.3.2), computed from the common subset of the accessible-name algorithm: `aria-labelledby`, `aria-label`, a label (`for=` or wrapping), `alt`, the text inside (with `aria-hidden` parts left out), `title`, `placeholder`. An `<img alt=\"\">` without a role is decorative and skipped; the Image widget's `<img alt=\"\" role=\"img\">` is not, since the role cancels the decorative reading. `<html lang>` must be set (3.1.1). A link in running text with no underline, no border and the weight of the text around it must differ from that text by 3:1 (1.4.1). Headings are checked for one level 1 and no level skipped, as warnings: WCAG does not require headings (1.3.1).",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
@@ -175,6 +178,7 @@ var UILimits = []string{
 	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights. Dark mode and other widths are not scored, and there is no trend against an earlier run yet; balance, colourfulness and visual complexity, the proposal's advisory measures, are not computed.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
+	"WCAG beyond contrast covers six criteria in part, by what the page shows unprompted. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, focus, keyboard use and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
 	"Placeholder text and the text inside input fields are not text runs and are not measured yet. Neither are icons, borders or focus rings (WCAG's 3:1 for non-text contrast).",
@@ -279,7 +283,7 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	case "none":
 		modes = "light mode (the theme has no dark mode)"
 	}
-	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode, palette, layout and visual consistency in the running app"}
+	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode, palette, layout, WCAG beyond contrast and visual consistency in the running app"}
 	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s: %s below WCAG AA on %s, %s.",
 		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, modes,
 		count(fails, "text run", "text runs"), count(pagesWithFails, "page", "pages"),
@@ -343,6 +347,19 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 			doc.Stats = append(doc.Stats, Stat{Label: "visual consistency", Value: fmt.Sprintf("%.0f", mean), Note: note})
 		}
 	}
+	var wcagSec Section
+	wcagOn := uiWcagOn(d)
+	if wcagOn {
+		var wOpen, wWarn, wClean, wWalked int
+		wcagSec, wOpen, wWarn, wClean, wWalked = uiWcagSection(d, ann)
+		clean := fmt.Sprintf("none on %d of %d pages", wClean, wWalked)
+		if wClean == 0 && wWalked > 0 {
+			clean = "on every page"
+		}
+		doc.Stats = append(doc.Stats, Stat{Label: "WCAG failures, open", Value: fmt.Sprint(wOpen),
+			Note:   fmt.Sprintf("names, language, colour-only links; %s; %s", clean, count(wWarn, "heading warning", "heading warnings")),
+			Status: statusIf(wOpen > 0, wWarn > 0)})
+	}
 	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
 	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
@@ -354,6 +371,9 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if layOn {
 		doc.Sections = append(doc.Sections, laySec)
+	}
+	if wcagOn {
+		doc.Sections = append(doc.Sections, wcagSec)
 	}
 	if scoreOn {
 		doc.Sections = append(doc.Sections, scoreSec)
