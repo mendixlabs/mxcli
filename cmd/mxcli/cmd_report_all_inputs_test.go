@@ -128,3 +128,35 @@ func TestReportAllRunWritesResultsForTraceability(t *testing.T) {
 		}
 	}
 }
+
+// The UI report loads the running app, so report all runs it only when asked
+// (--ui), and hands it the app's URL and the role to sign in as; without
+// --ui an earlier ui.json in the folder is linked, as for performance.
+func TestReportAllRunsUIOnlyWhenAsked(t *testing.T) {
+	resetFlags(t, reportAllCmd, "ui", "ui-base-url", "ui-role")
+	resetFlags(t, reportKinds["ui"].cmd, "base-url", "role")
+	if !contains(reportAllKinds, "ui") {
+		t.Fatalf("ui is not a report all kind: %v", reportAllKinds)
+	}
+	passThrough(reportAllCmd, "", nil)
+	if why := needsInput(reportAllCmd, "ui"); why == "" {
+		t.Error("without --ui, the UI report does not run: it needs a running app")
+	}
+	if reportKinds["ui"].cmd.Flags().Changed("base-url") {
+		t.Error("an unset --ui-base-url changed the UI report's --base-url")
+	}
+
+	_ = reportAllCmd.Flags().Set("ui", "true")
+	_ = reportAllCmd.Flags().Set("ui-base-url", "http://localhost:8090")
+	_ = reportAllCmd.Flags().Set("ui-role", "User")
+	passThrough(reportAllCmd, "", nil)
+	if why := needsInput(reportAllCmd, "ui"); why != "" {
+		t.Errorf("with --ui, the UI report runs: %s", why)
+	}
+	if got := flagString(t, "ui", "base-url"); got != "http://localhost:8090" {
+		t.Errorf("ui --base-url = %q", got)
+	}
+	if got := flagString(t, "ui", "role"); got != "User" {
+		t.Errorf("ui --role = %q", got)
+	}
+}

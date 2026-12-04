@@ -18,10 +18,10 @@ import (
 )
 
 // reportAllKinds is the order of the overview and of the links between pages.
-// Performance and release need inputs (journeys, a deployed revision) and run
-// only when they are given; an earlier run's JSON in the folder is linked
-// instead.
-var reportAllKinds = []string{"quality", "architecture", "security", "configuration", "dependencies", "tests", "traceability", "performance", "release", "map"}
+// Performance, release and ui need inputs (journeys, a deployed revision, a
+// running app) and run only when they are given; an earlier run's JSON in the
+// folder is linked instead.
+var reportAllKinds = []string{"quality", "architecture", "security", "configuration", "dependencies", "tests", "traceability", "performance", "release", "ui", "map"}
 
 var reportAllCmd = &cobra.Command{
 	Use:   "all",
@@ -43,8 +43,11 @@ Inputs go to the kinds they are for:
   --perf-journeys,           a performance run, one record per step:
   --perf-spans               performance only
   --against                  the deployed revision or .mpr: release
+  --ui, --ui-base-url,       measure the running app's pages (contrast,
+  --ui-role                  layout, palette, visual consistency): ui. Start
+                             it first ('mxcli run --local --detach')
 
-Performance and release run only when given their inputs.
+Performance, release and ui run only when given their inputs.
 A kind that cannot run is listed on the overview with the reason; a
 <kind>.json already in the folder from an earlier run is linked instead.
 
@@ -53,6 +56,7 @@ vulnerability lookup). --skip leaves kinds out.`,
 	Example: `  mxcli report all -p app.mpr -o docs/reports
   mxcli report all -p app.mpr -o docs/reports --against v1.4.0 --journeys journeys.jsonl --spans spans.jsonl --junit results.xml
   mxcli report all -p app.mpr -o docs/reports --run --perf-journeys perf.jsonl --perf-spans perf-spans.jsonl
+  mxcli report all -p app.mpr -o docs/reports --ui --ui-role User
   mxcli report all -p app.mpr -o docs/reports --offline --skip map`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -311,6 +315,8 @@ func passThrough(cmd *cobra.Command, dir string, skip map[string]bool) {
 			fwd("traceability", "junit", "junit", []string{junit})
 		}
 	}
+	fwd("ui", "ui-base-url", "base-url", values("ui-base-url"))
+	fwd("ui", "ui-role", "role", values("ui-role"))
 	if ex, _ := cmd.Flags().GetStringSlice("exclude-docs"); len(ex) > 0 {
 		if rk, ok := reportKinds["architecture"]; ok {
 			_ = rk.cmd.Flags().Set("exclude-docs", strings.Join(ex, ","))
@@ -334,6 +340,10 @@ func needsInput(cmd *cobra.Command, kind string) string {
 	case "release":
 		if get("against") == "" {
 			return "needs the deployed revision: run with --against <tag, branch or .mpr>"
+		}
+	case "ui":
+		if on, _ := cmd.Flags().GetBool("ui"); !on {
+			return "needs the running app: start it ('mxcli run --local --detach') and run with --ui, or 'mxcli report ui' into this folder"
 		}
 	}
 	return ""
@@ -395,6 +405,9 @@ func init() {
 	reportAllCmd.Flags().Bool("local", false, "With --run: run the tests on mxcli's own runtime, no Docker daemon needed")
 	reportAllCmd.Flags().String("perf-journeys", "", "Journey log of a performance run (one record per step), for the performance report")
 	reportAllCmd.Flags().StringSlice("perf-spans", nil, "Span files of the performance run, for the performance report")
+	reportAllCmd.Flags().Bool("ui", false, "Measure the running app's pages for the UI report (start it first)")
+	reportAllCmd.Flags().String("ui-base-url", "", "UI: the app's URL (default: a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
+	reportAllCmd.Flags().String("ui-role", "", "UI: sign in as the project's demo user with this user role")
 	reportAllCmd.Flags().StringSlice("skip", nil, "Kinds to leave out (e.g. --skip map,dependencies)")
 	reportCmd.AddCommand(reportAllCmd)
 }

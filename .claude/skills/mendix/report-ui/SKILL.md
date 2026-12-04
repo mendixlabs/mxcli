@@ -10,10 +10,10 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 
 | lines | section |
 |---|---|
-| 29-46 | Run it |
-| 47-133 | Reading it |
-| 134-151 | What it does not see |
-| 152-156 | Related |
+| 29-47 | Run it |
+| 48-134 | Reading it |
+| 135-152 | What it does not see |
+| 153-157 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -34,6 +34,7 @@ mxcli report ui -p app.mpr -o docs/reports/ui.html
 mxcli report ui -p app.mpr --role User --format json -o docs/reports/ui.json
 mxcli report ui --from docs/reports/ui.json --annotations docs/reports/ui-notes.yaml -o docs/reports/ui.html
 mxcli report ui -p app.mpr --pages /,/p/menu -o ui.md   # a few pages only
+mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the others
 ```
 
 - **Sign in as the user whose pages matter.** Without `--role` or `--user` it signs

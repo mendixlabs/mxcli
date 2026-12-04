@@ -10,11 +10,11 @@ description: "Produce and read the readiness report (mxcli report readiness): on
 
 | lines | section |
 |---|---|
-| 27-43 | Run it |
-| 44-53 | The verdict |
-| 54-63 | Accepting and signing off |
-| 64-69 | Never skip |
-| 70-73 | Related |
+| 27-48 | Run it |
+| 49-58 | The verdict |
+| 59-68 | Accepting and signing off |
+| 69-74 | Never skip |
+| 75-78 | Related |
 
 <!-- /skill-index -->
 # Readiness Report
@@ -30,12 +30,17 @@ or could not check, is **not assessed** — never passing.
 # usual: report all writes readiness.html with the others, first on the overview
 mxcli report all -p app.mpr -o docs/reports --against v1.4.0 --milestone M2 \
   --journeys journeys.jsonl --spans spans.jsonl --junit results.xml \
-  --perf-journeys perf.jsonl --perf-spans perf-spans.jsonl
+  --perf-journeys perf.jsonl --perf-spans perf-spans.jsonl \
+  --ui --ui-role User          # the running app's pages: start it first
 # re-roll from that folder, e.g. after signing items off
 mxcli report readiness --dir docs/reports --milestone M2 -o docs/reports/readiness.html
 # without a folder: runs the reports that need no input (release, performance not assessed)
 mxcli report readiness -p app.mpr -o readiness.html
 ```
+
+The UI report is a risk source only: per page, contrast failures in each mode,
+layout defects that hide or block content, and a page it could not measure. Without
+it the verdict can still be "ready" — it decides no blocking question.
 
 `--milestone` names the milestone being released: its requirements not built in full
 are blocking; other milestones' are risks. `--budget-ms` (default 1000) is the server

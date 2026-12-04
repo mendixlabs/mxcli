@@ -26,6 +26,7 @@ type ReadinessInput struct {
 	Traceability  *TraceabilityData
 	Performance   *PerformanceData
 	Release       *ReleaseData
+	UI            *UIData
 	// Annotations per kind: the verdicts recorded on each report (a fixed
 	// security finding, an accepted vulnerability or release change).
 	Annotations map[string]*Annotations
@@ -361,6 +362,14 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		}
 	}
 
+	// UI: a risk, never blocking — a team may ship with a contrast failure.
+	if u := in.UI; u == nil {
+		source("ui", false, false, "not given: contrast and layout in the running app not assessed (report ui needs a running app)")
+	} else {
+		source("ui", true, false, "")
+		readinessUI(u, ann("ui"), risk, accept)
+	}
+
 	// Architecture: a risk.
 	if a := in.Architecture; a == nil {
 		source("architecture", false, false, "not given")
@@ -393,12 +402,72 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 	return d
 }
 
+// readinessUI lists the UI report's risks, one per page: open contrast
+// failures in each mode measured, open layout defects that hide or block
+// content (spill and touching are warnings and stay on the UI report), and
+// pages that could not be measured. Annotated items are accepted; fixed ones
+// drop out. The palette, dark-mode hard-coding and the score are not readiness
+// questions.
+func readinessUI(u *UIData, ann *Annotations, risk func(src, key, text string), accept func(src, key, text, note string)) {
+	darkOn := uiDarkState(*u) == "measured"
+	resolved := func(key, text string) bool {
+		if !uiAccepted(ann, key) {
+			return false
+		}
+		if n, _ := ann.Peek(key); !strings.EqualFold(n.Status, "fixed") {
+			accept("ui", key, text, joinNote(n.Status, n.Note, ""))
+		}
+		return true
+	}
+	for _, p := range u.Pages {
+		page := nonEmpty(p.Name, "home")
+		if p.Status == UIPageFailed {
+			risk("ui", "page:"+page, "`"+page+"` could not be measured: "+firstLine(nonEmpty(p.Reason, "no reason given")))
+			continue
+		}
+		for _, m := range uiModes(p, darkOn) {
+			open := m.r.Failed - len(m.r.Failures) // past the probe's cap: no widget to accept
+			for _, f := range m.r.Failures {
+				if !resolved(uiKey(m.name, p, f.Widget), "`"+page+"` `"+nonEmpty(f.Widget, "?")+"`: text below WCAG AA contrast") {
+					open++
+				}
+			}
+			if open > 0 {
+				text := fmt.Sprintf("`%s`: %d text %s below WCAG AA contrast", page, open, plural(open, "run", "runs"))
+				key := "contrast:" + page
+				if m.name == "dark" {
+					text += " in dark mode"
+					key = "contrast-dark:" + page
+				}
+				risk("ui", key, text)
+			}
+		}
+		if p.Layout == nil {
+			continue
+		}
+		var checks []string
+		open := 0
+		for _, f := range p.Layout.Findings {
+			if uiLayoutWarnOnly[f.Check] || resolved(uiLayoutKey(p, f), "`"+page+"` `"+nonEmpty(f.Widget, "?")+"`: "+uiLayoutNames[f.Check]) {
+				continue
+			}
+			open++
+			if !contains(checks, uiLayoutNames[f.Check]) {
+				checks = append(checks, uiLayoutNames[f.Check])
+			}
+		}
+		if open > 0 {
+			risk("ui", "layout:"+page, fmt.Sprintf("`%s`: %d layout %s (%s)", page, open, plural(open, "defect", "defects"), strings.Join(checks, ", ")))
+		}
+	}
+}
+
 // ---------------------------------------------------------------- render
 
 var ReadinessMethod = []string{
-	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance and architecture. Each item names the report it came from; open that report for the evidence.",
+	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance, UI and architecture. Each item names the report it came from; open that report for the evidence.",
 	"Blocking: consistency errors; a release change that destroys production data; a high or critical vulnerability; a location fixed to localhost, a private address or a test host, or a literal credential; an open high security finding; a failing microflow test or journey; a requirement of the milestone being released (`--milestone`) that is not built in full.",
-	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); domain cycles.",
+	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours and visual consistency score never reach readiness.",
 	"Accepted: findings a project-brain decision accepts, verdicts recorded on the other reports (fixed, accepted, intended), and blocking items signed off on this page.",
 }
 
@@ -491,7 +560,7 @@ func RenderReadiness(env *Envelope, ann *Annotations) (Doc, error) {
 
 // ReadinessKinds are the reports readiness reads, as `report all` names their
 // files (<kind>.json; the scored report is quality.json).
-var ReadinessKinds = []string{"quality", "release", "dependencies", "configuration", "security", "tests", "traceability", "performance", "architecture"}
+var ReadinessKinds = []string{"quality", "release", "dependencies", "configuration", "security", "tests", "traceability", "performance", "ui", "architecture"}
 
 // ReadinessInputFrom decodes the other reports' envelopes. A kind missing
 // from envs stays nil: not given.
@@ -525,6 +594,8 @@ func ReadinessInputFrom(envs map[string]*Envelope, quality *linter.JSONReport, a
 	note(err)
 	in.Release, err = decodeKind[ReleaseData](envs, "release")
 	note(err)
+	in.UI, err = decodeKind[UIData](envs, "ui")
+	note(err)
 	if len(errs) > 0 {
 		return in, fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
@@ -542,4 +613,12 @@ func decodeKind[T any](envs map[string]*Envelope, kind string) (*T, error) {
 		return nil, fmt.Errorf("%s: %w", kind, err)
 	}
 	return v, nil
+}
+
+// plural picks the singular for one, the plural otherwise.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

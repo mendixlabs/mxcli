@@ -238,6 +238,8 @@ func KindLabel(kind string) string {
 		return "Tests"
 	case "map":
 		return "Software map"
+	case "ui":
+		return "UI"
 	default:
 		return strings.ToUpper(kind[:1]) + kind[1:]
 	}
