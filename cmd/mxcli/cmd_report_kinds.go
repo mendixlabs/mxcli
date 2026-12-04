@@ -361,6 +361,10 @@ cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>.`,
 					settings.AdminRoles = append(settings.AdminRoles, r.Name)
 				}
 			}
+			// Strict mode exists with the React client only (ako/mxcli#2806).
+			if pset, err := exec.Backend().GetProjectSettings(); err == nil && pset != nil && pset.WebUI != nil {
+				settings.ClassicClient = pset.WebUI.UseOptimizedClient == "No"
+			}
 		} else {
 			warnings = append(warnings, fmt.Sprintf("Project security settings could not be read (%v); the settings checks are skipped.", err))
 		}

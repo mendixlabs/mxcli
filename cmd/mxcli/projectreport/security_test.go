@@ -318,3 +318,44 @@ func TestSecuritySettingsAndDefaults(t *testing.T) {
 		t.Error("a key-like default must not be printed")
 	}
 }
+
+// Strict mode exists only with the React client: on the classic client the
+// report does not ask for it and says why, where the React client still gets
+// the finding (ako/mxcli#2806).
+func TestSecurityStrictModeNeedsTheReactClient(t *testing.T) {
+	f := securityFixture(t)
+	render := func(s SecuritySettings) (*SecurityData, string) {
+		d, err := CollectSecurity(f.cat, SecurityInput{Settings: s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, _ := NewEnvelope("security", "Shop", "now", "test", d, SecurityMethod, SecurityLimits, nil)
+		doc, err := RenderSecurity(env, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var md bytes.Buffer
+		_ = RenderMarkdown(&md, doc)
+		return d, md.String()
+	}
+	has := func(d *SecurityData) bool {
+		for _, f := range d.Findings {
+			if f.ID == "setting:strict-mode-off" {
+				return true
+			}
+		}
+		return false
+	}
+
+	d, out := render(SecuritySettings{Known: true, Level: "CheckEverything", ClassicClient: true, PasswordMinLength: 12})
+	if has(d) {
+		t.Error("the classic client cannot enable strict mode: no finding")
+	}
+	mustContain(t, out, "| Strict mode | off | not available with the classic web client |")
+
+	d, out = render(SecuritySettings{Known: true, Level: "CheckEverything", PasswordMinLength: 12})
+	if !has(d) {
+		t.Error("the React client can enable strict mode: the finding stays")
+	}
+	mustContain(t, out, "| Strict mode | off | the client API may retrieve anything the role reads |")
+}
