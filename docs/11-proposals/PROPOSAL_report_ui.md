@@ -577,8 +577,10 @@ page tabbed through, which the other checks do not.
 - **Headings.** WCAG does not require headings, so these are warnings (1.3.1):
   GitPizza's menu goes h1 → h3, its checkout has no h1 and its three error pages
   no heading at all; Spike's account overview goes h2 → h4 and has no h1.
-- **Not yet:** a finding is not a readiness risk; whether it should be, and at what
-  weight, waits for the remaining checks.
+- **Readiness:** open failures are one risk per page, named by check, as contrast
+  and layout are; warnings (headings, a faint ring) never reach it, and a walk
+  that failed is a risk of its own. On GitPizza's run: 7 risks, one per page with
+  a failure — `Shop.Home`: 6 (no accessible name, focus not visible).
 
 **Focus checks, the second slice** (`focus.js`, run in node after the other walks;
 Spike and GitPizza, Mendix 11.16, 2026-12-04). The page is tabbed through from the

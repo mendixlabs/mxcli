@@ -178,8 +178,8 @@ with no alternative text), A11Y002 (button with no caption and no tooltip, so no
 name) and A11Y005 (page with no title) run in `mxcli lint` and the scored report.
 The rendered checks read the page in light mode, as loaded and tabbed through
 with Tab only: the focus order, arrow-key and Escape handling, a field's boundary
-contrast and dialogs an action opens are not checked, and a WCAG finding is not a
-readiness risk.
+contrast and dialogs an action opens are not checked. Open WCAG failures are one
+readiness risk per page; the warnings never reach readiness.
 
 ## Related
 
