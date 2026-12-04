@@ -36,7 +36,7 @@ func TestRenderUI_Wcag(t *testing.T) {
 	}
 	// Three open failures (the image, the button, the field); the link is accepted; the
 	// heading skip is a warning, not a failure, so the menu page has none.
-	if stat.Value != "3" || stat.Status != "bad" || !strings.Contains(stat.Note, "1 heading warning") || !strings.Contains(stat.Note, "none on 2 of 3 pages") {
+	if stat.Value != "3" || stat.Status != "bad" || !strings.Contains(stat.Note, "1 warning") || !strings.Contains(stat.Note, "none on 2 of 3 pages") {
 		t.Errorf("WCAG stat: %+v", stat)
 	}
 	var sec Section
@@ -119,5 +119,50 @@ func TestRenderUI_WcagWalkError(t *testing.T) {
 	_, out := renderUIMarkdown(t, d, nil)
 	if !strings.Contains(out, "boom") || strings.Contains(out, "No automatic WCAG failure was found on 1 of 1") {
 		t.Errorf("a failed walk: %s", out)
+	}
+}
+
+// The focus checks: a failure under 2.4.7 and 2.4.11, a faint ring as a
+// warning under 1.4.11, and a walk that stopped short or failed, said so.
+func TestRenderUI_WcagFocus(t *testing.T) {
+	home := &UIWcag{Lang: "en", Headings: []int{1}, FocusWalked: true, FocusStopped: "stopped after 120 controls", Findings: []UIWcagFinding{
+		{Check: UIWcagFocus, Criterion: "2.4.7", Widget: "grepInput", Tag: "input", Detail: "nothing on screen changes when it takes focus", Count: 1},
+		{Check: UIWcagFocusFaint, Criterion: "1.4.11", Widget: "btnSave", Tag: "button", Detail: "its focus indicator reaches 3:1 on 0 px", Count: 3},
+		{Check: UIWcagFocusHidden, Criterion: "2.4.11", Widget: "btnUnder", Tag: "button", Detail: "covered entirely by headerBar when it has focus", Count: 1},
+	}}
+	menu := &UIWcag{Lang: "en", Headings: []int{1}, FocusError: "Target closed"}
+	page := func(name, url string, w *UIWcag) UIPage {
+		return UIPage{Name: name, URL: url, Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}
+	}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{page("Shop.Home", "/", home), page("Shop.Menu", "/p/menu", menu)}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	for _, s := range doc.Stats {
+		if s.Label == "WCAG failures, open" && (s.Value != "2" || !strings.Contains(s.Note, "1 warning")) {
+			t.Errorf("WCAG stat: %+v", s)
+		}
+	}
+	for _, want := range []string{
+		"`wcag:Shop.Home:focus:grepInput`", "`wcag:Shop.Home:focus-faint:btnSave`", "`wcag:Shop.Home:focus-hidden:btnUnder`",
+		"| 2.4.7 Focus visible | controls whose focus changes nothing on screen | Shop.Home",
+		"| 2.4.11 Focus not obscured (minimum) | focused controls covered entirely | Shop.Home",
+		"| 1.4.11 Non-text contrast | focus indicators under 3:1 (warnings) | warnings only |",
+		"Tabbing stopped short on: Shop.Home",
+		"Shop.Menu (tabbing through it): Target closed",
+		"the focus order;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+}
+
+// A run without the tabbing has no focus rows, and says focus was not
+// checked.
+func TestRenderUI_WcagWithoutFocus(t *testing.T) {
+	w := &UIWcag{Lang: "en", Headings: []int{1}}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{{Name: "Shop.Home", URL: "/", Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}}}
+	_, out := renderUIMarkdown(t, d, nil)
+	if strings.Contains(out, "| 2.4.7 Focus visible") || strings.Contains(out, "| 2.4.11 Focus") || !strings.Contains(out, "focus (the page was not tabbed through)") {
+		t.Errorf("without the focus walk:\n%s", out)
 	}
 }

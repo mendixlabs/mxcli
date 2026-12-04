@@ -64,6 +64,7 @@ type PageCheckOptions struct {
 	Layout      []int  // viewport widths for the layout walk
 	Score       bool   // the score walk, in light mode
 	Wcag        bool   // the WCAG walk, in light mode
+	Focus       bool   // with Wcag, tab through the page for the focus checks
 	Screenshot  string // PNG path; per-page suffix when there are several pages
 	WaitMs      int
 
@@ -245,7 +246,7 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		Pages: pages, WaitMs: opts.WaitMs,
 		Texts: opts.Spec.Texts, CountSelectors: opts.Spec.CountSelectors(),
 		MxBuildPath: mxbuild,
-		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag,
+		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
 	}
 	if creds.user == "" {
 		return probePagesFn(probe)

@@ -264,6 +264,18 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         }
       }
+      if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
+        // The keyboard walk, after every walk that reads the page at rest:
+        // it moves focus and scrolls, and puts both back when it is done.
+        const f = await focusWalk(p, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (f.error) out.wcag.focusError = f.error;
+        else {
+          out.wcag.findings = (out.wcag.findings || []).concat(f.findings);
+          out.wcag.checked.focusable = f.focusable;
+          out.wcag.focusWalked = true;
+          if (f.stopped) out.wcag.focusStopped = f.stopped;
+        }
+      }
       if ((req.contrast || req.palette) && req.dark) {
         // Dark mode on the loaded page: the same data in both modes, and no
         // new runtime session. Transitions are switched off first, or a theme
@@ -303,6 +315,7 @@ func probeScript() string {
 		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
 		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
 		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
+		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
 		paletteSourcesJS + pageProbeJS
 }
 
@@ -418,7 +431,9 @@ type ProbeOptions struct {
 	// Score runs the score walk in light mode at the window's width.
 	Score bool
 	// Wcag runs the WCAG walk in light mode.
-	Wcag        bool
+	Wcag bool
+	// Focus adds the focus walk to the WCAG walk: the page is tabbed through.
+	Focus       bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -446,6 +461,7 @@ type probeRequest struct {
 	Layout         []int        `json:"layout,omitempty"`
 	Score          bool         `json:"score,omitempty"`
 	Wcag           bool         `json:"wcag,omitempty"`
+	Focus          bool         `json:"focus,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -484,7 +500,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
-		Score: opts.Score, Wcag: opts.Wcag,
+		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

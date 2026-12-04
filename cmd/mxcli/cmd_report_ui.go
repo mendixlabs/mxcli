@@ -62,7 +62,10 @@ Each page is also read, in light mode, for the WCAG criteria a tool decides
 without interacting: buttons, links, form controls and images with no
 accessible name (1.1.1, 4.1.2, 3.3.2), no <html lang> (3.1.1), links in running
 text told apart by colour only (1.4.1), and the headings (1.3.1, warnings).
---wcag=false skips it.
+Then it is tabbed through: a control whose focus changes nothing on screen
+(2.4.7), whose focus indicator is under 3:1 (1.4.11, a warning), or which is
+covered entirely while it has focus (2.4.11). --focus=false skips the tabbing;
+--wcag=false skips it all.
 
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
@@ -75,7 +78,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
-                                 lang, link, h1 or heading-skip
+                                 lang, link, h1, heading-skip, focus,
+                                 focus-faint or focus-hidden
   score:<part>:<page>            take a part out of a page's score; part is
                                  palette, type, typefaces, spacing, alignment,
                                  line-length, line-height or density`,
@@ -89,7 +93,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
 		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
-		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings")
+		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, focus")
+		cmd.Flags().Bool("focus", true, "With --wcag, tab through each page: focus visible, at 3:1, and not covered")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -127,6 +132,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	}
 	score, _ := cmd.Flags().GetBool("score")
 	wcag, _ := cmd.Flags().GetBool("wcag")
+	focus, _ := cmd.Flags().GetBool("focus")
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -173,7 +179,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
