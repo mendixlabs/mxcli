@@ -55,9 +55,12 @@ type PageCheckOptions struct {
 	// <projectDir>/.mxcli/runtime.log, where `run --local` writes it.
 	RuntimeLogPath string
 
-	Spec       CheckSpec
-	Screenshot string // PNG path; per-page suffix when there are several pages
-	WaitMs     int
+	Spec CheckSpec
+	// Contrast and ColorScheme are passed to the probe (ProbeOptions).
+	Contrast    bool
+	ColorScheme string
+	Screenshot  string // PNG path; per-page suffix when there are several pages
+	WaitMs      int
 
 	Stdout io.Writer
 	Stderr io.Writer
@@ -67,6 +70,10 @@ type PageCheckOptions struct {
 type PageCheckResult struct {
 	Pages  int
 	Failed int
+	// Signals are the pages' signals in target order, and Fails what failed
+	// each: for a caller that reports them itself (`report ui`).
+	Signals []PageSignals
+	Fails   [][]string
 }
 
 // credentials is who to sign in as, and why.
@@ -162,6 +169,8 @@ func RunPageCheck(opts PageCheckOptions) (PageCheckResult, error) {
 			fails = replaceLoginHint(fails, opts.ProjectPath)
 		}
 		fmt.Fprint(w, formatCheckResult(pageLabel(targets[i]), s, fails))
+		res.Signals = append(res.Signals, s)
+		res.Fails = append(res.Fails, fails)
 		res.Pages++
 		if len(fails) > 0 {
 			res.Failed++
@@ -231,6 +240,7 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		Pages: pages, WaitMs: opts.WaitMs,
 		Texts: opts.Spec.Texts, CountSelectors: opts.Spec.CountSelectors(),
 		MxBuildPath: mxbuild,
+		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme,
 	}
 	if creds.user == "" {
 		return probePagesFn(probe)

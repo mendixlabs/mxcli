@@ -15,6 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
+| `ui` | Is the text in the running app readable — which text falls below WCAG AA contrast? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -283,6 +284,34 @@ report does not read them. Sign items off with `constant:<Name>`,
 `scheduled:<Name>` or `published:<Name>`, status `done`, and a note naming the
 environment.
 
+## ui
+
+The text contrast of every page in the **running** app, against WCAG AA (4.5:1, or
+3:1 for large text). Each page that can be opened by URL — the home page, then each
+page with a URL and no parameter — is loaded in one signed-in browser session, left
+to settle as in `mxcli playwright check`, and every visible text run is measured
+with its colours as the browser paints them: partly transparent backgrounds,
+`opacity` and gradients included, over the whole page rather than the first screen.
+An icon-font glyph is held to the non-text minimum (3:1, WCAG 1.4.11) and shown as an
+icon. The figures match axe-core's colour-contrast rule
+to two decimals; unlike axe, text over a gradient is decided rather than left
+"incomplete".
+
+```bash
+mxcli run --local --detach -p app.mpr
+mxcli report ui -p app.mpr -o ui.html
+mxcli report ui -p app.mpr --role User --pages /,/p/menu -o ui.md
+```
+
+A page that needs a parameter, or has no URL, is listed as **not checked**, with
+why; text over an image, a filter or a blend mode as **not decided** — neither is
+ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
+and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
+playwright check`: `--role`, `--user`/`--password`, or a demo user. Light mode only
+for now; the palette and layout checks of the
+[proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md)
+follow. Accept a failure with `contrast:<page>:<widget>`, status `accepted`, and why.
+
 ## readiness
 
 One go/no-go page rolled up from the other reports, with its verdict rule stated:
@@ -305,6 +334,6 @@ Sign a blocking item off with `readiness:<key>`, status `signed off`, and a note
 Each kind has a skill with the judgement the command cannot make and the traps found
 building the reports by hand: `report-architecture`, `report-tests`,
 `report-security`, `report-performance`, `report-traceability`, `report-map`,
-`report-release`, `report-dependencies`, `report-configuration`, `report-readiness`.
+`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-readiness`.
 The scored report has `report-quality`, and `assess-quality` combines all of them
 with the manual review no rule can do.
