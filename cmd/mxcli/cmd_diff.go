@@ -124,6 +124,8 @@ Examples:
 			if werr := refused.WriteJSON(os.Stdout); werr != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", werr)
 			}
+			// The --json convention: a non-zero exit says why on stderr too.
+			fmt.Fprintf(os.Stderr, "Error: refused: %v\n", err)
 			os.Exit(1)
 		}
 		if err != nil {

@@ -158,9 +158,9 @@ func TestSearchFormatJSONAliasIsAsPureAsJSONFlag(t *testing.T) {
 	}
 }
 
-// An error under --json is a non-zero exit with the message on stderr. A text
-// line on stdout would be read as a (corrupt) payload.
-func TestJSONFlagErrorsGoToStderr(t *testing.T) {
+// diff's JSON output (ako/mxcli#2757): the global --json is --format json,
+// and both are one clean JSON document on stdout.
+func TestDiffJSONFlagIsFormatJSON(t *testing.T) {
 	if testing.Short() {
 		t.Skip("spawns mxcli against a project")
 	}
@@ -170,14 +170,33 @@ func TestJSONFlagErrorsGoToStderr(t *testing.T) {
 	if err := os.WriteFile(script, []byte("show entities;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	canonical := runMainStreams(t, dir, "-p", mpr, "--json", "diff", script)
+	alias := runMainStreams(t, dir, "-p", mpr, "diff", script, "--format", "json")
+	for _, r := range []mainResult{canonical, alias} {
+		if r.exitCode != 0 {
+			t.Fatalf("diff exited %d\nstderr:\n%s", r.exitCode, r.stderr)
+		}
+		assertPureJSON(t, []string{"diff", script}, r)
+	}
+	if canonical.stdout != alias.stdout {
+		t.Errorf("--json and --format json disagree:\n--json:\n%s\n--format json:\n%s", canonical.stdout, alias.stdout)
+	}
+}
 
+// An error under --json is a non-zero exit with the message on stderr. A text
+// line on stdout would be read as a (corrupt) payload.
+func TestJSONFlagErrorsGoToStderr(t *testing.T) {
+	if testing.Short() {
+		t.Skip("spawns mxcli against a project")
+	}
+	mpr := jsonPurityFixture(t)
+	dir := filepath.Dir(mpr)
 	for _, args := range [][]string{
 		{"context", "Nope.Nothing"},
 		{"describe", "entity", "Nope.Nothing"},
 		{"-c", "select Nope from CATALOG.no_such_table"},
-		// --json is a root flag, so diff accepted it and printed a text diff.
-		// A command with no JSON output must refuse, not ignore it.
-		{"diff", script},
+		// diff used to be listed here, refusing --json; it has JSON output now
+		// (ako/mxcli#2757), covered by TestDiffJSONFlagIsFormatJSON.
 	} {
 		full := append([]string{"-p", mpr, "--json"}, args...)
 		r := runMainStreams(t, dir, full...)
