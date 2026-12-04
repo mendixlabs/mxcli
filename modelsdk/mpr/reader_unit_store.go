@@ -64,6 +64,7 @@ type unitStore struct {
 
 	mu      sync.Mutex
 	loaded  bool
+	closed  bool // close ran: the file is not opened again
 	db      *sql.DB
 	stored  map[string]unitStoreMeta    // unit ID -> what its stored copy was read under
 	rowHash map[string]string           // unit ID -> the Unit table's ContentsHash now
@@ -88,7 +89,7 @@ func newUnitStore(projectPath string) *unitStore {
 
 // open loads the stored copies' metadata on first use. Caller holds mu.
 func (s *unitStore) open() {
-	if s.loaded {
+	if s.loaded || s.closed {
 		return
 	}
 	s.loaded = true
@@ -211,6 +212,9 @@ func (s *unitStore) flush() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.open()
+	if s.closed {
+		return
+	}
 	var gone []string
 	if s.removed {
 		for id := range s.stored {
@@ -302,7 +306,8 @@ func (s *unitStore) create() bool {
 	return true
 }
 
-// close flushes and releases the store's file.
+// close flushes and releases the store's file. A later call (a unit-read scope
+// released after the reader closed) finds it closed and leaves the file alone.
 func (s *unitStore) close() {
 	s.flush()
 	s.mu.Lock()
@@ -311,6 +316,7 @@ func (s *unitStore) close() {
 		s.db.Close()
 		s.db = nil
 	}
+	s.closed = true
 	s.loaded = false
 	if s.dec != nil {
 		s.dec.Close()
