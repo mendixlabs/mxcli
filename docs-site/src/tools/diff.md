@@ -21,7 +21,7 @@ script's language header — and then compares the copy with the project unit by
 unit. What it reports is therefore exactly what `exec` would write: there is no
 second judgement to disagree with exec's. The project itself is only read, and
 the scratch copy is deleted afterwards (it leaves out `.git`, `deployment`,
-`releases` and `node_modules`).
+`releases`, `packages` and `node_modules`). The copy, the hashing of the files next to the model and the cleanup run in parallel; set `MXCLI_DIFF_TIMING=1` to print the time of each stage to stderr.
 
 Each unit exec would add, rewrite, move or remove is shown as the `describe` of
 the document before and after. A domain model is shown per entity and
@@ -56,6 +56,25 @@ Modified: Microflow Shop.ACT_Apply: moved to 'Shop/Archive'
 Files exec writes next to the model (Java sources, theme files) are listed as
 `New file:` / `Modified file:`.
 
+### JSON output
+
+`--format json` prints the report as one JSON document instead of text, for a
+tool that has to decide on the result without parsing the diff:
+
+```bash
+mxcli diff -p app.mpr changes.mdl --format json
+```
+
+| Field | Meaning |
+|---|---|
+| `refused` | Why exec's pre-flight or a statement would refuse the script; `""` when it runs |
+| `preflight` | What exec's pre-flight printed (warnings and errors), when there is any |
+| `execError` | The error exec would stop on; `""` when it would not |
+| `failures` | The statement failures a `--continue-on-error` run reports |
+| `units` | The units exec would add, rewrite, move or remove: `id`, `kind`, `type`, `name`, and `moved`, `rewritten`, `idChurnOnly` |
+| `documents` | The units as MDL, one entry per document (per entity and association for a domain model): `objectType`, `objectName`, `kind` (`added`, `modified` or `removed`), `writes`, `current`, `proposed` |
+| `files` | The files next to the model exec would write or delete: `path`, `kind` |
+| `summary` | `added`, `modified`, `removed`, `units`, `files` and `writesNothing` |
 ### What diff no longer reports
 
 Because the verdict is exec's own, a script exec has already applied diffs as

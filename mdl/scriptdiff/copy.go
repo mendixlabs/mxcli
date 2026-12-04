@@ -3,10 +3,13 @@
 package scriptdiff
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 )
 
 // skippedDirs are directories of a project folder the scratch copy leaves out:
@@ -18,6 +21,7 @@ var skippedDirs = map[string]bool{
 	".svn":           true,
 	"deployment":     true,
 	"releases":       true,
+	"packages":       true, // deployment packages (.mpk) exported by Studio Pro: build output, never read or written by exec
 	"node_modules":   true,
 	".mendix-cache":  true,
 	".mendix-cache2": true,
@@ -40,9 +44,60 @@ func copyProject(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+
+	// Directories and symlinks are created while walking, in walk order, so a
+	// file's directory always exists before the file is copied. Regular files go
+	// to a pool of workers: a project is thousands of small files (a unit each),
+	// and on Windows the per-file cost (open, create, antivirus scan) dwarfs the
+	// bytes, so copying them one by one was most of a diff's time.
+	type job struct {
+		from, to string
+		perm     os.FileMode
+	}
+	workers := runtime.NumCPU() * 4
+	if workers > 32 {
+		workers = 32
+	}
+	if workers < 4 {
+		workers = 4
+	}
+	jobs := make(chan job, 256)
+	var wg sync.WaitGroup
+	var firstErr error
+	var errMu sync.Mutex
+	setErr := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+	}
+	failed := func() bool {
+		errMu.Lock()
+		defer errMu.Unlock()
+		return firstErr != nil
+	}
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				if failed() {
+					continue // drain
+				}
+				if err := copyFile(j.from, j.to, j.perm); err != nil {
+					setErr(err)
+				}
+			}
+		}()
+	}
+
+	walkErr := filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		if failed() {
+			return errors.New("copy failed")
 		}
 		rel, err := filepath.Rel(src, p)
 		if err != nil {
@@ -62,11 +117,44 @@ func copyProject(src, dst string) error {
 			}
 			return os.MkdirAll(target, 0o755)
 		case mode.IsRegular():
-			return copyFile(p, target, mode.Perm())
+			jobs <- job{from: p, to: target, perm: mode.Perm()}
+			return nil
 		default:
 			return nil // sockets, devices: nothing exec reads
 		}
 	})
+	close(jobs)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return walkErr
+}
+
+// removeAllParallel removes dir like os.RemoveAll, removing the children of the
+// first `depth` levels concurrently. Anything it cannot remove that way is left
+// to a final os.RemoveAll, which also reports the error.
+func removeAllParallel(dir string, depth int) error {
+	if depth > 0 {
+		if entries, err := os.ReadDir(dir); err == nil {
+			var wg sync.WaitGroup
+			sem := make(chan struct{}, 32)
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				wg.Add(1)
+				sem <- struct{}{}
+				go func(p string) {
+					defer wg.Done()
+					defer func() { <-sem }()
+					_ = removeAllParallel(p, depth-1)
+				}(filepath.Join(dir, e.Name()))
+			}
+			wg.Wait()
+		}
+	}
+	return os.RemoveAll(dir)
 }
 
 func copyFile(src, dst string, perm os.FileMode) error {

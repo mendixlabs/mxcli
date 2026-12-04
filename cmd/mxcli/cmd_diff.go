@@ -35,12 +35,14 @@ the first error (--continue-on-error runs every statement). A script exec
 would refuse, or a statement it would stop at, is reported as Refused.
 
 The project itself is only read. The scratch copy leaves out .git, deployment,
-releases and node_modules, and is deleted afterwards.
+releases, packages and node_modules, and is deleted afterwards.
 
 Output Formats:
   unified  - Traditional unified diff format (default)
   side     - Side-by-side comparison
   struct   - Structural changes summary
+  json     - One JSON document: refused, preflight, execError, units, documents,
+             files and summary (see docs-site/src/tools/diff.md)
 
 Examples:
   # Unified diff (default)
@@ -54,6 +56,9 @@ Examples:
 
   # With color output
   mxcli diff -p app.mpr changes.mdl --color
+
+  # For a tool: the report as JSON
+  mxcli diff -p app.mpr changes.mdl --format json
 `,
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
@@ -67,7 +72,7 @@ Examples:
 		continueOnError, _ := cmd.Flags().GetBool("continue-on-error")
 		showExecOutput, _ := cmd.Flags().GetBool("exec-output")
 		depPolicy := deprecationPolicy(cmd)
-		refuseJSONFlag("diff", "--format unified|side|struct")
+		refuseJSONFlag("diff", "--format unified|side|struct|json")
 
 		if projectPath == "" {
 			fmt.Fprintln(os.Stderr, "Error: --project (-p) is required")
@@ -114,6 +119,13 @@ Examples:
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
+		}
+		if format == "json" {
+			if err := report.WriteJSON(os.Stdout); err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			return
 		}
 		report.Write(os.Stdout, executor.DiffOptions{
 			Format:   executor.DiffFormat(format),
