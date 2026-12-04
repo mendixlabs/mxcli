@@ -460,6 +460,9 @@ var widgetChildKeys = map[string]bool{
 	// alphabetical accident. Each template is indexed as a container in its own
 	// right instead (see extractWidgetsRecursive). Issue #940.
 	"Templates": true,
+	// A template grid's content (Forms$TemplateGridContents); walked as
+	// children by walkWidget (ako/mxcli#2799).
+	"Contents": true,
 }
 
 // widgetOwnRefs is every entity, microflow, nanoflow and page a widget names in
@@ -811,6 +814,12 @@ func walkWidget(w map[string]any, parentID string, depth int) []rawWidgetInfo {
 				parts = append(parts, region)
 			}
 		}
+	}
+	// A template grid keeps its content in a Forms$TemplateGridContents part.
+	// Unwalked, every widget inside was absent from the index, and so were the
+	// page's refs to what those widgets call (ako/mxcli#2799).
+	if contents, ok := w["Contents"].(map[string]any); ok {
+		parts = append(parts, contents)
 	}
 	for _, part := range parts {
 		for _, pw := range partWidgets(part, "Widgets", "Widget") {

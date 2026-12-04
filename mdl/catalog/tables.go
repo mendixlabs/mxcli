@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	55 (ako/mxcli#2799): refs gains `read` edges to the constants a document
+//	    reads, call edges from a mapping to its find-by microflow and value
+//	    converter, mapping_call edges from a published REST operation, and
+//	    the page edges of widgets inside a template grid.
 //	54 (ako/mxcli#2799): refs gains menu_item edges from a menu document
 //	    (source MENU) and to a nanoflow a navigation item calls, and a call
 //	    edge to a microflow's disallow-concurrency error microflow.
@@ -293,7 +297,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "54"
+const CatalogSchemaVersion = "55"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.

@@ -54,6 +54,7 @@ const (
 	RefKindByName      = "by_name"      // A constant's value (default or a configuration's) is a flow's qualified name: the flow is called by name
 	RefKindQueue       = "queue"        // A task queue runs a microflow or Java action a call places in it
 	RefKindEnqueue     = "enqueue"      // A microflow places a call in a task queue: the caller uses the queue (ako/mxcli#2503)
+	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799)
 	// A change data capture service publishes an entity's changes, and names
 	// the attributes and associations it publishes. The service is an EXIT from
 	// the model — nothing in the app calls it — so without these edges an
@@ -86,7 +87,7 @@ var RefKinds = []string{
 	RefKindValue, RefKindMapping, RefKindSplit, RefKindSnippetCall,
 	RefKindMappingCall, RefKindStructure, RefKindTool, RefKindModel,
 	RefKindKey, RefKindEndpoint, RefKindByName, RefKindQueue,
-	RefKindEnqueue, RefKindExpose,
+	RefKindEnqueue, RefKindExpose, RefKindRead,
 }
 
 // Object types recorded in refs.SourceType and refs.TargetType — the catalog's
@@ -140,6 +141,10 @@ const (
 	RefObjectPublishedMCPService = "PUBLISHED_MCP_SERVICE"
 	RefObjectConstant            = "CONSTANT"
 	RefObjectTaskQueue           = "TASK_QUEUE"
+	// Documents that read a constant (ako/mxcli#2799): a REST client and an
+	// external database connection.
+	RefObjectConsumedRestService = "CONSUMED_REST_SERVICE"
+	RefObjectDatabaseConnection  = "DATABASE_CONNECTION"
 	// A user role, named in an XPath by its token `[%UserRole_X%]` (ako/mxcli#2529).
 	RefObjectUserRole = "USER_ROLE"
 	// A change data capture service, the source of every `expose` edge.
@@ -183,6 +188,8 @@ var (
 		RefObjectPublishedMCPService,
 		RefObjectConstant,
 		RefObjectTaskQueue,
+		RefObjectConsumedRestService,
+		RefObjectDatabaseConnection,
 	}
 
 	RefTargetObjectTypes = []string{
@@ -1182,8 +1189,8 @@ func (b *Builder) extractPublishedRestRefs(stmt *Stmt, projectID, snapshotID str
 		b.as(r.owner)
 		if _, err := stmt.Exec(
 			RefObjectPublishedRestOperation, r.sourceID, r.qualifiedName,
-			RefObjectMicroflow, "", r.microflow,
-			RefKindPublish, r.moduleName, projectID, snapshotID,
+			r.targetType, "", r.target,
+			r.kind, r.moduleName, projectID, snapshotID,
 		); err == nil {
 			count++
 		}

@@ -189,3 +189,37 @@ func TestPublishedRestMicroflowIsNotDead(t *testing.T) {
 			"the dead list recommends deleting the back end of the public API (#1126)")
 	}
 }
+
+// A published REST operation applies its import mapping to the request body and
+// its export mapping to the response. With no edge, a mapping used only by an
+// operation looked unused (ako/mxcli#2799, row 7). An operation with mappings
+// and no microflow still makes the mapping edges.
+func TestPublishedRestOperationEmitsMappingEdges_Issue2799(t *testing.T) {
+	cat := restFixture(t, oneService(
+		&model.PublishedRestOperation{
+			HTTPMethod: "POST", Path: "",
+			Microflow:     "Sales.PostOrder",
+			ImportMapping: "Sales.IMM_Order",
+			ExportMapping: "Sales.EMM_Order",
+		},
+		&model.PublishedRestOperation{HTTPMethod: "PUT", Path: "{id}", ImportMapping: "Sales.IMM_Put"},
+	))
+
+	got := map[string]bool{}
+	for _, r := range queryRows(t, cat, `SELECT SourceName, TargetType, TargetName, RefKind FROM refs`) {
+		got[r[0].(string)+" -> "+r[1].(string)+" "+r[2].(string)+" "+r[3].(string)] = true
+	}
+	for _, want := range []string{
+		"Sales.OrdersApi Order POST -> MICROFLOW Sales.PostOrder publish",
+		"Sales.OrdersApi Order POST -> IMPORT_MAPPING Sales.IMM_Order mapping_call",
+		"Sales.OrdersApi Order POST -> EXPORT_MAPPING Sales.EMM_Order mapping_call",
+		"Sales.OrdersApi Order PUT {id} -> IMPORT_MAPPING Sales.IMM_Put mapping_call",
+	} {
+		if !got[want] {
+			t.Errorf("missing edge %q; got %v", want, got)
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("want 4 edges, got %d: %v", len(got), got)
+	}
+}
