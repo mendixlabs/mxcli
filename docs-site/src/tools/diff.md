@@ -21,7 +21,7 @@ script's language header — and then compares the copy with the project unit by
 unit. What it reports is therefore exactly what `exec` would write: there is no
 second judgement to disagree with exec's. The project itself is only read, and
 the scratch copy is deleted afterwards (it leaves out `.git`, `deployment`,
-`releases` and `node_modules`).
+`releases`, `packages` and `node_modules`). The copy, the hashing of the files next to the model and the cleanup run in parallel; set `MXCLI_DIFF_TIMING=1` to print the time of each stage to stderr.
 
 Each unit exec would add, rewrite, move or remove is shown as the `describe` of
 the document before and after. A domain model is shown per entity and
@@ -55,6 +55,30 @@ Modified: Microflow Shop.ACT_Apply: moved to 'Shop/Archive'
 
 Files exec writes next to the model (Java sources, theme files) are listed as
 `New file:` / `Modified file:`.
+
+### JSON output
+
+`--format json` prints the report as one JSON document instead of text, for a
+tool that has to decide on the result without parsing the diff:
+
+```bash
+mxcli diff -p app.mpr changes.mdl --format json
+```
+
+The global `--json` is the same as `--format json`. A refused script still
+prints a report, with `refused` set and `summary.writesNothing` true, and exits
+with status 1.
+
+| Field | Meaning |
+|---|---|
+| `refused` | Why the script is refused: exec's pre-flight would refuse it, or a statement acts outside the scratch copy diff runs it on (a `connect` to another project, SQL, `import`); `""` when it runs |
+| `preflight` | What exec's pre-flight printed (warnings and errors), when there is any |
+| `execError` | The error exec would stop on; `""` when it would not |
+| `failures` | The statement failures a `--continue-on-error` run reports |
+| `units` | The units exec would add, rewrite, move or remove: `id`, `kind`, `type`, `name`, and `moved`, `rewritten`, `idChurnOnly` |
+| `documents` | The units as MDL, one entry per document (per entity and association for a domain model): `objectType`, `objectName`, `kind` (`added`, `modified` or `removed`), `writes`, `current`, `proposed` |
+| `files` | The files next to the model exec would write or delete: `path`, `kind` |
+| `summary` | `added`, `modified`, `removed`, `units`, `files` and `writesNothing` |
 
 ### What diff no longer reports
 

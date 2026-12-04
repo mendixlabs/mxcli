@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +261,33 @@ func TestUnitStore_ReleaseAfterCloseDoesNotReopenTheFile(t *testing.T) {
 	}
 	if err := os.Remove(storePath(p)); err != nil {
 		t.Errorf("the unit store file is still held after Close: %v", err)
+	}
+}
+
+// The store is a SQLite file the reader holds open until Close. Where a file
+// that is open cannot be removed (Windows) that is what made every test that
+// read a project through a reader it never closed fail in TempDir's cleanup:
+// the file was still held. Close must release it, and only Close does.
+func TestUnitStore_FileIsHeldUntilClose(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("a file that is open can be removed on this OS; nothing to observe")
+	}
+	p, ids := storeProject(t, 3)
+	r := p.reader()
+	readEvery(t, r, ids)
+	r.unitStore().flush()
+	store := filepath.Join(p.root, ".mxcli", unitStoreDir, unitStoreName)
+	if _, err := os.Stat(store); err != nil {
+		t.Fatalf("control: the store was not written: %v", err)
+	}
+	if err := os.Remove(store); err == nil {
+		t.Fatal("the store file was removable while its reader was open; the premise of this test is gone")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(store); err != nil {
+		t.Errorf("after Close the store file is still held: %v", err)
 	}
 }
 

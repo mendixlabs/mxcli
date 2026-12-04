@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`mxcli diff --format json`** (ako/mxcli#2757, upstream mendixlabs/mxcli#2021) — prints the report as one JSON document (`refused`, `preflight`, `execError`, `failures`, `units`, `documents`, `files`, `summary`) for a tool that has to decide on the result without parsing the diff. A refused script — one exec's pre-flight would refuse, or one with a statement diff cannot run on its copy (a `connect` elsewhere, SQL, `import`) — reports `refused` and `summary.writesNothing: true` and exits 1. The global `--json` is the same as `--format json`.
+
 ### Changed
 
+- **`mxcli diff` copies, hashes and cleans up in parallel, and leaves out `packages/`** (ako/mxcli#2757, upstream mendixlabs/mxcli#2021) — diff spent most of its time copying the project one file at a time, hashing the files next to the model and then removing the scratch folder one file at a time. The copy of regular files and the hashing now run on a pool of workers, and the first three levels of the scratch folder are removed in parallel. `packages/` (deployment packages exported by Studio Pro, which exec never reads or writes) joins the directories the scratch copy leaves out. `MXCLI_DIFF_TIMING=1` prints the time of each stage to stderr. Measured on a project of about 3 thousand units (about 430 MB outside the skipped directories) on Windows: a one-statement script went from about 31 s to about 13 s, with the same report on the scripts tried.
 - **A project opened for the first time (or after a save by Studio Pro) is read faster** (ako/mxcli#2754, upstream mendixlabs/mxcli#2011) — a process that finds no usable unit index now reads and types the unit files from several goroutines instead of one at a time, verifies the contents hashes with a worker pool, lists unit files without a `Glob` per directory, and compresses the unit store's pending copies in parallel before the write transaction. No output changes. Measured on a project of about 3,000 units, cold: `show entities` 2.4 s to about 1.1 s, a one-line `exec` 3.2-3.7 s to 2.1 s; the gain depends on the machine and on antivirus scanning of small files.
 
 ### Fixed
