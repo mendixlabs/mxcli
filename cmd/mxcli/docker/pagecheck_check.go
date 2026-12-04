@@ -60,6 +60,7 @@ type PageCheckOptions struct {
 	Contrast    bool
 	ColorScheme string
 	Dark        bool
+	Palette     bool
 	Screenshot  string // PNG path; per-page suffix when there are several pages
 	WaitMs      int
 
@@ -241,7 +242,7 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		Pages: pages, WaitMs: opts.WaitMs,
 		Texts: opts.Spec.Texts, CountSelectors: opts.Spec.CountSelectors(),
 		MxBuildPath: mxbuild,
-		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark,
+		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette,
 	}
 	if creds.user == "" {
 		return probePagesFn(probe)

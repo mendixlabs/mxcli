@@ -68,6 +68,10 @@ type UIModeResult struct {
 	// mode, in the dark result; HardCodedCount may exceed it (the probe caps).
 	HardCoded      []UIHardCoded `json:"hardCoded,omitempty"`
 	HardCodedCount int           `json:"hardCodedCount,omitempty"`
+	// Palette compares the page's colours with the theme's tokens.
+	Palette *UIPalette `json:"palette,omitempty"`
+	// PaletteError is why the palette walk could not be read on this page.
+	PaletteError string `json:"paletteError,omitempty"`
 }
 
 // UIHardCoded is a text run whose text colour stayed put while its background
@@ -266,7 +270,7 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	case "none":
 		modes = "light mode (the theme has no dark mode)"
 	}
-	doc := Doc{Title: "UI quality", Subtitle: "Text contrast in the running app"}
+	doc := Doc{Title: "UI quality", Subtitle: "Contrast, dark mode and palette in the running app"}
 	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s: %s below WCAG AA on %s, %s.",
 		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, modes,
 		count(fails, "text run", "text runs"), count(pagesWithFails, "page", "pages"),
@@ -288,11 +292,32 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	case "none":
 		doc.Stats = append(doc.Stats, Stat{Label: "dark mode", Value: "none", Note: "no colour changed when the page was switched to dark", Status: "warn"})
 	}
+	palState := uiPaletteState(d)
+	var palSec Section
+	if palState != "" {
+		var palOpen, palTotal int
+		palSec, palOpen, palTotal = uiPaletteSection(d, ann, darkOn, palState)
+		if palState == "measured" {
+			tokens := 0
+			for _, p := range d.Pages {
+				if p.Palette != nil && p.Palette.Tokens > tokens {
+					tokens = p.Palette.Tokens
+				}
+			}
+			doc.Stats = append(doc.Stats, Stat{Label: "colours off the palette, open", Value: fmt.Sprint(palOpen),
+				Note: fmt.Sprintf("of %d distinct colours; the theme declares %d colour tokens", palTotal, tokens), Status: statusIf(false, palOpen > 0)})
+		} else {
+			doc.Stats = append(doc.Stats, Stat{Label: "palette", Value: "none", Note: "the theme declares no colour tokens", Status: "warn"})
+		}
+	}
 	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
 	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
 	if dark != "" {
 		doc.Sections = append(doc.Sections, uiDarkSection(d, ann, dark))
+	}
+	if palState != "" {
+		doc.Sections = append(doc.Sections, palSec)
 	}
 	doc.Sections = append(doc.Sections, uiUndecidedSection(d, darkOn), uiPagesSection(d, darkOn))
 	return Frame(env, ann, doc), nil

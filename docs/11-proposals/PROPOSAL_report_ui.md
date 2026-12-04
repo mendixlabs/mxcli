@@ -440,6 +440,22 @@ GitPizza, an 11.16.1 app with its own theme.
   after about ten fresh contexts. Light and dark are switched with
   `page.emulateMedia` inside one context.
 
+**Palette harvest, measured while building it** (same two apps, 2026-12-04):
+
+- **Atlas 3 declares 376 colour tokens** (92 distinct colours in light, 95 in dark);
+  GitPizza's theme 439. 180 of Atlas's are `color-mix()`, which Chromium computes as
+  `color(srgb …)`, not `rgb()`: the first version counted 196 tokens, and the
+  contrast walk left Atlas's primary button *not decided* for the same reason.
+- **Few colours are off the palette, and each has one place to fix it.** The blank
+  app's six planted inline colours were all found and traced to the container's
+  inline style, the text inheriting them; its data-grid page painted none. GitPizza
+  painted four, 17 uses across 8 pages in each mode: the demo banner and three
+  traffic-light dots, each traced to its rule in the project's own SCSS file.
+- **The browser names the declaration, not us.** DevTools'
+  `CSS.getMatchedStylesForNode` gives the applied rules; the walk picks the winner
+  by `!important` and order and falls back to inherited styles for `color`. A
+  heuristic over the stylesheets would have to reimplement the cascade.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 

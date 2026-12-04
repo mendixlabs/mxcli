@@ -15,7 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
-| `ui` | Is the text in the running app readable, in light and dark mode — and which colours do not follow dark mode? |
+| `ui` | Is the text in the running app readable, in light and dark mode — and which colours do not follow dark mode or the theme palette? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -310,16 +310,28 @@ other way round, is listed as **not following dark mode** — a literal colour w
 theme token belongs — even where its contrast still passes. A theme with no dark mode
 is reported as having none, never as passing; `--mode light` measures light only.
 
+Every colour a page paints — text, backgrounds, drawn borders — is also compared with
+the theme's **palette**: the colour-valued custom properties the stylesheets declare,
+as `:root` computes them in each mode (Atlas 3 declares 376). A token at another
+opacity counts as the token. A colour that is no token is listed once, with the pages
+and uses, the nearest token, and the declaration the browser applied — read from its
+developer tools, so the cascade, `!important` and inheritance are the browser's
+verdict, not a guess. The fix follows from where it is set: an inline style (lint rule
+DESIGN002), a pluggable widget's own CSS or a Marketplace module's SCSS (override it
+in `theme/web/main.scss`, since the module's files are replaced on update), or the
+project's own SCSS (use the token there). A theme that declares no colour tokens has
+no palette to check, and is reported so.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. The palette
-and layout checks of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. The layout
+checks of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md)
 follow. Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
-(light), `contrast-dark:<page>:<widget>` (dark) or `darkmode:<page>:<widget>` (does
-not follow dark mode).
+(light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
+not follow dark mode) or `palette:<#rrggbb>` (off the palette).
 
 ## readiness
 
