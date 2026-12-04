@@ -55,9 +55,10 @@ file's content as it was does not touch it and is not reported.
 
 A script is applied all or nothing: if a statement still fails while it is
 written (after the checks passed), the writes of the statements before it are
-rolled back and the project is left as it was. Only the model (.mpr and
-mprcontents/) is restored; generated .java/.js source is not. With
---continue-on-error each statement stands on its own and nothing is rolled back.
+rolled back and the project is left as it was: the model (.mpr and
+mprcontents/), a Java or JavaScript action's source, and the module source
+folders DROP MODULE removes. With --continue-on-error each statement stands on
+its own and nothing is rolled back.
 
 Pass "-" as the file to read the script from standard input, so MDL can be
 piped or written inline as a heredoc without a temporary file.
