@@ -43,8 +43,10 @@ import (
 // the project byte-identical to where the run began. It must run after every
 // connection to the project is closed: the .mpr is replaced underneath SQLite.
 //
-// Only the model is journaled. Files a statement writes beside it — the
-// generated .java / .js source of a code action — are not.
+// The generated .java / .js source of a code action, written beside the model,
+// is journaled too: its writer calls JournalFile before it writes, renames,
+// moves or deletes a source file (ako/mxcli#2829). Another writer of files
+// beside the model must do the same to be rolled back.
 type Journal struct {
 	mu      sync.Mutex
 	dir     string                // holds the before-images
@@ -163,6 +165,22 @@ func journalDB(mprPath string) error {
 	}
 	j.dbs[abs] = backups
 	return nil
+}
+
+// JournalFile records the state of a file beside the model — a code action's
+// generated source under javasource/ or javascriptsource/ — before the run
+// first writes, renames, moves or deletes it, and the folders a write is about
+// to create. Call it before the change, with the path the change touches (both
+// ends of a rename or move). Rollback then restores it like a unit file.
+//
+// The journal covered only the model, so a rolled-back exec left a code
+// action's source written, renamed or deleted while it reported the project
+// as it was (ako/mxcli#2829). Without an open journal it does nothing.
+func JournalFile(path string) error {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	return journalFile(path)
 }
 
 // journalFile records a unit file's state before the run first changes it.
