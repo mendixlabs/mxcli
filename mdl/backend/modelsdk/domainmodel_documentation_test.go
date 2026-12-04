@@ -96,6 +96,7 @@ func TestDomainModelDocumentationReadAndCarriedByWrites(t *testing.T) {
 			if err := b.Connect(proj); err != nil {
 				t.Fatalf("connect: %v", err)
 			}
+			t.Cleanup(func() { _ = b.Disconnect() })
 			dmID := seedDomainModelDocumentation(t, b)
 
 			tc.write(t, b, dmID)
