@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **`mxcli diff --format json`** (ako/mxcli#2757, upstream mendixlabs/mxcli#2021) — prints the report as one JSON document (`refused`, `preflight`, `execError`, `failures`, `units`, `documents`, `files`, `summary`) for a tool that has to decide on the result without parsing the diff. A script exec would refuse reports `refused` and `summary.writesNothing: true`.
+- **`mxcli diff --format json`** (ako/mxcli#2757, upstream mendixlabs/mxcli#2021) — prints the report as one JSON document (`refused`, `preflight`, `execError`, `failures`, `units`, `documents`, `files`, `summary`) for a tool that has to decide on the result without parsing the diff. A refused script — one exec's pre-flight would refuse, or one with a statement diff cannot run on its copy (a `connect` elsewhere, SQL, `import`) — reports `refused` and `summary.writesNothing: true` and exits 1. The global `--json` is the same as `--format json`.
 
 ### Changed
 

@@ -65,9 +65,13 @@ tool that has to decide on the result without parsing the diff:
 mxcli diff -p app.mpr changes.mdl --format json
 ```
 
+The global `--json` is the same as `--format json`. A refused script still
+prints a report, with `refused` set and `summary.writesNothing` true, and exits
+with status 1.
+
 | Field | Meaning |
 |---|---|
-| `refused` | Why exec's pre-flight or a statement would refuse the script; `""` when it runs |
+| `refused` | Why the script is refused: exec's pre-flight would refuse it, or a statement acts outside the scratch copy diff runs it on (a `connect` to another project, SQL, `import`); `""` when it runs |
 | `preflight` | What exec's pre-flight printed (warnings and errors), when there is any |
 | `execError` | The error exec would stop on; `""` when it would not |
 | `failures` | The statement failures a `--continue-on-error` run reports |
@@ -75,6 +79,7 @@ mxcli diff -p app.mpr changes.mdl --format json
 | `documents` | The units as MDL, one entry per document (per entity and association for a domain model): `objectType`, `objectName`, `kind` (`added`, `modified` or `removed`), `writes`, `current`, `proposed` |
 | `files` | The files next to the model exec would write or delete: `path`, `kind` |
 | `summary` | `added`, `modified`, `removed`, `units`, `files` and `writesNothing` |
+
 ### What diff no longer reports
 
 Because the verdict is exec's own, a script exec has already applied diffs as

@@ -248,6 +248,15 @@ func newExecutor(w io.Writer, opts Options) *executor.Executor {
 // and the others would change a database. A connect to the project itself is
 // followed on the copy; anything else is refused, and Run reports it as an
 // error rather than as a verdict of exec's.
+// OutsideError is the refusal of a statement that would act outside the
+// scratch copy — a CONNECT to another project, SQL, an IMPORT. diff cannot run
+// such a statement for real, so it reports no changes; the caller tells this
+// refusal apart from a failure to run diff at all, so `--format json` can still
+// print a report that says the script was refused (ako/mxcli#2757).
+type OutsideError struct{ msg string }
+
+func (e *OutsideError) Error() string { return e.msg }
+
 type outsideGuard struct {
 	project, copyMpr string
 	refused          error
@@ -263,11 +272,11 @@ func (g *outsideGuard) check(stmt ast.Statement) (ast.Statement, error) {
 		case sameFile(s.Path, g.project):
 			return &ast.ConnectStmt{Path: g.copyMpr}, nil
 		}
-		err = fmt.Errorf("the script connects to %s, outside the scratch copy of %s that diff runs it on; diff cannot show what exec would write there", s.Path, g.project)
+		err = &OutsideError{fmt.Sprintf("the script connects to %s, outside the scratch copy of %s that diff runs it on; diff cannot show what exec would write there", s.Path, g.project)}
 	case *ast.SQLQueryStmt:
-		err = fmt.Errorf("the script runs a SQL query on %q, a database outside the scratch copy diff runs it on; diff does not run it for real", s.Alias)
+		err = &OutsideError{fmt.Sprintf("the script runs a SQL query on %q, a database outside the scratch copy diff runs it on; diff does not run it for real", s.Alias)}
 	case *ast.ImportStmt:
-		err = fmt.Errorf("the script imports into %s's database, outside the scratch copy diff runs it on; diff does not run it for real", s.TargetEntity)
+		err = &OutsideError{fmt.Sprintf("the script imports into %s's database, outside the scratch copy diff runs it on; diff does not run it for real", s.TargetEntity)}
 	default:
 		return stmt, nil
 	}
