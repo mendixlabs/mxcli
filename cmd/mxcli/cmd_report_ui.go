@@ -58,6 +58,12 @@ window's width: palette, type scale, typefaces, spacing, alignment, line
 length, line height and density, each part with what it measured and what to
 change. It is information, never a verdict. --score=false skips it.
 
+Each page is also read, in light mode, for the WCAG criteria a tool decides
+without interacting: buttons, links, form controls and images with no
+accessible name (1.1.1, 4.1.2, 3.3.2), no <html lang> (3.1.1), links in running
+text told apart by colour only (1.4.1), and the headings (1.3.1, warnings).
+--wcag=false skips it.
+
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
 Annotation keys, with status accepted, fixed or open and a note (the page
@@ -68,6 +74,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
+  wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
+                                 lang, link, h1 or heading-skip
   score:<part>:<page>            take a part out of a page's score; part is
                                  palette, type, typefaces, spacing, alignment,
                                  line-length, line-height or density`,
@@ -81,6 +89,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
 		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
+		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -117,6 +126,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 	}
 	score, _ := cmd.Flags().GetBool("score")
+	wcag, _ := cmd.Flags().GetBool("wcag")
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -163,7 +173,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -210,6 +220,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		p.Layout = uiLayout(s.Layout)
 	}
 	p.Score = uiScore(s.Score)
+	p.Wcag = uiWcag(s.Wcag)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
@@ -337,6 +348,19 @@ func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
 
 // uiScore reads the score walk's measures; nil when the walk was not run. A
 // result the report cannot read is the walk failing, and says so.
+// uiWcag is the WCAG walk's findings as the report keeps them; nil when the
+// walk was not run.
+func uiWcag(raw json.RawMessage) *projectreport.UIWcag {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var w projectreport.UIWcag
+	if err := json.Unmarshal(raw, &w); err != nil {
+		return &projectreport.UIWcag{Error: "unreadable findings: " + err.Error()}
+	}
+	return &w
+}
+
 func uiScore(raw json.RawMessage) *projectreport.UIScoreMeasures {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil

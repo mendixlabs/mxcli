@@ -32,6 +32,12 @@ var layoutWalkJS string
 //go:embed uiprobe/score.js
 var scoreWalkJS string
 
+// wcagWalkJS is the WCAG walk: accessible names, page language, links told
+// apart by colour only, and heading structure, read from the loaded page.
+//
+//go:embed uiprobe/wcag.js
+var wcagWalkJS string
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +
