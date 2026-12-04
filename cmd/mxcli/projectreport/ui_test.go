@@ -59,16 +59,16 @@ func uiEnvelope(t *testing.T, d UIData) *Envelope {
 }
 
 func TestRenderUI_CountsOpenFailuresAndListsWhatWasNotChecked(t *testing.T) {
-	d := UIData{BaseURL: "http://localhost:8080", Mode: "light", Pages: []UIPage{
-		{Name: "Shop.Home", Home: true, URL: "/", Status: UIPageChecked, Checked: 20, Passed: 17, Failed: 3,
+	d := UIData{BaseURL: "http://localhost:8080", Modes: []string{"light"}, Pages: []UIPage{
+		{Name: "Shop.Home", Home: true, URL: "/", Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 20, Passed: 17, Failed: 3,
 			Failures: []UIContrast{
 				{UIContrastText: UIContrastText{Widget: "dtHint", Tag: "span", Text: "Prices exclude tax"}, Ratio: 3.27, Need: 4.5, FG: "#6e6e6e", Ground: "#1a1a1a"},
 				{UIContrastText: UIContrastText{Widget: "brandLabel", Tag: "span", Text: "Brand"}, Ratio: 4.1, Need: 4.5, FG: "#ff6600", Ground: "#ffffff"},
 				{UIContrastText: UIContrastText{Widget: "ovenIcon", Tag: "span", Text: "local_fire_department"}, Ratio: 2.41, Need: 3, Icon: true, FG: "#6e6e6e", Ground: "#353535"},
-			}},
+			}}},
 		// The probe lists at most 200 failures; the rest are counted.
-		{Name: "Shop.Menu", URL: "/p/menu", Status: UIPageChecked, Checked: 300, Failed: 205, Failures: nil, UndecidedCount: 1,
-			Undecided: []UIContrastText{{Widget: "ctnHero", Tag: "h1", Text: "Fresh today", Why: []string{"background image"}}}},
+		{Name: "Shop.Menu", URL: "/p/menu", Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 300, Failed: 205, Failures: nil, UndecidedCount: 1,
+			Undecided: []UIContrastText{{Widget: "ctnHero", Tag: "h1", Text: "Fresh today", Why: []string{"background image"}}}}},
 		{Name: "Shop.Order_Edit", Status: UIPageNotChecked, Reason: "needs a page parameter, so it cannot be opened on its own"},
 		{Name: "Shop.Broken", URL: "/p/broken", Status: UIPageFailed, Reason: "1 console error(s)"},
 	}}
@@ -127,5 +127,100 @@ func TestRenderUI_CountsOpenFailuresAndListsWhatWasNotChecked(t *testing.T) {
 	}
 	if strings.Contains(out, "Annotations that matched nothing") {
 		t.Errorf("the accepted key matched a failure, so it is not stale")
+	}
+}
+
+// renderUIMarkdown renders d as markdown, with ann.
+func renderUIMarkdown(t *testing.T, d UIData, ann *Annotations) (Doc, string) {
+	t.Helper()
+	doc, err := RenderUI(uiEnvelope(t, d), ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var md bytes.Buffer
+	if err := Render(&md, "markdown", doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc, md.String()
+}
+
+func TestRenderUI_DarkMode(t *testing.T) {
+	lit := UIContrastText{Widget: "lblHint", Tag: "span", Text: "Prices exclude tax"}
+	d := UIData{Modes: []string{"light", "dark"}, Pages: []UIPage{
+		{Name: "Shop.Home", Home: true, URL: "/", Status: UIPageChecked,
+			UIModeResult: UIModeResult{Checked: 10, Passed: 10},
+			Dark: &UIModeResult{Checked: 10, Passed: 8, Failed: 2, Changed: 9,
+				Failures: []UIContrast{
+					{UIContrastText: lit, Ratio: 1.6, Need: 4.5, FG: "#333333", Ground: "#121212"},
+					{UIContrastText: UIContrastText{Widget: "cardTitle", Tag: "h3", Text: "Margherita"}, Ratio: 1.2, Need: 3, Large: true, FG: "#e8e8e8", Ground: "#ffffff"},
+				},
+				HardCodedCount: 2,
+				HardCoded: []UIHardCoded{
+					{UIContrastText: lit, Stayed: "text", LightFG: "#333333", LightGround: "#f4f6f8", DarkFG: "#333333", DarkGround: "#121212", Ratio: 1.6, Need: 4.5},
+					{UIContrastText: UIContrastText{Widget: "cardTitle", Tag: "h3", Text: "Margherita"}, Stayed: "background", LightFG: "#14181f", LightGround: "#ffffff", DarkFG: "#e8e8e8", DarkGround: "#ffffff", Ratio: 1.2, Need: 3},
+				}}},
+	}}
+	// The dark failure is accepted under its own key; the light key for the
+	// same widget does not reach it.
+	ann := &Annotations{Items: map[string]Note{"contrast-dark:Shop.Home:cardTitle": {Status: "accepted", Note: "fixed in the next theme"}}}
+	doc, out := renderUIMarkdown(t, d, ann)
+	stat := map[string]Stat{}
+	for _, s := range doc.Stats {
+		stat[s.Label] = s
+	}
+	if s := stat["below AA, open"]; s.Value != "1" || !strings.Contains(s.Note, "0 in light mode, 2 in dark") {
+		t.Errorf("below AA: %+v", s)
+	}
+	if s := stat["not following dark mode, open"]; s.Value != "2" || !strings.Contains(s.Note, "of 2") {
+		t.Errorf("not following dark mode: %+v", s)
+	}
+	if !strings.Contains(doc.Lede, "light and dark mode") {
+		t.Errorf("lede: %q", doc.Lede)
+	}
+	for _, want := range []string{
+		"contrast-dark:Shop.Home:lblHint", "darkmode:Shop.Home:lblHint", "darkmode:Shop.Home:cardTitle",
+		"text colour `#333333`", "background `#ffffff`",
+		"`#333333` on `#f4f6f8`", "`#333333` on `#121212`",
+		"| Below AA, dark |",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+	if strings.Contains(out, "Annotations that matched nothing") {
+		t.Errorf("the dark key matched its failure, so it is not stale")
+	}
+}
+
+func TestRenderUI_ThemeWithoutDarkModeIsNotDarkModePasses(t *testing.T) {
+	fail := []UIContrast{{UIContrastText: UIContrastText{Widget: "lblHint", Text: "x"}, Ratio: 3, Need: 4.5, FG: "#888888", Ground: "#ffffff"}}
+	// The dark walk saw exactly what the light walk saw: nothing changed.
+	d := UIData{Modes: []string{"light", "dark"}, Pages: []UIPage{
+		{Name: "Shop.Home", Home: true, URL: "/", Status: UIPageChecked,
+			UIModeResult: UIModeResult{Checked: 5, Passed: 4, Failed: 1, Failures: fail},
+			Dark:         &UIModeResult{Checked: 5, Passed: 4, Failed: 1, Failures: fail, Changed: 0}},
+	}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	stat := map[string]Stat{}
+	for _, s := range doc.Stats {
+		stat[s.Label] = s
+	}
+	if s := stat["dark mode"]; s.Value != "none" {
+		t.Errorf("dark mode stat: %+v", s)
+	}
+	// Dark's walk repeats light's: its failure is not counted twice.
+	if s := stat["below AA, open"]; s.Value != "1" {
+		t.Errorf("below AA counts each failure once: %+v", s)
+	}
+	if !strings.Contains(doc.Lede, "the theme has no dark mode") {
+		t.Errorf("lede: %q", doc.Lede)
+	}
+	for _, want := range []string{"The theme has no dark mode", "nothing here means it passes"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+	if strings.Contains(out, "contrast-dark:") || strings.Contains(out, "Below AA, dark") {
+		t.Errorf("no dark results are shown for a theme without dark mode")
 	}
 }

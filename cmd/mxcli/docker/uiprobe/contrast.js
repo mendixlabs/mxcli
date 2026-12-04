@@ -147,6 +147,17 @@
   const maxFailures = opts.maxFailures || 200;
   const out = { checked: 0, passed: 0, failed: [], failedCount: 0, unchecked: [], uncheckedCount: 0,
     skipped: { hidden: 0, clipped: 0, inactive: 0, empty: 0 } };
+  // Colour modes. The light walk with opts.remember keeps each decided text
+  // run's colours on the page; the dark walk with opts.compare reads them back
+  // for the same element, so a colour that did not follow the mode is found
+  // even where its contrast happens to pass.
+  const remembered = opts.remember ? (window.__mxcliModes = new Map()) : null;
+  const before = opts.compare ? (window.__mxcliModes || new Map()) : null;
+  if (before) Object.assign(out, { changed: 0, hardCoded: [], hardCodedCount: 0 });
+  const fromHex = (h) => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16), a: 1 });
+  // A side "flips" when its two modes are at least 3:1 apart: a mode change,
+  // not a tint.
+  const flips = (a, b) => ratio(fromHex(a), fromHex(b)) >= 3;
   const seen = new Set();
   const widgetOf = (el) => {
     for (let e = el; e; e = e.parentElement) {
@@ -204,6 +215,27 @@
     const d = decide(layers, parse(cs.color), parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
     if (cs.textShadow && cs.textShadow !== 'none' && d.verdict !== 'unchecked') {
       d.verdict = 'unchecked'; d.why = ['text shadow'];
+    }
+    if (d.ground) {
+      const rec = { fg: cs.color, text: d.text, ground: d.ground };
+      if (remembered) remembered.set(el, rec);
+      const l = before && before.get(el);
+      if (l) {
+        if (l.fg !== rec.fg || l.ground !== rec.ground) out.changed++;
+        // The side that did not follow: the ground flipped under a text colour
+        // that stayed exactly the same, or the other way round.
+        let stayed = '';
+        if (flips(l.ground, rec.ground) && l.fg === rec.fg) stayed = 'text';
+        else if (flips(l.text, rec.text) && l.ground === rec.ground) stayed = 'background';
+        if (stayed) {
+          out.hardCodedCount++;
+          if (out.hardCoded.length < maxFailures) {
+            out.hardCoded.push(Object.assign(sample(el, txt), {
+              stayed, lightFg: l.text, lightGround: l.ground, darkFg: rec.text, darkGround: rec.ground, ratio: d.ratio, need: d.need,
+            }));
+          }
+        }
+      }
     }
     out.checked++;
     if (d.verdict === 'pass') { out.passed++; continue; }

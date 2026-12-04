@@ -15,7 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
-| `ui` | Is the text in the running app readable — which text falls below WCAG AA contrast? |
+| `ui` | Is the text in the running app readable, in light and dark mode — and which colours do not follow dark mode? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -303,14 +303,23 @@ mxcli report ui -p app.mpr -o ui.html
 mxcli report ui -p app.mpr --role User --pages /,/p/menu -o ui.md
 ```
 
+Each page is then switched to dark mode where it stands (`prefers-color-scheme:
+dark` and `theme-dark` on `<html>`) and measured again, so both modes see the same
+data. A text run whose background changes while its text colour stays put, or the
+other way round, is listed as **not following dark mode** — a literal colour where a
+theme token belongs — even where its contrast still passes. A theme with no dark mode
+is reported as having none, never as passing; `--mode light` measures light only.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. Light mode only
-for now; the palette and layout checks of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. The palette
+and layout checks of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md)
-follow. Accept a failure with `contrast:<page>:<widget>`, status `accepted`, and why.
+follow. Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
+(light), `contrast-dark:<page>:<widget>` (dark) or `darkmode:<page>:<widget>` (does
+not follow dark mode).
 
 ## readiness
 

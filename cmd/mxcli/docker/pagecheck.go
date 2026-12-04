@@ -85,6 +85,9 @@ type PageSignals struct {
 	// Contrast is the contrast walk's result, when ProbeOptions.Contrast asked
 	// for it (`mxcli report ui`).
 	Contrast *ContrastResult `json:"contrast,omitempty"`
+	// ContrastDark is the same walk with the page switched to dark mode, when
+	// ProbeOptions.Dark asked for it.
+	ContrastDark *ContrastResult `json:"contrastDark,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -215,11 +218,26 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         out.counts.push(await p.locator(sel).count().catch(() => -1));
       }
       if (req.contrast) {
-        out.contrast = await p.evaluate(contrastWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        // remember: the dark walk compares each text run with itself here.
+        out.contrast = await p.evaluate(contrastWalk, { remember: !!req.dark }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
       }
       if (target.screenshot) {
         await p.screenshot({ path: target.screenshot, fullPage: true });
         out.screenshot = target.screenshot;
+      }
+      if (req.contrast && req.dark) {
+        // Dark mode on the loaded page: the same data in both modes, and no
+        // new runtime session. Transitions are switched off first, or a theme
+        // that fades its colours is measured half-way.
+        await p.evaluate(() => {
+          const s = document.createElement('style');
+          s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
+          document.head.appendChild(s);
+          document.documentElement.classList.add('theme-dark');
+        });
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
       }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
@@ -261,6 +279,11 @@ type ProbeOptions struct {
 	// ColorScheme is emulated before each page loads: "light", "dark", or
 	// empty for the browser's default (light).
 	ColorScheme string
+	// Dark, with Contrast, also measures each page in dark mode: after the
+	// light walk the loaded page is switched (prefers-color-scheme: dark and
+	// theme-dark on <html>, the two ways an mxcli theme turns dark) and walked
+	// again, so both modes see the same data and no new session is opened.
+	Dark        bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -283,6 +306,7 @@ type probeRequest struct {
 	ExecutablePath string       `json:"executablePath,omitempty"`
 	Contrast       bool         `json:"contrast,omitempty"`
 	ColorScheme    string       `json:"colorScheme,omitempty"`
+	Dark           bool         `json:"dark,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -320,7 +344,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
-		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme,
+		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")
