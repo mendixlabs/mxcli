@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -61,6 +63,11 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 
 	dir := filepath.Dir(mprPath)
 	mprBase := filepath.Base(mprPath)
+	// The files next to the model are listed first and hashed by a pool of
+	// workers: they are the project's heavy files (packages, libraries, widgets),
+	// and hashing them one after another was a good part of the snapshot's time.
+	type hashJob struct{ path, rel string }
+	var toHash []hashJob
 	err = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -84,24 +91,66 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		f, err := os.Open(p)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		h := sha256.New()
-		if _, err := io.Copy(h, f); err != nil {
-			return err
-		}
-		var sum [sha256.Size]byte
-		copy(sum[:], h.Sum(nil))
-		s.files[filepath.ToSlash(rel)] = sum
+		toHash = append(toHash, hashJob{path: p, rel: filepath.ToSlash(rel)})
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("scan %s: %w", dir, err)
 	}
+
+	workers := runtime.NumCPU() * 2
+	if workers < 2 {
+		workers = 2
+	}
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		hashErr  error
+		jobsChan = make(chan hashJob, 128)
+	)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobsChan {
+				sum, err := hashFile(j.path)
+				mu.Lock()
+				if err != nil {
+					if hashErr == nil {
+						hashErr = err
+					}
+				} else {
+					s.files[j.rel] = sum
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, j := range toHash {
+		jobsChan <- j
+	}
+	close(jobsChan)
+	wg.Wait()
+	if hashErr != nil {
+		return nil, fmt.Errorf("scan %s: %w", dir, hashErr)
+	}
 	return s, nil
+}
+
+// hashFile is the SHA-256 of one file's contents.
+func hashFile(path string) ([sha256.Size]byte, error) {
+	var sum [sha256.Size]byte
+	f, err := os.Open(path)
+	if err != nil {
+		return sum, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return sum, err
+	}
+	copy(sum[:], h.Sum(nil))
+	return sum, nil
 }
 
 // isWidgetDocs reports whether rel is the folder of generated widget docs
