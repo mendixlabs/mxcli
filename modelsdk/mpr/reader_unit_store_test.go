@@ -231,3 +231,30 @@ func bumpMtime(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+// A flush compresses what a pass read, in parallel; every copy must come back
+// byte for byte under its own ID.
+func TestUnitStore_LargeFlushRoundTripsEveryUnit(t *testing.T) {
+	const n = 300
+	p, ids := storeProject(t, n)
+	warm(t, p, ids)
+
+	second := p.reader()
+	t.Cleanup(func() { _ = second.Close() })
+	got := readEvery(t, second, ids)
+	if reads := second.UnitFileReads(); reads != 0 {
+		t.Errorf("a second pass read %d unit files, want 0", reads)
+	}
+	if hits := second.UnitStoreHits(); hits < int64(len(ids)) {
+		t.Errorf("the store served %d reads, want >= %d", hits, len(ids))
+	}
+	for _, id := range ids {
+		want, err := os.ReadFile(p.unitPath(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got[id], want) {
+			t.Fatalf("unit %s: the store served bytes that differ from its file", id)
+		}
+	}
+}

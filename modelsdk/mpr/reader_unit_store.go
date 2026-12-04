@@ -232,6 +232,16 @@ func (s *unitStore) flush() {
 		}
 		s.enc = enc
 	}
+	// Compressing is most of a flush after a cold pass; EncodeAll is safe to
+	// call from several goroutines, and nothing is written until it is done.
+	ids := make([]string, 0, len(s.pending))
+	for id := range s.pending {
+		ids = append(ids, id)
+	}
+	packed := make([][]byte, len(ids))
+	forEachParallel(len(ids), func(i int) {
+		packed[i] = s.enc.EncodeAll(s.pending[ids[i]].data, nil)
+	})
 	tx, err := s.db.Begin()
 	if err != nil {
 		return
@@ -241,8 +251,9 @@ func (s *unitStore) flush() {
 		tx.Rollback()
 		return
 	}
-	for id, p := range s.pending {
-		if _, err := put.Exec(id, p.meta.size, p.meta.mtime, p.meta.hash, s.enc.EncodeAll(p.data, nil)); err != nil {
+	for i, id := range ids {
+		p := s.pending[id]
+		if _, err := put.Exec(id, p.meta.size, p.meta.mtime, p.meta.hash, packed[i]); err != nil {
 			put.Close()
 			tx.Rollback()
 			return
