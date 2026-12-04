@@ -170,6 +170,7 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	// condition, an action argument of the wrong type (validate_page_gaps.go).
 	v.checkDataSourceShape(w)
 	v.checkBooleanConditions(w, enclosing)
+	v.checkEnumStringConditions(w, enclosing)
 	v.checkActionArgTypes(w, enclosing, inner)
 	v.checkSnippetCallParams(w, enclosing)
 	v.checkQualifiedAttributePaths(w, enclosing)
