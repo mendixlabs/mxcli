@@ -168,10 +168,13 @@ func (b *Backend) WriteJavaScriptSourceFile(moduleName, actionName string, jsCod
 		return fmt.Errorf("WriteJavaScriptSourceFile: no project path")
 	}
 	dir := b.jsActionSourceDir(moduleName)
+	path := filepath.Join(dir, actionName+".js")
+	if err := journalSourceFiles(path); err != nil {
+		return fmt.Errorf("WriteJavaScriptSourceFile: %w", err)
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("WriteJavaScriptSourceFile: create dir: %w", err)
 	}
-	path := filepath.Join(dir, actionName+".js")
 	// Regenerate the way Studio Pro does: the existing file's import list and
 	// EXTRA CODE section are retained, since MDL cannot express either.
 	// Keeping only the user code deleted hand-restored helpers the user code
@@ -209,6 +212,9 @@ func (b *Backend) DeleteJavaScriptSourceFile(moduleName, actionName string) erro
 		return fmt.Errorf("DeleteJavaScriptSourceFile: no project path")
 	}
 	filePath := filepath.Join(b.jsActionSourceDir(moduleName), actionName+".js")
+	if err := journalSourceFiles(filePath); err != nil {
+		return fmt.Errorf("DeleteJavaScriptSourceFile: %w", err)
+	}
 	switch err := os.Remove(filePath); {
 	case err == nil:
 		b.noteSourceFile(filePath, "", true, javaScriptActionBody)
@@ -238,6 +244,9 @@ func (b *Backend) RenameJavaScriptSourceFile(moduleName, oldName, newName string
 	}
 	dir := b.jsActionSourceDir(moduleName)
 	oldPath, newPath := filepath.Join(dir, oldName+".js"), filepath.Join(dir, newName+".js")
+	if err := journalSourceFiles(oldPath, newPath); err != nil {
+		return fmt.Errorf("RenameJavaScriptSourceFile: %w", err)
+	}
 	switch err := os.Rename(oldPath, newPath); {
 	case err == nil:
 		b.noteSourceFile(newPath, oldPath, false, javaScriptActionBody)
