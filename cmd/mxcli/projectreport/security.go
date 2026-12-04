@@ -15,9 +15,12 @@ import (
 // out of sdk/security so the report's JSON does not change shape when that
 // type does.
 type SecuritySettings struct {
-	Known             bool       `json:"known"`
-	Level             string     `json:"level"` // CheckNothing | CheckFormsAndMicroflows | CheckEverything
-	StrictMode        bool       `json:"strictMode"`
+	Known      bool   `json:"known"`
+	Level      string `json:"level"` // CheckNothing | CheckFormsAndMicroflows | CheckEverything
+	StrictMode bool   `json:"strictMode"`
+	// ClassicClient: the app uses the classic web client, where strict mode
+	// cannot be enabled — it exists with the React client only.
+	ClassicClient     bool       `json:"classicClient,omitempty"`
 	DemoUsersEnabled  bool       `json:"demoUsersEnabled"`
 	DemoUsers         []DemoUser `json:"demoUsers,omitempty"`
 	GuestAccess       bool       `json:"guestAccess"`
@@ -665,7 +668,8 @@ func settingsFindings(d *SecurityData) {
 			Detail: "Anonymous users get role `" + s.GuestRole + "`. Everything that role may read and call is public.",
 			Fix:    "Check the anonymous role's grid column and callable flows below."})
 	}
-	if s.Level == "CheckEverything" && !s.StrictMode {
+	// Strict mode exists with the React client only (ako/mxcli#2806).
+	if s.Level == "CheckEverything" && !s.StrictMode && !s.ClassicClient {
 		d.Findings = append(d.Findings, Finding{ID: "setting:strict-mode-off", Severity: "low", Title: "Strict mode is off",
 			Detail: "Without strict mode the client API (`mx.data.get` and friends) may retrieve any object the role can read, not only what pages show.",
 			Fix:    "Turn strict mode on unless a widget or JavaScript action needs the client API."})
@@ -1048,6 +1052,8 @@ func settingsBlocks(d SecurityData) []Block {
 			add("Strict mode", onOff(s.StrictMode), "applies at Production level only", "")
 		case s.StrictMode:
 			add("Strict mode", "on", "the client API retrieves only what pages show", "ok")
+		case s.ClassicClient:
+			add("Strict mode", "off", "not available with the classic web client", "")
 		default:
 			add("Strict mode", "off", "the client API may retrieve anything the role reads", "warn")
 		}
