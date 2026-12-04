@@ -81,7 +81,7 @@ func runScriptCapturing(t *testing.T, mprPath, script string) string {
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	if err := runScriptAtomically(exec, prog); err != nil {
+	if err := runScriptAtomically(exec, prog, ""); err != nil {
 		t.Fatalf("exec: %v", err)
 	}
 	return out.String()

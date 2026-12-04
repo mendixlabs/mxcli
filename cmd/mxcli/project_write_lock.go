@@ -5,7 +5,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	mmpr "github.com/mendixlabs/mxcli/modelsdk/mpr"
 	"io"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -61,6 +63,20 @@ func programWritesModel(prog *ast.Program) bool {
 func acquireProjectWriteLock(projectPath, purpose string, errOut io.Writer) (release func(), exitCode int) {
 	release, err := projectlock.Acquire(projectPath, projectlock.Options{Purpose: purpose})
 	if err == nil {
+		// A run that died with its write journal open left the project
+		// half-written; put it back before anything reads or writes it
+		// (ako/mxcli#2845). One that cannot be put back stops the run.
+		runs, rerr := mmpr.RecoverJournals(filepath.Dir(projectPath))
+		for _, r := range runs {
+			fmt.Fprintf(errOut, "Rolled back an interrupted run (process %d, started %s): the project is as it was before it.\n",
+				r.PID, r.Started.Format("2006-01-02 15:04:05"))
+		}
+		if rerr != nil {
+			release()
+			fmt.Fprintf(errOut, "Error: %v\nAn earlier run was interrupted and could not be rolled back, so nothing was written. "+
+				"Restore the project from version control; the journal is kept under .mxcli/journal.\n", rerr)
+			return nil, 1
+		}
 		return release, 0
 	}
 	var busy *projectlock.BusyError
