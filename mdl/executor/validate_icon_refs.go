@@ -118,6 +118,7 @@ func validateIconRefs(ctx *ExecContext, prog *ast.Program) []error {
 	if idx == nil {
 		return nil
 	}
+	idx.addScriptImages(prog)
 
 	registry := ctx.GetWidgetRegistry()
 	var errs []error
@@ -137,6 +138,36 @@ func validateIconRefs(ctx *ExecContext, prog *ast.Program) []error {
 		}
 	}
 	return errs
+}
+
+// addScriptImages lays the image collections the script creates over the
+// stored ones, so `Icon: image 'M.Imgs.B'` resolves when an earlier statement
+// of the same script adds B (ako/mxcli#2789). The image-widget pass already did
+// this through scriptContext (mendixlabs/mxcli#1419); this pass read the
+// project only and refused a script that builds. Images are added, never
+// removed: what a `create or modify` drops is not worked out here, and a
+// missed CE1613 is cheaper than a refused script that builds.
+func (idx *iconIndex) addScriptImages(prog *ast.Program) {
+	if prog == nil {
+		return
+	}
+	for _, stmt := range prog.Statements {
+		s, ok := stmt.(*ast.CreateImageCollectionStmt)
+		if !ok || s.Name.Module == "" {
+			continue
+		}
+		qn := s.Name.String()
+		names, known := idx.images[qn]
+		if !known {
+			names = map[string]bool{}
+			idx.images[qn] = names
+			idx.imageOrder = append(idx.imageOrder, qn)
+			sort.Strings(idx.imageOrder)
+		}
+		for _, img := range s.Images {
+			names[img.Name] = true
+		}
+	}
 }
 
 // iconRef is one icon reference and where it was written, for the message.
