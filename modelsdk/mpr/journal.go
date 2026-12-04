@@ -3,6 +3,7 @@
 package mpr
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"time"
+
+	"github.com/mendixlabs/mxcli/internal/procalive"
 )
 
 // Journal makes a run of writes all-or-nothing: what every Writer in the process
@@ -55,6 +59,12 @@ type Journal struct {
 	dirs    []string              // directories the run created, innermost last
 	n       int
 	tainted error // a copy that failed; Rollback cannot be trusted past it
+
+	// durable is set for a journal kept in the project (BeginJournalIn): its
+	// manifest lists every before-image, so a run that dies before Commit or
+	// Rollback is rolled back by the next one (RecoverJournals).
+	durable bool
+	started time.Time
 }
 
 type dbBackup struct {
@@ -81,6 +91,164 @@ func BeginJournal() (*Journal, error) {
 	}
 	activeJournal = &Journal{dir: dir, dbs: map[string][]dbBackup{}, files: map[string]string{}}
 	return activeJournal, nil
+}
+
+// BeginJournalIn opens a journal like BeginJournal, kept in the project at
+// projectDir (.mxcli/journal/<run>/) instead of a temporary folder, with a
+// manifest of its before-images written before each change it protects.
+//
+// A run killed between its first write and Commit or Rollback — a crash, a
+// kill -9, a closed terminal — used to leave the project half-written, and its
+// before-images in a temporary folder nothing looked at again. The next run
+// that takes the project's write lock now finds the journal and rolls it back
+// first (RecoverJournals), so a run is all or nothing even when it never ends
+// (ako/mxcli#2845).
+func BeginJournalIn(projectDir string) (*Journal, error) {
+	journalMu.Lock()
+	defer journalMu.Unlock()
+	if activeJournal != nil {
+		return nil, errors.New("a write journal is already open")
+	}
+	root := filepath.Join(projectDir, ".mxcli", "journal")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, fmt.Errorf("open write journal: %w", err)
+	}
+	dir, err := os.MkdirTemp(root, "run-")
+	if err != nil {
+		return nil, fmt.Errorf("open write journal: %w", err)
+	}
+	j := &Journal{dir: dir, dbs: map[string][]dbBackup{}, files: map[string]string{}, durable: true, started: time.Now()}
+	if err := j.saveManifest(); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("open write journal: %w", err)
+	}
+	activeJournal = j
+	return j, nil
+}
+
+// journalManifest is what a durable journal records on disk: whose run it is,
+// and every before-image Rollback would put back.
+type journalManifest struct {
+	Version int                         `json:"version"`
+	PID     int                         `json:"pid"`
+	Host    string                      `json:"host"`
+	Started time.Time                   `json:"started"`
+	Files   map[string]string           `json:"files"` // file -> its copy, "" when it did not exist
+	Dirs    []string                    `json:"dirs"`  // directories the run created, innermost last
+	DBs     map[string][]manifestBackup `json:"dbs"`   // .mpr -> its database files
+}
+
+type manifestBackup struct {
+	Path string `json:"path"`
+	Copy string `json:"copy"`
+}
+
+const journalManifestName = "manifest.json"
+
+// saveManifest writes the manifest atomically — a temporary file synced and
+// renamed over the old one — so a crash leaves the previous complete manifest
+// or the new one, never half of one. The caller holds j.mu, or owns j alone.
+func (j *Journal) saveManifest() error {
+	host, _ := os.Hostname()
+	m := journalManifest{Version: 1, PID: os.Getpid(), Host: host, Started: j.started,
+		Files: j.files, Dirs: j.dirs, DBs: map[string][]manifestBackup{}}
+	for p, bs := range j.dbs {
+		for _, b := range bs {
+			m.DBs[p] = append(m.DBs[p], manifestBackup{Path: b.path, Copy: b.copy})
+		}
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(j.dir, journalManifestName+".tmp")
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(j.dir, journalManifestName))
+}
+
+// RecoveredRun is a run that died with its journal open and was rolled back.
+type RecoveredRun struct {
+	PID     int
+	Started time.Time
+}
+
+// RecoverJournals rolls back every durable journal under projectDir whose run
+// is gone, and removes it. Call it with the project's write lock held and the
+// project not yet opened: the .mpr may be replaced. A journal still owned by a
+// live process on this host is left alone, as is the one this process has
+// open. A journal that cannot be rolled back is kept and reported, so the
+// caller can refuse to write over a half-written project.
+func RecoverJournals(projectDir string) ([]RecoveredRun, error) {
+	root := filepath.Join(projectDir, ".mxcli", "journal")
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read write journals: %w", err)
+	}
+	host, _ := os.Hostname()
+	var open string
+	if j := currentJournal(); j != nil {
+		open = j.dir
+	}
+	var recovered []RecoveredRun
+	var errs []error
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, e.Name())
+		if dir == open {
+			continue
+		}
+		data, rerr := os.ReadFile(filepath.Join(dir, journalManifestName))
+		if errors.Is(rerr, os.ErrNotExist) {
+			// The manifest is written before the first change, so a journal
+			// without one changed nothing.
+			_ = os.RemoveAll(dir)
+			continue
+		}
+		if rerr != nil {
+			errs = append(errs, fmt.Errorf("read write journal %s: %w", dir, rerr))
+			continue
+		}
+		var m journalManifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			errs = append(errs, fmt.Errorf("read write journal %s: %w", dir, err))
+			continue
+		}
+		if m.Host == host && m.PID != os.Getpid() && procalive.Alive(m.PID) {
+			continue
+		}
+		dbs := map[string][]dbBackup{}
+		for p, bs := range m.DBs {
+			for _, b := range bs {
+				dbs[p] = append(dbs[p], dbBackup{path: b.Path, copy: b.Copy})
+			}
+		}
+		if rerrs := restoreAll(m.Files, m.Dirs, dbs); len(rerrs) > 0 {
+			errs = append(errs, fmt.Errorf("roll back the interrupted run in %s: %w", dir, errors.Join(rerrs...)))
+			continue
+		}
+		_ = os.RemoveAll(dir)
+		recovered = append(recovered, RecoveredRun{PID: m.PID, Started: m.Started})
+	}
+	return recovered, errors.Join(errs...)
 }
 
 func currentJournal() *Journal {
@@ -118,15 +286,23 @@ func (j *Journal) Rollback() error {
 	if j.tainted != nil {
 		errs = append(errs, fmt.Errorf("write journal incomplete: %w", j.tainted))
 	}
-	for path, copy := range j.files {
+	errs = append(errs, restoreAll(j.files, j.dirs, j.dbs)...)
+	return errors.Join(errs...)
+}
+
+// restoreAll puts back what a journal recorded: the files, then removes the
+// directories the run created (only empty ones), then the databases.
+func restoreAll(files map[string]string, dirs []string, dbs map[string][]dbBackup) []error {
+	var errs []error
+	for path, copy := range files {
 		if err := restoreFile(path, copy); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	for i := len(j.dirs) - 1; i >= 0; i-- {
-		_ = os.Remove(j.dirs[i]) // only succeeds when empty, as deleteUnit does
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i]) // only succeeds when empty, as deleteUnit does
 	}
-	for _, backups := range j.dbs {
+	for _, backups := range dbs {
 		for _, b := range backups {
 			if err := restoreFile(b.path, b.copy); err != nil {
 				errs = append(errs, err)
@@ -134,9 +310,11 @@ func (j *Journal) Rollback() error {
 		}
 		// The shared-memory index describes the WAL just replaced; SQLite
 		// rebuilds it on the next open.
-		_ = os.Remove(backups[0].path + "-shm")
+		if len(backups) > 0 {
+			_ = os.Remove(backups[0].path + "-shm")
+		}
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // journalDB snapshots a project's database before its first write in the run.
@@ -164,7 +342,7 @@ func journalDB(mprPath string) error {
 		backups = append(backups, dbBackup{path: p, copy: c})
 	}
 	j.dbs[abs] = backups
-	return nil
+	return j.recorded()
 }
 
 // JournalFile records the state of a file beside the model — a code action's
@@ -209,6 +387,21 @@ func journalFile(path string) error {
 	}
 	j.files[path] = c
 	j.dirs = append(j.dirs, missing...)
+	return j.recorded()
+}
+
+// recorded saves the manifest of a durable journal after a new before-image
+// is in it, before the caller changes the file it protects. A manifest that
+// cannot be saved taints the journal and refuses the write: going on would
+// change a file a crash could not put back. The caller holds j.mu.
+func (j *Journal) recorded() error {
+	if !j.durable {
+		return nil
+	}
+	if err := j.saveManifest(); err != nil {
+		j.tainted = err
+		return fmt.Errorf("write journal: %w", err)
+	}
 	return nil
 }
 
@@ -267,6 +460,12 @@ func copyTo(dst string, src io.Reader) error {
 		return err
 	}
 	if _, err := io.Copy(f, src); err != nil {
+		f.Close()
+		return err
+	}
+	// On disk before the change it protects, so a crash cannot leave a
+	// manifest pointing at a copy the OS had not written yet.
+	if err := f.Sync(); err != nil {
 		f.Close()
 		return err
 	}

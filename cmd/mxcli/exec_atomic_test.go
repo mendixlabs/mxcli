@@ -105,7 +105,7 @@ func runScriptOn(t *testing.T, mprPath, script string) error {
 	if len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	return runScriptAtomically(exec, prog)
+	return runScriptAtomically(exec, prog, "")
 }
 
 func copyFixtureTree(t *testing.T, src string) string {
