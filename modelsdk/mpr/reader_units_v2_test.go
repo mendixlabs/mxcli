@@ -24,6 +24,7 @@ import (
 type v2Project struct {
 	root, mprPath, contentsDir string
 	db                         *sql.DB
+	readers                    []*Reader
 }
 
 func newV2Project(t *testing.T) *v2Project {
@@ -35,6 +36,13 @@ func newV2Project(t *testing.T) *v2Project {
 		t.Fatalf("open sqlite: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// Registered after the db's, so it runs first, and before TempDir's: a reader
+	// holds the unit store's file open until it is closed.
+	t.Cleanup(func() {
+		for _, r := range p.readers {
+			_ = r.Close()
+		}
+	})
 	if _, err := db.Exec(`
 		CREATE TABLE Unit (
 			UnitID BLOB PRIMARY KEY NOT NULL,
@@ -92,7 +100,9 @@ func (p *v2Project) rewrite(t *testing.T, id string, doc []byte) {
 // reader opens the project as a fresh process would: nothing carried over
 // from any earlier reader except what is on disk.
 func (p *v2Project) reader() *Reader {
-	return &Reader{path: p.mprPath, db: p.db, version: MPRVersionV2, contentsDir: p.contentsDir}
+	r := &Reader{path: p.mprPath, db: p.db, version: MPRVersionV2, contentsDir: p.contentsDir}
+	p.readers = append(p.readers, r)
+	return r
 }
 
 func typedDoc(t *testing.T, typ, name string) []byte {

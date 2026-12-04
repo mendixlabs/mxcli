@@ -23,11 +23,15 @@ import (
 func describeExecutor(t *testing.T) (*Executor, *bytes.Buffer) {
 	t.Helper()
 	var out bytes.Buffer
+	// The fixture's TempDir is registered first so its cleanup runs after
+	// exec.Close: cleanups run last-in-first-out, and Windows cannot delete the
+	// project's open unit store.
+	project := projectFixture(t)
 	exec := New(&out)
 	exec.SetQuiet(true)
 	exec.SetBackendFactory(func() backend.FullBackend { return modelsdkbackend.New() })
 	t.Cleanup(func() { exec.Close() })
-	run(t, exec, "CONNECT LOCAL '"+visitor.QuoteString(projectFixture(t))+"'")
+	run(t, exec, "CONNECT LOCAL '"+visitor.QuoteString(project)+"'")
 	return exec, &out
 }
 
