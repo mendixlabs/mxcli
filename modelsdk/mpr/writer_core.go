@@ -302,18 +302,24 @@ func (wt *WriteTransaction) WriteUnit(unitID string, contents []byte) error {
 		})
 
 		// Update hash in DB
-		_, err := wt.tx.Exec(`
+		res, err := wt.tx.Exec(`
 			UPDATE Unit SET ContentsHash = ? WHERE UnitID = ?
 		`, contentsHashOf(contents), unitIDBlob)
-		return err
+		if err != nil {
+			return err
+		}
+		return requireUnitRow(res, unitID)
 	}
 
 	// V1: contents live in the row, and so does their hash. Studio Pro fills
 	// ContentsHash on every v1 unit too (ako/mxcli#1159), so it moves with them.
-	_, err = wt.tx.Exec(`
+	res, err := wt.tx.Exec(`
 		UPDATE Unit SET Contents = ?, ContentsHash = ? WHERE UnitID = ?
 	`, contents, contentsHashOf(contents), unitIDBlob)
-	return err
+	if err != nil {
+		return err
+	}
+	return requireUnitRow(res, unitID)
 }
 
 // Commit commits the transaction.
