@@ -23,6 +23,7 @@ func writeSettingsBackUnchanged(t *testing.T, proj string) {
 	if err := b.Connect(proj); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
+	defer b.Disconnect()
 	ps, err := b.GetProjectSettings()
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
@@ -139,6 +140,7 @@ func setJavaVersion(t *testing.T, proj, v string) {
 	if err := b.Connect(proj); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
+	defer b.Disconnect()
 	ps, err := b.GetProjectSettings()
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)

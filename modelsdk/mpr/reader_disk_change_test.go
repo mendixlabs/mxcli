@@ -4,6 +4,7 @@ package mpr
 
 import (
 	"os"
+	"runtime"
 	"testing"
 )
 
@@ -41,6 +42,9 @@ func TestSyncWithDisk_Issue2121(t *testing.T) {
 	}
 	_ = other.Close()
 
+	if runtime.GOOS == "windows" {
+		t.Skip("the checks above passed; replacing a .mpr the reader holds open cannot be staged on Windows (rename over an open file is refused)")
+	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
