@@ -1,12 +1,12 @@
 ---
 title: MDL change plans — review agent-proposed scripts, apply them safely
-status: draft
+status: accepted
 date: 2026-12-03
 ---
 
 # Proposal: MDL change plans — review agent-proposed scripts, apply them safely
 
-**Status:** Draft
+**Status:** Accepted (decisions recorded 2026-12-04)
 **Date:** 2026-12-03
 **Related:** [PROPOSAL_multi_agent_merge.md](PROPOSAL_multi_agent_merge.md) (Option A / Phase 3, which this designs),
 [PROPOSAL_concurrent_access.md](PROPOSAL_concurrent_access.md) (the write lock, shipped as ako/mxcli#2326),
@@ -342,20 +342,35 @@ one base: two that compose, one that collides) driven through plan → show →
 check → apply → re-plan, asserting the documented exit codes and that the
 final project passes `mx check`.
 
-## Open Questions
+## Decisions
 
-1. **Command names.** `mxcli plan` / `apply` take Terraform's meaning; upstream
-   #2019 uses `plan` for its predictive checker. Agree the name before either
-   lands.
-2. **Coarse documents.** Module security, project security and navigation are
-   one document each, so two plans granting roles on different entities of one
-   module are reported stale. Split them in P3, or accept and re-plan?
-3. **Plan lifetime.** Should a plan also expire (Salesforce-style) or is the
-   effect check enough? The design says the check is enough: a plan is valid
-   exactly as long as its effect is unchanged.
-4. **Where plans live.** Committed next to the scripts (`changes/`), or kept
-   by the coordinator only? Committing makes them reviewable in the PR; it also
-   commits the MDL rendering of each change, which is the point.
-5. **Re-planning automatically.** `apply --replan` could re-plan a stale plan and
-   stop for review. Useful for agents, but it must never apply a re-planned
-   effect without a new review — out of scope until wanted.
+Recorded 2026-12-04, after review of the draft.
+
+1. **Command names: `mxcli plan` / `mxcli apply`**, in Terraform's meaning:
+   `plan` records a script's observed effect, and `apply` lands it only if the
+   effect is unchanged. Upstream mendixlabs#2019's predictive `plan` is
+   superseded; that PR is told so.
+2. **Coarse documents are accepted for phase 1.** Module security, project
+   security and navigation stay one document each, so two plans that both
+   change one of them are stale against each other and one is re-planned.
+   Module security is split per entity in P3 only if real use runs into it.
+3. **No plan expiry.** A plan is valid exactly as long as its effect is
+   unchanged. A time limit would add a second rule that protects nothing the
+   effect check does not.
+4. **Plan files are committed next to their scripts** (for example
+   `changes/<name>.mdl` and `changes/<name>.plan`), so a pull request shows the
+   change as MDL through `mxcli plan show` as a git textconv.
+5. **No automatic re-planning.** A stale plan is re-planned by hand
+   (`mxcli plan` again) and reviewed through `mxcli plan diff`, which shows only
+   what moved since the reviewed plan. Any later `--replan` must stop for a new
+   review; it never applies a re-planned effect.
+6. **Strict staleness.** A plan is stale when a document it changes has
+   moved since review, even if the script would still produce the reviewed
+   result: that is the lost update the design exists to stop.
+7. **"Already applied" is success**: exit 0, reported, nothing written, so
+   re-running an approved batch is harmless.
+8. **One stale plan blocks the whole batch.** Applying the others and
+   reporting the stale ones (`--skip-stale`) stays in Phase 4.
+9. **The prerequisites start now, as separate PRs, beginning with P1** (the
+   journal covers generated source files). P1 and P2 fix `exec` as it is today,
+   whatever becomes of the rest.
