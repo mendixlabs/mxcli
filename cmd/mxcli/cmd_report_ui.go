@@ -15,11 +15,18 @@ import (
 
 var reportUICmd = newReportKindCmd(reportKindSpec{
 	name:  "ui",
-	short: "Text contrast of every page in the running app, measured against WCAG AA",
+	short: "Text contrast of every page in the running app, light and dark, measured against WCAG AA",
 	long: `Load every page of a running app that can be opened by URL and measure the
 contrast of each visible text run against WCAG AA (4.5:1, or 3:1 for large
 text), with the colours as the browser paints them: partly transparent
 backgrounds, opacity and gradients included.
+
+Each page is measured in light mode, then switched to dark mode where it stands
+(prefers-color-scheme: dark and theme-dark on <html>) and measured again. A
+text run whose background changes while its text colour stays put — or the
+other way round — is listed as not following dark mode, even where its
+contrast passes. A theme with no dark mode is reported as having none, not as
+passing. --mode light measures light mode only.
 
 The app must be running (mxcli run --local). Pages are found in the model: the
 home page, then each page with a URL and no parameter at /p/<url>. A page that
@@ -30,11 +37,14 @@ Sign-in is as 'mxcli playwright check': --role R for the project's demo user
 with that user role, --user/--password, or with only -p a demo user (an
 administrator first). One browser session measures every page.
 
-This is the first part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md):
-light mode only, no palette or layout checks yet.
+This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md): no
+palette or layout checks yet.
 
-Annotation keys: contrast:<page>:<widget> (the page "home" for the root), with
-status accepted, fixed or open and a note.`,
+Annotation keys, with status accepted, fixed or open and a note (the page
+"home" for the root when its name is not known):
+  contrast:<page>:<widget>       below AA in light mode
+  contrast-dark:<page>:<widget>  below AA in dark mode
+  darkmode:<page>:<widget>       a colour that does not follow dark mode`,
 	example: `  mxcli run --local --detach -p app.mpr
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
@@ -42,6 +52,7 @@ status accepted, fixed or open and a note.`,
   mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md`,
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
+		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
 		cmd.Flags().String("user", "", "Sign in as this user")
@@ -62,6 +73,11 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	role, _ := cmd.Flags().GetString("role")
 	wait, _ := cmd.Flags().GetDuration("wait")
 	only, _ := cmd.Flags().GetStringSlice("pages")
+	mode, _ := cmd.Flags().GetString("mode")
+	if mode != "both" && mode != "light" {
+		return nil, fmt.Errorf("--mode is both or light, not %q", mode)
+	}
+	dark := mode == "both"
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -96,7 +112,10 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 	}
 	base := checkBaseURL(cmd, projectPath)
-	d := projectreport.UIData{BaseURL: base, Mode: "light"}
+	d := projectreport.UIData{BaseURL: base, Modes: []string{"light"}}
+	if dark {
+		d.Modes = append(d.Modes, "dark")
+	}
 	if len(targets) > 0 {
 		res, err := docker.RunPageCheck(docker.PageCheckOptions{
 			BaseURL: base, Targets: targets, ProjectPath: projectPath,
@@ -105,7 +124,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light",
+			Contrast: true, ColorScheme: "light", Dark: dark,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -130,11 +149,15 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []string) {
 	c := s.Contrast
 	switch {
-	case s.NeedsLogin(), s.AccessDenied(), s.Unsettled, s.Status >= 400, s.WrongPage(), c == nil, c.Error != "":
+	case s.NeedsLogin(), s.AccessDenied(), s.Unsettled, s.Status >= 400, s.WrongPage(), c == nil, c.Error != "",
+		s.ContrastDark != nil && s.ContrastDark.Error != "":
 		p.Status = projectreport.UIPageFailed
 		reason := strings.Join(fails, "; ")
 		if c != nil && c.Error != "" {
 			reason = strings.TrimPrefix(reason+"; ", "; ") + "the contrast walk failed: " + c.Error
+		}
+		if s.ContrastDark != nil && s.ContrastDark.Error != "" {
+			reason = strings.TrimPrefix(reason+"; ", "; ") + "the dark-mode walk failed: " + s.ContrastDark.Error
 		}
 		if reason == "" {
 			reason = "the page could not be measured"
@@ -142,15 +165,33 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		p.Reason = reason
 		return
 	}
-	p.Checked, p.Passed, p.Failed, p.UndecidedCount, p.Skipped = c.Checked, c.Passed, c.FailedCount, c.UncheckedCount, c.Skipped
+	p.UIModeResult = uiModeResult(c)
+	if s.ContrastDark != nil {
+		r := uiModeResult(s.ContrastDark)
+		p.Dark = &r
+	}
+}
+
+// uiModeResult is one colour mode's walk as the report keeps it.
+func uiModeResult(c *docker.ContrastResult) projectreport.UIModeResult {
+	r := projectreport.UIModeResult{Checked: c.Checked, Passed: c.Passed, Failed: c.FailedCount, UndecidedCount: c.UncheckedCount,
+		Skipped: c.Skipped, Changed: c.Changed, HardCodedCount: c.HardCodedCount}
 	for _, f := range c.Failed {
-		p.Failures = append(p.Failures, projectreport.UIContrast{
+		r.Failures = append(r.Failures, projectreport.UIContrast{
 			UIContrastText: projectreport.UIContrastText{Widget: f.Widget, Tag: f.Tag, Text: f.Text},
 			Ratio:          f.Ratio, Need: f.Need, Large: f.Large, Icon: f.Icon, FG: f.FG, Ground: f.Ground,
 			Gradient: f.Gradient, Px: f.Px, Weight: f.Weight,
 		})
 	}
 	for _, u := range c.Unchecked {
-		p.Undecided = append(p.Undecided, projectreport.UIContrastText{Widget: u.Widget, Tag: u.Tag, Text: u.Text, Why: u.Why})
+		r.Undecided = append(r.Undecided, projectreport.UIContrastText{Widget: u.Widget, Tag: u.Tag, Text: u.Text, Why: u.Why})
 	}
+	for _, h := range c.HardCoded {
+		r.HardCoded = append(r.HardCoded, projectreport.UIHardCoded{
+			UIContrastText: projectreport.UIContrastText{Widget: h.Widget, Tag: h.Tag, Text: h.Text},
+			Stayed:         h.Stayed, LightFG: h.LightFG, LightGround: h.LightGround, DarkFG: h.DarkFG, DarkGround: h.DarkGround,
+			Ratio: h.Ratio, Need: h.Need,
+		})
+	}
+	return r
 }

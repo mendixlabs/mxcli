@@ -9,19 +9,22 @@ import (
 )
 
 // The `report ui` kind (docs/11-proposals/PROPOSAL_report_ui.md,
-// ako/mxcli#2808). This first slice is the contrast check in light mode: every
-// page the app can open by URL is loaded in the running app, and every visible
-// text run is measured against WCAG AA with the contrast walk in
-// cmd/mxcli/docker/uiprobe/contrast.js. A page that cannot be opened by URL is
-// listed as not checked, with why — never as passed.
+// ako/mxcli#2808): every page the app can open by URL is loaded in the running
+// app, and every visible text run is measured against WCAG AA with the
+// contrast walk in cmd/mxcli/docker/uiprobe/contrast.js, in light mode and then
+// in dark mode on the same loaded page. A colour that does not follow the mode
+// is a finding of its own; a theme with no dark mode is said to have none. A
+// page that cannot be opened by URL is listed as not checked, with why — never
+// as passed.
 
 // UIData is what `report ui` collected.
 type UIData struct {
 	BaseURL string `json:"baseUrl"`
 	// SignedInAs is who the pages were loaded as; empty for anonymous.
 	SignedInAs string `json:"signedInAs,omitempty"`
-	// Mode is the colour mode the pages were rendered in.
-	Mode  string   `json:"mode"`
+	// Modes are the colour modes measured: light, and dark unless the run was
+	// light only. Empty reads as light (a report from before dark mode).
+	Modes []string `json:"modes,omitempty"`
 	Pages []UIPage `json:"pages"`
 }
 
@@ -42,6 +45,14 @@ type UIPage struct {
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
 
+	// The light-mode result, inline in the JSON.
+	UIModeResult
+	// Dark is the same page switched to dark mode, when that was measured.
+	Dark *UIModeResult `json:"dark,omitempty"`
+}
+
+// UIModeResult is what one colour mode of a page measured.
+type UIModeResult struct {
 	Checked   int              `json:"checked"` // visible text runs examined
 	Passed    int              `json:"passed"`
 	Failures  []UIContrast     `json:"failures,omitempty"`
@@ -50,6 +61,26 @@ type UIPage struct {
 	// UndecidedCount may exceed len(Undecided) for the same reason.
 	UndecidedCount int            `json:"undecidedCount"`
 	Skipped        map[string]int `json:"skipped,omitempty"`
+	// Changed counts the text runs whose colours differ from light mode, in
+	// the dark result: 0 on every page means the theme has no dark mode.
+	Changed int `json:"changed,omitempty"`
+	// HardCoded lists the text runs one of whose colours did not follow the
+	// mode, in the dark result; HardCodedCount may exceed it (the probe caps).
+	HardCoded      []UIHardCoded `json:"hardCoded,omitempty"`
+	HardCodedCount int           `json:"hardCodedCount,omitempty"`
+}
+
+// UIHardCoded is a text run whose text colour stayed put while its background
+// changed with the mode (Stayed "text"), or the other way round ("background").
+type UIHardCoded struct {
+	UIContrastText
+	Stayed      string  `json:"stayed"`
+	LightFG     string  `json:"lightFg"`
+	LightGround string  `json:"lightGround"`
+	DarkFG      string  `json:"darkFg"`
+	DarkGround  string  `json:"darkGround"`
+	Ratio       float64 `json:"ratio"` // in dark mode
+	Need        float64 `json:"need"`
 }
 
 // UIContrastText names one text run: the widget it is in (the nearest
@@ -120,6 +151,7 @@ func UIPagePlan(q Querier) ([]UIPage, error) {
 // UIMethod and UILimits are the page's method and limits sections.
 var UIMethod = []string{
 	"Each page that can be opened by URL is loaded in the running app, in one browser session, and measured once it has settled: no request to the app open for half a second, no progress indicator, and its text unchanged (the same wait as `mxcli playwright check`).",
+	"Each page is measured in light mode, then switched to dark mode where it stands — `prefers-color-scheme: dark` and `theme-dark` on `<html>`, with transitions stopped — and measured again: the same data in both modes, and no second sign-in. Each text run is compared with itself across the two modes. When no colour changes on any page, the theme has no dark mode, and the report says so instead of counting dark mode as passed.",
 	"Every visible text run is measured against WCAG 2.x AA: 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px bold). A glyph of an icon font (Material Icons or Symbols, Glyphicons, Font Awesome, Atlas) is non-text and needs 3:1 (WCAG 1.4.11).",
 	"The whole page is measured, not only what fits the window: text below the fold of a scrolling area counts.",
 	"The text colour and the background are taken as the browser paints them: the element's ancestors are composited in order, including partly transparent backgrounds and `opacity`, which is applied to the whole group as the browser does. Backgrounds hidden under an opaque one do not count.",
@@ -128,7 +160,7 @@ var UIMethod = []string{
 }
 
 var UILimits = []string{
-	"Light mode only. Dark mode, colours outside the theme palette and layout checks are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
+	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Colours outside the theme palette and layout checks are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
@@ -137,13 +169,53 @@ var UILimits = []string{
 	"Each page is measured as one role sees it with the data it has now: a list that is empty in this database is not measured with rows.",
 }
 
+// uiMode is one colour mode of one page, as the render walks them.
+type uiMode struct {
+	name string // "light" or "dark"
+	r    *UIModeResult
+}
+
+// uiModes returns the measured modes of a page, light first. Dark is left out
+// when the theme has none: its walk repeats light's and would count every
+// failure twice.
+func uiModes(p UIPage, darkOn bool) []uiMode {
+	ms := []uiMode{{"light", &p.UIModeResult}}
+	if darkOn && p.Dark != nil {
+		ms = append(ms, uiMode{"dark", p.Dark})
+	}
+	return ms
+}
+
+// uiDarkState says what dark mode came to: "measured", "none" (it was
+// measured and no colour changed on any page: the theme has no dark mode) or
+// "" (not measured).
+func uiDarkState(d UIData) string {
+	measured, changed := false, 0
+	for _, p := range d.Pages {
+		if p.Dark != nil {
+			measured = true
+			changed += p.Dark.Changed
+		}
+	}
+	switch {
+	case !measured:
+		return ""
+	case changed == 0:
+		return "none"
+	}
+	return "measured"
+}
+
 // RenderUI renders the report.
 func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	var d UIData
 	if err := env.Decode(&d); err != nil {
 		return Doc{}, err
 	}
-	var checked, notChecked, failedPages, texts, fails, open, undecided, pagesWithFails int
+	dark := uiDarkState(d)
+	darkOn := dark == "measured"
+	var checked, notChecked, failedPages, texts, fails, open, undecided, pagesWithFails, hard, hardOpen int
+	failsBy := map[string]int{}
 	for _, p := range d.Pages {
 		switch p.Status {
 		case UIPageChecked:
@@ -154,39 +226,75 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 			failedPages++
 		}
 		texts += p.Checked
-		fails += p.Failed
 		undecided += p.UndecidedCount
-		if p.Failed > 0 {
-			pagesWithFails++
-		}
-		for _, f := range p.Failures {
-			if !uiAccepted(ann, uiKey(p, f.Widget)) {
-				open++
+		pageFails := 0
+		for _, m := range uiModes(p, darkOn) {
+			fails += m.r.Failed
+			failsBy[m.name] += m.r.Failed
+			pageFails += m.r.Failed
+			for _, f := range m.r.Failures {
+				if !uiAccepted(ann, uiKey(m.name, p, f.Widget)) {
+					open++
+				}
+			}
+			// Failures past the probe's cap carry no widget, so they cannot
+			// have been accepted.
+			open += m.r.Failed - len(m.r.Failures)
+			if m.name == "dark" {
+				hard += m.r.HardCodedCount
+				hardOpen += m.r.HardCodedCount - len(m.r.HardCoded)
+				for _, h := range m.r.HardCoded {
+					if !uiAccepted(ann, uiHardKey(p, h.Widget)) {
+						hardOpen++
+					}
+				}
 			}
 		}
-		// Failures past the probe's cap carry no widget, so they cannot have
-		// been accepted.
-		open += p.Failed - len(p.Failures)
+		if pageFails > 0 {
+			pagesWithFails++
+		}
 	}
 
 	who := "anonymously"
 	if d.SignedInAs != "" {
 		who = "as " + d.SignedInAs
 	}
+	modes := "light mode"
+	switch dark {
+	case "measured":
+		modes = "light and dark mode"
+	case "none":
+		modes = "light mode (the theme has no dark mode)"
+	}
 	doc := Doc{Title: "UI quality", Subtitle: "Text contrast in the running app"}
-	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s mode: %s below WCAG AA on %s, %s.",
-		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, nonEmpty(d.Mode, "light"),
+	doc.Lede = fmt.Sprintf("%s of %s measured %s in %s: %s below WCAG AA on %s, %s.",
+		count(checked, "page", "pages"), count(len(d.Pages), "page", "pages"), who, modes,
 		count(fails, "text run", "text runs"), count(pagesWithFails, "page", "pages"),
 		count(undecided, "text run not decided", "text runs not decided"))
+	failNote := fmt.Sprintf("of %d below AA", fails)
+	if darkOn {
+		failNote = fmt.Sprintf("of %d below AA: %d in light mode, %d in dark", fails, failsBy["light"], failsBy["dark"])
+	}
 	doc.Stats = []Stat{
 		{Label: "pages measured", Value: fmt.Sprint(checked), Note: fmt.Sprintf("of %d; %d not checked, %d failed to load", len(d.Pages), notChecked, failedPages),
 			Status: statusIf(false, failedPages > 0)},
 		{Label: "text runs measured", Value: fmt.Sprint(texts)},
-		{Label: "below AA, open", Value: fmt.Sprint(open), Note: fmt.Sprintf("of %d below AA", fails), Status: statusIf(open > 0, false)},
-		{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)},
+		{Label: "below AA, open", Value: fmt.Sprint(open), Note: failNote, Status: statusIf(open > 0, false)},
 	}
+	switch dark {
+	case "measured":
+		doc.Stats = append(doc.Stats, Stat{Label: "not following dark mode, open", Value: fmt.Sprint(hardOpen),
+			Note: fmt.Sprintf("of %d: a colour that stays put while the other changes", hard), Status: statusIf(false, hardOpen > 0)})
+	case "none":
+		doc.Stats = append(doc.Stats, Stat{Label: "dark mode", Value: "none", Note: "no colour changed when the page was switched to dark", Status: "warn"})
+	}
+	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
-	doc.Sections = append(doc.Sections, uiFailureSection(d, ann), uiUndecidedSection(d), uiPagesSection(d))
+	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
+	if dark != "" {
+		doc.Sections = append(doc.Sections, uiDarkSection(d, ann, dark))
+	}
+	doc.Sections = append(doc.Sections, uiUndecidedSection(d, darkOn), uiPagesSection(d, darkOn))
 	return Frame(env, ann, doc), nil
 }
 
@@ -205,10 +313,20 @@ func uiGroupLabel(p UIPage) string {
 	return strings.ReplaceAll(uiPageLabel(p), "`", "")
 }
 
-// uiKey is the annotation key of a failure: contrast:<page>:<widget>, the page
-// being "home" for the root when its name is not known.
-func uiKey(p UIPage, widget string) string {
-	return "contrast:" + nonEmpty(p.Name, "home") + ":" + nonEmpty(widget, "?")
+// uiKey is the annotation key of a contrast failure: contrast:<page>:<widget>
+// in light mode, contrast-dark:<page>:<widget> in dark, the page being "home"
+// for the root when its name is not known.
+func uiKey(mode string, p UIPage, widget string) string {
+	prefix := "contrast:"
+	if mode == "dark" {
+		prefix = "contrast-dark:"
+	}
+	return prefix + nonEmpty(p.Name, "home") + ":" + nonEmpty(widget, "?")
+}
+
+// uiHardKey is the annotation key of a colour that does not follow the mode.
+func uiHardKey(p UIPage, widget string) string {
+	return "darkmode:" + nonEmpty(p.Name, "home") + ":" + nonEmpty(widget, "?")
 }
 
 // uiAccepted reports an annotation that accepts or fixes a finding.
@@ -224,64 +342,156 @@ func uiAccepted(ann *Annotations, key string) bool {
 	return false
 }
 
-func uiFailureSection(d UIData, ann *Annotations) Section {
+// uiStatus is a finding's status cell: the annotation's status and note, or
+// open, then the key to annotate it with.
+func uiStatus(ann *Annotations, key string) (string, string) {
+	status := "open"
+	if n, ok := ann.Get(key); ok {
+		status = joinNote(nonEmpty(n.Status, "open"), n.Note, "")
+	}
+	cls := "bad"
+	if uiAccepted(ann, key) {
+		cls = "ok"
+	}
+	return status + " · `" + key + "`", cls
+}
+
+func uiFailureSection(d UIData, ann *Annotations, darkOn bool) Section {
 	s := Section{ID: "contrast", Title: "Text below WCAG AA",
 		Intro: "Each row is one text run, named by the widget it is in. The colours are as painted, after transparency and opacity. Fix it in the theme, not on the widget: a colour set inline stays wrong in the other colour mode (lint rule DESIGN002)."}
-	t := Table{Columns: []string{"Widget", "Text", "Ratio", "Needs", "Text colour", "Background", "Status"}}
+	cols := []string{"Widget", "Text", "Ratio", "Needs", "Text colour", "Background", "Status"}
+	if darkOn {
+		cols = append([]string{cols[0], "Mode"}, cols[1:]...)
+	}
+	t := Table{Columns: cols}
 	more := 0
 	for _, p := range d.Pages {
-		fs := append([]UIContrast(nil), p.Failures...)
-		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Ratio < fs[j].Ratio })
-		for _, f := range fs {
-			key := uiKey(p, f.Widget)
-			status := "open"
-			if n, ok := ann.Get(key); ok {
-				status = joinNote(nonEmpty(n.Status, "open"), n.Note, "")
+		for _, m := range uiModes(p, darkOn) {
+			fs := append([]UIContrast(nil), m.r.Failures...)
+			sort.SliceStable(fs, func(i, j int) bool { return fs[i].Ratio < fs[j].Ratio })
+			for _, f := range fs {
+				status, cls := uiStatus(ann, uiKey(m.name, p, f.Widget))
+				need := fmt.Sprintf("%.1f:1", f.Need)
+				text := f.Text
+				switch {
+				case f.Icon:
+					// The text of an icon glyph is its ligature name, not what
+					// the user reads.
+					need += " (icon)"
+					text = "icon `" + f.Text + "`"
+				case f.Large:
+					need += " (large)"
+				}
+				ground := "`" + f.Ground + "`"
+				if f.Gradient {
+					ground += " (worst point of a gradient)"
+				}
+				row := []string{"`" + nonEmpty(f.Widget, f.Tag) + "`", text, fmt.Sprintf("%.2f:1", f.Ratio), need, "`" + f.FG + "`", ground, status}
+				classes := []string{"", "", cls, "", "", "", ""}
+				if darkOn {
+					row = append([]string{row[0], m.name}, row[1:]...)
+					classes = append(classes, "")
+				}
+				t.Rows = append(t.Rows, row)
+				t.Classes = append(t.Classes, classes)
+				t.Groups = append(t.Groups, uiGroupLabel(p))
 			}
-			need := fmt.Sprintf("%.1f:1", f.Need)
-			text := f.Text
-			switch {
-			case f.Icon:
-				// The text of an icon glyph is its ligature name, not what
-				// the user reads.
-				need += " (icon)"
-				text = "icon `" + f.Text + "`"
-			case f.Large:
-				need += " (large)"
-			}
-			ground := "`" + f.Ground + "`"
-			if f.Gradient {
-				ground += " (worst point of a gradient)"
-			}
-			t.Rows = append(t.Rows, []string{"`" + nonEmpty(f.Widget, f.Tag) + "`", text, fmt.Sprintf("%.2f:1", f.Ratio), need,
-				"`" + f.FG + "`", ground, status + " · `" + key + "`"})
-			cls := "bad"
-			if uiAccepted(ann, key) {
-				cls = "ok"
-			}
-			t.Classes = append(t.Classes, []string{"", "", cls, "", "", "", ""})
-			t.Groups = append(t.Groups, uiGroupLabel(p))
+			more += m.r.Failed - len(m.r.Failures)
 		}
-		more += p.Failed - len(p.Failures)
 	}
 	if len(t.Rows) == 0 {
 		s.Blocks = []Block{Para{Text: "No measured text is below WCAG AA."}}
 		return s
 	}
+	if darkOn {
+		// The ratio cell moved one column right with the Mode column.
+		for i := range t.Classes {
+			t.Classes[i] = []string{"", "", "", t.Classes[i][2], "", "", "", ""}
+		}
+	}
 	s.Blocks = []Block{t}
 	if more > 0 {
-		s.Blocks = append(s.Blocks, Callout{Kind: "warn", Text: fmt.Sprintf("%d more text run(s) below AA are counted but not listed: the probe lists at most 200 per page.", more)})
+		s.Blocks = append(s.Blocks, Callout{Kind: "warn", Text: fmt.Sprintf("%d more text run(s) below AA are counted but not listed: the probe lists at most 200 per page and mode.", more)})
 	}
 	return s
 }
 
-func uiUndecidedSection(d UIData) Section {
+// uiDarkSection lists the colours that do not follow dark mode, or says the
+// theme has no dark mode at all.
+func uiDarkSection(d UIData, ann *Annotations, dark string) Section {
+	s := Section{ID: "dark-mode", Title: "Colours that do not follow dark mode",
+		Intro: "Each page was switched to dark mode in place (`prefers-color-scheme: dark` and `theme-dark` on `<html>`, the two ways an mxcli theme turns dark) and every text run compared with itself in light mode. A row is a text run whose background changed while its text colour stayed exactly the same, or the other way round: a colour set as a literal instead of a theme token. It is a finding even where the contrast still passes, because the next change to the theme makes it fail."}
+	if dark == "none" {
+		s.Title = "Dark mode"
+		s.Intro = "Each page was switched to dark mode in place (`prefers-color-scheme: dark` and `theme-dark` on `<html>`, the two ways an mxcli theme turns dark) and every text run compared with itself in light mode."
+		s.Blocks = []Block{Callout{Kind: "warn", Text: "The theme has no dark mode: no text colour or background changed on any page when it was switched to dark. Dark mode is not measured, and nothing here means it passes. An app whose users can choose dark mode needs a theme that defines it."}}
+		return s
+	}
+	t := Table{Columns: []string{"Widget", "Text", "Stays put", "Light", "Dark", "Dark ratio", "Status"}}
+	more := 0
+	for _, p := range d.Pages {
+		if p.Dark == nil {
+			continue
+		}
+		for _, h := range p.Dark.HardCoded {
+			status, cls := uiStatus(ann, uiHardKey(p, h.Widget))
+			stays := "text colour `" + h.DarkFG + "`"
+			if h.Stayed == "background" {
+				stays = "background `" + h.DarkGround + "`"
+			}
+			ratioCls := "ok"
+			if h.Ratio < h.Need {
+				ratioCls = "bad"
+			}
+			t.Rows = append(t.Rows, []string{"`" + nonEmpty(h.Widget, h.Tag) + "`", h.Text, stays,
+				"`" + h.LightFG + "` on `" + h.LightGround + "`", "`" + h.DarkFG + "` on `" + h.DarkGround + "`",
+				fmt.Sprintf("%.2f:1", h.Ratio), status})
+			t.Classes = append(t.Classes, []string{"", "", "", "", "", ratioCls, cls})
+			t.Groups = append(t.Groups, uiGroupLabel(p))
+		}
+		more += p.Dark.HardCodedCount - len(p.Dark.HardCoded)
+	}
+	if len(t.Rows) == 0 {
+		s.Blocks = []Block{Para{Text: "Every measured text run follows dark mode: where its background changed, so did its text colour."}}
+		return s
+	}
+	s.Blocks = []Block{t}
+	if more > 0 {
+		s.Blocks = append(s.Blocks, Callout{Kind: "warn", Text: fmt.Sprintf("%d more text run(s) that do not follow the mode are counted but not listed: the probe lists at most 200 per page.", more)})
+	}
+	return s
+}
+
+func uiUndecidedSection(d UIData, darkOn bool) Section {
 	s := Section{ID: "undecided", Title: "Text not decided",
 		Intro: "The background behind these text runs is an image, or is changed by a filter or a blend mode, so its colour cannot be read from the page. Check them by eye, or give the text a solid background."}
 	t := Table{Columns: []string{"Widget", "Text", "Why"}}
+	if darkOn {
+		t.Columns = []string{"Widget", "Mode", "Text", "Why"}
+	}
 	for _, p := range d.Pages {
-		for _, u := range p.Undecided {
-			t.Rows = append(t.Rows, []string{"`" + nonEmpty(u.Widget, u.Tag) + "`", u.Text, strings.Join(u.Why, ", ")})
+		// A text run undecided in both modes is one row: the image behind it
+		// does not change with the mode.
+		type key struct{ w, t string }
+		var order []key
+		rows := map[key][]string{}
+		why := map[key]string{}
+		for _, m := range uiModes(p, darkOn) {
+			for _, u := range m.r.Undecided {
+				k := key{nonEmpty(u.Widget, u.Tag), u.Text}
+				if _, ok := rows[k]; !ok {
+					order = append(order, k)
+					why[k] = strings.Join(u.Why, ", ")
+				}
+				rows[k] = append(rows[k], m.name)
+			}
+		}
+		for _, k := range order {
+			row := []string{"`" + k.w + "`", k.t, why[k]}
+			if darkOn {
+				row = []string{"`" + k.w + "`", strings.Join(rows[k], ", "), k.t, why[k]}
+			}
+			t.Rows = append(t.Rows, row)
 			t.Groups = append(t.Groups, uiGroupLabel(p))
 		}
 	}
@@ -293,14 +503,23 @@ func uiUndecidedSection(d UIData) Section {
 	return s
 }
 
-func uiPagesSection(d UIData) Section {
+func uiPagesSection(d UIData, darkOn bool) Section {
 	s := Section{ID: "pages", Title: "Pages",
 		Intro: "Every page in the app. Not checked is not passed: a page that needs a parameter, or has no URL, is reached from another page, and its text has not been measured."}
-	t := Table{Columns: []string{"Page", "URL", "Status", "Text runs", "Below AA", "Not decided"}}
+	cols := []string{"Page", "URL", "Status", "Text runs", "Below AA", "Not decided"}
+	if darkOn {
+		cols = []string{"Page", "URL", "Status", "Text runs", "Below AA, light", "Below AA, dark", "Not following dark", "Not decided"}
+	}
+	t := Table{Columns: cols}
 	for _, p := range d.Pages {
 		status := p.Status
 		if p.Reason != "" {
 			status += ": " + p.Reason
+		}
+		failed, hard := p.Failed, 0
+		if darkOn && p.Dark != nil {
+			failed += p.Dark.Failed
+			hard = p.Dark.HardCodedCount
 		}
 		cls := ""
 		switch {
@@ -308,20 +527,33 @@ func uiPagesSection(d UIData) Section {
 			cls = "bad"
 		case p.Status == UIPageNotChecked:
 			cls = "warn"
-		case p.Failed > 0:
+		case failed > 0:
 			cls = "bad"
+		case hard > 0:
+			cls = "warn"
 		default:
 			cls = "ok"
 		}
-		cells := []string{uiPageLabel(p), "", status, "", "", ""}
+		cells := make([]string, len(cols))
+		cells[0], cells[2] = uiPageLabel(p), status
 		if p.URL != "" {
 			cells[1] = "`" + p.URL + "`"
 		}
 		if p.Status == UIPageChecked {
-			cells[3], cells[4], cells[5] = fmt.Sprint(p.Checked), fmt.Sprint(p.Failed), fmt.Sprint(p.UndecidedCount)
+			cells[3], cells[4] = fmt.Sprint(p.Checked), fmt.Sprint(p.Failed)
+			if darkOn {
+				if p.Dark != nil {
+					cells[5], cells[6] = fmt.Sprint(p.Dark.Failed), fmt.Sprint(p.Dark.HardCodedCount)
+				}
+				cells[7] = fmt.Sprint(p.UndecidedCount)
+			} else {
+				cells[5] = fmt.Sprint(p.UndecidedCount)
+			}
 		}
 		t.Rows = append(t.Rows, cells)
-		t.Classes = append(t.Classes, []string{"", "", cls, "", "", ""})
+		classes := make([]string, len(cols))
+		classes[2] = cls
+		t.Classes = append(t.Classes, classes)
 	}
 	s.Blocks = []Block{t}
 	return s
