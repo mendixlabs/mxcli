@@ -920,6 +920,11 @@ func (v *microflowValidator) checkXPathAssociationEmpty(variable, xpath string) 
 				"(CE0161 \"Error(s) in XPath constraint\") — `empty` compares attributes, not associations", variable, h.test()),
 			h.fix())
 	}
+	for _, path := range xpathBareAssociationTerms(xpath) {
+		v.addViolation("MDL047", linter.SeverityError,
+			bareAssociationMessage(fmt.Sprintf("retrieve '$%s' constraint", variable), path),
+			bareAssociationFix(path))
+	}
 }
 
 // xpathExpressionOnlyFunctions maps the Mendix EXPRESSION functions an XPath

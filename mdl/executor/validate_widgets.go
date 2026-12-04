@@ -451,6 +451,14 @@ func validateDatasourceXPathAssociationEmpty(w *ast.WidgetV3, locationPrefix str
 			Suggestion: h.fix(),
 		})
 	}
+	for _, path := range xpathBareAssociationTerms(ds.Where) {
+		out = append(out, linter.Violation{
+			RuleID:     "MDL047",
+			Severity:   linter.SeverityError,
+			Message:    bareAssociationMessage(fmt.Sprintf("%s: widget `%s` datasource constraint", locationPrefix, w.Name), path),
+			Suggestion: bareAssociationFix(path),
+		})
+	}
 	return out
 }
 
