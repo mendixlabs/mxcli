@@ -32,12 +32,15 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 | **QUAL003** | Long microflows -- Warns about microflows with too many activities |
 | **QUAL004** | Orphaned elements -- Detects unused entities, microflows, or pages ([options](#qual004-and-custom002-options)) |
 
-### Design Rules (DESIGN001-DESIGN002)
+### Design Rules (DESIGN001-DESIGN002, A11Y001-A11Y005)
 
 | Rule | Description |
 |------|-------------|
 | **DESIGN001** | Entity attribute count -- Warns when entities have too many attributes |
 | **DESIGN002** | Inline literal colour -- Flags a #hex, rgb()/hsl()-style or named colour in a page, layout or widget inline style (gradient stops included): it ignores the theme palette and dark mode. Tokens (`var(--…)`, fallbacks included), `transparent`, `currentColor` and `inherit` pass |
+| **A11Y001** | Image with no alternative text (WCAG 1.1.1) -- an Image widget showing an image or URL with an empty alternative text. It renders as `<img alt="" role="img">`: the explicit role cancels `alt=""`, so it is an image with no name. Background images and icons draw no `<img>` and pass |
+| **A11Y002** | Button with no name (WCAG 4.1.2) -- a button or link button with no caption and no tooltip. Its icon is `aria-hidden`; the tooltip is what the client reads out as its name |
+| **A11Y005** | Page with no title (WCAG 2.4.2). A title shared with another page is not flagged: WCAG asks that it describe the page, not that it be unique |
 
 ### Convention Rules (CONV001-CONV010, CONV015-CONV019)
 

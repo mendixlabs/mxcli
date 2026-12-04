@@ -1365,6 +1365,8 @@ func widgetToStarlark(w Widget) starlark.Value {
 		"has_confirmation": starlark.Bool(w.HasConfirmation),
 		"caption":          starlark.String(w.Caption),
 		"tooltip":          starlark.String(w.Tooltip),
+		"alternative_text": starlark.String(w.AlternativeText),
+		"image_source":     starlark.String(w.ImageSource),
 	})
 }
 

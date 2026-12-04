@@ -239,6 +239,8 @@ Returned by `widgets()` (full catalog — auto-detected).
 | `has_confirmation` | bool | The primary action asks for confirmation. Only a microflow, nanoflow or workflow call can; a delete action (`"Forms$DeleteClientAction"`) has no confirmation setting at all, so "a delete must confirm" is enforced as "no button uses the delete action directly — call a microflow or nanoflow with a confirmation" |
 | `caption` | string | `"Delete sale"` — the widget's own caption in the project's default language (buttons and labels; an input's label and a dynamic text's content are not its caption); `""` when it has none. Other languages: `strings(language = …)` rows with `widget_id == w.id` |
 | `tooltip` | string | The tooltip in the project's default language; `""` when none is set |
+| `alternative_text` | string | An image's alternative text in the project's default language; `""` when none is set or the widget is not an image |
+| `image_source` | string | How an image is shown: the Image widget's datasource (`image`, `imageUrl`, `icon`), `background` for a background image (no `<img>` is drawn), `static` / `dynamic` for the older viewers; `""` for any other widget |
 
 ```python
 # Inline styles, classes outside an allow-list, and direct delete buttons.

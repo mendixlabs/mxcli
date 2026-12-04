@@ -21,7 +21,7 @@ The linting system provides:
 | Convention | CONV001-CONV021 | Best practice conventions, error handling |
 | Quality | QUAL001-QUAL004 | Complexity, documentation, long microflows |
 | Architecture | ARCH001-ARCH003 | Cross-module data, entity business keys |
-| Design | DESIGN001-DESIGN002 | Entity attribute count, literal colours in inline styles |
+| Design | DESIGN001-DESIGN002, A11Y001-A11Y005 | Entity attribute count, literal colours in inline styles, WCAG failures the model shows (image alternative text, button names, page titles) |
 
 ## Quick Start
 
