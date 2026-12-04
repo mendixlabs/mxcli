@@ -5,6 +5,7 @@ package executor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -124,9 +125,7 @@ func TestSessionSeesReplacedProjectFile_Issue2121(t *testing.T) {
 	if err := copyPedAppFile(elsewhere, staged); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(staged, path); err != nil {
-		t.Fatal(err)
-	}
+	replaceOpenProjectFile(t, staged, path)
 
 	sessionOut.Reset()
 	if err := runPkgMDL(t, session, "mdl 1;\nshow modules;"); err != nil {
@@ -156,4 +155,29 @@ func TestOwnWriteIsNotAnExternalChange_Issue2121(t *testing.T) {
 			}
 		})
 	}
+}
+
+// replaceOpenProjectFile puts staged in place of path while a session holds
+// path open, as a git checkout does: by rename. Windows refuses that for a file
+// SQLite holds open ("Access is denied": SQLite opens without FILE_SHARE_DELETE),
+// and git cannot do it there either, so there the closest replacement the
+// platform allows is writing the new bytes over the open file. Whatever the
+// platform, the session must see the new project.
+func replaceOpenProjectFile(t *testing.T, staged, path string) {
+	t.Helper()
+	err := os.Rename(staged, path)
+	if err == nil {
+		return
+	}
+	if runtime.GOOS != "windows" {
+		t.Fatal(err)
+	}
+	data, rerr := os.ReadFile(staged)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	if werr := os.WriteFile(path, data, 0o644); werr != nil {
+		t.Fatalf("replace the open project file: rename: %v; overwrite: %v", err, werr)
+	}
+	_ = os.Remove(staged)
 }
