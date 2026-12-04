@@ -15,7 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
-| `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, and what is cut off, covered, overlapping or too small at desktop, tablet and phone width? |
+| `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, what is cut off, covered, overlapping or too small at desktop, tablet and phone width — and how consistent is each page? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -342,19 +342,43 @@ painted over it a window at a time, with the page scrolled to it. A finding is o
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
 
+Each page also gets a **visual consistency** score, 0–100, in light mode at the
+window's width: the mean of eight parts, each shown with what it measured, its
+target and what pulls it down.
+
+| Part | Full marks when |
+|---|---|
+| Palette | the painted area (on an 8 px grid, what is on top) is all in theme colour tokens |
+| Type scale | all text is on the theme's `--font-size-*` scale; without one, 6 sizes or fewer |
+| Typefaces | 2 families or fewer, 3 weights or fewer |
+| Spacing | every margin, padding and gap is on the `--spacing-*` scale (centring margins aside) |
+| Alignment | each container's content starts (or centres, or ends) on one line per column; a line 1–3 px off another counts twice |
+| Line length | paragraphs (text that wraps, 90 characters or more) hold 45–75 characters a line |
+| Line height | paragraphs are set at 1.4 × their size or more |
+| Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
+
+A banded part falls linearly to 0 at twice its upper bound, or at zero; a part with
+nothing to measure (no scale declared, no paragraph) is left out rather than given
+full marks. The score is for comparing the pages of one app and following a page
+between releases — not for comparing apps, and never for readiness. The page keeps
+the measures, so `--from` re-scores an older run. `--score=false` skips it.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
-alignment and spacing scale, and a baseline to compare screenshots against, are later
+a baseline to compare screenshots against, score weights, a score trend against an
+earlier run and the advisory measures (balance, colourfulness, complexity) are later
 steps of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-`spill`, `touching`; a pair is `a + b`).
+`spill`, `touching`; a pair is `a + b`), or take a score part out of a page's score
+with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
+`line-length`, `line-height`, `density`).
 
 ## readiness
 

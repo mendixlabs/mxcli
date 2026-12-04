@@ -94,6 +94,10 @@ type PageSignals struct {
 	PaletteDark *PaletteResult `json:"paletteDark,omitempty"`
 	// Layout is the layout walk at each width ProbeOptions.Layout named.
 	Layout []LayoutResult `json:"layout,omitempty"`
+	// Score is the score walk's measures, in light mode at the window's
+	// width, when ProbeOptions.Score asked for them: kept raw, for the report
+	// to score (projectreport.UIScoreMeasures).
+	Score json.RawMessage `json:"score,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -235,6 +239,9 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
         await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
       }
+      if (req.score) {
+        out.score = await p.evaluate(scoreWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
       if (req.layout && req.layout.length) {
         // Each width on the loaded page, then back: a resize is a reflow, not
         // a reload, so every width sees the same data in the same session.
@@ -288,6 +295,7 @@ func probeScript() string {
 	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" +
 		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
 		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
+		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
 		paletteSourcesJS + pageProbeJS
 }
 
@@ -399,7 +407,9 @@ type ProbeOptions struct {
 	Palette bool
 	// Layout lists viewport widths (CSS px) at which each page is resized and
 	// the layout walk run, in light mode; empty runs none.
-	Layout      []int
+	Layout []int
+	// Score runs the score walk in light mode at the window's width.
+	Score       bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -425,6 +435,7 @@ type probeRequest struct {
 	Dark           bool         `json:"dark,omitempty"`
 	Palette        bool         `json:"palette,omitempty"`
 	Layout         []int        `json:"layout,omitempty"`
+	Score          bool         `json:"score,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -463,6 +474,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
+		Score: opts.Score,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

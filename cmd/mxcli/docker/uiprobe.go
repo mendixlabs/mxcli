@@ -24,6 +24,14 @@ var paletteWalkJS string
 //go:embed uiprobe/layout.js
 var layoutWalkJS string
 
+// scoreWalkJS is the score walk: the measures behind the visual consistency
+// score (palette by area, type and spacing against the theme's scales,
+// typefaces, alignment, line length and height, density). The report keeps
+// them as they are and scores them when it renders (projectreport.UIScoreMeasures).
+//
+//go:embed uiprobe/score.js
+var scoreWalkJS string
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +

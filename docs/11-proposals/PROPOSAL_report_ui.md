@@ -485,6 +485,39 @@ the rest of the Layer 3 table is later. Each rule below was a false positive fir
   the descenders of "Select" at every width — a 14 px box for a 20 px line.
   GitPizza: no layout finding.
 
+**Visual consistency score, the first slice, measured while building it** (same two
+apps, 2026-12-04, light mode at 1280 px). Shipped: the eight parts, the page and app
+score, and `score:<part>:<page>`; weights, `--baseline` and the advisory measures are
+later. The page keeps the walk's measures and the report scores them, so a formula
+change re-scores an old run with `--from`.
+
+- **Atlas declares both scales:** `--font-size-*` resolves to 12, 14, 16, 18, 22
+  and 28 px; `--spacing-*` to 0, 2, 4, 8, 16, 24, 32 and 48. GitPizza's own theme
+  sets text at 11 and 13 px and spaces at 6, 10, 14 and 18 without declaring a
+  scale of its own, so it is measured against Atlas's and scores 34–89% on type and
+  34–63% on spacing. That is the finding, not a defect of the measure: the theme
+  has a scale in its head and none in its tokens.
+- **Alignment must read content, not boxes.** Block children are as wide as their
+  parent, so their box edges always align: the first version found nothing on
+  either app. Where each child's text, image, control or drawn box starts does
+  differ. It then needed three exemptions, each a false positive on GitPizza: a
+  full-bleed child (a card's image, a header with a label left and a badge right)
+  aligns with any line; an icon glyph is content (the KPI tile's header starts with
+  one); and an axis tie goes to the left edge, or ragged text "aligned" on its
+  ragged right. What remains is real: a centred build note under left-aligned
+  text, two sidebar blocks 4 px apart.
+- **Line length is for paragraphs.** Card titles wrapped to two lines of 10 read
+  as failures until a paragraph was defined as wrapping text of 90 characters or
+  more. Spike's account page then shows the one real case: its intro runs 138
+  characters a line at line height 1.3.
+- **Density counts objects, not glyphs.** Glyph area alone put pages at 10–36%,
+  most under the 30% floor; with images, controls and boxes that draw — but not the
+  page's own regions — GitPizza's menu is 84% (crowded) and its fault page 6%
+  (sparse).
+- **Scores:** GitPizza 67–86 over 8 pages (mean 77), pulled down by spacing and
+  type off the scale; Spike 92 and 71, the second for that one paragraph. The walk
+  takes 35–100 ms a page.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 
