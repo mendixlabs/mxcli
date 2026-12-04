@@ -32,11 +32,12 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 | **QUAL003** | Long microflows -- Warns about microflows with too many activities |
 | **QUAL004** | Orphaned elements -- Detects unused entities, microflows, or pages ([options](#qual004-and-custom002-options)) |
 
-### Design Rules (DESIGN001)
+### Design Rules (DESIGN001-DESIGN002)
 
 | Rule | Description |
 |------|-------------|
 | **DESIGN001** | Entity attribute count -- Warns when entities have too many attributes |
+| **DESIGN002** | Inline literal colour -- Flags a #hex, rgb()/hsl()-style or named colour in a page, layout or widget inline style (gradient stops included): it ignores the theme palette and dark mode. Tokens (`var(--…)`, fallbacks included), `transparent`, `currentColor` and `inherit` pass |
 
 ### Convention Rules (CONV001-CONV010, CONV015-CONV019)
 
