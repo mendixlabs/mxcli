@@ -35,6 +35,7 @@ Each input goes to the reports it is for:
 | `--junit`, `--tests`, `--run` | tests, traceability | microflow test results; `--run` runs the tests once and writes `junit.xml` into the folder (`--local`: on mxcli's own runtime, no Docker) |
 | `--perf-journeys`, `--perf-spans` | performance | a measured performance run, one record per step |
 | `--against` | release | the deployed revision or `.mpr` |
+| `--ui`, `--ui-base-url`, `--ui-role` | ui | measure the running app's pages; start it first (`mxcli run --local --detach`) |
 
 The functional log and a performance run are different files: a functional log has
 one record per journey, which performance would read as one step per journey.
@@ -43,8 +44,8 @@ Writes every kind into one folder — `<kind>.html` and `<kind>.json`, the score
 as `quality.html` — and `index.html`, an overview with a card per report: its verdict
 and headline numbers, linked. Every page links the others. A `<kind>-annotations.yaml`
 in the folder — or in `--annotations-dir`, for a project that keeps them elsewhere —
-is applied to that kind, and the overview names the annotation files it read. Performance runs with `--perf-journeys`/`--perf-spans`
-and release with `--against`; a kind that cannot run is listed on the overview with
+is applied to that kind, and the overview names the annotation files it read. Performance runs with `--perf-journeys`/`--perf-spans`,
+release with `--against` and ui with `--ui`; a kind that cannot run is listed on the overview with
 the reason, and a `<kind>.json` left in the folder by an earlier run is linked instead.
 `--offline` asks no online source, `--skip` leaves kinds out. The folder also gets
 `readiness.html`, first on the overview: the go/no-go roll-up of all the others
@@ -386,7 +387,9 @@ One go/no-go page rolled up from the other reports, with its verdict rule stated
 **blocking** (consistency errors, a release that destroys data, a high or critical
 vulnerability, a location fixed to localhost or a test host, a literal credential, an
 open high security finding, a failing test or journey, an unbuilt requirement of the
-milestone being released), **risks**, **accepted** (with what accepts each), the
+milestone being released), **risks** (among them, per page, text below WCAG AA in
+each mode, layout defects that hide or block content, and a page the UI report could
+not measure — never the palette or the visual consistency score), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
 covers. A report that was not given, or could not check, is "not assessed", and keeps
 the verdict at "not assessed in full" — never "ready".

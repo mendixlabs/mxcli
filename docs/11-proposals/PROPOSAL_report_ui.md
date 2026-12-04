@@ -518,6 +518,19 @@ change re-scores an old run with `--from`.
   type off the scale; Spike 92 and 71, the second for that one paragraph. The walk
   takes 35–100 ms a page.
 
+**Readiness and `report all`, wired** (GitPizza, 2026-12-04). `report all --ui`
+runs the report against the running app (`--ui-base-url`, `--ui-role`); without
+`--ui` it is listed as needing the app, and a `ui.json` already in the folder is
+linked, as for performance. Readiness reads `ui.json` as a source that decides no
+blocking question, so the verdict can be "ready" without it — open question 4 stays
+open, answered "always a risk" for now. Its risks are one per page: open contrast
+failures in each mode measured, open layout defects that hide or block content
+(spill and touching stay warnings on the UI report), and a page that could not be
+measured. Accepted items carry their note onto the readiness page; the palette,
+dark-mode colours and the score never reach it. On GitPizza: 12 risks over 4 pages
+— 4–11 contrast failures each in both modes (its theme is dark already, so the same
+`#6e6e6e` text fails in both) and 1–13 "painted over" defects.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 

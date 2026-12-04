@@ -158,3 +158,109 @@ func TestReadinessSaysFailedNotNotGiven(t *testing.T) {
 		}
 	}
 }
+
+// The UI report is a risk source, never blocking (docs/11-proposals/
+// PROPOSAL_report_ui.md): open contrast failures per page and mode, open layout
+// defects that hide or block content, and pages that could not be measured.
+// Warn-only layout checks, the palette and the score never reach readiness.
+func TestReadinessUI(t *testing.T) {
+	in := everythingGiven()
+	if d := ComputeReadiness(in); readinessSource(d, "ui").Assessed || readinessSource(d, "ui").Decides {
+		t.Errorf("ui not given: %+v, want not assessed and not deciding", readinessSource(d, "ui"))
+	}
+	if d := ComputeReadiness(in); d.Verdict != VerdictReady {
+		t.Errorf("ui not given: verdict %q, want %q: a running app is not needed to ship", d.Verdict, VerdictReady)
+	}
+
+	fail := func(widget string) UIContrast { return UIContrast{UIContrastText: UIContrastText{Widget: widget}} }
+	home := UIPage{Name: "Shop.Home", Home: true, Status: UIPageChecked,
+		UIModeResult: UIModeResult{Failed: 3, Failures: []UIContrast{fail("title"), fail("hint")}},
+		Dark:         &UIModeResult{Changed: 5, Failed: 1, Failures: []UIContrast{fail("hint")}},
+		Layout: &UILayout{Findings: []UILayoutFinding{
+			{Check: UILayoutCut, Widget: "name"}, {Check: UILayoutSmall, Widget: "close"},
+			{Check: UILayoutSpill, Widget: "price"}, {Check: UILayoutTouching, Widget: "a + b"},
+		}},
+		Score: &UIScoreMeasures{},
+	}
+	menu := UIPage{Name: "Shop.Menu", Status: UIPageChecked, UIModeResult: UIModeResult{Failed: 1, Failures: []UIContrast{fail("tag")}}}
+	in.UI = &UIData{Modes: []string{"light", "dark"}, Pages: []UIPage{home, menu,
+		{Name: "Shop.Edit", Status: UIPageNotChecked, Reason: "needs a parameter"},
+		{Name: "Shop.Cart", Status: UIPageFailed, Reason: "the page did not mount"},
+	}}
+	in.Annotations["ui"] = &Annotations{Items: map[string]Note{
+		"contrast:Shop.Menu:tag":       {Status: "accepted", Note: "brand tag"},
+		"layout:Shop.Home:small:close": {Status: "fixed"},
+		"contrast-dark:Shop.Home:hint": {Status: "open"},
+	}}
+	d := ComputeReadiness(in)
+	if s := readinessSource(d, "ui"); !s.Assessed || s.Decides || d.Verdict != VerdictReadyRisks || len(d.Blocking) != 0 {
+		t.Fatalf("ui: verdict %q, source %+v, blocking %v", d.Verdict, readinessSource(d, "ui"), d.Blocking)
+	}
+	got := map[string]string{}
+	for _, r := range d.Risks {
+		if r.Source == "ui" {
+			got[r.Key] = r.Text
+		}
+	}
+	want := map[string]string{
+		// 3 failed, the probe listed 2: the third has no widget and is open.
+		"contrast:Shop.Home":      "3 text runs below WCAG AA contrast",
+		"contrast-dark:Shop.Home": "1 text run below WCAG AA contrast in dark mode",
+		// cut is open; small was fixed; spill and touching are warnings only.
+		"layout:Shop.Home": "1 layout defect (cut off)",
+		"page:Shop.Cart":   "could not be measured: the page did not mount",
+	}
+	for k, w := range want {
+		if !strings.Contains(got[k], w) {
+			t.Errorf("risk %s = %q, want %q", k, got[k], w)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("ui risks %v, want only %v", got, want)
+	}
+	var accepted []string
+	for _, a := range d.Accepted {
+		if a.Source == "ui" {
+			accepted = append(accepted, a.Key+" "+a.Note)
+		}
+	}
+	if len(accepted) != 1 || !strings.Contains(accepted[0], "contrast:Shop.Menu:tag accepted: brand tag") {
+		t.Errorf("ui accepted = %v", accepted)
+	}
+
+	// A theme without a dark mode: the dark walk repeats light's, so its
+	// failures are not counted twice.
+	in.UI.Pages[0].Dark.Changed = 0
+	for _, r := range ComputeReadiness(in).Risks {
+		if r.Key == "contrast-dark:Shop.Home" {
+			t.Errorf("dark failures counted for a theme with no dark mode")
+		}
+	}
+}
+
+func readinessSource(d *ReadinessData, kind string) ReadinessSource {
+	for _, s := range d.Sources {
+		if s.Kind == kind {
+			return s
+		}
+	}
+	return ReadinessSource{}
+}
+
+// A ui.json in the reports folder reaches readiness: the envelope is decoded
+// into the UI input, not left as "not given".
+func TestReadinessInputFrom_UI(t *testing.T) {
+	env, err := NewEnvelope("ui", "Shop", "2026-12-04", "dev", UIData{Pages: []UIPage{
+		{Name: "Shop.Cart", Status: UIPageFailed, Reason: "the page did not mount"},
+	}}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := ReadinessInputFrom(map[string]*Envelope{"ui": env}, nil, map[string]*Annotations{})
+	if err != nil || in.UI == nil || len(in.UI.Pages) != 1 {
+		t.Fatalf("ui envelope decoded to %+v (%v)", in.UI, err)
+	}
+	if !contains(ReadinessKinds, "ui") {
+		t.Errorf("readiness does not read ui.json from the folder: %v", ReadinessKinds)
+	}
+}
