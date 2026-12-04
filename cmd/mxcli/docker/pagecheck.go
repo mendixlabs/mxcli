@@ -82,6 +82,9 @@ type PageSignals struct {
 	// With one present the verdict always reports rows — rows=0 included — so
 	// an empty list does not read the same as a page that has none.
 	DataWidgets int `json:"dataWidgets"`
+	// Contrast is the contrast walk's result, when ProbeOptions.Contrast asked
+	// for it (`mxcli report ui`).
+	Contrast *ContrastResult `json:"contrast,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -103,6 +106,10 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   const results = [];
   for (const target of req.pages) {
     const p = await ctx.newPage();
+    // One context is one runtime session; a colour mode is switched on the
+    // page, not by a new context (an unlicensed runtime refuses new sessions
+    // after a handful).
+    if (req.colorScheme) await p.emulateMedia({ colorScheme: req.colorScheme });
     const consoleErrors = [];
     const httpErrors = [];
     const origin = (() => { try { return new URL(target.url).origin; } catch (e) { return ''; } })();
@@ -207,6 +214,9 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       for (const sel of (req.countSelectors || [])) {
         out.counts.push(await p.locator(sel).count().catch(() => -1));
       }
+      if (req.contrast) {
+        out.contrast = await p.evaluate(contrastWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
       if (target.screenshot) {
         await p.screenshot({ path: target.screenshot, fullPage: true });
         out.screenshot = target.screenshot;
@@ -221,6 +231,12 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   await b.close();
 })().catch(e => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
 `
+
+// probeScript is the probe with the contrast walk defined in front of it, as
+// contrastWalk, for page.evaluate.
+func probeScript() string {
+	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" + pageProbeJS
+}
 
 // PageTarget is one page to probe.
 type PageTarget struct {
@@ -240,8 +256,13 @@ type ProbeOptions struct {
 	// back index-aligned in PageSignals.TextFound / Counts.
 	Texts          []string
 	CountSelectors []string
-	Timeout        time.Duration // whole run; default 60s + (30s + WaitMs) per page
-	MxBuildPath    string        // node fallback when none is on PATH
+	// Contrast runs the contrast walk on every page once it has settled.
+	Contrast bool
+	// ColorScheme is emulated before each page loads: "light", "dark", or
+	// empty for the browser's default (light).
+	ColorScheme string
+	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
+	MxBuildPath string        // node fallback when none is on PATH
 }
 
 // DefaultPageWaitMs is how long a page may take to settle before the probe
@@ -260,6 +281,8 @@ type probeRequest struct {
 	Texts          []string     `json:"texts"`
 	CountSelectors []string     `json:"countSelectors"`
 	ExecutablePath string       `json:"executablePath,omitempty"`
+	Contrast       bool         `json:"contrast,omitempty"`
+	ColorScheme    string       `json:"colorScheme,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -297,6 +320,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
+		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")
@@ -305,7 +329,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 	if err := os.WriteFile(reqPath, reqJSON, 0o600); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(scriptPath, []byte(pageProbeJS), 0o600); err != nil {
+	if err := os.WriteFile(scriptPath, []byte(probeScript()), 0o600); err != nil {
 		return nil, err
 	}
 
@@ -534,6 +558,14 @@ func (s PageSignals) wrongPage() (requested, landed string, home bool) {
 		where = s.FinalURL
 	}
 	return req.Path, where, sameOrigin && pathOrRoot(fin.Path) == "/"
+}
+
+// WrongPage reports a /p/ URL the browser did not stay on: the client sent it
+// to another page (usually the home page), so what rendered is not the page
+// asked for.
+func (s PageSignals) WrongPage() bool {
+	requested, _, _ := s.wrongPage()
+	return requested != ""
 }
 
 // locations parses the requested and final URLs; ok is false when either is

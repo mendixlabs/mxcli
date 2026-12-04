@@ -58,6 +58,7 @@ and also what it could not decide.
 ## What it checks
 
 Three layers, cheapest first, and a score built on them. Layers 1 and 2 are the first deliverable.
+WCAG beyond contrast adds rules to layers 1 to 3; it is listed on its own below.
 
 ### Layer 1: Static, with no app running
 
@@ -99,8 +100,17 @@ probe, the same login per role through demo users, and the same settle logic
   `conic-gradient`, a `filter` or a `mix-blend-mode`. A screenshot can then decide
   some of them (sample the text box's pixels, cluster into foreground and
   background); a result decided this way is marked *from pixels* and kept apart.
+- **Icons** are non-text (WCAG 1.4.11): a glyph of an icon font (Material Icons
+  or Symbols, Glyphicons, Font Awesome, Atlas) needs 3:1, and the finding names it
+  as an icon, not by its ligature (`local_fire_department`).
+- **The whole page counts, not the first screen.** Atlas's body scrolls, not the
+  window, so text below the fold lies outside the body's box. Only an ancestor that
+  clips on an axis it does not scroll (`overflow: hidden` or `clip`) hides text.
+  Treating every `overflow` ≠ `visible` as a clip measured 34 text runs on
+  GitPizza's home page instead of 121, and missed 11 real failures with them.
 - **Skipped**, because WCAG exempts it or nobody can see it: text entirely clipped
-  away by an ancestor's `overflow` (Atlas's collapsed sidebar), `display: none`,
+  away by an ancestor that does not scroll (Atlas's collapsed sidebar, a
+  carousel's other slides), `display: none`,
   and **inactive controls**. Mendix disables a link by class (`.mx-link.disabled`
   with `opacity: .65`), with no `disabled` or `aria-disabled` attribute, so the
   exemption must recognise the class or it is a false positive.
@@ -279,6 +289,55 @@ culture, so these are estimates of appeal, not verdicts. The Aalto Interface
 Metrics project computes many of these measures and is a reference for checking the
 implementation's numbers.
 
+### WCAG beyond contrast
+
+Contrast is one success criterion of WCAG 2.2 AA. These are the others a tool can
+decide mechanically, placed in the layer that can see them. Each finding names its
+criterion, so the report reads as a partial WCAG audit with the uncovered criteria
+stated rather than implied.
+
+**From the model** (layer 1: lint rules, so they also run in `mxcli lint` and the
+scored report, with no app running):
+
+| Rule | Criterion | Finding |
+|---|---|---|
+| Image with no alternative text | 1.1.1 Non-text content | a static or dynamic image widget with an empty alternative text and not marked decorative |
+| Icon-only button or link | 4.1.2 Name, role, value | a button or link with an icon, no caption and no tooltip: it has no accessible name |
+| Input with no label | 1.3.1, 3.3.2 Labels | an input widget with its label hidden and no replacement label |
+| Clickable container or image | 2.1.1 Keyboard, 4.1.2 | a container or image with an on-click action: a `div` to a keyboard and a screen reader unless the client adds a role and focus. Whether this Mendix version does is measured in the browser before the rule ships |
+| Page title missing or shared | 2.4.2 Page titled | a page with no title, or the same title as another page |
+
+The catalog properties each rule reads (alternative text, label visibility, caption,
+tooltip, on-click action) are confirmed against Studio Pro-authored widgets before
+the rule is written, as DESIGN002's `Style` was.
+
+**From the rendered page** (layer 2, on the same walk as contrast):
+
+| Check | Criterion | Rule |
+|---|---|---|
+| Component and focus contrast | 1.4.11 Non-text contrast | an input's or button's border against the ground beside it, and the focus indicator against its ground: 3:1. Same compositing as text |
+| Focus visible | 2.4.7 Focus visible | tab through the page; each focused element must change its outline, box shadow, border or background |
+| Focus not hidden | 2.4.11 Focus not obscured (minimum) | the focused element is not entirely covered by a sticky header or footer (`elementFromPoint` at its box) |
+| Link told apart by colour only | 1.4.1 Use of colour | a link inside running text, without underline, whose colour differs from the text around it by less than 3:1 |
+| Accessible name | 4.1.2, 1.1.1, 3.3.2 | buttons, links, inputs and images with an empty accessible name, from `aria-labelledby`, `aria-label`, `label[for]` or a wrapping label, `alt`, text content and `title`, in that order. This is the common subset of the accessible-name algorithm; a name it cannot compute is *not decided* |
+| Page language | 3.1.1 Language of page | `<html lang>` missing or empty |
+| Heading structure | 1.3.1 Info and relationships | no `h1`, more than one, or a skipped level |
+
+**From layout** (layer 3, which already measures boxes and clipping):
+
+| Check | Criterion | Rule |
+|---|---|---|
+| Target size | 2.5.8 Target size (minimum) | a pointer target smaller than 24 × 24 CSS px without 24 px of clear spacing. This replaces the layer's own tap-target threshold |
+| Reflow | 1.4.10 Reflow | horizontal scroll at **320** CSS px wide (the criterion's width), besides the 390 px phone check |
+| Text spacing | 1.4.12 Text spacing | apply WCAG's overrides (line height 1.5, paragraph spacing 2 em, letter spacing 0.12 em, word spacing 0.16 em), then rerun cut-off, spilling and overlapping text. A finding is text that fits only at the default spacing |
+| Resize text | 1.4.4 Resize text | the same checks at 200 % text zoom |
+
+**Not covered, and said so on the page:** whether an alternative text or label is
+*meaningful*, whether the focus order makes sense, captions and audio description,
+error suggestion wording, timing, motion, and anything in a flow rather than on a
+page (a wizard, a dialog opened by an action). A clean result is "no automatic
+WCAG failure found on N pages", never "accessible".
+
 ### Optional: Screenshot regression
 
 `--baseline <dir>` compares each page's screenshot with an earlier run using
@@ -395,6 +454,8 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/projectreport/ui_score.go` (new) | visual consistency parts, bands, weights, page and app score, trend |
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
+| `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`) |
+| `cmd/mxcli/docker/uiprobe/wcag.js` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |
 
@@ -403,9 +464,12 @@ a non-Mendix page, measured from the pixels, not from a run.
 2. The UI probe with contrast in light mode, rendered as the report.
 3. Dark mode: the mode flip, off-palette harvest and hard-coded detection.
 4. Readiness wiring and `report all`.
-5. Layout checks at viewports, as the second deliverable.
-6. The visual consistency score, from the layout layer's boxes and styles.
-7. Screenshot evidence crops, `--baseline`, and the advisory measures.
+5. WCAG beyond contrast: the model lint rules first (no browser, useful at once),
+   then the rendered checks on the contrast walk.
+6. Layout checks at viewports, as the second deliverable, including the WCAG
+   layout criteria (target size, reflow at 320 px, text spacing, resize text).
+7. The visual consistency score, from the layout layer's boxes and styles.
+8. Screenshot evidence crops, `--baseline`, and the advisory measures.
 
 ## Version Compatibility
 
@@ -433,6 +497,16 @@ a non-Mendix page, measured from the pixels, not from a run.
   - A 2 px near-miss is flagged.
 
   Each fixture has a control that must stay clean.
+- **WCAG rules:**
+  - Each model rule runs against a stub lint context, with a control widget that
+    passes, and against one Studio Pro-authored widget, so the property it reads is
+    the one Studio Pro writes.
+  - Each rendered check runs on a static fixture with a planted failure and a
+    control: an icon button with no name beside one with `aria-label`; a link told
+    apart only by colour beside an underlined one; a focus style removed with
+    `outline: none` beside the default.
+  - Text spacing: a fixed-height box whose text fits at default spacing and is cut
+    off with WCAG's overrides.
 - **Visual consistency:** fixtures with a known answer for each part. Examples:
   - Three font families gives a Typefaces score below full marks.
   - Text 120 characters wide falls outside the line-length band.
@@ -465,5 +539,11 @@ a non-Mendix page, measured from the pixels, not from a run.
    and the cited papers, not from measurements on Mendix apps. They should be
    calibrated on a few apps a designer has rated before the score is shown by
    default.
-3. **Readiness weight.** Is a contrast failure on a primary action ever blocking, or
+3. **axe-core for the structural WCAG rules?** Contrast is our own check by
+   decision, but accessible names are where axe is most mature: the full
+   accessible-name algorithm has many edge cases our subset marks *not decided*.
+   Its MPL-2.0 licence is the reason it was not embedded. If the subset leaves too
+   much undecided on real apps, running a user-installed axe as an optional source,
+   rather than embedding it, keeps the licence out of the binary.
+4. **Readiness weight.** Is a contrast failure on a primary action ever blocking, or
    always a risk?
