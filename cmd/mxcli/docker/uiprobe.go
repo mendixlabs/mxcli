@@ -38,6 +38,13 @@ var scoreWalkJS string
 //go:embed uiprobe/wcag.js
 var wcagWalkJS string
 
+// focusWalkJS is the focus walk: it tabs through the page and decides, from
+// pixels, whether each control's focus shows, is faint or is covered. It runs
+// in node, given the page, not in the page.
+//
+//go:embed uiprobe/focus.js
+var focusWalkJS string
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +

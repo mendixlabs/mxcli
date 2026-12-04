@@ -21,6 +21,9 @@ const (
 	UIWcagLink        = "link"         // a link told apart by colour only
 	UIWcagH1          = "h1"           // no level-1 heading, or more than one
 	UIWcagHeadingSkip = "heading-skip" // a heading level skipped
+	UIWcagFocus       = "focus"        // nothing shows a control has focus
+	UIWcagFocusFaint  = "focus-faint"  // its focus indicator is under 3:1
+	UIWcagFocusHidden = "focus-hidden" // covered entirely when it has focus
 )
 
 var uiWcagNames = map[string]string{
@@ -29,11 +32,15 @@ var uiWcagNames = map[string]string{
 	UIWcagLink:        "link by colour only",
 	UIWcagH1:          "level-1 heading",
 	UIWcagHeadingSkip: "heading level skipped",
+	UIWcagFocus:       "focus not visible",
+	UIWcagFocusFaint:  "focus faint",
+	UIWcagFocusHidden: "focus hidden",
 }
 
-// uiWcagWarnOnly are best practice under 1.3.1, not failures: WCAG does not
-// require headings.
-var uiWcagWarnOnly = map[string]bool{UIWcagH1: true, UIWcagHeadingSkip: true}
+// uiWcagWarnOnly are warnings, not failures: WCAG does not require headings
+// (1.3.1), and how much of a focus indicator must reach 3:1 is the AAA
+// criterion's measure (2.4.13), borrowed, not AA's.
+var uiWcagWarnOnly = map[string]bool{UIWcagH1: true, UIWcagHeadingSkip: true, UIWcagFocusFaint: true}
 
 var uiWcagFix = map[string]string{
 	UIWcagName:        "Give it a caption, a tooltip, a label or an alternative text",
@@ -41,17 +48,26 @@ var uiWcagFix = map[string]string{
 	UIWcagLink:        "Underline the link in running text, or make it differ from the text by 3:1",
 	UIWcagH1:          "One heading at level 1 per page: the page's title",
 	UIWcagHeadingSkip: "Use the next level down; style it with a class, not the level",
+	UIWcagFocus:       "Do not remove the outline without a replacement: give `:focus-visible` an outline or ring at 3:1",
+	UIWcagFocusFaint:  "Make the ring 2 px, in a colour 3:1 against what is around it",
+	UIWcagFocusHidden: "Give the sticky bar room (`scroll-padding-top` its height), or move the control out from under the layer",
 }
 
 // uiWcagCriteria are the criteria the walk decides, in the order the
 // coverage table lists them.
-var uiWcagCriteria = []struct{ id, name, checks string }{
-	{"1.1.1", "Non-text content", "images with no name"},
-	{"1.3.1", "Info and relationships", "heading structure (warnings)"},
-	{"1.4.1", "Use of colour", "links in running text told apart by colour only"},
-	{"3.1.1", "Language of page", "`<html lang>`"},
-	{"3.3.2", "Labels or instructions", "form controls with no name"},
-	{"4.1.2", "Name, role, value", "buttons, links and form controls with no name"},
+var uiWcagCriteria = []struct {
+	id, name, checks string
+	warnOnly, focus  bool
+}{
+	{"1.1.1", "Non-text content", "images with no name", false, false},
+	{"1.3.1", "Info and relationships", "heading structure (warnings)", true, false},
+	{"1.4.1", "Use of colour", "links in running text told apart by colour only", false, false},
+	{"1.4.11", "Non-text contrast", "focus indicators under 3:1 (warnings)", true, true},
+	{"2.4.7", "Focus visible", "controls whose focus changes nothing on screen", false, true},
+	{"2.4.11", "Focus not obscured (minimum)", "focused controls covered entirely", false, true},
+	{"3.1.1", "Language of page", "`<html lang>`", false, false},
+	{"3.3.2", "Labels or instructions", "form controls with no name", false, false},
+	{"4.1.2", "Name, role, value", "buttons, links and form controls with no name", false, false},
 }
 
 // UIWcag is what the WCAG walk read on one page, in light mode.
@@ -59,11 +75,17 @@ type UIWcag struct {
 	Lang     string          `json:"lang"`
 	Findings []UIWcagFinding `json:"findings,omitempty"`
 	Checked  struct {
-		Controls int `json:"controls"`
-		Links    int `json:"links"`
-		Headings int `json:"headings"`
+		Controls  int `json:"controls"`
+		Links     int `json:"links"`
+		Headings  int `json:"headings"`
+		Focusable int `json:"focusable,omitempty"`
 	} `json:"checked"`
 	Headings []int `json:"headings,omitempty"`
+	// FocusWalked is the page tabbed through for the focus checks;
+	// FocusError why that failed, FocusStopped where it stopped short.
+	FocusWalked  bool   `json:"focusWalked,omitempty"`
+	FocusError   string `json:"focusError,omitempty"`
+	FocusStopped string `json:"focusStopped,omitempty"`
 	// Error is why the walk failed on this page.
 	Error string `json:"error,omitempty"`
 }
@@ -101,10 +123,11 @@ func uiWcagOn(d UIData) bool {
 // warnings, the pages with no open failure and the pages walked.
 func uiWcagSection(d UIData, ann *Annotations) (s Section, open, warn, clean, walked int) {
 	s = Section{ID: "wcag", Title: "WCAG beyond contrast",
-		Intro: "Each page, as loaded in light mode, read for what WCAG lets a tool decide without interacting: an accessible name on every button, link, form control and image; the page's language; links in running text told apart by more than colour; and the heading structure. Each finding names its criterion."}
+		Intro: "Each page, as loaded in light mode, read for what WCAG lets a tool decide without interacting: an accessible name on every button, link, form control and image; the page's language; links in running text told apart by more than colour; and the heading structure. Then the page is tabbed through: each control that takes focus must show it, at 3:1, and not be covered while it has it. Each finding names its criterion."}
 	t := Table{Columns: []string{"Criterion", "Check", "Widget", "What", "Fix", "Status"}}
 	failedOn := map[string]map[string]bool{} // criterion → pages with an open failure
-	var errs []string
+	var errs, short []string
+	focusOn := false
 	for _, p := range d.Pages {
 		if p.Wcag == nil {
 			continue
@@ -114,6 +137,15 @@ func uiWcagSection(d UIData, ann *Annotations) (s Section, open, warn, clean, wa
 			continue
 		}
 		walked++
+		if p.Wcag.FocusWalked {
+			focusOn = true
+		}
+		if p.Wcag.FocusError != "" {
+			errs = append(errs, uiGroupLabel(p)+" (tabbing through it): "+p.Wcag.FocusError)
+		}
+		if p.Wcag.FocusStopped != "" {
+			short = append(short, uiGroupLabel(p)+": "+p.Wcag.FocusStopped)
+		}
 		pageFails := 0
 		for _, f := range p.Wcag.Findings {
 			key := uiWcagKey(p, f)
@@ -156,6 +188,9 @@ func uiWcagSection(d UIData, ann *Annotations) (s Section, open, warn, clean, wa
 	}
 	cov := Table{Columns: []string{"Criterion", "What is checked", "Pages failing"}}
 	for _, c := range uiWcagCriteria {
+		if c.focus && !focusOn {
+			continue
+		}
 		var pages []string
 		for pg := range failedOn[c.id] {
 			pages = append(pages, pg)
@@ -165,7 +200,7 @@ func uiWcagSection(d UIData, ann *Annotations) (s Section, open, warn, clean, wa
 		if len(pages) > 0 {
 			cell, cls = strings.Join(pages, ", "), "bad"
 		}
-		if c.id == "1.3.1" {
+		if c.warnOnly {
 			cell, cls = "warnings only", ""
 		}
 		cov.Rows = append(cov.Rows, []string{c.id + " " + c.name, c.checks, cell})
@@ -175,8 +210,14 @@ func uiWcagSection(d UIData, ann *Annotations) (s Section, open, warn, clean, wa
 	if clean == 0 && walked > 0 {
 		verdict = fmt.Sprintf("Each of the %d pages walked has at least one automatic WCAG failure.", walked)
 	}
-	s.Blocks = append(s.Blocks, Para{Text: verdict}, cov,
-		Para{Text: "Not covered, and to be checked by a person: whether a name, label or alternative text is meaningful; focus visible and the focus order; keyboard operation; component and focus contrast; captions and audio description; error suggestions; timing and motion; and anything inside a flow rather than on a page (a dialog an action opens, a wizard)."})
+	notCovered := "Not covered, and to be checked by a person: whether a name, label or alternative text is meaningful; the focus order; keyboard operation beyond moving focus; the contrast of a field's or button's boundary; captions and audio description; error suggestions; timing and motion; and anything inside a flow rather than on a page (a dialog an action opens, a wizard)."
+	if !focusOn {
+		notCovered = strings.Replace(notCovered, "the focus order;", "focus (the page was not tabbed through);", 1)
+	}
+	s.Blocks = append(s.Blocks, Para{Text: verdict}, cov, Para{Text: notCovered})
+	if len(short) > 0 {
+		s.Blocks = append(s.Blocks, Para{Text: "Tabbing stopped short on: " + strings.Join(short, "; ") + ". Controls past that point were not checked for focus."})
+	}
 	if len(errs) > 0 {
 		s.Blocks = append(s.Blocks, Para{Text: "The walk failed on: " + strings.Join(errs, "; ") + "."})
 	}

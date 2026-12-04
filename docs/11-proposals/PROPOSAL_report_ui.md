@@ -580,6 +580,37 @@ page tabbed through, which the other checks do not.
 - **Not yet:** a finding is not a readiness risk; whether it should be, and at what
   weight, waits for the remaining checks.
 
+**Focus checks, the second slice** (`focus.js`, run in node after the other walks;
+Spike and GitPizza, Mendix 11.16, 2026-12-04). The page is tabbed through from the
+top until focus comes back to the first control. Each control is captured focused
+and blurred, with transitions and the caret off, and the pixels are compared:
+
+- **Pixels, not styles.** A style diff (outline, shadow, border, background) was
+  tried first and agrees on these apps, but misses a ring drawn by a pseudo-element
+  or a wrapper; the pixels are the indicator. The region is the control and 16 px
+  around it: GitPizza's search field shows focus on its wrapper by `:focus-within`
+  — a tight clip read it as invisible. A wider capture had first read the field
+  `q` as visible; that was the caret and a running transition, both now off.
+- **Focus visible (2.4.7).** GitPizza: the header search (`grepInput`) and the
+  logo (`brand`, `role=button`) on every page, and the menu's search (`q`) —
+  nothing changes. Spike: none.
+- **Faint (1.4.11, a warning).** 3:1 against what was there, on at least half a
+  1 px line around the control. A full line was too strict: Atlas's 2 px ring on
+  a full-width button, at a fractional position, keeps its full colour on one row
+  a side, and its right side is past the window. Findings: Spike's sidebar,
+  language selector and sidebar toggle (Atlas's teal on the dark bar, 2.93:1);
+  GitPizza's `dbgExec` (2.26:1), and two rings mostly clipped by a container.
+- **Hidden (2.4.11).** Five points across the control; covered only when none is
+  the control. Tabbing forward and backward on both apps: a few partly covered,
+  none entirely — no finding.
+- **Identity.** The walk knows a control by its element: keyed by its place, a
+  fixed header's control moved as the page scrolled, the walk never saw focus
+  come back, and it ran to its cap with each header control counted twice.
+- **Cost.** GitPizza's eight pages: 41 s for the whole report.
+- **Not yet:** a field's or button's boundary contrast (1.4.11 for components):
+  Atlas's default input border is 1.5:1 on white, so it would flag every field of
+  every Atlas app; it needs a decision on whether that is a finding or a warning.
+
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
 
@@ -595,7 +626,7 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
 | `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`). A11Y001, A11Y002 and A11Y005 written; `widgets_data` gains `AlternativeText` and `ImageSource` (catalog schema 56) |
-| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links and headings written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`) |
+| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links and headings written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`); focus visible, faint and hidden written in `uiprobe/focus.js` (`--focus`) |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |
 
