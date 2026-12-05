@@ -15,7 +15,7 @@ description: "Provision a Mendix project in a repo that has none — interview, 
 | 135-273 | Provision |
 | 274-344 | If this is a solution (several apps in one repo) |
 | 345-404 | Then propose the model — do not build it yet |
-| 405-473 | After bootstrap — the inner loop |
+| 405-472 | After bootstrap — the inner loop |
 
 <!-- /skill-index -->
 # Bootstrap a Mendix App in an Empty Repo
@@ -230,7 +230,7 @@ drop the `./` if it came pre-installed on `PATH`.
    it** — it is what every later `verify` compares against, and a fresh clone or a
    reaped session without it reports every finding as new. The project's `CLAUDE.md`
    lists `verify` as a gate only once `verify-baseline/` exists (until then it lists
-   `lint` and `docker check`, which `verify` replaces), so regenerate it now with
+   `check`, `exec`, `lint` and `docker check`, which `verify --apply` replaces), so regenerate it now with
    `./mxcli init --sync-skills .`; the session hook would only do it at the next start. Report the warning count
    and the six category scores, and put them in `FINDINGS.md` with the date. This is the only moment the numbers mean "what the
    template ships with" — afterwards every figure is yours plus the template's, and
@@ -421,15 +421,14 @@ right, then run the gates once over the result. The whole list after every edit 
 ~55s and five calls each time and proves nothing the one run at the end does not.
 
 The list below is the one a project with recorded baselines gets. Until step 9 has
-recorded them (and in any project that never does), `CLAUDE.md` lists `mxcli lint` (rules,
-~3s) and `mxcli docker check` (mxbuild, ~25s) in place of the one `verify` line: `verify`
-is those two run against the baselines, and without baselines it reports everything
-the project already had as new.
+recorded them (and in any project that never does), `CLAUDE.md` lists `mxcli check`, `mxcli exec`,
+`mxcli lint` (rules, ~3s) and `mxcli docker check` (mxbuild, ~25s) in place of the one
+`verify --apply` line: `verify --apply` is those four in one call, lint and mx check run
+against the baselines, and without baselines it refuses. It writes nothing when `check`
+fails, and a script already applied while iterating re-applies as a no-op.
 
 ```bash
-./mxcli check change.mdl -p <AppName>.mpr --references   # syntax + references (~2s)
-./mxcli exec change.mdl -p <AppName>.mpr                 # apply
-./mxcli verify -p <AppName>.mpr                          # lint + mx check, new findings only (~10s)
+./mxcli verify --apply change.mdl -p <AppName>.mpr       # check, exec, lint, mx check: new findings only
 ./mxcli report -p <AppName>.mpr                          # scored quality report
 ./mxcli test tests/ -p <AppName>.mpr --local             # microflow tests (~30s cold, ~2s warm)
 ./mxcli run --local --watch --detach -p <AppName>.mpr    # the app, in the background; then `run wait`
