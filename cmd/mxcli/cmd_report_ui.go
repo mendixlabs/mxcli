@@ -79,7 +79,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
                                  covered, overlap, small, spill or touching
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
                                  lang, link, h1, heading-skip, boundary,
-                                 focus, focus-faint or focus-hidden
+                                 reflow, spacing, focus, focus-faint or
+                                 focus-hidden
   score:<part>:<page>            take a part out of a page's score; part is
                                  palette, type, typefaces, spacing, alignment,
                                  line-length, line-height or density`,
@@ -93,7 +94,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
 		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
-		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, focus")
+		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, field boundaries, reflow at 320 px, text spacing, focus")
 		cmd.Flags().Bool("focus", true, "With --wcag, tab through each page: focus visible, at 3:1, and not covered")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
