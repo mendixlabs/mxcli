@@ -104,9 +104,11 @@ func ValidateWorkflow(stmt *ast.CreateWorkflowStmt) []linter.Violation {
 		case *ast.WorkflowDecisionNode:
 			out = append(out, checkWorkflowOutcomeNames(n.Outcomes, "decision", loc)...)
 			out = append(out, checkWorkflowEmptyEnumOutcome(n.Outcomes, "decision", workflowDecisionLabel(n), loc)...)
+			out = append(out, checkWorkflowDuplicateOutcomes(n.Outcomes, "decision", workflowDecisionLabel(n), loc)...)
 		case *ast.WorkflowCallMicroflowNode:
 			out = append(out, checkWorkflowOutcomeNames(n.Outcomes, "call microflow", loc)...)
 			out = append(out, checkWorkflowEmptyEnumOutcome(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
+			out = append(out, checkWorkflowDuplicateOutcomes(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
 		case *ast.WorkflowAnnotationActivityNode:
 			// MDL-WF04 — a standalone annotation is written into the workflow's
 			// activity flow, but Mendix constructs every child of that list with a
@@ -413,8 +415,10 @@ func ValidateAlterWorkflow(stmt *ast.AlterWorkflowStmt) []linter.Violation {
 		switch n := a.(type) {
 		case *ast.WorkflowDecisionNode:
 			out = append(out, checkWorkflowEmptyEnumOutcome(n.Outcomes, "decision", workflowDecisionLabel(n), loc)...)
+			out = append(out, checkWorkflowDuplicateOutcomes(n.Outcomes, "decision", workflowDecisionLabel(n), loc)...)
 		case *ast.WorkflowCallMicroflowNode:
 			out = append(out, checkWorkflowEmptyEnumOutcome(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
+			out = append(out, checkWorkflowDuplicateOutcomes(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
 		}
 	})
 
@@ -445,4 +449,40 @@ func ValidateAlterWorkflow(stmt *ast.AlterWorkflowStmt) []linter.Violation {
 	out = append(out, checkWorkflowRecurrences(alterWorkflowRecurrenceSites(stmt), loc)...)
 	out = append(out, alterWorkflowBoundaryCountViolations(stmt, loc)...)
 	return append(out, ValidateAlterWorkflowEnds(stmt)...)
+}
+
+// checkWorkflowDuplicateOutcomes is MDL-WF24: an outcome written twice
+// (check-gap f137). Measured on MxBuild 11.16.1: a decision on a Boolean with
+// outcomes true, true, false — or true, false, false — is CE6686 "The current
+// outcomes of the decision activity do not match the configured expression."
+// Each value appears once. A repeated `default` is not measured, not judged.
+func checkWorkflowDuplicateOutcomes(outcomes []ast.WorkflowConditionOutcomeNode, kind, label string, loc linter.Location) []linter.Violation {
+	seen := map[string]bool{}
+	var out []linter.Violation
+	for _, o := range outcomes {
+		if o.Value == "Default" {
+			continue
+		}
+		key := strings.ToLower(o.Value)
+		if !seen[key] {
+			seen[key] = true
+			continue
+		}
+		shown := "'" + o.Value + "'"
+		switch o.Value {
+		case "True", "False":
+			shown = strings.ToLower(o.Value)
+		}
+		ceText := "the current outcomes of the decision activity do not match the configured expression"
+		if kind == "call microflow" {
+			ceText = "the current outcomes of the call microflow activity do not match the configured microflow"
+		}
+		out = append(out, linter.Violation{
+			RuleID: "MDL-WF24", Severity: linter.SeverityError, Location: loc,
+			Message: fmt.Sprintf("%s %s has the outcome %s twice — each value is one outcome; MxBuild rejects this (CE6686 %q)",
+				kind, label, shown, ceText),
+			Suggestion: "Keep one outcome per value, with the activities of both in it.",
+		})
+	}
+	return out
 }

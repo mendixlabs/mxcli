@@ -64,6 +64,24 @@ var memberRefSourceTypes = map[string]string{
 	"MessageDefinitions$MessageDefinition2":          RefObjectMessageDefinition,
 }
 
+// constantReadSourceTypes are the further unit types walked for one kind of
+// edge only: the constants they read (ako/mxcli#2799). Each stores a constant
+// either by qualified name (a REST client's Rest$ConstantValue, a database
+// connection's connection string) or as `@Mod.Const` in an expression (a task
+// queue's thread count, a consumed OData service's URL). Their other strings are
+// not matched: a service document naming an attribute is not a use of it.
+var constantReadSourceTypes = map[string]string{
+	"Queues$Queue":                         RefObjectTaskQueue,
+	"Rest$ConsumedODataService":            RefObjectConsumedODataService,
+	"Rest$ConsumedRestService":             RefObjectConsumedRestService,
+	"Rest$PublishedRestService":            RefObjectPublishedRestService,
+	"DatabaseConnector$DatabaseConnection": RefObjectDatabaseConnection,
+}
+
+// constantRefPattern finds the constant reads in an expression: `@` and a
+// qualified name. Only a name the model declares as a constant makes an edge.
+var constantRefPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)`)
+
 // memberRefSkipKeys are string properties that hold prose or a document's own
 // name, never a reference. XPath constraints are skipped too: xpathRefs reads
 // them with their context entity, which resolves bare attribute names the raw
@@ -125,6 +143,8 @@ type memberRefIndex struct {
 	enumValues     map[string]bool // "Mod.Enum.Value"
 	entities       map[string]bool
 	generalization map[string]string // entity -> the entity it specializes
+	microflows     map[string]bool   // a mapping's find-by microflow and value converter (ako/mxcli#2799)
+	constants      map[string]bool   // what `@Mod.Const` and a by-name constant value read (ako/mxcli#2799)
 
 	// vars is the entity of each object-typed parameter of the document being
 	// walked, by parameter name: what resolves `$Param/Attr`. Set per document.
@@ -152,6 +172,8 @@ func (b *Builder) loadMemberRefIndex() *memberRefIndex {
 		enumValues:     map[string]bool{},
 		entities:       map[string]bool{},
 		generalization: map[string]string{},
+		microflows:     map[string]bool{},
+		constants:      map[string]bool{},
 	}
 	scan := func(query string, fn func(a, b string)) {
 		rows, err := b.tx.Query(query)
@@ -181,6 +203,10 @@ func (b *Builder) loadMemberRefIndex() *memberRefIndex {
 				idx.generalization[qn] = gen
 			}
 		})
+	scan(`SELECT QualifiedName, '' FROM microflows_data WHERE MicroflowType = 'MICROFLOW'`,
+		func(qn, _ string) { idx.microflows[qn] = true })
+	scan(`SELECT QualifiedName, '' FROM constants_data`,
+		func(qn, _ string) { idx.constants[qn] = true })
 	return idx
 }
 
@@ -260,10 +286,31 @@ func memberRefsInUnit(contents []byte, sourceType string, idx *memberRefIndex) [
 	isMapping := sourceType == RefObjectImportMapping || sourceType == RefObjectExportMapping ||
 		sourceType == RefObjectMessageDefinitionCollection || sourceType == RefObjectMessageDefinition
 	var set edgeSet
+	// A service or queue document is walked for the constants it reads, and
+	// for nothing else (constantReadSourceTypes).
+	constantsOnly := isConstantReadOnlySource(sourceType)
 	idx.vars = documentParameterEntities(doc)
 	defer func() { idx.vars = nil }()
 	walkBSONStringsTyped(doc, "", "", "", func(owner, parent, key, v string) {
 		if memberRefSkipKeys[key] || memberRefProse[[2]string{owner, key}] || v == "" {
+			return
+		}
+		// A constant, named whole (Rest$ConstantValue, a connection string) or
+		// read in an expression as `@Mod.Const`.
+		if idx.constants[v] {
+			idx.read(v)
+			set.add(RefObjectConstant, v, RefKindRead)
+			return
+		}
+		if strings.Contains(v, "@") {
+			for _, m := range constantRefPattern.FindAllStringSubmatch(v, -1) {
+				idx.read(m[1])
+				if idx.constants[m[1]] {
+					set.add(RefObjectConstant, m[1], RefKindRead)
+				}
+			}
+		}
+		if constantsOnly {
 			return
 		}
 		if kind := entityTypeRefKind(owner, parent, key); kind != "" {
@@ -293,6 +340,13 @@ func memberRefsInUnit(contents []byte, sourceType string, idx *memberRefIndex) [
 		case isMapping && idx.entities[v]:
 			set.add(RefObjectEntity, v, RefKindMapping)
 			return
+		// A mapping's find-by microflow (MappingMicroflowCall.Microflow) and a
+		// value element's converter: the mapping calls them, and no typed pass
+		// reads either (ako/mxcli#2799). Mappings only — in a flow or a page a
+		// microflow name is an action the typed passes already emit.
+		case isMapping && idx.microflows[v]:
+			set.add(RefObjectMicroflow, v, RefKindCall)
+			return
 		}
 		// Otherwise it may be an expression: enumeration values are always
 		// written qualified, and an association path names its members.
@@ -307,6 +361,22 @@ func memberRefsInUnit(contents []byte, sourceType string, idx *memberRefIndex) [
 		}
 	})
 	return set.sorted()
+}
+
+// isConstantReadOnlySource reports whether sourceType comes from
+// constantReadSourceTypes and not from memberRefSourceTypes.
+func isConstantReadOnlySource(sourceType string) bool {
+	for _, st := range memberRefSourceTypes {
+		if st == sourceType {
+			return false
+		}
+	}
+	for _, st := range constantReadSourceTypes {
+		if st == sourceType {
+			return true
+		}
+	}
+	return false
 }
 
 func hasKey(m map[string]string, k string) bool {
@@ -528,15 +598,22 @@ func resolvePath(chunk, context string, idx *memberRefIndex, emit func(targetTyp
 func (b *Builder) extractMemberRefs(stmt *Stmt, idx *memberRefIndex, projectID, snapshotID string) int {
 	idx.probe = b.probe(siteMemberRefs)
 	defer func() { idx.probe = nil }()
-	unitTypes := make([]string, 0, len(memberRefSourceTypes))
-	for t := range memberRefSourceTypes {
+	sourceTypes := map[string]string{}
+	for t, st := range memberRefSourceTypes {
+		sourceTypes[t] = st
+	}
+	for t, st := range constantReadSourceTypes {
+		sourceTypes[t] = st
+	}
+	unitTypes := make([]string, 0, len(sourceTypes))
+	for t := range sourceTypes {
 		unitTypes = append(unitTypes, t)
 	}
 	sort.Strings(unitTypes)
 
 	count := 0
 	for _, unitType := range unitTypes {
-		sourceType := memberRefSourceTypes[unitType]
+		sourceType := sourceTypes[unitType]
 		units, err := b.lister().ListRawUnitsByType(unitType)
 		if err != nil {
 			continue

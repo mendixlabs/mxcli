@@ -11,10 +11,10 @@ description: "Produce and read the architecture report (mxcli report architectur
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-64 | Checks before you trust the page |
-| 65-82 | Reading it |
-| 83-99 | Annotations file |
-| 100-104 | Related |
+| 48-67 | Checks before you trust the page |
+| 68-85 | Reading it |
+| 86-102 | Annotations file |
+| 103-107 | Related |
 
 <!-- /skill-index -->
 # Architecture Report
@@ -55,8 +55,11 @@ many documents the patterns matched, so a too-wide glob shows.
 2. **"Dead" needs a second look.** Every entry under *Unused documents* marked
    `verify` names why the graph cannot see a use: a microflow named in a constant
    (`OIDC.GlobalUserProvisioningMicroflow`), a snippet in a layout region when the
-   catalog has no layout references, a name in text. Search for the name before
-   deleting anything. Java actions calling a microflow are invisible too (#1819).
+   catalog has no layout references, a name in text, or a qualified name that occurs
+   in another document — a menu document's item, a template grid's button, a mapping's
+   microflow, none of which the graph records (#2799); the reason names the document.
+   Search for the name before deleting anything. Java actions calling a microflow are
+   invisible too (#1819).
 3. **Cluster labels are not names.** A cluster is labelled by its dominant module and,
    when that collides, its most central member. Name each one from its members in
    the annotations file — three clusters all called after one big module is the

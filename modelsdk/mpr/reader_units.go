@@ -427,7 +427,19 @@ func (r *Reader) buildUnitCache() error {
 	hashes := make(map[string]struct{})
 	store := r.unitStore()
 	rowHashes := make(map[string]string)
-	opened := 0
+
+	// One pass over the table settles what memory and the index already know
+	// and notes every row hash before any file is read (the store serves a copy
+	// only under its row's hash). The units neither knows are opened after it,
+	// by several goroutines, and the list is put together in the table's order.
+	type scanned struct {
+		id, container, containment, hash string
+		entry                            unitIndexEntry
+		open                             bool // its file has to be read
+		failed                           bool // and could not be
+		contentsHash                     string
+	}
+	var units []scanned
 	for rows.Next() {
 		var unitID, containerID []byte
 		var containmentName, hash string
@@ -441,36 +453,60 @@ func (r *Reader) buildUnitCache() error {
 		if store != nil {
 			store.noteRowHash(unitUUID, hash)
 		}
-		var entry unitIndexEntry
+		u := scanned{id: unitUUID, container: blobToUUID(containerID), containment: containmentName, hash: hash}
 		if held, ok := r.overlaid(unitUUID); ok {
 			// Bytes held in memory are what the unit is now; its stored hash
 			// describes the file it will replace.
-			entry = unitIndexEntryOf(held)
+			u.entry = unitIndexEntryOf(held)
 		} else if known, ok := r.knownUnit(hash); ok {
-			entry = known
+			u.entry = known
 		} else {
-			contents, err := r.readMprContentsUnder(unitUUID, hash, true, false)
-			if err != nil {
-				continue
-			}
-			opened++
-			entry = unitIndexEntryOf(contents)
-			r.learnUnit(contentsHash(contents), entry)
+			u.open = true
 		}
-		if hash != "" {
-			hashes[hash] = struct{}{}
-		}
-		r.unitCache = append(r.unitCache, cachedUnit{
-			ID:              unitUUID,
-			ContainerID:     blobToUUID(containerID),
-			ContainmentName: containmentName,
-			Type:            entry.Type,
-			Name:            entry.Name,
-			Excluded:        entry.Excluded,
-		})
+		units = append(units, u)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("failed to scan units: %w", err)
+	}
+
+	var toOpen []int
+	for i := range units {
+		if units[i].open {
+			toOpen = append(toOpen, i)
+		}
+	}
+	forEachParallel(len(toOpen), func(k int) {
+		u := &units[toOpen[k]]
+		contents, err := r.readMprContentsUnder(u.id, u.hash, true, false)
+		if err != nil {
+			u.failed = true
+			return
+		}
+		u.entry = unitIndexEntryOf(contents)
+		u.contentsHash = contentsHash(contents)
+	})
+
+	opened := 0
+	for i := range units {
+		u := &units[i]
+		if u.open {
+			if u.failed {
+				continue
+			}
+			opened++
+			r.learnUnit(u.contentsHash, u.entry)
+		}
+		if u.hash != "" {
+			hashes[u.hash] = struct{}{}
+		}
+		r.unitCache = append(r.unitCache, cachedUnit{
+			ID:              u.id,
+			ContainerID:     u.container,
+			ContainmentName: u.containment,
+			Type:            u.entry.Type,
+			Name:            u.entry.Name,
+			Excluded:        u.entry.Excluded,
+		})
 	}
 
 	if store != nil {

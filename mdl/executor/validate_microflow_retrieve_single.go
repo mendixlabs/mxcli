@@ -101,6 +101,13 @@ func (v *microflowValidator) checkRetrieveListAsObject(body []ast.MicroflowState
 						"rejects the expression with CE0117 \"Error(s) in expression.\".", name, name),
 					fmt.Sprintf("Retrieve the object with `retrieve $%s from … first;`, or take one item "+
 						"of the list first (`$item = head($%s);`).", name, name))
+			case listUseXPathOperand:
+				v.addViolation(retrieveListAsObjectRule, linter.SeverityError,
+					fmt.Sprintf("$%s was retrieved as a list (under `mdl 1;` `limit 1` is a list of one), "+
+						"not a single object, and an XPath constraint takes an object or a value, never a list — "+
+						"mxbuild rejects the retrieve with CE0161 \"Error(s) in XPath constraint.\".", name),
+					fmt.Sprintf("Retrieve the object with `retrieve $%s from … first;`, or take one item "+
+						"of the list first (`$item = head($%s);`) and use that in the XPath.", name, name))
 			}
 		},
 		func(s ast.MicroflowStatement) {
@@ -136,8 +143,9 @@ func (v *microflowValidator) checkRetrieveListAsObject(body []ast.MicroflowState
 type listObjectUse int
 
 const (
-	listUseChange     listObjectUse = iota // `change $L (…)`
-	listUseMemberPath                      // `$L/Attr` in one of the statement's expressions
+	listUseChange       listObjectUse = iota // `change $L (…)`
+	listUseMemberPath                        // `$L/Attr` in one of the statement's expressions
+	listUseXPathOperand                      // `[Assoc = $L]` in a retrieve's XPath (ako/mxcli#2794)
 )
 
 // walkListObjectUses is the walk MDL-RETRIEVE03 runs, with and without a
@@ -164,11 +172,58 @@ func walkListObjectUses(body []ast.MicroflowStatement, isList func(string) bool,
 				use(s, name, listUseMemberPath)
 			}
 		}
+		if r, ok := s.(*ast.RetrieveStmt); ok && r.Where != nil {
+			for _, name := range xpathVariableOperands(r.Where) {
+				if !isList(name) || reported[name] {
+					continue
+				}
+				reported[name] = true
+				use(s, name, listUseXPathOperand)
+			}
+		}
 		if other != nil {
 			other(s)
 		}
 		rebind(s)
 	})
+}
+
+// xpathVariableOperands returns the variables a retrieve's XPath names whole —
+// `$V`, not `$V/Attr` — at any depth, path-step predicates included. Mendix
+// XPath takes an object or a primitive there, never a list: a list of one from
+// `limit 1` compared to an association is CE0161 "Error(s) in XPath
+// constraint." (ako/mxcli#2794, measured on 11.12.6).
+func xpathVariableOperands(expr ast.Expression) []string {
+	var out []string
+	var walk func(ast.Expression)
+	walk = func(e ast.Expression) {
+		switch n := e.(type) {
+		case *ast.VariableExpr:
+			out = append(out, n.Name)
+		case *ast.BinaryExpr:
+			walk(n.Left)
+			walk(n.Right)
+		case *ast.UnaryExpr:
+			walk(n.Operand)
+		case *ast.ParenExpr:
+			walk(n.Inner)
+		case *ast.FunctionCallExpr:
+			for _, a := range n.Arguments {
+				walk(a)
+			}
+		case *ast.SourceExpr:
+			walk(n.Expression)
+		case *ast.XPathPathExpr:
+			for _, st := range n.Steps {
+				walk(st.Expr)
+				for _, p := range st.Predicates {
+					walk(p)
+				}
+			}
+		}
+	}
+	walk(expr)
+	return out
 }
 
 // statementOwnExpressions returns the expressions a statement holds itself, in

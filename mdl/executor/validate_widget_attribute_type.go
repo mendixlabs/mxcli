@@ -184,6 +184,7 @@ type memberTypeIndex struct {
 type indexedAttr struct {
 	name string
 	kind string
+	enum string // the enumeration's qualified name, for an Enumeration attribute
 }
 
 // lookup finds attr on entityQN or the generalization that declares it. known
@@ -279,7 +280,11 @@ func checkMemberTypeIndex(ctx *ExecContext, sc *scriptContext) memberTypeIndex {
 					byID[ent.ID] = qn
 					attrs := make(map[string]indexedAttr, len(ent.Attributes))
 					for _, a := range ent.Attributes {
-						attrs[strings.ToLower(a.Name)] = indexedAttr{name: a.Name, kind: attributeKind(a.Type)}
+						ia := indexedAttr{name: a.Name, kind: attributeKind(a.Type)}
+						if et, ok := a.Type.(*domainmodel.EnumerationAttributeType); ok {
+							ia.enum = et.EnumerationRef
+						}
+						attrs[strings.ToLower(a.Name)] = ia
 					}
 					ix.attrs[qn] = attrs
 					if ent.GeneralizationRef != "" {
@@ -322,7 +327,11 @@ func overlayScriptMembers(ix memberTypeIndex, sc *scriptContext) memberTypeIndex
 			}
 		}
 		for _, a := range decl.Attributes {
-			attrs[strings.ToLower(a.Name)] = indexedAttr{name: a.Name, kind: astAttributeKind(a.Type)}
+			ia := indexedAttr{name: a.Name, kind: astAttributeKind(a.Type)}
+			if a.Type.EnumRef != nil {
+				ia.enum = a.Type.EnumRef.String()
+			}
+			attrs[strings.ToLower(a.Name)] = ia
 		}
 		ix.attrs[qn] = attrs
 		delete(ix.parents, qn)

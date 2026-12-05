@@ -55,9 +55,15 @@ file's content as it was does not touch it and is not reported.
 
 A script is applied all or nothing: if a statement still fails while it is
 written (after the checks passed), the writes of the statements before it are
-rolled back and the project is left as it was. Only the model (.mpr and
-mprcontents/) is restored; generated .java/.js source is not. With
---continue-on-error each statement stands on its own and nothing is rolled back.
+rolled back and the project is left as it was: the model (.mpr and
+mprcontents/), a Java or JavaScript action's source, and the module source
+folders DROP MODULE removes. With --continue-on-error each statement stands on
+its own and nothing is rolled back.
+
+With -p the rollback survives the process: a run killed before it ends (a
+crash, kill -9, a closed terminal) is rolled back by the next mxcli run that
+writes the project, which says so. Its before-images are kept under
+.mxcli/journal until then.
 
 Pass "-" as the file to read the script from standard input, so MDL can be
 piped or written inline as a heredoc without a temporary file.
@@ -189,7 +195,7 @@ Example:
 			return
 		}
 
-		if err := runScriptAtomically(exec, prog); err != nil {
+		if err := runScriptAtomically(exec, prog, projectPath); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
@@ -206,8 +212,19 @@ Example:
 // The executor is closed here, success or not: a deferred write lands at
 // Close, so the run is not over until then, and the .mpr can only be put back
 // once nothing holds it open. An `exit` statement is a successful stop.
-func runScriptAtomically(exec *executor.Executor, prog *ast.Program) error {
-	journal, jerr := mmpr.BeginJournal()
+//
+// With a project (-p), the journal is kept in the project and survives the
+// process: a run killed before it ends is rolled back by the next one that
+// takes the write lock (ako/mxcli#2845). Without one — a script that connects
+// itself — it is kept in a temporary folder, as before.
+func runScriptAtomically(exec *executor.Executor, prog *ast.Program, projectPath string) error {
+	var journal *mmpr.Journal
+	var jerr error
+	if projectPath != "" {
+		journal, jerr = mmpr.BeginJournalIn(filepath.Dir(projectPath))
+	} else {
+		journal, jerr = mmpr.BeginJournal()
+	}
 	if jerr != nil {
 		fmt.Fprintf(os.Stderr, "Warning: %v; a failing statement will leave the earlier ones written\n", jerr)
 		exec.SetForwardFlowCalls(false)

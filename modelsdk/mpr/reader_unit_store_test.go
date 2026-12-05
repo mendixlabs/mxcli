@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,90 @@ func bumpMtime(t *testing.T, path string) {
 	later := fi.ModTime().Add(2 * time.Second)
 	if err := os.Chtimes(path, later, later); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A pass that outlives its reader's Close — a script that CONNECTs again
+// replaces the backend, and the run's unit-read scope is released on the one
+// it started with — flushes a store that is closed. That must not reopen the
+// file and leave it held: on Windows the project folder could then not be
+// removed or moved.
+func TestUnitStore_ReleaseAfterCloseDoesNotReopenTheFile(t *testing.T) {
+	p, ids := storeProject(t, 5)
+	warm(t, p, ids)
+
+	r := p.reader()
+	release := r.CacheUnitReads()
+	if err := r.buildUnitCache(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	release()
+
+	store := r.unitStore()
+	store.mu.Lock()
+	reopened := store.db != nil
+	store.mu.Unlock()
+	if reopened {
+		t.Error("releasing a unit-read scope after Close reopened the unit store, and nothing closes it")
+	}
+	if err := os.Remove(storePath(p)); err != nil {
+		t.Errorf("the unit store file is still held after Close: %v", err)
+	}
+}
+
+// The store is a SQLite file the reader holds open until Close. Where a file
+// that is open cannot be removed (Windows) that is what made every test that
+// read a project through a reader it never closed fail in TempDir's cleanup:
+// the file was still held. Close must release it, and only Close does.
+func TestUnitStore_FileIsHeldUntilClose(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("a file that is open can be removed on this OS; nothing to observe")
+	}
+	p, ids := storeProject(t, 3)
+	r := p.reader()
+	readEvery(t, r, ids)
+	r.unitStore().flush()
+	store := filepath.Join(p.root, ".mxcli", unitStoreDir, unitStoreName)
+	if _, err := os.Stat(store); err != nil {
+		t.Fatalf("control: the store was not written: %v", err)
+	}
+	if err := os.Remove(store); err == nil {
+		t.Fatal("the store file was removable while its reader was open; the premise of this test is gone")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(store); err != nil {
+		t.Errorf("after Close the store file is still held: %v", err)
+	}
+}
+
+// A flush compresses what a pass read, in parallel; every copy must come back
+// byte for byte under its own ID.
+func TestUnitStore_LargeFlushRoundTripsEveryUnit(t *testing.T) {
+	const n = 300
+	p, ids := storeProject(t, n)
+	warm(t, p, ids)
+
+	second := p.reader()
+	t.Cleanup(func() { _ = second.Close() })
+	got := readEvery(t, second, ids)
+	if reads := second.UnitFileReads(); reads != 0 {
+		t.Errorf("a second pass read %d unit files, want 0", reads)
+	}
+	if hits := second.UnitStoreHits(); hits < int64(len(ids)) {
+		t.Errorf("the store served %d reads, want >= %d", hits, len(ids))
+	}
+	for _, id := range ids {
+		want, err := os.ReadFile(p.unitPath(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got[id], want) {
+			t.Fatalf("unit %s: the store served bytes that differ from its file", id)
+		}
 	}
 }

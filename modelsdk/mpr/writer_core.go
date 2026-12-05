@@ -302,18 +302,24 @@ func (wt *WriteTransaction) WriteUnit(unitID string, contents []byte) error {
 		})
 
 		// Update hash in DB
-		_, err := wt.tx.Exec(`
+		res, err := wt.tx.Exec(`
 			UPDATE Unit SET ContentsHash = ? WHERE UnitID = ?
 		`, contentsHashOf(contents), unitIDBlob)
-		return err
+		if err != nil {
+			return err
+		}
+		return requireUnitRow(res, unitID)
 	}
 
 	// V1: contents live in the row, and so does their hash. Studio Pro fills
 	// ContentsHash on every v1 unit too (ako/mxcli#1159), so it moves with them.
-	_, err = wt.tx.Exec(`
+	res, err := wt.tx.Exec(`
 		UPDATE Unit SET Contents = ?, ContentsHash = ? WHERE UnitID = ?
 	`, contents, contentsHashOf(contents), unitIDBlob)
-	return err
+	if err != nil {
+		return err
+	}
+	return requireUnitRow(res, unitID)
 }
 
 // Commit commits the transaction.
@@ -621,21 +627,53 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 			return fmt.Errorf("failed to create directory %s: %w", dir, err)
 		}
 
-		// Write content file
-		if err := os.WriteFile(filePath, contents, 0644); err != nil {
+		// A UnitID that already has a row is refused before anything touches
+		// its file. The INSERT below would refuse it too, but only after the
+		// file had been replaced — and the clean-up then deleted the existing
+		// unit's file, keeping its row (ako/mxcli#2788).
+		var existing int
+		if err := w.reader.db.QueryRow(`SELECT COUNT(*) FROM Unit WHERE UnitID = ?`, unitIDBlob).Scan(&existing); err != nil {
+			return fmt.Errorf("check unit %s: %w", unitID, err)
+		}
+		if existing > 0 {
+			return fmt.Errorf("insert unit %s: a unit with this ID already exists", unitID)
+		}
+
+		// The contents go to a temporary name and take the unit's name only
+		// once the row is in, so a failed INSERT — another writer that took the
+		// ID between the check and here — leaves whatever file is there alone.
+		tmp, err := os.CreateTemp(dir, swappedUUID+".*.tmp")
+		if err != nil {
 			return fmt.Errorf("failed to write unit file: %w", err)
+		}
+		tmpPath := tmp.Name()
+		_, werr := tmp.Write(contents)
+		if cerr := tmp.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr == nil {
+			werr = os.Chmod(tmpPath, 0644)
+		}
+		if werr != nil {
+			os.Remove(tmpPath)
+			return fmt.Errorf("failed to write unit file: %w", werr)
 		}
 
 		// Insert reference to database
 		hash := contentsHashOf(contents)
-		_, err := w.reader.db.Exec(`
+		_, err = w.reader.db.Exec(`
 			INSERT INTO Unit (UnitID, ContainerID, ContainmentName, TreeConflict, ContentsHash, ContentsConflicts)
 			VALUES (?, ?, ?, 0, ?, '')
 		`, unitIDBlob, containerIDBlob, containmentName, hash)
 		if err != nil {
-			// Clean up the file we just wrote — otherwise it becomes an orphan
-			os.Remove(filePath)
+			os.Remove(tmpPath)
 			return err
+		}
+		if err := os.Rename(tmpPath, filePath); err != nil {
+			os.Remove(tmpPath)
+			// The row must not outlive a file that never arrived.
+			_, _ = w.reader.db.Exec(`DELETE FROM Unit WHERE UnitID = ?`, unitIDBlob)
+			return fmt.Errorf("failed to write unit file: %w", err)
 		}
 		w.reader.noteUnitWritten(unitIDBlob, containerIDBlob, containmentName, contents, hash, true)
 		w.updateTransactionID()

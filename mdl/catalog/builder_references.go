@@ -26,7 +26,7 @@ const (
 	RefKindAction      = "action"       // Widget calls microflow/nanoflow
 	RefKindHomePage    = "home_page"    // Navigation home page reference
 	RefKindLoginPage   = "login_page"   // Navigation login page reference
-	RefKindMenuItem    = "menu_item"    // Navigation menu item page reference
+	RefKindMenuItem    = "menu_item"    // A navigation profile's or menu document's item shows a page or calls a microflow or nanoflow
 	RefKindChange      = "change"       // Microflow changes an entity object
 	RefKindDelete      = "delete"       // Microflow deletes an entity object
 	RefKindCommit      = "commit"       // Microflow commits an entity object (commit action, or create/change with commit)
@@ -54,6 +54,7 @@ const (
 	RefKindByName      = "by_name"      // A constant's value (default or a configuration's) is a flow's qualified name: the flow is called by name
 	RefKindQueue       = "queue"        // A task queue runs a microflow or Java action a call places in it
 	RefKindEnqueue     = "enqueue"      // A microflow places a call in a task queue: the caller uses the queue (ako/mxcli#2503)
+	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799)
 	// A change data capture service publishes an entity's changes, and names
 	// the attributes and associations it publishes. The service is an EXIT from
 	// the model — nothing in the app calls it — so without these edges an
@@ -86,7 +87,7 @@ var RefKinds = []string{
 	RefKindValue, RefKindMapping, RefKindSplit, RefKindSnippetCall,
 	RefKindMappingCall, RefKindStructure, RefKindTool, RefKindModel,
 	RefKindKey, RefKindEndpoint, RefKindByName, RefKindQueue,
-	RefKindEnqueue, RefKindExpose,
+	RefKindEnqueue, RefKindExpose, RefKindRead,
 }
 
 // Object types recorded in refs.SourceType and refs.TargetType — the catalog's
@@ -109,6 +110,7 @@ const (
 	RefObjectLayout                 = "LAYOUT"
 	RefObjectWorkflow               = "WORKFLOW"
 	RefObjectNavigation             = "NAVIGATION"
+	RefObjectMenu                   = "MENU"
 	RefObjectWidget                 = "WIDGET"
 	RefObjectJavaAction             = "JAVA_ACTION"
 	RefObjectJavaScriptAction       = "JAVASCRIPT_ACTION"
@@ -139,6 +141,10 @@ const (
 	RefObjectPublishedMCPService = "PUBLISHED_MCP_SERVICE"
 	RefObjectConstant            = "CONSTANT"
 	RefObjectTaskQueue           = "TASK_QUEUE"
+	// Documents that read a constant (ako/mxcli#2799): a REST client and an
+	// external database connection.
+	RefObjectConsumedRestService = "CONSUMED_REST_SERVICE"
+	RefObjectDatabaseConnection  = "DATABASE_CONNECTION"
 	// A user role, named in an XPath by its token `[%UserRole_X%]` (ako/mxcli#2529).
 	RefObjectUserRole = "USER_ROLE"
 	// A change data capture service, the source of every `expose` edge.
@@ -163,6 +169,7 @@ var (
 		RefObjectLayout,
 		RefObjectWorkflow,
 		RefObjectNavigation,
+		RefObjectMenu,
 		RefObjectScheduledEvent,
 		RefObjectPublishedRestOperation,
 		RefObjectPublishedRestService,
@@ -181,6 +188,8 @@ var (
 		RefObjectPublishedMCPService,
 		RefObjectConstant,
 		RefObjectTaskQueue,
+		RefObjectConsumedRestService,
+		RefObjectDatabaseConnection,
 	}
 
 	RefTargetObjectTypes = []string{
@@ -688,6 +697,18 @@ func (b *Builder) buildReferences() error {
 			continue
 		}
 		emitActionRefs(RefObjectMicroflow, string(mf.ID), mf.ContainerID, mf.Name, mf.Parameters, mf.ReturnType, mf.ObjectCollection)
+		// Disallow concurrent execution's error microflow runs when a second
+		// call arrives while the first is still running: a call no activity
+		// makes, so it had no row and the error microflow read as unused
+		// (ako/mxcli#2799).
+		if mf.ConcurrencyErrorMicroflow != "" {
+			moduleName := b.hierarchy.getModuleName(b.hierarchy.findModuleID(mf.ContainerID))
+			if _, err := stmt.Exec(RefObjectMicroflow, string(mf.ID), moduleName+"."+mf.Name,
+				RefObjectMicroflow, "", mf.ConcurrencyErrorMicroflow,
+				RefKindCall, moduleName, projectID, snapshotID); err == nil {
+				refCount++
+			}
+		}
 	}
 	b.disown()
 
@@ -974,7 +995,7 @@ func (b *Builder) buildReferences() error {
 			}
 
 			// Menu items (recursive)
-			refCount += b.extractMenuItemRefs(stmt, profile.MenuItems, sourceName, projectID, snapshotID)
+			refCount += b.extractMenuItemRefs(stmt, profile.MenuItems, RefObjectNavigation, "", sourceName, "", projectID, snapshotID)
 
 			// Offline synchronization. Without this edge "which profiles sync
 			// this entity?" is unanswerable, while the same question about a
@@ -999,6 +1020,25 @@ func (b *Builder) buildReferences() error {
 					refCount++
 				}
 			}
+		}
+	}
+
+	// Menu documents: the reusable menus a menu widget shows. Their items show
+	// pages and call flows like a navigation profile's, and without these rows a
+	// page opened only from a menu document read as unused (ako/mxcli#2799).
+	if ml, ok := b.lister().(interface {
+		ListMenuDocuments() ([]*types.MenuDocument, error)
+	}); ok {
+		if menus, err := ml.ListMenuDocuments(); err == nil {
+			for _, md := range menus {
+				if !b.own(string(md.ID)) {
+					continue
+				}
+				moduleName := b.hierarchy.getModuleName(b.hierarchy.findModuleID(md.ContainerID))
+				refCount += b.extractMenuItemRefs(stmt, md.Items, RefObjectMenu, string(md.ID),
+					moduleName+"."+md.Name, moduleName, projectID, snapshotID)
+			}
+			b.disown()
 		}
 	}
 
@@ -1149,8 +1189,8 @@ func (b *Builder) extractPublishedRestRefs(stmt *Stmt, projectID, snapshotID str
 		b.as(r.owner)
 		if _, err := stmt.Exec(
 			RefObjectPublishedRestOperation, r.sourceID, r.qualifiedName,
-			RefObjectMicroflow, "", r.microflow,
-			RefKindPublish, r.moduleName, projectID, snapshotID,
+			r.targetType, "", r.target,
+			r.kind, r.moduleName, projectID, snapshotID,
 		); err == nil {
 			count++
 		}
@@ -1186,31 +1226,45 @@ func (b *Builder) extractEventHandlerRefs(stmt *Stmt, projectID, snapshotID stri
 	return count
 }
 
-// extractMenuItemRefs extracts page and microflow references from menu items recursively.
-func (b *Builder) extractMenuItemRefs(stmt *Stmt, items []*types.NavMenuItem, sourceName, projectID, snapshotID string) int {
+// extractMenuItemRefs extracts page, microflow and nanoflow references from
+// menu items recursively — a navigation profile's (source NAVIGATION) or a menu
+// document's (source MENU, ako/mxcli#2799).
+func (b *Builder) extractMenuItemRefs(stmt *Stmt, items []*types.NavMenuItem, sourceType, sourceID, sourceName, moduleName, projectID, snapshotID string) int {
 	refCount := 0
+	emit := func(targetType, target string) {
+		if target == "" {
+			return
+		}
+		if _, err := stmt.Exec(sourceType, sourceID, sourceName,
+			targetType, "", target,
+			RefKindMenuItem, moduleName, projectID, snapshotID); err == nil {
+			refCount++
+		}
+	}
 	for _, item := range items {
-		if item.Page != "" {
-			_, err := stmt.Exec(RefObjectNavigation, "", sourceName,
-				RefObjectPage, "", item.Page,
-				RefKindMenuItem, "", projectID, snapshotID)
-			if err == nil {
-				refCount++
-			}
-		}
-		if item.Microflow != "" {
-			_, err := stmt.Exec(RefObjectNavigation, "", sourceName,
-				RefObjectMicroflow, "", item.Microflow,
-				RefKindMenuItem, "", projectID, snapshotID)
-			if err == nil {
-				refCount++
-			}
-		}
+		emit(RefObjectPage, item.Page)
+		emit(RefObjectMicroflow, item.Microflow)
+		emit(RefObjectNanoflow, menuItemNanoflow(item))
 		if len(item.Items) > 0 {
-			refCount += b.extractMenuItemRefs(stmt, item.Items, sourceName, projectID, snapshotID)
+			refCount += b.extractMenuItemRefs(stmt, item.Items, sourceType, sourceID, sourceName, moduleName, projectID, snapshotID)
 		}
 	}
 	return refCount
+}
+
+// menuItemNanoflow is the nanoflow a menu item calls. The reader keeps a
+// call-nanoflow action only as its stored document (ActionDoc), so the target
+// is read from there; without it the nanoflow had no inbound reference and
+// read as unused (ako/mxcli#2799; #1579 covered the microflow case).
+func menuItemNanoflow(item *types.NavMenuItem) string {
+	if item.ActionDoc == nil {
+		return ""
+	}
+	if t, _ := item.ActionDoc["$Type"].(string); t != "Forms$CallNanoflowClientAction" {
+		return ""
+	}
+	nf, _ := item.ActionDoc["Nanoflow"].(string)
+	return nf
 }
 
 // extractWidgetRefs extracts entity and microflow references from a widget and its children.

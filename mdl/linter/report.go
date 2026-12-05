@@ -106,6 +106,10 @@ var categoryMapping = map[string]string{
 
 	// Design
 	"DESIGN001": "Design",
+	"DESIGN002": "Design",
+	"A11Y001":   "Design",
+	"A11Y002":   "Design",
+	"A11Y005":   "Design",
 	"MPR007":    "Design",
 	"CONV013":   "Design",
 }

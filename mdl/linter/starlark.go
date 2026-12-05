@@ -177,6 +177,14 @@ func (r *StarlarkRule) convertViolation(v starlark.Value) *Violation {
 			viol.Message = string(str)
 		}
 	}
+	// A finding's own severity, where the rule grades its findings: CONV017
+	// warns for a calculation that queries the database and informs for one
+	// that derives a value (ako/mxcli#2779). "" keeps the rule's.
+	if sev, err := s.Attr("severity"); err == nil {
+		if str, ok := sev.(starlark.String); ok && str != "" {
+			viol.Severity = ParseSeverity(string(str))
+		}
+	}
 
 	if loc, err := s.Attr("location"); err == nil {
 		if locStruct, ok := loc.(*starlarkstruct.Struct); ok {
@@ -430,6 +438,7 @@ func (r *StarlarkRule) buildPredeclared() starlark.StringDict {
 		"workflows":                 starlark.NewBuiltin("workflows", r.builtinWorkflows),
 		"workflow_activities":       starlark.NewBuiltin("workflow_activities", r.builtinWorkflowActivities),
 		"modules":                   starlark.NewBuiltin("modules", r.builtinModules),
+		"mendix_version":            starlark.NewBuiltin("mendix_version", r.builtinMendixVersion),
 		"folders":                   starlark.NewBuiltin("folders", r.builtinFolders),
 		"annotations":               starlark.NewBuiltin("annotations", r.builtinAnnotations),
 		"jar_files":                 starlark.NewBuiltin("jar_files", r.builtinJarFiles),
@@ -1356,6 +1365,8 @@ func widgetToStarlark(w Widget) starlark.Value {
 		"has_confirmation": starlark.Bool(w.HasConfirmation),
 		"caption":          starlark.String(w.Caption),
 		"tooltip":          starlark.String(w.Tooltip),
+		"alternative_text": starlark.String(w.AlternativeText),
+		"image_source":     starlark.String(w.ImageSource),
 	})
 }
 
@@ -1373,6 +1384,7 @@ func attributeToStarlark(a Attribute) starlark.Value {
 		"is_required":           starlark.Bool(a.IsRequired),
 		"default_value":         starlark.String(a.DefaultValue),
 		"is_calculated":         starlark.Bool(a.IsCalculated),
+		"calculated_microflow":  starlark.String(a.CalculatedMicroflow),
 		"description":           starlark.String(a.Description),
 	})
 }
@@ -1661,19 +1673,27 @@ func builtinViolation(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tup
 	var message starlark.String
 	var location starlark.Value = starlark.None
 	var suggestion starlark.String
+	var severity starlark.String
 
 	if err := starlark.UnpackArgs("violation", args, kwargs,
 		"message", &message,
 		"location?", &location,
 		"suggestion?", &suggestion,
+		"severity?", &severity,
 	); err != nil {
 		return nil, err
+	}
+	switch string(severity) {
+	case "", "error", "warning", "info", "hint":
+	default:
+		return nil, fmt.Errorf("violation: severity must be error, warning, info or hint, not %q", string(severity))
 	}
 
 	return starlarkstruct.FromStringDict(starlark.String("violation"), starlark.StringDict{
 		"message":    message,
 		"location":   location,
 		"suggestion": suggestion,
+		"severity":   severity,
 	}), nil
 }
 

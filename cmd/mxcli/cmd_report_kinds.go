@@ -217,6 +217,22 @@ func settingsMicroflows(exec *executor.Executor) []string {
 	return out
 }
 
+// modelUnits reads every unit's raw contents for the architecture report's
+// unused-document name scan (ako/mxcli#2799).
+func modelUnits(exec *executor.Executor) func() ([]projectreport.ModelUnit, error) {
+	return func() ([]projectreport.ModelUnit, error) {
+		raw, err := exec.Backend().ListRawUnits("")
+		if err != nil {
+			return nil, err
+		}
+		out := make([]projectreport.ModelUnit, 0, len(raw))
+		for _, u := range raw {
+			out = append(out, projectreport.ModelUnit{Name: u.QualifiedName, Type: u.Type, Contents: u.Contents})
+		}
+		return out, nil
+	}
+}
+
 func scopeFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("include-marketplace", false, "Count Marketplace modules as part of the app")
 	cmd.Flags().StringSliceP("exclude", "e", nil, "Modules to leave out of the app")
@@ -271,6 +287,7 @@ Annotation keys: module:<Name>, cluster:<key member>, cycle:<A+B>, unused:<Name>
 		excludeDocs, _ := cmd.Flags().GetStringSlice("exclude-docs")
 		data, err := projectreport.CollectArchitecture(exec.Catalog(), projectreport.ArchitectureOptions{
 			Scope: scopeOptions(cmd), Top: top, SettingsMicroflows: settingsMicroflows(exec), ExcludeDocs: excludeDocs,
+			Units: modelUnits(exec),
 		})
 		if err != nil {
 			return nil, err
@@ -343,6 +360,10 @@ cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>.`,
 				if r.ManageAllRoles {
 					settings.AdminRoles = append(settings.AdminRoles, r.Name)
 				}
+			}
+			// Strict mode exists with the React client only (ako/mxcli#2806).
+			if pset, err := exec.Backend().GetProjectSettings(); err == nil && pset != nil && pset.WebUI != nil {
+				settings.ClassicClient = pset.WebUI.UseOptimizedClient == "No"
 			}
 		} else {
 			warnings = append(warnings, fmt.Sprintf("Project security settings could not be read (%v); the settings checks are skipped.", err))

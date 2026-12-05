@@ -399,6 +399,9 @@ type Attribute struct {
 	IsRequired          bool
 	DefaultValue        string
 	IsCalculated        bool
+	// CalculatedMicroflow is the microflow a calculated attribute runs,
+	// qualified; "" for a stored one (ako/mxcli#2779).
+	CalculatedMicroflow string
 	Description         string
 }
 
@@ -408,7 +411,7 @@ func (ctx *LintContext) AttributesFor(entityQualifiedName string) iter.Seq[Attri
 		rows, err := ctx.db.Query(`
 			SELECT Id, Name, EntityId, EntityQualifiedName, ModuleName,
 			       DataType, Length, IsUnique, IsRequired, DefaultValue,
-			       IsCalculated, Description
+			       IsCalculated, COALESCE(CalculatedMicroflow, ''), Description
 			FROM attributes
 			WHERE EntityQualifiedName = ?
 			ORDER BY Name
@@ -426,7 +429,7 @@ func (ctx *LintContext) AttributesFor(entityQualifiedName string) iter.Seq[Attri
 			var isUnique, isRequired, isCalculated int
 			err := rows.Scan(&a.ID, &a.Name, &a.EntityID, &a.EntityQualifiedName,
 				&a.ModuleName, &dataType, &length, &isUnique, &isRequired, &defaultVal,
-				&isCalculated, &desc)
+				&isCalculated, &a.CalculatedMicroflow, &desc)
 			if err != nil {
 				ctx.recordQueryError("AttributesFor (row scan)", err)
 				continue
@@ -1021,6 +1024,11 @@ type Widget struct {
 	// Other languages: strings() rows whose widget_id is this widget's ID.
 	Caption string
 	Tooltip string
+	// AlternativeText is an image's, in the default language; ImageSource how
+	// it is shown (image, imageUrl, icon, background, static, dynamic), "" for
+	// a widget that is not an image (A11Y001).
+	AlternativeText string
+	ImageSource     string
 }
 
 // Widgets returns an iterator over all widgets (excluding system modules).
@@ -1031,7 +1039,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			       w.ContainerType, w.ModuleName, w.EntityRef, w.AttributeRef,
 			       w.MicroflowRef, w.NanoflowRef, w.PageRef, w.SnippetRef,
 			       w.ParentWidgetId, w.Depth, w.Class, w.Style, w.DynamicClasses,
-			       w.ActionType, w.HasConfirmation, w.Caption, w.Tooltip
+			       w.ActionType, w.HasConfirmation, w.Caption, w.Tooltip,
+			       w.AlternativeText, w.ImageSource
 			FROM widgets w
 			LEFT JOIN modules m ON w.ModuleName = m.Name
 			WHERE %s AND %s
@@ -1046,11 +1055,11 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 		for rows.Next() {
 			var w Widget
 			var containerID, containerQName, containerType, entityRef, attrRef, mfRef, nfRef, pageRef, snippetRef sql.NullString
-			var parentID, class, style, dynClasses, actionType, caption, tooltip sql.NullString
+			var parentID, class, style, dynClasses, actionType, caption, tooltip, alt, imageSource sql.NullString
 			var depth, hasConfirmation sql.NullInt64
 			err := rows.Scan(&w.ID, &w.Name, &w.WidgetType, &containerID, &containerQName,
 				&containerType, &w.ModuleName, &entityRef, &attrRef, &mfRef, &nfRef, &pageRef, &snippetRef,
-				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip)
+				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip, &alt, &imageSource)
 			if err != nil {
 				ctx.recordQueryError("Widgets (row scan)", err)
 				continue
@@ -1073,6 +1082,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			w.HasConfirmation = hasConfirmation.Int64 != 0
 			w.Caption = caption.String
 			w.Tooltip = tooltip.String
+			w.AlternativeText = alt.String
+			w.ImageSource = imageSource.String
 
 			if ctx.IsExcluded(w.ModuleName) {
 				continue

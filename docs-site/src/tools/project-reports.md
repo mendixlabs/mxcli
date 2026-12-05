@@ -15,6 +15,7 @@ the kinds below answer specific questions instead of scoring.
 | `release` | What does deploying this model do to the data already in production? |
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
+| `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, what is cut off, covered, overlapping or too small at desktop, tablet and phone width — and how consistent is each page? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -34,6 +35,7 @@ Each input goes to the reports it is for:
 | `--junit`, `--tests`, `--run` | tests, traceability | microflow test results; `--run` runs the tests once and writes `junit.xml` into the folder (`--local`: on mxcli's own runtime, no Docker) |
 | `--perf-journeys`, `--perf-spans` | performance | a measured performance run, one record per step |
 | `--against` | release | the deployed revision or `.mpr` |
+| `--ui`, `--ui-base-url`, `--ui-role` | ui | measure the running app's pages; start it first (`mxcli run --local --detach`) |
 
 The functional log and a performance run are different files: a functional log has
 one record per journey, which performance would read as one step per journey.
@@ -42,8 +44,8 @@ Writes every kind into one folder — `<kind>.html` and `<kind>.json`, the score
 as `quality.html` — and `index.html`, an overview with a card per report: its verdict
 and headline numbers, linked. Every page links the others. A `<kind>-annotations.yaml`
 in the folder — or in `--annotations-dir`, for a project that keeps them elsewhere —
-is applied to that kind, and the overview names the annotation files it read. Performance runs with `--perf-journeys`/`--perf-spans`
-and release with `--against`; a kind that cannot run is listed on the overview with
+is applied to that kind, and the overview names the annotation files it read. Performance runs with `--perf-journeys`/`--perf-spans`,
+release with `--against` and ui with `--ui`; a kind that cannot run is listed on the overview with
 the reason, and a `<kind>.json` left in the folder by an earlier run is linked instead.
 `--offline` asks no online source, `--skip` leaves kinds out. The folder also gets
 `readiness.html`, first on the overview: the go/no-go roll-up of all the others
@@ -283,13 +285,132 @@ report does not read them. Sign items off with `constant:<Name>`,
 `scheduled:<Name>` or `published:<Name>`, status `done`, and a note naming the
 environment.
 
+## ui
+
+The text contrast of every page in the **running** app, against WCAG AA (4.5:1, or
+3:1 for large text). Each page that can be opened by URL — the home page, then each
+page with a URL and no parameter — is loaded in one signed-in browser session, left
+to settle as in `mxcli playwright check`, and every visible text run is measured
+with its colours as the browser paints them: partly transparent backgrounds,
+`opacity` and gradients included, over the whole page rather than the first screen.
+An icon-font glyph is held to the non-text minimum (3:1, WCAG 1.4.11) and shown as an
+icon. The figures match axe-core's colour-contrast rule
+to two decimals; unlike axe, text over a gradient is decided rather than left
+"incomplete".
+
+```bash
+mxcli run --local --detach -p app.mpr
+mxcli report ui -p app.mpr -o ui.html
+mxcli report ui -p app.mpr --role User --pages /,/p/menu -o ui.md
+```
+
+Each page is then switched to dark mode where it stands (`prefers-color-scheme:
+dark` and `theme-dark` on `<html>`) and measured again, so both modes see the same
+data. A text run whose background changes while its text colour stays put, or the
+other way round, is listed as **not following dark mode** — a literal colour where a
+theme token belongs — even where its contrast still passes. A theme with no dark mode
+is reported as having none, never as passing; `--mode light` measures light only.
+
+Every colour a page paints — text, backgrounds, drawn borders — is also compared with
+the theme's **palette**: the colour-valued custom properties the stylesheets declare,
+as `:root` computes them in each mode (Atlas 3 declares 376). A token at another
+opacity counts as the token. A colour that is no token is listed once, with the pages
+and uses, the nearest token, and the declaration the browser applied — read from its
+developer tools, so the cascade, `!important` and inheritance are the browser's
+verdict, not a guess. The fix follows from where it is set: an inline style (lint rule
+DESIGN002), a pluggable widget's own CSS or a Marketplace module's SCSS (override it
+in `theme/web/main.scss`, since the module's files are replaced on update), or the
+project's own SCSS (use the token there). A theme that declares no colour tokens has
+no palette to check, and is reported so.
+
+Each page is then resized in place to each **width** (`--widths`, default 1280, 768
+and 390 CSS px) and its element boxes read:
+
+| Check | Is | Means |
+|---|---|---|
+| horizontal scroll | a problem | the page is wider than the window; the element reaching furthest is named |
+| cut off | a problem | text partly outside a box that clips (`overflow: hidden`) with no ellipsis |
+| painted over | a problem | another element is on top of the text — at points along each line, the browser is asked what is painted there |
+| controls overlap | a problem | two controls on top of each other; a fixed bar only if no scrolling frees the control |
+| small target | a problem | under 24×24 px with another target within reach (WCAG 2.5.8) |
+| spills out of its box | a warning | text running past the box it sits in, still readable |
+| buttons touch | a warning | two buttons less than 4 px apart, outside a button group, pager or toolbar |
+
+A box that scrolls hides nothing, so text below its fold or past its edge is not
+cut off; an ellipsis is a choice, not a defect; text clipped away entirely is hidden
+on purpose; an icon-font glyph is a picture, not text. Text is sampled for what is
+painted over it a window at a time, with the page scrolled to it. A finding is one
+check on one widget, with the widths it appears at and how often at worst (a list
+repeats its widgets). `--layout=false` skips the step.
+
+Each page also gets a **visual consistency** score, 0–100, in light mode at the
+window's width: the mean of eight parts, each shown with what it measured, its
+target and what pulls it down.
+
+| Part | Full marks when |
+|---|---|
+| Palette | the painted area (on an 8 px grid, what is on top) is all in theme colour tokens |
+| Type scale | all text is on the theme's `--font-size-*` scale; without one, 6 sizes or fewer |
+| Typefaces | 2 families or fewer, 3 weights or fewer |
+| Spacing | every margin, padding and gap is on the `--spacing-*` scale (centring margins aside) |
+| Alignment | each container's content starts (or centres, or ends) on one line per column; a line 1–3 px off another counts twice |
+| Line length | paragraphs (text that wraps, 90 characters or more) hold 45–75 characters a line |
+| Line height | paragraphs are set at 1.4 × their size or more |
+| Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
+
+A banded part falls linearly to 0 at twice its upper bound, or at zero; a part with
+nothing to measure (no scale declared, no paragraph) is left out rather than given
+full marks. The score is for comparing the pages of one app and following a page
+between releases — not for comparing apps, and never for readiness. The page keeps
+the measures, so `--from` re-scores an older run. `--score=false` skips it.
+
+Each page is also read for the **WCAG** criteria a tool can decide, in light mode:
+first as loaded, then tabbed through from the top. Each finding names its criterion:
+
+| Check | Criterion | Finding |
+|---|---|---|
+| no accessible name | 1.1.1, 4.1.2, 3.3.2 | a button, link, form control or image with an empty name (from `aria-labelledby`, `aria-label`, a label, `alt`, its text or `title`). The Image widget renders an empty alternative text as `alt="" role="img"`, which is unnamed, not decorative |
+| no page language | 3.1.1 | `<html lang>` missing or empty |
+| link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
+| level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
+| focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
+| focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
+| focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
+
+A coverage table lists which pages fail each criterion. A clean page is "no
+automatic WCAG failure found", never "accessible": whether a name is meaningful,
+the focus order, keyboard operation beyond Tab, the contrast of a field's boundary
+and anything in a flow rather than on a page are for a person. The model side of
+the same checks is lint rules A11Y001, A11Y002 and A11Y005. `--focus=false` skips
+the tabbing, `--wcag=false` all of it.
+
+A page that needs a parameter, or has no URL, is listed as **not checked**, with
+why; text over an image, a filter or a blend mode as **not decided** — neither is
+ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
+and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
+playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
+a baseline to compare screenshots against, score weights, a score trend against an
+earlier run and the advisory measures (balance, colourfulness, complexity) are later
+steps of the
+[proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
+Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
+(light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
+not follow dark mode), `palette:<#rrggbb>` (off the palette) or
+`layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
+`spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
+`lang`, `link`, `h1`, `heading-skip`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
+with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
+`line-length`, `line-height`, `density`).
+
 ## readiness
 
 One go/no-go page rolled up from the other reports, with its verdict rule stated:
 **blocking** (consistency errors, a release that destroys data, a high or critical
 vulnerability, a location fixed to localhost or a test host, a literal credential, an
 open high security finding, a failing test or journey, an unbuilt requirement of the
-milestone being released), **risks**, **accepted** (with what accepts each), the
+milestone being released), **risks** (among them, per page, text below WCAG AA in
+each mode, layout defects that hide or block content, and a page the UI report could
+not measure — never the palette or the visual consistency score), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
 covers. A report that was not given, or could not check, is "not assessed", and keeps
 the verdict at "not assessed in full" — never "ready".
@@ -305,6 +426,6 @@ Sign a blocking item off with `readiness:<key>`, status `signed off`, and a note
 Each kind has a skill with the judgement the command cannot make and the traps found
 building the reports by hand: `report-architecture`, `report-tests`,
 `report-security`, `report-performance`, `report-traceability`, `report-map`,
-`report-release`, `report-dependencies`, `report-configuration`, `report-readiness`.
+`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-readiness`.
 The scored report has `report-quality`, and `assess-quality` combines all of them
 with the manual review no rule can do.

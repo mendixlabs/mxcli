@@ -64,6 +64,7 @@ type unitStore struct {
 
 	mu      sync.Mutex
 	loaded  bool
+	closed  bool // close ran: the file is not opened again
 	db      *sql.DB
 	stored  map[string]unitStoreMeta    // unit ID -> what its stored copy was read under
 	rowHash map[string]string           // unit ID -> the Unit table's ContentsHash now
@@ -88,7 +89,7 @@ func newUnitStore(projectPath string) *unitStore {
 
 // open loads the stored copies' metadata on first use. Caller holds mu.
 func (s *unitStore) open() {
-	if s.loaded {
+	if s.loaded || s.closed {
 		return
 	}
 	s.loaded = true
@@ -211,6 +212,9 @@ func (s *unitStore) flush() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.open()
+	if s.closed {
+		return
+	}
 	var gone []string
 	if s.removed {
 		for id := range s.stored {
@@ -232,6 +236,16 @@ func (s *unitStore) flush() {
 		}
 		s.enc = enc
 	}
+	// Compressing is most of a flush after a cold pass; EncodeAll is safe to
+	// call from several goroutines, and nothing is written until it is done.
+	ids := make([]string, 0, len(s.pending))
+	for id := range s.pending {
+		ids = append(ids, id)
+	}
+	packed := make([][]byte, len(ids))
+	forEachParallel(len(ids), func(i int) {
+		packed[i] = s.enc.EncodeAll(s.pending[ids[i]].data, nil)
+	})
 	tx, err := s.db.Begin()
 	if err != nil {
 		return
@@ -241,8 +255,9 @@ func (s *unitStore) flush() {
 		tx.Rollback()
 		return
 	}
-	for id, p := range s.pending {
-		if _, err := put.Exec(id, p.meta.size, p.meta.mtime, p.meta.hash, s.enc.EncodeAll(p.data, nil)); err != nil {
+	for i, id := range ids {
+		p := s.pending[id]
+		if _, err := put.Exec(id, p.meta.size, p.meta.mtime, p.meta.hash, packed[i]); err != nil {
 			put.Close()
 			tx.Rollback()
 			return
@@ -302,7 +317,8 @@ func (s *unitStore) create() bool {
 	return true
 }
 
-// close flushes and releases the store's file.
+// close flushes and releases the store's file. A later call (a unit-read scope
+// released after the reader closed) finds it closed and leaves the file alone.
 func (s *unitStore) close() {
 	s.flush()
 	s.mu.Lock()
@@ -311,6 +327,7 @@ func (s *unitStore) close() {
 		s.db.Close()
 		s.db = nil
 	}
+	s.closed = true
 	s.loaded = false
 	if s.dec != nil {
 		s.dec.Close()

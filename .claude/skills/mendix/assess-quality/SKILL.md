@@ -10,15 +10,15 @@ description: "Write a full quality assessment of a Mendix project: the mxcli rep
 
 | lines | section |
 |---|---|
-| 31-115 | Step 1: Run the reports |
-| 116-270 | Step 2: Manual review |
-| 271-277 | Step 3: Write the assessment |
-| 278-280 | Summary |
-| 281-292 | Measured |
-| 293-295 | Reviewed by hand |
-| 296-298 | Recommendations |
-| 299-303 | Not assessed |
-| 304-310 | Sources |
+| 31-116 | Step 1: Run the reports |
+| 117-271 | Step 2: Manual review |
+| 272-278 | Step 3: Write the assessment |
+| 279-281 | Summary |
+| 282-293 | Measured |
+| 294-296 | Reviewed by hand |
+| 297-299 | Recommendations |
+| 300-304 | Not assessed |
+| 305-311 | Sources |
 
 <!-- /skill-index -->
 # Assess Mendix Project Quality
@@ -50,6 +50,7 @@ Or run them one by one:
 | What does the next deploy do to production data? | `mxcli report release --against <deployed>` | `report-release` |
 | Are its dependencies current and safe? | `mxcli report dependencies` | `report-dependencies` |
 | What must each environment supply? | `mxcli report configuration` | `report-configuration` |
+| Is the text in the running app readable? | `mxcli report ui` | `report-ui` |
 | Taken together: go or no-go? | `mxcli report readiness` (also written by `report all`) | `report-readiness` |
 | Does it build? | `mxcli report` (its **Builds** line), or `mxcli docker check` | `report-quality`, `/validate-project` |
 

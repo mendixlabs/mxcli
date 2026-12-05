@@ -176,3 +176,38 @@ func sdkReturnKind(ret microflows.DataType) ast.DataTypeKind {
 	}
 	return ast.TypeUnknown
 }
+
+// validateWorkflowDueDate reports a due date that is a single context attribute
+// of a type other than DateTime (check-gap f138). Measured on MxBuild 11.16.1:
+// `due date $WorkflowContext/N` with N a String, or a Boolean, is CE0117
+// "Error(s) in expression."; a DateTime attribute or addDays(…) builds. Only a
+// single attribute is judged, as for a decision's condition.
+func validateWorkflowDueDate(ctx *ExecContext, sc *scriptContext, label, expr, contextEntity string) []string {
+	c := newWorkflowTaskSignatureChecker(ctx, sc)
+	if c == nil || strings.TrimSpace(expr) == "" || contextEntity == "" || contextEntity == "." {
+		return nil
+	}
+	e, ok := visitor.ParseExpressionText(expr)
+	if !ok {
+		return nil
+	}
+	p, ok := unwrapWorkflowExpr(e).(*ast.AttributePathExpr)
+	if !ok || !strings.EqualFold(strings.TrimPrefix(p.Variable, "$"), workflowContextVar) {
+		return nil
+	}
+	steps := expressionPathSteps(p)
+	if len(steps) != 1 || strings.Contains(steps[0], ".") {
+		return nil
+	}
+	t, ok := retrieveAttributeType(c.ctx, c.sc, contextEntity, steps[0])
+	if !ok {
+		return nil
+	}
+	switch t.Kind {
+	case ast.TypeUnknown, ast.TypeDateTime, ast.TypeDate:
+		return nil
+	}
+	return []string{fmt.Sprintf("%s: the due date %s is %s, not a DateTime — the build fails CE0117 \"Error(s) in expression.\" "+
+		"(give it a DateTime attribute, or compute one, such as `addDays([%%CurrentDateTime%%], 3)`)",
+		label, strings.TrimSpace(expr), withAn(t.Kind.String()))}
+}

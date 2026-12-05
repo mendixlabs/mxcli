@@ -101,6 +101,7 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 	// operation replaces or drops is no user, and a fragment of any operation
 	// that reads it is. So each check runs once every operation is applied.
 	var outputChecks []func() error
+	ops, targets = splitReturnReplacements(ops, targets)
 	for i, op := range ops {
 		target := targets[i]
 		fail := func(err error) error {
@@ -778,6 +779,48 @@ func returnValueEdit(op *ast.AlterFlowOperation, target mfmutator.Candidate) (*a
 	}
 	ret, ok := op.Body[0].(*ast.ReturnStmt)
 	return ret, ok
+}
+
+// splitReturnReplacements rewrites each `replace return … with begin
+// <statements>; return …; end` into the two operations that state the same
+// change and that the splice makes: the statements inserted before the end
+// event, then the end event's new value (ako/mxcli#2810). Built as one
+// fragment, its trailing return ends every path, which the splice refuses for
+// a fragment that has to lead on to the rest of the flow (MDL090); but an end
+// event has no rest of the flow, and `insert before` + `replace return` in one
+// block was already accepted for exactly this result. The end event, its
+// flows and its notes stay, as for a plain return-value edit (ako/mxcli#805).
+//
+// Only a top-level trailing return splits: a fragment whose other paths end
+// in returns of their own keeps those as guard clauses of the inserted part.
+func splitReturnReplacements(ops []*ast.AlterFlowOperation, targets []mfmutator.Candidate) ([]*ast.AlterFlowOperation, []mfmutator.Candidate) {
+	var outOps []*ast.AlterFlowOperation
+	var outTargets []mfmutator.Candidate
+	for i, op := range ops {
+		target := targets[i]
+		_, isEnd := target.Object.(*microflows.EndEvent)
+		n := len(op.Body)
+		var ret *ast.ReturnStmt
+		if n > 1 {
+			ret, _ = op.Body[n-1].(*ast.ReturnStmt)
+		}
+		if op.Op != ast.AlterFlowReplace || !isEnd || ret == nil ||
+			op.SetNotes || op.SetCondition || op.SetCaseValues || op.KeepHandler {
+			outOps = append(outOps, op)
+			outTargets = append(outTargets, target)
+			continue
+		}
+		insert := *op
+		insert.Op = ast.AlterFlowInsertBefore
+		insert.Body = op.Body[:n-1]
+		insert.ReplaceNotes = false
+		value := *op
+		value.Body = []ast.MicroflowStatement{ret}
+		value.StatesCurves = false
+		outOps = append(outOps, &insert, &value)
+		outTargets = append(outTargets, target, target)
+	}
+	return outOps, outTargets
 }
 
 // returnValue renders a return's value as the expression the end event

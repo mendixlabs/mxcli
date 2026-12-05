@@ -32,11 +32,15 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 | **QUAL003** | Long microflows -- Warns about microflows with too many activities |
 | **QUAL004** | Orphaned elements -- Detects unused entities, microflows, or pages ([options](#qual004-and-custom002-options)) |
 
-### Design Rules (DESIGN001)
+### Design Rules (DESIGN001-DESIGN002, A11Y001-A11Y005)
 
 | Rule | Description |
 |------|-------------|
 | **DESIGN001** | Entity attribute count -- Warns when entities have too many attributes |
+| **DESIGN002** | Inline literal colour -- Flags a #hex, rgb()/hsl()-style or named colour in a page, layout or widget inline style (gradient stops included): it ignores the theme palette and dark mode. Tokens (`var(--…)`, fallbacks included), `transparent`, `currentColor` and `inherit` pass |
+| **A11Y001** | Image with no alternative text (WCAG 1.1.1) -- an Image widget showing an image or URL with an empty alternative text. It renders as `<img alt="" role="img">`: the explicit role cancels `alt=""`, so it is an image with no name. Background images and icons draw no `<img>` and pass |
+| **A11Y002** | Button with no name (WCAG 4.1.2) -- a button or link button with no caption and no tooltip. Its icon is `aria-hidden`; the tooltip is what the client reads out as its name |
+| **A11Y005** | Page with no title (WCAG 2.4.2). A title shared with another page is not flagged: WCAG asks that it describe the page, not that it be unique |
 
 ### Convention Rules (CONV001-CONV010, CONV015-CONV019)
 
@@ -45,7 +49,7 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 | **CONV001-CONV010** | Best practice conventions including boolean naming, page suffixes, enumeration prefixes, snippet prefixes |
 | **CONV015** | Validation rules -- Checks for consistent validation patterns |
 | **CONV016** | Event handlers -- Validates event handler configuration |
-| **CONV017** | Calculated attributes -- Checks calculated attribute patterns |
+| **CONV017** | Calculated attributes -- a calculated attribute runs its microflow for every object retrieved: a warning when that microflow (or one it calls) retrieves data, a query per object, info when it only derives the value; names the pages showing it and suggests a view entity (Mendix 10.18+) or a stored attribute |
 | **CONV018** | Module folder organization -- A module past a readable size with every document loose in its root and no folders at all ([options](#conv018-options)) |
 | **CONV019** | Navigation page URL -- A page a navigation profile routes to that has no URL, so it cannot be linked to or bookmarked ([details](#conv019-details)) |
 

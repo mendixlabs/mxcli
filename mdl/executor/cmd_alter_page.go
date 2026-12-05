@@ -717,6 +717,7 @@ func convertASTAction(ctx *ExecContext, mutator backend.PageMutator, value any, 
 		themeRegistry:    documentTheme(ctx, mutator),
 		widgetBackend:    ctx.Backend,
 		localVariables:   storedPageVariables(mutator),
+		primitiveParams:  storedPrimitiveParams(mutator),
 		isDocumentWidget: alterDocumentWidgets(mutator, nil),
 		isSnippet:        mutator.ContainerType() == backend.ContainerSnippet,
 	}
@@ -1171,6 +1172,18 @@ func describedStoredWidgets(ctx *ExecContext, unitID model.ID, containerType str
 // storedPageVariables is the stored document's page variables, so a widget an
 // ALTER adds can bind to one (`Attribute: $ShowAll`, mendixlabs/mxcli#1235) and
 // a `$name` in a template resolves as it does in CREATE.
+// storedPrimitiveParams lists the stored document's primitive parameters, so
+// ALTER binds `{1} = $Title` the way CREATE does (ako/mxcli#2798).
+func storedPrimitiveParams(mutator backend.PageMutator) map[string]bool {
+	params := map[string]bool{}
+	if lister, ok := mutator.(interface{ PrimitiveParameterNames() []string }); ok {
+		for _, n := range lister.PrimitiveParameterNames() {
+			params[n] = true
+		}
+	}
+	return params
+}
+
 func storedPageVariables(mutator backend.PageMutator) map[string]bool {
 	vars := map[string]bool{}
 	if lister, ok := mutator.(interface{ PageVariableNames() []string }); ok {
@@ -1325,6 +1338,7 @@ func buildColumnSpecsFromAST(ctx *ExecContext, widgets []*ast.WidgetV3, moduleNa
 		themeRegistry:    documentTheme(ctx, mutator),
 		widgetBackend:    ctx.Backend,
 		localVariables:   storedPageVariables(mutator),
+		primitiveParams:  storedPrimitiveParams(mutator),
 		isDocumentWidget: alterDocumentWidgets(mutator, widgets),
 		isSnippet:        mutator.ContainerType() == backend.ContainerSnippet,
 	}
@@ -1576,6 +1590,7 @@ func newAlterPageBuilder(ctx *ExecContext, moduleName string, moduleID model.ID,
 		themeRegistry:    documentTheme(ctx, mutator),
 		widgetBackend:    ctx.Backend,
 		localVariables:   storedPageVariables(mutator),
+		primitiveParams:  storedPrimitiveParams(mutator),
 		isDocumentWidget: alterDocumentWidgets(mutator, nil),
 		isSnippet:        mutator.ContainerType() == backend.ContainerSnippet,
 	}

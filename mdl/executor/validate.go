@@ -2169,7 +2169,7 @@ type flowRefCollector struct {
 	// flowCalls are the microflow and nanoflow calls with the parameter names
 	// written on them, for the CE1613 parameter-name check (#953).
 	flowCalls []flowCallRef
-	// pageCalls are the show page actions with arguments, for the same check
+	// pageCalls are the show page actions, for the same check
 	// (mendixlabs/mxcli#1617).
 	pageCalls         []codeActionCallRef
 	javaActions       []codeActionCallRef
@@ -2198,6 +2198,9 @@ type codeActionCallRef struct {
 	name     string
 	argNames []string
 	args     []ast.CallArgument
+	// judgeMissing says a show page call is judged for the required page
+	// parameters it leaves out (validateShowPageParams).
+	judgeMissing bool
 }
 
 // callArgNames extracts the written parameter names from a code-action call's
@@ -2355,8 +2358,13 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 		case *ast.ShowPageStmt:
 			if s.PageName.Module != "" {
 				c.pages = append(c.pages, s.PageName.String())
-				if names := showPageArgNames(s.Arguments); len(names) > 0 {
-					c.pageCalls = append(c.pageCalls, codeActionCallRef{name: s.PageName.String(), argNames: names})
+				// Every call, arguments or none: a required parameter left out
+				// is CE0115 (check-gap f144). A `for $obj` call passes its object
+				// another way and is judged only on the names it writes.
+				names := showPageArgNames(s.Arguments)
+				if len(names) > 0 || s.ForObject == "" {
+					c.pageCalls = append(c.pageCalls, codeActionCallRef{name: s.PageName.String(), argNames: names,
+						judgeMissing: s.ForObject == ""})
 				}
 			}
 		case *ast.CallMicroflowStmt:

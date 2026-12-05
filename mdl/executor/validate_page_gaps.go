@@ -104,6 +104,90 @@ func (v *attributeScopeValidator) checkBooleanConditions(w *ast.WidgetV3, enclos
 }
 
 // ---------------------------------------------------------------------------
+// An enumeration compared to a quoted string in a condition (ako/mxcli#2795,
+// upstream mendixlabs/mxcli#2044).
+//
+// Measured on 11.12.6: `visible: $I/C = 'Red'` over an enumeration attribute
+// is CE0117 "Error(s) in expression." at 'Condition for visibility';
+// `$I/C = PG.Color.Red` and `$I/C != empty` build. A microflow expression of
+// the same shape is exprcheck's E001; a page condition never reached that
+// checker. Only `=` / `!=` between a single-step attribute path and a string
+// literal is judged, at any depth of the condition.
+func (v *attributeScopeValidator) checkEnumStringConditions(w *ast.WidgetV3, enclosing dataContext) {
+	for _, kv := range widgetExpressionTexts(w) {
+		key := kv[0]
+		if key != "VisibleIf" && key != "EditableIf" && key != "Editable" {
+			continue
+		}
+		e, ok := visitor.ParseExpressionText(kv[1])
+		if !ok {
+			continue
+		}
+		prop := "visible"
+		if key != "VisibleIf" {
+			prop = "editable"
+		}
+		walkEnumStringComparisons(e, func(p *ast.AttributePathExpr, lit string) {
+			a, ok := v.pathAttr(p, enclosing)
+			if !ok || a.kind != "Enumeration" || a.enum == "" {
+				return
+			}
+			fix := a.enum + ".<Value>"
+			if lit != "" {
+				fix = a.enum + "." + lit
+			}
+			v.errs = append(v.errs, fmt.Sprintf(
+				"%s `%s`: %s: %s is an enumeration attribute (%s) compared to the quoted string '%s' — mxbuild "+
+					"reports CE0117 \"Error(s) in expression.\" Compare it to the enumeration value: `%s`",
+				w.Type, w.Name, prop, "$"+strings.TrimPrefix(p.Variable, "$")+"/"+a.name, a.enum, lit, fix))
+		})
+	}
+}
+
+// walkEnumStringComparisons calls hit for each `=` / `!=` in e whose operands
+// are an attribute path and a string literal, either way round.
+func walkEnumStringComparisons(e ast.Expression, hit func(*ast.AttributePathExpr, string)) {
+	switch x := e.(type) {
+	case *ast.SourceExpr:
+		walkEnumStringComparisons(x.Expression, hit)
+	case *ast.ParenExpr:
+		walkEnumStringComparisons(x.Inner, hit)
+	case *ast.UnaryExpr:
+		walkEnumStringComparisons(x.Operand, hit)
+	case *ast.FunctionCallExpr:
+		for _, a := range x.Arguments {
+			walkEnumStringComparisons(a, hit)
+		}
+	case *ast.BinaryExpr:
+		if x.Operator == "=" || x.Operator == "!=" {
+			l, r := unwrapExpr(x.Left), unwrapExpr(x.Right)
+			if p, ok := l.(*ast.AttributePathExpr); ok {
+				if s, ok := stringLiteral(r); ok {
+					hit(p, s)
+					return
+				}
+			}
+			if p, ok := r.(*ast.AttributePathExpr); ok {
+				if s, ok := stringLiteral(l); ok {
+					hit(p, s)
+					return
+				}
+			}
+		}
+		walkEnumStringComparisons(x.Left, hit)
+		walkEnumStringComparisons(x.Right, hit)
+	}
+}
+
+func stringLiteral(e ast.Expression) (string, bool) {
+	if l, ok := e.(*ast.LiteralExpr); ok && l.Kind == ast.LiteralString {
+		s, ok := l.Value.(string)
+		return s, ok
+	}
+	return "", false
+}
+
+// ---------------------------------------------------------------------------
 // A widget action's argument of the wrong type (f54).
 //
 // Measured, a button calling a microflow: a Decimal attribute to an Integer
@@ -172,9 +256,15 @@ func (v *attributeScopeValidator) argKind(e ast.Expression, ctx dataContext) str
 // pathKind is the type of a one-step `$currentObject/Attr` or `$param/Attr`, as
 // the member type index spells it, or "" when it cannot be read.
 func (v *attributeScopeValidator) pathKind(p *ast.AttributePathExpr, ctx dataContext) string {
+	a, _ := v.pathAttr(p, ctx)
+	return a.kind
+}
+
+// pathAttr is pathKind's lookup, returning the whole indexed attribute.
+func (v *attributeScopeValidator) pathAttr(p *ast.AttributePathExpr, ctx dataContext) (indexedAttr, bool) {
 	steps := expressionPathSteps(p)
 	if len(steps) != 1 || strings.Contains(steps[0], ".") {
-		return ""
+		return indexedAttr{}, false
 	}
 	name := strings.TrimPrefix(p.Variable, "$")
 	entity := ""
@@ -186,13 +276,13 @@ func (v *attributeScopeValidator) pathKind(p *ast.AttributePathExpr, ctx dataCon
 		entity = v.paramEntity(name)
 	}
 	if entity == "" {
-		return ""
+		return indexedAttr{}, false
 	}
 	_, a, found, known := v.types.lookup(entity, steps[0])
 	if !found || !known {
-		return ""
+		return indexedAttr{}, false
 	}
-	return a.kind
+	return a, true
 }
 
 // primitiveArgAccepted is the measured call-argument matrix.
@@ -351,18 +441,26 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 	if prog == nil {
 		return nil
 	}
-	var homes []ast.NavHomePageDef
+	var homes, flowHomes []ast.NavHomePageDef
 	for _, stmt := range prog.Statements {
 		if s, ok := stmt.(*ast.CreateNavigationStmt); ok {
 			for _, h := range s.HomePages {
-				if h.IsPage && h.Target.Name != "" {
+				switch {
+				case h.Target.Name == "":
+				case h.IsPage:
 					homes = append(homes, h)
+				case !h.IsNanoflow:
+					flowHomes = append(flowHomes, h)
 				}
 			}
 		}
 	}
-	if len(homes) == 0 {
+	if len(homes) == 0 && len(flowHomes) == 0 {
 		return nil
+	}
+	out := homeMicroflowParameters(prog, open, flowHomes)
+	if len(homes) == 0 {
+		return out
 	}
 	params := map[string]map[string]string{}
 	for _, stmt := range prog.Statements {
@@ -375,7 +473,6 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		}
 	}
 	loaded := false
-	var out []linter.Violation
 	for _, h := range homes {
 		key := strings.ToLower(h.Target.String())
 		ps, ok := params[key]
@@ -402,6 +499,58 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 				"CE0529 \"The selected page '%s' contains a required parameter and can not be used as home page.\"",
 				who, h.Target, strings.Join(names, ", "), h.Target.Name),
 			Suggestion: "Point the home page at a page without parameters, or at a microflow that opens this one with its object.",
+		})
+	}
+	return out
+}
+
+// homeMicroflowParameters is MDL123's flow arm (check-gap f135). Measured on
+// MxBuild 11.16.1: `home microflow M` with M taking a parameter is CE0528
+// "Microflows used in navigation should have no parameters."; a parameterless
+// one builds. A microflow's parameters come from the script, then the project.
+func homeMicroflowParameters(prog *ast.Program, open func() backend.FullBackend, homes []ast.NavHomePageDef) []linter.Violation {
+	if len(homes) == 0 {
+		return nil
+	}
+	params := map[string][]string{}
+	for _, stmt := range prog.Statements {
+		if s, ok := stmt.(*ast.CreateMicroflowStmt); ok {
+			names := []string{}
+			for _, p := range s.Parameters {
+				names = append(names, "$"+p.Name)
+			}
+			params[strings.ToLower(s.Name.String())] = names
+		}
+	}
+	var project map[string]*flowSignature
+	var out []linter.Violation
+	for _, h := range homes {
+		key := strings.ToLower(h.Target.String())
+		names, ok := params[key]
+		if !ok && open != nil {
+			if project == nil {
+				project = projectFlowSignaturesFrom(open())
+			}
+			if sig := project[key]; sig != nil {
+				ok = true
+				for _, n := range sig.paramNames() {
+					names = append(names, "$"+n)
+				}
+			}
+		}
+		if !ok || len(names) == 0 {
+			continue
+		}
+		who := "the home microflow"
+		if h.ForRole != nil {
+			who = "the home microflow for " + h.ForRole.String()
+		}
+		out = append(out, linter.Violation{
+			RuleID: homePageParameterRule, Severity: linter.SeverityError,
+			Location: linter.Location{Module: h.Target.Module, DocumentType: "microflow", DocumentName: h.Target.Name},
+			Message: fmt.Sprintf("%s is %s, which takes %s — navigation calls it with nothing to pass; mxbuild reports "+
+				"CE0528 \"Microflows used in navigation should have no parameters.\"", who, h.Target, strings.Join(names, ", ")),
+			Suggestion: "Point the home at a microflow without parameters, which can call this one with what it needs.",
 		})
 	}
 	return out

@@ -82,6 +82,25 @@ type PageSignals struct {
 	// With one present the verdict always reports rows — rows=0 included — so
 	// an empty list does not read the same as a page that has none.
 	DataWidgets int `json:"dataWidgets"`
+	// Contrast is the contrast walk's result, when ProbeOptions.Contrast asked
+	// for it (`mxcli report ui`).
+	Contrast *ContrastResult `json:"contrast,omitempty"`
+	// ContrastDark is the same walk with the page switched to dark mode, when
+	// ProbeOptions.Dark asked for it.
+	ContrastDark *ContrastResult `json:"contrastDark,omitempty"`
+	// Palette and PaletteDark are the palette walk's results, when
+	// ProbeOptions.Palette asked for them.
+	Palette     *PaletteResult `json:"palette,omitempty"`
+	PaletteDark *PaletteResult `json:"paletteDark,omitempty"`
+	// Layout is the layout walk at each width ProbeOptions.Layout named.
+	Layout []LayoutResult `json:"layout,omitempty"`
+	// Score is the score walk's measures, in light mode at the window's
+	// width, when ProbeOptions.Score asked for them: kept raw, for the report
+	// to score (projectreport.UIScoreMeasures).
+	Score json.RawMessage `json:"score,omitempty"`
+	// Wcag is the WCAG walk's findings, in light mode, when ProbeOptions.Wcag
+	// asked for them: kept raw, in the report's shape (projectreport.UIWcag).
+	Wcag json.RawMessage `json:"wcag,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -103,6 +122,10 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   const results = [];
   for (const target of req.pages) {
     const p = await ctx.newPage();
+    // One context is one runtime session; a colour mode is switched on the
+    // page, not by a new context (an unlicensed runtime refuses new sessions
+    // after a handful).
+    if (req.colorScheme) await p.emulateMedia({ colorScheme: req.colorScheme });
     const consoleErrors = [];
     const httpErrors = [];
     const origin = (() => { try { return new URL(target.url).origin; } catch (e) { return ''; } })();
@@ -207,9 +230,71 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       for (const sel of (req.countSelectors || [])) {
         out.counts.push(await p.locator(sel).count().catch(() => -1));
       }
+      if (req.contrast) {
+        // remember: the dark walk compares each text run with itself here.
+        out.contrast = await p.evaluate(contrastWalk, { remember: !!req.dark }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
       if (target.screenshot) {
         await p.screenshot({ path: target.screenshot, fullPage: true });
         out.screenshot = target.screenshot;
+      }
+      if (req.palette) {
+        out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+      }
+      if (req.score) {
+        out.score = await p.evaluate(scoreWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
+      if (req.wcag) {
+        out.wcag = await p.evaluate(wcagWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
+      if (req.layout && req.layout.length) {
+        // Each width on the loaded page, then back: a resize is a reflow, not
+        // a reload, so every width sees the same data in the same session.
+        const vp = p.viewportSize();
+        out.layout = [];
+        for (const w of req.layout) {
+          await p.setViewportSize({ width: w, height: vp ? vp.height : 720 });
+          await p.waitForTimeout(300);
+          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          out.layout.push(await p.evaluate(layoutWalk, {}).catch(e => ({ width: w, error: String(e && e.message || e).split('\n')[0] })));
+        }
+        if (vp) {
+          await p.setViewportSize(vp);
+          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        }
+      }
+      if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
+        // The keyboard walk, after every walk that reads the page at rest:
+        // it moves focus and scrolls, and puts both back when it is done.
+        const f = await focusWalk(p, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (f.error) out.wcag.focusError = f.error;
+        else {
+          out.wcag.findings = (out.wcag.findings || []).concat(f.findings);
+          out.wcag.checked.focusable = f.focusable;
+          out.wcag.focusWalked = true;
+          if (f.stopped) out.wcag.focusStopped = f.stopped;
+        }
+      }
+      if ((req.contrast || req.palette) && req.dark) {
+        // Dark mode on the loaded page: the same data in both modes, and no
+        // new runtime session. Transitions are switched off first, or a theme
+        // that fades its colours is measured half-way.
+        await p.evaluate(() => {
+          const s = document.createElement('style');
+          s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
+          document.head.appendChild(s);
+          document.documentElement.classList.add('theme-dark');
+        });
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        if (req.contrast) {
+          out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        }
+        if (req.palette) {
+          out.paletteDark = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+          await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+        }
       }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
@@ -220,6 +305,93 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   console.log(JSON.stringify(results));
   await b.close();
 })().catch(e => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
+`
+
+// probeScript is the probe with the contrast walk defined in front of it, as
+// contrastWalk, for page.evaluate.
+func probeScript() string {
+	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" +
+		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
+		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
+		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
+		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
+		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
+		paletteSourcesJS + pageProbeJS
+}
+
+// paletteSourcesJS asks the browser's DevTools which declaration set each
+// off-palette colour the palette walk marked: the cascade, specificity,
+// !important and inheritance are the browser's to resolve. A colour inherited
+// by text is traced to the ancestor that declares it.
+const paletteSourcesJS = `
+async function paletteSources(p, res) {
+  if (!res || res.error || !res.off || !res.off.length) return;
+  const cdp = await p.context().newCDPSession(p);
+  const sheets = {};
+  cdp.on('CSS.styleSheetAdded', e => { sheets[e.header.styleSheetId] = e.header.sourceURL || ''; });
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const PROPS = {
+    color: ['color'],
+    background: ['background-color', 'background'],
+    border: ['border-top-color', 'border-color', 'border-top', 'border', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-right', 'border-bottom', 'border-left'],
+  };
+  const decl = (style, names, important) => {
+    for (const c of ((style && style.cssProperties) || [])) {
+      if (!c.disabled && c.value && names.includes(c.name) && !!c.important === important && c.parsedOk !== false) return c;
+    }
+    return null;
+  };
+  // winner applies the cascade to one element's own declarations: inline
+  // !important, rule !important, inline, rule — a later rule beats an earlier.
+  const winner = (inline, rules, names) => {
+    for (const imp of [true, false]) {
+      const i = decl(inline, names, imp);
+      if (imp && i) return { kind: 'inline', value: i.value };
+      for (const r of (rules || []).slice().reverse()) {
+        const d = decl(r.rule.style, names, imp);
+        if (d) {
+          const src = (sheets[r.rule.styleSheetId] || '').replace(/^https?:\/\/[^/]+/, '').replace(/\?.*$/, '');
+          return { kind: r.rule.origin === 'user-agent' ? 'default' : 'rule', value: d.value, selector: r.rule.selectorList.text, sheet: src };
+        }
+      }
+      if (!imp && i) return { kind: 'inline', value: i.value };
+    }
+    return null;
+  };
+  for (const c of res.off) {
+    for (const ex of c.examples) {
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-mxcli-pal="' + ex.mark + '"]' });
+      if (!nodeId) { ex.source = { kind: 'unknown' }; delete ex.mark; continue; }
+      const m = await cdp.send('CSS.getMatchedStylesForNode', { nodeId });
+      const names = PROPS[ex.prop] || [ex.prop];
+      let src = winner(m.inlineStyle, m.matchedCSSRules, names);
+      let level = 0;
+      if (!src && ex.prop === 'color') {
+        // Inherited: the nearest ancestor that declares it.
+        for (const [i, inh] of (m.inherited || []).entries()) {
+          src = winner(inh.inlineStyle, inh.matchedCSSRules, names);
+          if (src) { src.inherited = true; level = i + 1; break; }
+        }
+      }
+      src = src || { kind: 'unknown' };
+      src.widget = await p.evaluate(([mark, lvl]) => {
+        let e = document.querySelector('[data-mxcli-pal="' + mark + '"]');
+        for (let k = 0; k < lvl && e && e.parentElement; k++) e = e.parentElement;
+        for (; e; e = e.parentElement) {
+          const n = [...(e.classList || [])].find(x => x.startsWith('mx-name-'));
+          if (n) return n.slice('mx-name-'.length);
+        }
+        return '';
+      }, [ex.mark, level]);
+      ex.source = src;
+      delete ex.mark;
+    }
+  }
+  await p.evaluate(() => document.querySelectorAll('[data-mxcli-pal]').forEach(e => e.removeAttribute('data-mxcli-pal')));
+  await cdp.detach();
+}
 `
 
 // PageTarget is one page to probe.
@@ -240,8 +412,30 @@ type ProbeOptions struct {
 	// back index-aligned in PageSignals.TextFound / Counts.
 	Texts          []string
 	CountSelectors []string
-	Timeout        time.Duration // whole run; default 60s + (30s + WaitMs) per page
-	MxBuildPath    string        // node fallback when none is on PATH
+	// Contrast runs the contrast walk on every page once it has settled.
+	Contrast bool
+	// ColorScheme is emulated before each page loads: "light", "dark", or
+	// empty for the browser's default (light).
+	ColorScheme string
+	// Dark, with Contrast, also measures each page in dark mode: after the
+	// light walk the loaded page is switched (prefers-color-scheme: dark and
+	// theme-dark on <html>, the two ways an mxcli theme turns dark) and walked
+	// again, so both modes see the same data and no new session is opened.
+	Dark bool
+	// Palette compares every colour each page paints with the theme's colour
+	// tokens, in light mode and, with Dark, in dark mode.
+	Palette bool
+	// Layout lists viewport widths (CSS px) at which each page is resized and
+	// the layout walk run, in light mode; empty runs none.
+	Layout []int
+	// Score runs the score walk in light mode at the window's width.
+	Score bool
+	// Wcag runs the WCAG walk in light mode.
+	Wcag bool
+	// Focus adds the focus walk to the WCAG walk: the page is tabbed through.
+	Focus       bool
+	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
+	MxBuildPath string        // node fallback when none is on PATH
 }
 
 // DefaultPageWaitMs is how long a page may take to settle before the probe
@@ -260,6 +454,14 @@ type probeRequest struct {
 	Texts          []string     `json:"texts"`
 	CountSelectors []string     `json:"countSelectors"`
 	ExecutablePath string       `json:"executablePath,omitempty"`
+	Contrast       bool         `json:"contrast,omitempty"`
+	ColorScheme    string       `json:"colorScheme,omitempty"`
+	Dark           bool         `json:"dark,omitempty"`
+	Palette        bool         `json:"palette,omitempty"`
+	Layout         []int        `json:"layout,omitempty"`
+	Score          bool         `json:"score,omitempty"`
+	Wcag           bool         `json:"wcag,omitempty"`
+	Focus          bool         `json:"focus,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -297,6 +499,8 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
+		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
+		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")
@@ -305,7 +509,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 	if err := os.WriteFile(reqPath, reqJSON, 0o600); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(scriptPath, []byte(pageProbeJS), 0o600); err != nil {
+	if err := os.WriteFile(scriptPath, []byte(probeScript()), 0o600); err != nil {
 		return nil, err
 	}
 
@@ -534,6 +738,14 @@ func (s PageSignals) wrongPage() (requested, landed string, home bool) {
 		where = s.FinalURL
 	}
 	return req.Path, where, sameOrigin && pathOrRoot(fin.Path) == "/"
+}
+
+// WrongPage reports a /p/ URL the browser did not stay on: the client sent it
+// to another page (usually the home page), so what rendered is not the page
+// asked for.
+func (s PageSignals) WrongPage() bool {
+	requested, _, _ := s.wrongPage()
+	return requested != ""
 }
 
 // locations parses the requested and final URLs; ok is false when either is

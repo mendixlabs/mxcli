@@ -211,6 +211,7 @@ func validateWorkflowStatementRefs(ctx *ExecContext, s *ast.CreateWorkflowStmt, 
 	// hands work to — names that resolve can still be the wrong shape (CE7410,
 	// CE7412, CE6677). A target that did not resolve is skipped there, so it is
 	// reported once, above.
+	errs = append(errs, validateWorkflowDueDate(ctx, sc, "workflow "+s.Name.String(), s.DueDate, s.ParameterEntity.String())...)
 	return append(errs, validateWorkflowTaskSignatures(ctx, activities, s.ParameterEntity.String(), sc)...)
 }
 

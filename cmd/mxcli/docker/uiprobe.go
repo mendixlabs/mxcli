@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package docker
+
+import _ "embed"
+
+// contrastWalkJS is the contrast walk of `mxcli report ui`: one function
+// expression the page probe passes to page.evaluate. See the file's header for
+// the rules it applies and the measurements behind them.
+//
+//go:embed uiprobe/contrast.js
+var contrastWalkJS string
+
+// paletteWalkJS is the palette walk: the theme's colour tokens and every colour
+// the page paints that is not one of them. See the file's header.
+//
+//go:embed uiprobe/palette.js
+var paletteWalkJS string
+
+// layoutWalkJS is the layout walk: text cut off or spilling out of its box,
+// horizontal scroll, and controls that overlap, touch or are too small, at
+// one viewport width.
+//
+//go:embed uiprobe/layout.js
+var layoutWalkJS string
+
+// scoreWalkJS is the score walk: the measures behind the visual consistency
+// score (palette by area, type and spacing against the theme's scales,
+// typefaces, alignment, line length and height, density). The report keeps
+// them as they are and scores them when it renders (projectreport.UIScoreMeasures).
+//
+//go:embed uiprobe/score.js
+var scoreWalkJS string
+
+// wcagWalkJS is the WCAG walk: accessible names, page language, links told
+// apart by colour only, and heading structure, read from the loaded page.
+//
+//go:embed uiprobe/wcag.js
+var wcagWalkJS string
+
+// focusWalkJS is the focus walk: it tabs through the page and decides, from
+// pixels, whether each control's focus shows, is faint or is covered. It runs
+// in node, given the page, not in the page.
+//
+//go:embed uiprobe/focus.js
+var focusWalkJS string
+
+// ContrastResult is what the contrast walk found on one page.
+type ContrastResult struct {
+	// Checked counts the visible text runs examined; Passed + FailedCount +
+	// UncheckedCount = Checked.
+	Checked        int               `json:"checked"`
+	Passed         int               `json:"passed"`
+	Failed         []ContrastFailure `json:"failed"`
+	FailedCount    int               `json:"failedCount"`
+	Unchecked      []ContrastSample  `json:"unchecked"`
+	UncheckedCount int               `json:"uncheckedCount"`
+	// Skipped counts text that is not measured at all: hidden, clipped
+	// entirely out of view, an inactive control (WCAG exempts it), or empty.
+	Skipped map[string]int `json:"skipped"`
+	// Changed, HardCoded and HardCodedCount are set on the dark-mode walk only,
+	// which compares each text run with itself in light mode on the same page.
+	// Changed counts the runs whose text colour or background differs between
+	// the modes: 0 means the theme has no dark mode, not that it passes.
+	Changed        int         `json:"changed,omitempty"`
+	HardCoded      []HardCoded `json:"hardCoded,omitempty"`
+	HardCodedCount int         `json:"hardCodedCount,omitempty"`
+	// Error is set when the walk itself threw: the page was not measured.
+	Error string `json:"error,omitempty"`
+}
+
+// ContrastSample names one text run: the Mendix widget it is in (the nearest
+// mx-name-* class), its element and the start of its text.
+type ContrastSample struct {
+	Widget string   `json:"widget"`
+	Tag    string   `json:"tag"`
+	Text   string   `json:"text"`
+	Why    []string `json:"why,omitempty"`
+}
+
+// ContrastFailure is a text run below the WCAG AA ratio for its size.
+type ContrastFailure struct {
+	ContrastSample
+	Ratio float64 `json:"ratio"`
+	Need  float64 `json:"need"`
+	Large bool    `json:"large"`
+	// Icon is a glyph of an icon font: non-text (WCAG 1.4.11), so 3:1.
+	Icon     bool    `json:"icon,omitempty"`
+	FG       string  `json:"fg"`     // the text colour as painted, #rrggbb
+	Ground   string  `json:"ground"` // the background as painted, #rrggbb
+	Gradient bool    `json:"gradient"`
+	Px       float64 `json:"px"`
+	Weight   int     `json:"weight"`
+}
+
+// HardCoded is a text run one of whose colours does not follow the colour
+// mode: its background flips while its text colour stays put ("text"), or the
+// other way round ("background"). It is found whether or not the contrast
+// happens to pass — the next theme change makes it fail.
+type HardCoded struct {
+	ContrastSample
+	Stayed      string  `json:"stayed"` // "text" or "background": the side that did not follow
+	LightFG     string  `json:"lightFg"`
+	LightGround string  `json:"lightGround"`
+	DarkFG      string  `json:"darkFg"`
+	DarkGround  string  `json:"darkGround"`
+	Ratio       float64 `json:"ratio"` // in dark mode
+	Need        float64 `json:"need"`
+}
+
+// PaletteResult is what the palette walk found on one page in one mode.
+type PaletteResult struct {
+	// Tokens counts the colour-valued custom properties on :root; 0 means the
+	// theme declares no palette, and Off is then empty, not "everything".
+	Tokens   int `json:"tokens"`
+	Distinct int `json:"distinct"` // distinct colours among the tokens
+	// Painted counts the distinct colours the page paints; Exact + Tint +
+	// OffCount = Painted. Tint is a token's colour at another opacity.
+	Painted  int             `json:"painted"`
+	Exact    int             `json:"exact"`
+	Tint     int             `json:"tint"`
+	OffCount int             `json:"offCount"`
+	Off      []PaletteColour `json:"off"`
+	// Palette is the theme's colours, each with up to three token names.
+	Palette []PaletteToken `json:"palette,omitempty"`
+	Error   string         `json:"error,omitempty"`
+}
+
+// PaletteToken is one colour of the theme's palette and the tokens naming it.
+type PaletteToken struct {
+	Colour string   `json:"colour"` // #rrggbb
+	Names  []string `json:"names"`
+}
+
+// PaletteColour is one colour off the palette: #rrggbb, with "@50%" for a
+// translucent one, how often it is painted, as what, and a few examples with
+// the declaration that set each.
+type PaletteColour struct {
+	Colour   string           `json:"colour"`
+	Uses     int              `json:"uses"`
+	Props    []string         `json:"props"` // color, background, border
+	Examples []PaletteExample `json:"examples"`
+}
+
+// PaletteExample is one element painted with an off-palette colour.
+type PaletteExample struct {
+	Prop   string        `json:"prop"`
+	Widget string        `json:"widget"`
+	Tag    string        `json:"tag"`
+	Source PaletteSource `json:"source"`
+}
+
+// PaletteSource is the declaration the browser applied: an inline style on the
+// widget Widget, a stylesheet rule (Selector in Sheet, the path the app served
+// it from), the browser's default, or unknown. Inherited is set when the text
+// takes the colour from an ancestor.
+type PaletteSource struct {
+	Kind      string `json:"kind"` // inline, rule, default, unknown
+	Widget    string `json:"widget,omitempty"`
+	Selector  string `json:"selector,omitempty"`
+	Sheet     string `json:"sheet,omitempty"`
+	Value     string `json:"value,omitempty"`
+	Inherited bool   `json:"inherited,omitempty"`
+}
+
+// LayoutResult is what the layout walk found on one page at one width. Each
+// list is capped; Counts has the full numbers.
+type LayoutResult struct {
+	Width    int            `json:"width"`
+	Texts    int            `json:"texts"`    // text runs measured
+	Controls int            `json:"controls"` // controls measured
+	HScroll  *LayoutHScroll `json:"hscroll,omitempty"`
+	Cut      []LayoutText   `json:"cut"`
+	Spill    []LayoutText   `json:"spill"`
+	Covered  []LayoutText   `json:"covered"`
+	Overlap  []LayoutPair   `json:"overlap"`
+	Small    []LayoutTarget `json:"small"`
+	Touching []LayoutPair   `json:"touching"`
+	Counts   map[string]int `json:"counts"`
+	Error    string         `json:"error,omitempty"`
+}
+
+// LayoutHScroll is a page wider than the window, with the element reaching
+// furthest right.
+type LayoutHScroll struct {
+	ScrollWidth int `json:"scrollWidth"`
+	ClientWidth int `json:"clientWidth"`
+	Widest      *struct {
+		Right  int    `json:"right"`
+		Widget string `json:"widget"`
+		Tag    string `json:"tag"`
+	} `json:"widest,omitempty"`
+}
+
+// LayoutText is a text run cut off by the clipping ancestor By (Axis x or y,
+// Px hidden), spilling Px out of the box Box, or painted over by Under (and
+// then also spilling when Px > 0).
+type LayoutText struct {
+	Widget string `json:"widget"`
+	Text   string `json:"text"`
+	By     string `json:"by,omitempty"`
+	Axis   string `json:"axis,omitempty"`
+	Box    string `json:"box,omitempty"`
+	Under  string `json:"under,omitempty"`
+	Px     int    `json:"px"`
+}
+
+// LayoutPair is two controls that overlap (W×H px) or touch (Gap px apart).
+type LayoutPair struct {
+	A   string  `json:"a"`
+	B   string  `json:"b"`
+	W   int     `json:"w,omitempty"`
+	H   int     `json:"h,omitempty"`
+	Gap float64 `json:"gap,omitempty"`
+}
+
+// LayoutTarget is a control under 24×24 CSS px with no room around it.
+type LayoutTarget struct {
+	Widget string `json:"widget"`
+	Tag    string `json:"tag"`
+	Text   string `json:"text"`
+	W      int    `json:"w"`
+	H      int    `json:"h"`
+}

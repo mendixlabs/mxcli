@@ -1415,8 +1415,14 @@ type buttonFace struct {
 // ButtonStyle and Icon.
 func (pb *pageBuilder) buildButtonFaceV3(w *ast.WidgetV3) (buttonFace, error) {
 	var face buttonFace
-	// Handle Caption
-	if caption := w.GetCaption(); caption != "" {
+	// Handle Caption. A caption stated empty (`Caption: ''`) is written as the
+	// authoring language with an empty text, the way Studio Pro stores an
+	// icon-only button. Built as a text with no translation at all, it was
+	// indistinguishable from a caption the statement left out, and a rewrite's
+	// translation carry filled the stored language back in: the old caption
+	// stayed and exec said "Unchanged" (ako/mxcli#2790).
+	_, captionStated := w.Properties["Caption"].(string)
+	if caption := w.GetCaption(); caption != "" || captionStated {
 		face.caption = &pages.ClientTemplate{
 			BaseElement: model.BaseElement{
 				ID:       model.ID(types.GenerateID()),

@@ -227,6 +227,9 @@ func associationListObjectUses(ctx *ExecContext, sc *scriptContext, shapes map[s
 			case listUseMemberPath:
 				how, rejection = fmt.Sprintf("a member path `$%s/…` has nothing to navigate", name),
 					"CE0117 \"Error(s) in expression.\""
+			case listUseXPathOperand:
+				how, rejection = fmt.Sprintf("an XPath constraint cannot take $%s, which needs an object or a value", name),
+					"CE0161 \"Error(s) in XPath constraint.\""
 			}
 			out.listAsObject = append(out.listAsObject, fmt.Sprintf("%s, so %s — mxbuild rejects it with %s [MDL-RETRIEVE03]. %s",
 				what, how, rejection, assocListSuggestion(name, b)))
