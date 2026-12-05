@@ -195,7 +195,9 @@ func (m *Mutator) SetCaseValues(target model.ID, branches []backend.CaseBranchEd
 			if err != nil {
 				return err
 			}
-			into, destIdx, destVec = mergeID, destIdx, ""
+			// The values enter the merge on the side they entered the activity
+			// (destIdx stays), along a line with no bend of its own.
+			into, destVec = mergeID, ""
 		case len(values) == 1 && dest.typ == "Microflows$ExclusiveMerge" && branchMergeOf(g, x, dest):
 			// The merge only joined this branch's values; with one left it
 			// would join nothing (mendixlabs/mxcli#923), so the value enters
