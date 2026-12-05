@@ -67,6 +67,11 @@ Then it is tabbed through: a control whose focus changes nothing on screen
 covered entirely while it has focus (2.4.11). --focus=false skips the tabbing;
 --wcag=false skips it all.
 
+In the HTML report each finding is shown too: its widget boxed in magenta and
+cropped, in the mode and at the width it was found, under its section and
+captioned with its annotation key. --evidence N caps it at N a page (default 8,
+failures first; 0 for none). A screenshot is evidence and decides nothing.
+
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
 Annotation keys, with status accepted, fixed or open and a note (the page
@@ -96,6 +101,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
 		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, field boundaries, reflow at 320 px, text spacing, focus")
 		cmd.Flags().Bool("focus", true, "With --wcag, tab through each page: focus visible, at 3:1, and not covered")
+		cmd.Flags().Int("evidence", 8, "Screenshot up to this many findings per page, each widget boxed, failures first, into the HTML report (0: none)")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -134,6 +140,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	score, _ := cmd.Flags().GetBool("score")
 	wcag, _ := cmd.Flags().GetBool("wcag")
 	focus, _ := cmd.Flags().GetBool("focus")
+	evidence, _ := cmd.Flags().GetInt("evidence")
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -180,7 +187,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -228,12 +235,30 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	}
 	p.Score = uiScore(s.Score)
 	p.Wcag = uiWcag(s.Wcag)
+	p.Evidence, p.EvidenceSkipped, p.EvidenceError = uiEvidence(p.Name, s)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
 		r.Palette, r.PaletteError = uiPalette(s.PaletteDark, scss)
 		p.Dark = &r
 	}
+}
+
+// uiEvidence is the page's crops, each keyed as its finding is annotated: the
+// probe keys them <kind>:<rest>, the report <kind>:<page>:<rest>.
+func uiEvidence(page string, s docker.PageSignals) ([]projectreport.UIShot, int, string) {
+	var shots []projectreport.UIShot
+	if page == "" {
+		page = "home"
+	}
+	for _, e := range s.Evidence {
+		kind, rest, ok := strings.Cut(e.Key, ":")
+		if !ok {
+			continue
+		}
+		shots = append(shots, projectreport.UIShot{Key: kind + ":" + page + ":" + rest, Mode: e.Mode, Width: e.Width, PNG: e.PNG})
+	}
+	return shots, s.EvidenceSkipped, s.EvidenceError
 }
 
 // uiPalette is one mode's palette walk as the report keeps it, each rule

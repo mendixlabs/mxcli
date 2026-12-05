@@ -56,6 +56,48 @@ type UIPage struct {
 	Score *UIScoreMeasures `json:"score,omitempty"`
 	// Wcag is what the WCAG walk read beyond contrast, in light mode.
 	Wcag *UIWcag `json:"wcag,omitempty"`
+	// Evidence is the screenshot crops of the page's findings, failures
+	// first; EvidenceSkipped the findings past --evidence, EvidenceError why
+	// the crops failed.
+	Evidence        []UIShot `json:"evidence,omitempty"`
+	EvidenceSkipped int      `json:"evidenceSkipped,omitempty"`
+	EvidenceError   string   `json:"evidenceError,omitempty"`
+}
+
+// UIShot is one crop: the finding's annotation key, the mode and width it was
+// taken at, and the PNG, base64. It is evidence for the finding, never the
+// finding.
+type UIShot struct {
+	Key   string `json:"key"`
+	Mode  string `json:"mode"`
+	Width int    `json:"width"`
+	PNG   string `json:"png"`
+}
+
+// uiEvidence is the gallery of the crops whose key starts with one of
+// prefixes, in page order; ok is false when there are none.
+func uiEvidence(d UIData, prefixes ...string) (g Gallery, ok bool) {
+	g.Caption = "Screenshots, the finding boxed in magenta:"
+	for _, p := range d.Pages {
+		for _, sh := range p.Evidence {
+			for _, pre := range prefixes {
+				if strings.HasPrefix(sh.Key, pre) && sh.PNG != "" {
+					g.Shots = append(g.Shots, Shot{Src: "data:image/png;base64," + sh.PNG,
+						Caption: fmt.Sprintf("`%s` · %s, %d px", sh.Key, sh.Mode, sh.Width), Alt: "screenshot of " + sh.Key})
+					break
+				}
+			}
+		}
+	}
+	return g, len(g.Shots) > 0
+}
+
+// withEvidence appends the gallery of the section's crops, when there are any.
+func withEvidence(s Section, d UIData, prefixes ...string) Section {
+	if g, ok := uiEvidence(d, prefixes...); ok {
+		s.Blocks = append(s.Blocks, g)
+	}
+	return s
 }
 
 // UIModeResult is what one colour mode of a page measured.
@@ -170,6 +212,7 @@ var UIMethod = []string{
 	"Layout: each page is resized in place to each width (a reflow, not a reload: the same data at every width) and its element boxes read. Text is cut off when part of it lies outside an ancestor that clips without scrolling and without an ellipsis; text entirely outside is hidden on purpose (a collapsed menu) and skipped. Vertically, text is measured by its font size, not its taller line box. Text spills when it runs past the nearest ancestor that draws a background or border; the page itself is not such a box. A bar fixed to the bottom overlaps a control only if it still covers it with the page scrolled to its end; one at the top, at the start. A target under 24×24 px is reported only when a 24 px circle on its centre meets another target (WCAG 2.5.8's spacing exception); links inside a sentence and controls the browser draws unstyled are exempt.",
 	"Visual consistency: each page is scored in light mode, at the probe's window, from eight parts, each 0–100 and shown with what it measured: palette (the share of the painted area, on an 8 px grid, in a theme colour token), type scale (the share of text, by characters, on the theme's `--font-size-*` scale; without one, 6 sizes or fewer), typefaces (2 families, 3 weights or fewer), spacing (the share of margins, paddings and gaps on the `--spacing-*` scale; equal side margins are centring and not counted), alignment (per container of two or more blocks, the columns its children form over the lines their content starts, centres or ends on, edges within 1 px merged and a line 1–3 px from another counted again; a child spanning the container aligns with any line), line length (paragraphs — text that wraps, of 90 characters or more — at 45–75 characters a line), line height (paragraphs at 1.4 × their size or more) and density (text, images, controls and boxes that draw covering 30–60% of the first screen). A banded part scores 100 inside its band and falls linearly to 0 at twice its upper bound, or at zero. A part with nothing to measure is left out, not given full marks; the page score is the mean of the rest. Icon-font glyphs count as content, not text.",
 	"WCAG beyond contrast: each page, in light mode, is read without being interacted with. Every visible button, link, form control and image must have an accessible name (1.1.1, 4.1.2, 3.3.2), computed from the common subset of the accessible-name algorithm: `aria-labelledby`, `aria-label`, a label (`for=` or wrapping), `alt`, the text inside (with `aria-hidden` parts left out), `title`, `placeholder`. An `<img alt=\"\">` without a role is decorative and skipped; the Image widget's `<img alt=\"\" role=\"img\">` is not, since the role cancels the decorative reading. `<html lang>` must be set (3.1.1). A link in running text with no underline, no border and the weight of the text around it must differ from that text by 3:1 (1.4.1). Headings are checked for one level 1 and no level skipped, as warnings: WCAG does not require headings (1.3.1). A text field, select or text area must show its boundary: the best of its border sides and its fill must reach 3:1 against the ancestors' background colours behind it, a warning when not (1.4.11). A bare field inside a box that draws the boundary (an icon beside it, a themed search bar) is measured by the box; a field over a background image is not decided; disabled and read-only fields are exempt. Reflow (1.4.10): the page is narrowed to 320 CSS px and must not scroll sideways; a table that scrolls in its own box is allowed. Text spacing (1.4.12): at each layout width the layout walk runs twice, without and with WCAG's overrides (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph); text cut off or painted over only with them is a failure. Then focus: the page is tabbed through from the top, until focus comes back to the first control or leaves the page. Each control that takes focus is captured focused and blurred, over its box and 16 px around it (a field's ring is often its wrapper's); no changed pixel is a failure (2.4.7), and a change that reaches 3:1 against what was there on fewer pixels than half a 1 px line around the control is a warning (1.4.11; half, because a ring at a fractional position is smoothed over several rows of pixels). A focused control none of five points across which is itself is covered (2.4.11).",
+	"Screenshots (`--evidence`, 8 per page by default, 0 for none): after every walk, each finding's widget is found on the page by its name (and within it, the text the finding quotes), scrolled into view, boxed in magenta and captured with 24 px around it, at most 720×400, in the mode and at the width the finding was made in. Failures come before warnings; the rest are counted. Text that fails in both modes and looks the same in both gets one crop. A screenshot is evidence for its finding and decides nothing.",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
@@ -179,6 +222,7 @@ var UILimits = []string{
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
+	"A finding whose widget is not on the page by name, or has no size, has no screenshot; a page has the first `--evidence` of its findings, failures first. Screenshots are only in the HTML report (and the JSON, base64); Markdown says how many there are.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
 	"Placeholder text and the text inside input fields are not text runs and are not measured yet. Borders are measured for text fields (their boundary) and focus rings (by the focus walk); the boundary of any other control, a button, a checkbox, a chart, is not.",
@@ -362,18 +406,18 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	doc.Stats = append(doc.Stats, Stat{Label: "not decided", Value: fmt.Sprint(undecided), Note: "text over an image, a filter or a blend mode", Status: statusIf(false, undecided > 0)})
 
-	doc.Sections = append(doc.Sections, uiFailureSection(d, ann, darkOn))
+	doc.Sections = append(doc.Sections, withEvidence(uiFailureSection(d, ann, darkOn), d, "contrast:", "contrast-dark:"))
 	if dark != "" {
-		doc.Sections = append(doc.Sections, uiDarkSection(d, ann, dark))
+		doc.Sections = append(doc.Sections, withEvidence(uiDarkSection(d, ann, dark), d, "darkmode:"))
 	}
 	if palState != "" {
 		doc.Sections = append(doc.Sections, palSec)
 	}
 	if layOn {
-		doc.Sections = append(doc.Sections, laySec)
+		doc.Sections = append(doc.Sections, withEvidence(laySec, d, "layout:"))
 	}
 	if wcagOn {
-		doc.Sections = append(doc.Sections, wcagSec)
+		doc.Sections = append(doc.Sections, withEvidence(wcagSec, d, "wcag:"))
 	}
 	if scoreOn {
 		doc.Sections = append(doc.Sections, scoreSec)
@@ -640,5 +684,35 @@ func uiPagesSection(d UIData, darkOn bool) Section {
 		t.Classes = append(t.Classes, classes)
 	}
 	s.Blocks = []Block{t}
+	if p := uiEvidenceNote(d); p != "" {
+		s.Blocks = append(s.Blocks, Para{Text: p})
+	}
 	return s
+}
+
+// uiEvidenceNote says how many findings have a crop, how many were left out
+// by --evidence, and which pages' crops failed; "" when crops were not taken.
+func uiEvidenceNote(d UIData) string {
+	var shots, skipped int
+	var failed []string
+	for _, p := range d.Pages {
+		shots += len(p.Evidence)
+		skipped += p.EvidenceSkipped
+		if p.EvidenceError != "" {
+			failed = append(failed, uiPageLabel(p)+" ("+p.EvidenceError+")")
+		}
+	}
+	if shots == 0 && skipped == 0 && len(failed) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s a screenshot in the HTML report, the widget boxed in magenta", count(shots, "finding has", "findings have"))
+	if skipped > 0 {
+		fmt.Fprintf(&b, "; %d more were left out, failures kept before warnings (raise `--evidence` for more)", skipped)
+	}
+	b.WriteString(". A screenshot is evidence for its finding, not the finding.")
+	if len(failed) > 0 {
+		b.WriteString(" The screenshots could not be taken on " + strings.Join(failed, ", ") + ".")
+	}
+	return b.String()
 }
