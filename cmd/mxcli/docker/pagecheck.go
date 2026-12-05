@@ -264,6 +264,14 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         }
       }
+      if (req.wcag && out.wcag && !out.wcag.error) {
+        // WCAG's layout criteria on the loaded page, after the layout walk.
+        // Reflow (1.4.10): the page must not scroll sideways at 320 px.
+        // Text spacing (1.4.12): with WCAG's overrides set, no text may be cut
+        // off or painted over that was not already; at each layout width, or
+        // the window's. The overrides come off again before anything else runs.
+        await wcagLayout(p, out.wcag, req.layout).catch(e => { out.wcag.layoutError = String(e && e.message || e).split('\n')[0]; });
+      }
       if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
         // The keyboard walk, after every walk that reads the page at rest:
         // it moves focus and scrolls, and puts both back when it is done.
@@ -316,8 +324,75 @@ func probeScript() string {
 		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
 		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
 		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
-		paletteSourcesJS + pageProbeJS
+		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
+
+// wcagLayoutJS runs the layout walk for WCAG's layout criteria and adds what
+// it finds to the WCAG walk's findings: reflow (1.4.10) at 320 px, and text
+// spacing (1.4.12), the text cut off or painted over only once WCAG's spacing
+// overrides are set. The walk is run in pairs, without and with the
+// overrides, at a cap high enough that a long list does not hide a
+// difference.
+const wcagLayoutJS = `
+async function wcagLayout(p, w, widths) {
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const vp = p.viewportSize() || { width: 1280, height: 720 };
+  const seen = {};
+  const add = (f) => {
+    const k = f.check + '|' + f.widget;
+    if (seen[k]) { seen[k].count++; if (f.width && !seen[k].widths.includes(f.width)) seen[k].widths.push(f.width); return; }
+    f.count = 1; f.widths = f.width ? [f.width] : [];
+    seen[k] = f; w.findings.push(f);
+  };
+  w.findings = w.findings || [];
+  w.checked = w.checked || {};
+  const cap = { max: 400 };
+  // Reflow at 320 px.
+  await p.setViewportSize({ width: 320, height: vp.height });
+  await p.waitForTimeout(300);
+  await settle();
+  const r = await p.evaluate(layoutWalk, cap);
+  w.checked.reflow = 1;
+  if (r.hscroll) {
+    const wd = r.hscroll.widest || {};
+    add({ check: 'reflow', criterion: '1.4.10', widget: wd.widget || wd.tag || 'page', tag: wd.tag || 'html',
+      detail: 'the page scrolls sideways at 320 px: ' + r.hscroll.scrollWidth + ' px wide in a ' + r.hscroll.clientWidth + ' px window' });
+  }
+  // Text spacing at each width.
+  const lost = (l) => (l.cut || []).map(t => ({ t, how: 'cut off by \'' + t.by + '\'' }))
+    .concat((l.covered || []).map(t => ({ t, how: 'painted over by \'' + t.under + '\'' })));
+  w.checked.spacing = 0;
+  for (const width of (widths && widths.length ? widths : [vp.width])) {
+    await p.setViewportSize({ width, height: vp.height });
+    await p.waitForTimeout(300);
+    await settle();
+    const before = await p.evaluate(layoutWalk, cap);
+    await p.evaluate(() => {
+      const s = document.createElement('style');
+      s.setAttribute('data-mxcli-spacing', '');
+      s.textContent = '*{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important}p{margin-bottom:2em!important}';
+      document.head.appendChild(s);
+    });
+    await settle();
+    const after = await p.evaluate(layoutWalk, cap);
+    await p.evaluate(() => { const s = document.querySelector('style[data-mxcli-spacing]'); if (s) s.remove(); });
+    await settle();
+    w.checked.spacing++;
+    const had = new Set(lost(before).map(x => x.t.widget + '|' + x.t.text));
+    for (const x of lost(after)) {
+      if (had.has(x.t.widget + '|' + x.t.text)) continue;
+      add({ check: 'spacing', criterion: '1.4.12', widget: x.t.widget || 'page', tag: '', text: x.t.text,
+        detail: 'fits at the default spacing; with WCAG\'s text-spacing overrides it is ' + x.how, width });
+    }
+  }
+  await p.setViewportSize(vp);
+  await settle();
+  for (const f of w.findings) {
+    if (f.widths && f.widths.length) f.detail += ' (at ' + f.widths.join(', ') + ' px)';
+    delete f.widths; delete f.width;
+  }
+}
+`
 
 // paletteSourcesJS asks the browser's DevTools which declaration set each
 // off-palette colour the palette walk marked: the cascade, specificity,

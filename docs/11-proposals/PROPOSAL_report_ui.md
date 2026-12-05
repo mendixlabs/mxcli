@@ -620,6 +620,21 @@ and blurred, with transitions and the caret off, and the pixels are compared:
   GitPizza's bars sit on a translucent header over a background image and are
   not decided. Buttons are left out: a button identified by its text needs no
   boundary under 1.4.11.
+- **Reflow (1.4.10) and text spacing (1.4.12), failures.** Reflow is the layout
+  walk's sideways-scroll check at 320 px, run after the layout widths; Spike's
+  planted 600 px container (`ctnLayWide`) is the one finding on either app.
+  Text spacing runs the layout walk twice at each layout width, without and with
+  WCAG's overrides, and reports text cut off or painted over only with them
+  (spill is left out: it loses nothing). GitPizza: the demo banner, cut at
+  768 px once its letters spread. The first run also listed every span of
+  GitPizza's syntax-coloured code lines as "painted over" by the next: the hit
+  test at a run's last pixel lands on its neighbour (with the fallback monospace
+  font it did so at the default spacing too, in the layout check). Inline runs
+  of one line container never paint over each other, and the layout walk now
+  says so, for both. Cost: 52 s for GitPizza's run against 41 s.
+- **Not yet: resize text (1.4.4).** Chromium zooms the page, not the text; 200 %
+  page zoom of a 1280 px window is the layout at 640 px, between the 768 and
+  390 px widths already checked.
 
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
@@ -636,7 +651,7 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
 | `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`). A11Y001, A11Y002 and A11Y005 written; `widgets_data` gains `AlternativeText` and `ImageSource` (catalog schema 56) |
-| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links and headings written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`); focus visible, faint and hidden written in `uiprobe/focus.js` (`--focus`) |
+| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links, headings and field boundaries written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`); focus visible, faint and hidden written in `uiprobe/focus.js` (`--focus`); reflow and text spacing written on the layout walk (`wcagLayout` in `pagecheck.go`) |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |
 

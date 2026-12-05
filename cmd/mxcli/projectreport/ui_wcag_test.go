@@ -197,3 +197,43 @@ func TestRenderUI_WcagBoundary(t *testing.T) {
 		t.Errorf("a field's boundary is checked now; the not-covered text still says it is not")
 	}
 }
+
+// Reflow and text spacing are failures with their criteria, fixes and keys;
+// their coverage rows appear only when a page was checked for them, and a
+// failed run says so.
+func TestRenderUI_WcagLayoutCriteria(t *testing.T) {
+	home := &UIWcag{Lang: "en", Headings: []int{1}, Findings: []UIWcagFinding{
+		{Check: UIWcagReflow, Criterion: "1.4.10", Widget: "ctnWide", Tag: "div", Detail: "the page scrolls sideways at 320 px: 600 px wide in a 320 px window", Count: 1},
+		{Check: UIWcagSpacing, Criterion: "1.4.12", Widget: "bannerLong", Text: "Payments are simulated", Detail: "fits at the default spacing; with WCAG's text-spacing overrides it is cut off by 'bannerTxt' (at 768 px)", Count: 1},
+	}}
+	home.Checked.Reflow, home.Checked.Spacing = 1, 3
+	menu := &UIWcag{Lang: "en", Headings: []int{1}, LayoutError: "Target closed"}
+	page := func(name, url string, w *UIWcag) UIPage {
+		return UIPage{Name: name, URL: url, Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}
+	}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{page("Shop.Home", "/", home), page("Shop.Menu", "/p/menu", menu)}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	for _, s := range doc.Stats {
+		if s.Label == "WCAG failures, open" && s.Value != "2" {
+			t.Errorf("WCAG stat: %+v", s)
+		}
+	}
+	for _, want := range []string{
+		"`wcag:Shop.Home:reflow:ctnWide`", "`wcag:Shop.Home:spacing:bannerLong`",
+		"| 1.4.10 Reflow | pages that scroll sideways at 320 px | Shop.Home",
+		"| 1.4.12 Text spacing | text cut off or painted over once WCAG's text-spacing overrides are set | Shop.Home",
+		"Shop.Menu (reflow and text spacing): Target closed",
+		"Remove the fixed width", "no reflow at 320 px", "lost at wider text spacing",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+
+	// A run from before these checks claims nothing for them.
+	old := &UIWcag{Lang: "en", Headings: []int{1}}
+	_, out = renderUIMarkdown(t, UIData{Modes: []string{"light"}, Pages: []UIPage{page("Shop.Home", "/", old)}}, nil)
+	if strings.Contains(out, "| 1.4.10 Reflow") || strings.Contains(out, "| 1.4.12 Text spacing") {
+		t.Errorf("a run without the layout criteria lists them as checked:\n%s", out)
+	}
+}

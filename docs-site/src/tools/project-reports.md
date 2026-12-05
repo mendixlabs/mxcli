@@ -365,7 +365,8 @@ between releases — not for comparing apps, and never for readiness. The page k
 the measures, so `--from` re-scores an older run. `--score=false` skips it.
 
 Each page is also read for the **WCAG** criteria a tool can decide, in light mode:
-first as loaded, then tabbed through from the top. Each finding names its criterion:
+as loaded, narrowed to 320 px, with wider text spacing, then tabbed through from
+the top. Each finding names its criterion:
 
 | Check | Criterion | Finding |
 |---|---|---|
@@ -374,6 +375,8 @@ first as loaded, then tabbed through from the top. Each finding names its criter
 | link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
 | level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
 | field boundary faint | 1.4.11 | a text field, select or text area whose border and fill both stay under 3:1 against what is behind it, so nothing shows where to type — a warning. A bare field inside a box that draws the boundary is measured by the box; disabled and read-only fields are exempt. Atlas's default input border is about 1.4:1 on white |
+| no reflow at 320 px | 1.4.10 | the page scrolls sideways in a 320 CSS px window; the element reaching furthest is named. A table that scrolls in its own box is allowed |
+| lost at wider text spacing | 1.4.12 | with WCAG's text-spacing overrides set (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph), text is cut off or painted over that was not at the default spacing — at each of `--widths` |
 | focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
 | focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
 | focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
@@ -381,7 +384,7 @@ first as loaded, then tabbed through from the top. Each finding names its criter
 A coverage table lists which pages fail each criterion. A clean page is "no
 automatic WCAG failure found", never "accessible": whether a name is meaningful,
 the focus order, keyboard operation beyond Tab, the boundary of a control other
-than a text field and anything in a flow rather than on a page are for a person. The model side of
+than a text field, text resized to 200 % and anything in a flow rather than on a page are for a person. The model side of
 the same checks is lint rules A11Y001, A11Y002 and A11Y005. `--focus=false` skips
 the tabbing, `--wcag=false` all of it.
 
@@ -399,7 +402,7 @@ Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
 `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
-`lang`, `link`, `h1`, `heading-skip`, `boundary`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
+`lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 
