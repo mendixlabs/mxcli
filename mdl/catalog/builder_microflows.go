@@ -792,7 +792,8 @@ func describeFlowObject(obj microflows.MicroflowObject, varEntity map[string]str
 //
 // A call's ActionRef is the document it calls and a delete's EntityRef the
 // entity of the variable it deletes — the targets refs_from() already had,
-// which every call and delete row left empty (mendixlabs/mxcli#1305).
+// which every call and delete row left empty (mendixlabs/mxcli#1305). A change
+// and a commit name a variable too, resolved the same way (ako/mxcli#2782).
 func describeAction(action microflows.MicroflowAction, varEntity map[string]string, r *flowObjectRow) {
 	queue := func(qs *microflows.QueueSettings) string {
 		if qs == nil {
@@ -822,9 +823,11 @@ func describeAction(action microflows.MicroflowAction, varEntity map[string]stri
 		r.commitType = string(a.Commit)
 		r.withEvents = a.Commit == microflows.CommitTypeYes
 	case *microflows.ChangeObjectAction:
+		r.entityRef = varEntity[strings.TrimPrefix(a.ChangeVariable, "$")]
 		r.commitType = string(a.Commit)
 		r.withEvents = a.Commit == microflows.CommitTypeYes
 	case *microflows.CommitObjectsAction:
+		r.entityRef = varEntity[strings.TrimPrefix(a.CommitVariable, "$")]
 		r.withEvents = a.WithEvents
 	case *microflows.RetrieveAction:
 		switch src := a.Source.(type) {

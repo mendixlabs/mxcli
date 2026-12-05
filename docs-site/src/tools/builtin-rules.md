@@ -44,6 +44,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV014** | No continue error handling -- Warns against using CONTINUE error handling without logging |
 | **CONV020** | Created object never persisted -- A microflow creates an object of a persistent entity without commit, and never commits, returns or passes it on, so the object is discarded when the microflow ends ([details](#conv020-details)) |
 | **CONV021** | Create/change then commit -- A Create or Change object activity without commit, directly followed by a Commit of the same object; one create/change with Commit set does both ([details](#conv021-details)) |
+| **CONV022** | Commit skips before-commit -- A commit without events (a Commit activity with events off, or a create/change with Commit *Yes without events*) of an entity that has a before-commit event handler, its own or inherited; the handler does not run ([details](#conv022-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -102,6 +103,24 @@ does:
   flow), and no other flow leads into the commit;
 - neither activity has **custom error handling**, which merging would move or
   drop.
+
+### CONV022 details {#conv022-details}
+
+A before-commit event handler is where an entity's validation or derived values
+often live. A commit **without events** does not run it — measured on Mendix
+11.12.6: the handler ran for `commit $Order;` and did not for `commit $Order
+without events;` nor for `create … commit without events` — so the object is
+stored without that check, and nothing at the commit says so.
+
+The rule follows the generalization: a commit of a specialization skips the
+handlers of its generalizations too. It does not report a commit inside one of
+the entity's own event handlers, where committing without events is how the
+handler avoids running itself again. Microflows only; nanoflows were not
+measured.
+
+If skipping the handler is intended — a bulk or migration path — do what the
+handler does explicitly before the commit, or exclude the finding with a
+documented reason.
 
 ## Running Built-in Rules
 

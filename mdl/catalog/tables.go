@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	57 (ako/mxcli#2782): activities_data.EntityRef names a Change and a Commit
+//	    object activity's entity (its variable's), as it already did a
+//	    delete's. No column changes, but a cached activities table keeps
+//	    answering "" for every one, and CONV022 would report nothing.
 //	56 (ako/mxcli#2808): widgets_data gains AlternativeText and ImageSource,
 //	    an image's alternative text and how it is shown, for A11Y001. A CREATE
 //	    TABLE IF NOT EXISTS does not add a column to a cached catalog, so
@@ -301,7 +305,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "56"
+const CatalogSchemaVersion = "57"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.

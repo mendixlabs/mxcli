@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **`mxcli diff --format json`** (ako/mxcli#2757, upstream mendixlabs/mxcli#2021) — prints the report as one JSON document (`refused`, `preflight`, `execError`, `failures`, `units`, `documents`, `files`, `summary`) for a tool that has to decide on the result without parsing the diff. A refused script — one exec's pre-flight would refuse, or one with a statement diff cannot run on its copy (a `connect` elsewhere, SQL, `import`) — reports `refused` and `summary.writesNothing: true` and exits 1. The global `--json` is the same as `--format json`.
+- **Lint rule CONV022 (CommitSkipsBeforeCommit)** (ako/mxcli#2782) — warns when a microflow commits without events (a Commit activity with events off, or a create/change with Commit *Yes without events*) an entity that has a before-commit event handler, its own or a generalization's: the handler does not run, measured on Mendix 11.12.6. A commit inside one of the entity's own event handlers is not reported. `activities_for()`'s `entity_ref` now names a Change and a Commit object activity's entity too (catalog schema 57).
 
 ### Changed
 
