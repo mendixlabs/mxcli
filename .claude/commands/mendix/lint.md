@@ -64,6 +64,7 @@ mxcli lint -p app.mpr --baseline lint-baseline.json
 | CONV022 | quality | CommitSkipsBeforeCommit - A commit without events of an entity with a before-commit event handler, which then does not run |
 | CONV023 | quality | PartialCommitOnError - A step that stores data, with error handling that keeps earlier changes (custom without rollback, continue), after a commit on the same path |
 | CONV024 | quality | CommitBeforeValidation - A validation microflow call (VAL_, option `validation_prefixes`) or validation feedback after a commit on the same path |
+| CONV025 | architecture | ScatteredCommits - (off by default) An entry point whose call tree commits the same entity in several microflows; options `exclude_modules`, `exclude_entities` |
 
 ## Bundled Starlark Rules
 

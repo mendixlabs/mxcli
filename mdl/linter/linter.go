@@ -115,6 +115,20 @@ type Configurable interface {
 	Configure(options map[string]any)
 }
 
+// OffByDefault is an optional interface for a rule that runs only when asked
+// for: its ID appears in the lint config (enabled, or only options), or it is
+// named with --rules. For a rule whose findings are a review aid rather than
+// a defect, where running it everywhere would bury the rest (ako/mxcli#2785).
+type OffByDefault interface {
+	OffByDefault() bool
+}
+
+// isOffByDefault reports whether rule implements OffByDefault and says so.
+func isOffByDefault(rule Rule) bool {
+	o, ok := rule.(OffByDefault)
+	return ok && o.OffByDefault()
+}
+
 // RuleConfig holds configuration for a specific rule.
 type RuleConfig struct {
 	Enabled  bool
@@ -175,7 +189,7 @@ func (l *Linter) Run(ctx context.Context) ([]Violation, error) {
 	// Run rules sequentially to avoid SQLite concurrency issues with in-memory db
 	for _, rule := range l.rules {
 		// Check if rule is enabled
-		if config, ok := l.configs[rule.ID()]; ok && !config.Enabled {
+		if !l.RuleEnabled(rule.ID()) {
 			continue
 		}
 
@@ -288,11 +302,26 @@ func Summarize(violations []Violation) Summary {
 }
 
 // RuleEnabled reports whether a rule will run. A rule with no configuration runs
-// by default, so this answers the same question Run asks rather than reporting
-// whether a configuration exists.
+// by default — unless it is OffByDefault — so this answers the same question
+// Run asks rather than reporting whether a configuration exists.
 func (l *Linter) RuleEnabled(ruleID string) bool {
 	if config, ok := l.configs[ruleID]; ok {
 		return config.Enabled
 	}
+	for _, r := range l.rules {
+		if r.ID() == ruleID {
+			return !isOffByDefault(r)
+		}
+	}
 	return true
+}
+
+// IsOffByDefault reports whether the rule with this ID runs only when asked for.
+func (l *Linter) IsOffByDefault(ruleID string) bool {
+	for _, r := range l.rules {
+		if r.ID() == ruleID {
+			return isOffByDefault(r)
+		}
+	}
+	return false
 }
