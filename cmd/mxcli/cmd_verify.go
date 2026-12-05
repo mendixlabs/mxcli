@@ -69,6 +69,12 @@ stage runs, and with --apply nothing is written. Record the current state with
 --update-baseline on the project before your change (commit the files); the run
 then reports what it recorded and exits 0.
 
+--base <ref> takes the baselines from a git ref instead: it checks the commit
+out into a temporary worktree, records lint, mxcheck and test baselines there
+(the base's errors included) and compares the project with them. Recordings are
+cached per commit, so only the first run against a ref pays for it. It cannot be
+combined with --update-baseline or --baseline-dir.
+
 mx check reports errors in stages: an earlier-stage error hides later ones. A
 finding that appears only because the baseline's earlier error was fixed is
 "unmasked" and does not fail the gate (--strict makes it); a baseline finding
@@ -95,6 +101,7 @@ Examples:
   mxcli verify -p app.mpr --apply script.mdl    # check, exec, lint, mx check in one call
   mxcli verify -p app.mpr --apply script.mdl --through exec   # check and exec only
   mxcli verify -p app.mpr --stages lint --format json
+  mxcli verify -p app.mpr --base main           # what this branch made worse than main
   mxcli verify -p app.mpr --through test        # lint, mx check and the tests
   mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
   mxcli verify -p app.mpr --apply script.mdl --through report  # everything, plus the score
@@ -112,6 +119,7 @@ func init() {
 	verifyCmd.Flags().String("fail-on", "error", "Lowest severity of a new finding that fails the gate: error or warning")
 	verifyCmd.Flags().Bool("strict", false, "Also fail on unmasked mx check findings (errors an earlier baseline error was hiding)")
 	verifyCmd.Flags().String("baseline-dir", "", "Where the baselines live (default verify-baseline/ next to the project)")
+	verifyCmd.Flags().String("base", "", "Compare with the project as it is at this git ref (branch, tag, commit) instead of verify-baseline/: its baselines are recorded in a temporary worktree and cached per commit")
 	verifyCmd.Flags().Bool("update-baseline", false, "Record the current lint and mx check findings as the baseline instead of comparing")
 	verifyCmd.Flags().Bool("accept-errors", false, "With --update-baseline, record errors the baseline does not already hold (without it, recording them is refused)")
 	verifyCmd.Flags().StringSlice("tests", nil, "With the test stage, the test files or folders to run (default: tests/ next to the project)")
@@ -134,6 +142,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	acceptErrors, _ := cmd.Flags().GetBool("accept-errors")
 	mxbuildPath, _ := cmd.Flags().GetString("mxbuild-path")
 	testsFlag, _ := cmd.Flags().GetStringSlice("tests")
+	base, _ := cmd.Flags().GetString("base")
 
 	usage := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
@@ -154,6 +163,12 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	}
 	if apply && update {
 		return usage("--apply and --update-baseline cannot be combined: apply the change, review it, then record the baseline")
+	}
+	if base != "" && update {
+		return usage("--base and --update-baseline cannot be combined: --base records the baselines itself, from the ref")
+	}
+	if base != "" && baselineDir != "" {
+		return usage("--base and --baseline-dir both say where the baselines come from; give one")
 	}
 	if baselineDir == "" {
 		baselineDir = defaultVerifyBaselineDir(projectPath)
@@ -183,6 +198,31 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 			stagesToBaseline = append(stagesToBaseline, s)
 		}
 	}
+	if base != "" {
+		var extra []string
+		if mxbuildPath != "" {
+			extra = []string{"--mxbuild-path", mxbuildPath}
+		}
+		var tests []string
+		if len(testsFlag) > 0 {
+			tests = testPaths
+		}
+		fmt.Fprintf(os.Stderr, "verify: baselines from %s\n", base)
+		dir, err := verifyRecordBase(verifyBaseOptions{project: projectPath, ref: base, stages: stagesToBaseline, tests: tests, extra: extra,
+			record: func(args []string) ([]byte, []byte, error) {
+				c := exec.Command(self, args...)
+				var o, e bytes.Buffer
+				c.Stdout, c.Stderr = &o, &e
+				err := c.Run()
+				os.Stderr.Write(e.Bytes())
+				return o.Bytes(), e.Bytes(), err
+			}})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			return verify.ExitCouldNotRun
+		}
+		baselineDir = dir
+	}
 	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
 	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths}
 	res := verify.Run(verify.Options{
@@ -196,6 +236,10 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		verify.StageTest:    vr.test,
 		verify.StageReport:  vr.report,
 	})
+	if base != "" {
+		res.Base = base
+		res.Notes = append(res.Notes, "compared with "+base+" (--base), not with "+defaultVerifyBaselineDir(projectPath))
+	}
 	if format == "json" {
 		if err := verify.WriteJSON(os.Stdout, res); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)

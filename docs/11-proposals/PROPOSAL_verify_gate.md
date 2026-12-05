@@ -78,8 +78,8 @@ mxcli verify -p app.mpr [script.mdl...] [--apply] [--through <stage>]
 **Implemented (steps 2 and 3):** stages `check`, `lint`, `mxcheck`; `--stages`,
 `--fail-fast`, `--fail-on`, `--strict`, baselines, `--format text|json`.
 **Designed here, not yet built (steps 4 and 5):** `--apply`, `--through` and the
-`exec`, `test` and `report` stages (see "How far one call goes"). `--base`,
-`build`, `smoke` and `--format sarif` come later.
+`exec`, `test` and `report` stages (see "How far one call goes"). `--base` is
+step 6 (below); `build`, `smoke` and `--format sarif` come later.
 
 | Stage | Reuses | Default | Cost |
 |-------|--------|---------|------|
@@ -453,7 +453,17 @@ type Stage interface {
    check; the report takes about 3 s without its own), labelled `INFO` in the text
    output, with no exit bit and no effect on the exit code even when the report
    cannot be produced. It has no score baseline (question 15 stays open).
-6. **`--base <git ref>`** via scratch export.
+6. **`--base <git ref>`** via scratch export. **Done:** the ref's commit is checked
+   out into a temporary `git worktree`, the selected `lint`, `mxcheck` and `test`
+   baselines are recorded there with `verify --update-baseline --accept-errors`
+   (the base's errors are what "before" means), the worktree is removed, and the
+   project is compared against them with no new comparison logic. Recordings are
+   cached under the user cache directory per commit, mxcli version, project path
+   and `--tests` set; a stage not yet cached is recorded alone. A base without a
+   `tests/` folder records an empty test baseline, so every failing test is new.
+   `--base` excludes `--update-baseline` and `--baseline-dir`. Checked on
+   FieldService (MxBuild 11.16.1): lint and mx check 38 s cold, 9 s cached; the
+   test stage 76 s, both runtime runs included.
 7. **`build` and `smoke` stages.** `smoke` is also the only stage that can reach
    the runtime-only findings listed under Evidence.
 
@@ -490,7 +500,9 @@ type Stage interface {
 3. **ID stability.** Are `unit-id` / `element-id` stable across a Studio Pro
    module update and an `mxcli` rewrite (a `create or modify` kept the unit ID in
    the real run), and does a CE0463's JSON carry them?
-4. **`--base` for MPR v1** — extract via `git show` of the single `.mpr`, or require v2?
+4. ~~**`--base` for MPR v1**~~ **Settled in step 6:** the export is a `git worktree`
+   checkout of the whole commit, not a per-file `git show`, so a v1 `.mpr` and a v2
+   `mprcontents/` folder come out the same way.
 5. ~~Should `check` stage fail on warnings?~~ **Settled:** errors by default,
    `--fail-on warning` to include warnings.
 6. ~~Exit-code encoding.~~ **Settled:** 0, 1, 2, and 16 plus a bit per failed stage.
