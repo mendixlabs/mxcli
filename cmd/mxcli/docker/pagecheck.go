@@ -107,6 +107,20 @@ type PageSignals struct {
 	Evidence        []EvidenceShot `json:"evidence,omitempty"`
 	EvidenceSkipped int            `json:"evidenceSkipped,omitempty"`
 	EvidenceError   string         `json:"evidenceError,omitempty"`
+	// PageShot is the page's screenshot ProbeOptions.PageShot asked for: light
+	// mode, at the window's width, made as tall as its content; PageShotError
+	// why it failed.
+	PageShot      *PageShot `json:"pageShot,omitempty"`
+	PageShotError string    `json:"pageShotError,omitempty"`
+}
+
+// PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
+// set when the content was taller than the 6000 px it is cut at.
+type PageShot struct {
+	PNG    string `json:"png"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Cut    bool   `json:"cut,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -320,6 +334,14 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           if (ev.skipped) out.evidenceSkipped = ev.skipped;
         }
       }
+      if (req.pageShot) {
+        // The very last: light mode, the window's width, scrolled to the start.
+        const dark = !!((req.contrast || req.palette) && req.dark) && !(req.evidence > 0);
+        const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720 })
+          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (ps.error) out.pageShotError = ps.error;
+        else out.pageShot = ps;
+      }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
     }
@@ -341,6 +363,7 @@ func probeScript() string {
 		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
 		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
 		"const evidence = " + strings.TrimSpace(evidenceJS) + ";\n" +
+		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
 		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
 
@@ -528,9 +551,13 @@ type ProbeOptions struct {
 	Focus bool
 	// Evidence is the most crops taken per page, of the findings the walks
 	// made; 0 takes none.
-	Evidence    int
-	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
-	MxBuildPath string        // node fallback when none is on PATH
+	Evidence int
+	// PageShot takes a screenshot of each page, last; PageShotMask lists
+	// selectors painted over in it (what changes every run).
+	PageShot     bool
+	PageShotMask []string
+	Timeout      time.Duration // whole run; default 60s + (30s + WaitMs) per page
+	MxBuildPath  string        // node fallback when none is on PATH
 }
 
 // DefaultPageWaitMs is how long a page may take to settle before the probe
@@ -558,6 +585,8 @@ type probeRequest struct {
 	Wcag           bool         `json:"wcag,omitempty"`
 	Focus          bool         `json:"focus,omitempty"`
 	Evidence       int          `json:"evidence,omitempty"`
+	PageShot       bool         `json:"pageShot,omitempty"`
+	PageShotMask   []string     `json:"pageShotMask,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -597,6 +626,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
+		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

@@ -26,6 +26,10 @@ type UIData struct {
 	// light only. Empty reads as light (a report from before dark mode).
 	Modes []string `json:"modes,omitempty"`
 	Pages []UIPage `json:"pages"`
+	// Mask is the selectors painted over in the page screenshots (--mask).
+	Mask []string `json:"mask,omitempty"`
+	// Baseline is this run against an earlier one (--baseline).
+	Baseline *UIBaseline `json:"baseline,omitempty"`
 }
 
 // Page statuses.
@@ -62,6 +66,9 @@ type UIPage struct {
 	Evidence        []UIShot `json:"evidence,omitempty"`
 	EvidenceSkipped int      `json:"evidenceSkipped,omitempty"`
 	EvidenceError   string   `json:"evidenceError,omitempty"`
+	// Shot is the page's screenshot file, relative to the folder --snapshot
+	// wrote; set only in that folder's ui.json.
+	Shot string `json:"shot,omitempty"`
 }
 
 // UIShot is one crop: the finding's annotation key, the mode and width it was
@@ -213,16 +220,18 @@ var UIMethod = []string{
 	"Visual consistency: each page is scored in light mode, at the probe's window, from eight parts, each 0–100 and shown with what it measured: palette (the share of the painted area, on an 8 px grid, in a theme colour token), type scale (the share of text, by characters, on the theme's `--font-size-*` scale; without one, 6 sizes or fewer), typefaces (2 families, 3 weights or fewer), spacing (the share of margins, paddings and gaps on the `--spacing-*` scale; equal side margins are centring and not counted), alignment (per container of two or more blocks, the columns its children form over the lines their content starts, centres or ends on, edges within 1 px merged and a line 1–3 px from another counted again; a child spanning the container aligns with any line), line length (paragraphs — text that wraps, of 90 characters or more — at 45–75 characters a line), line height (paragraphs at 1.4 × their size or more) and density (text, images, controls and boxes that draw covering 30–60% of the first screen). A banded part scores 100 inside its band and falls linearly to 0 at twice its upper bound, or at zero. A part with nothing to measure is left out, not given full marks; the page score is the mean of the rest. Icon-font glyphs count as content, not text.",
 	"WCAG beyond contrast: each page, in light mode, is read without being interacted with. Every visible button, link, form control and image must have an accessible name (1.1.1, 4.1.2, 3.3.2), computed from the common subset of the accessible-name algorithm: `aria-labelledby`, `aria-label`, a label (`for=` or wrapping), `alt`, the text inside (with `aria-hidden` parts left out), `title`, `placeholder`. An `<img alt=\"\">` without a role is decorative and skipped; the Image widget's `<img alt=\"\" role=\"img\">` is not, since the role cancels the decorative reading. `<html lang>` must be set (3.1.1). A link in running text with no underline, no border and the weight of the text around it must differ from that text by 3:1 (1.4.1). Headings are checked for one level 1 and no level skipped, as warnings: WCAG does not require headings (1.3.1). A text field, select or text area must show its boundary: the best of its border sides and its fill must reach 3:1 against the ancestors' background colours behind it, a warning when not (1.4.11). A bare field inside a box that draws the boundary (an icon beside it, a themed search bar) is measured by the box; a field over a background image is not decided; disabled and read-only fields are exempt. Reflow (1.4.10): the page is narrowed to 320 CSS px and must not scroll sideways; a table that scrolls in its own box is allowed. Text spacing (1.4.12): at each layout width the layout walk runs twice, without and with WCAG's overrides (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph); text cut off or painted over only with them is a failure. Then focus: the page is tabbed through from the top, until focus comes back to the first control or leaves the page. Each control that takes focus is captured focused and blurred, over its box and 16 px around it (a field's ring is often its wrapper's); no changed pixel is a failure (2.4.7), and a change that reaches 3:1 against what was there on fewer pixels than half a 1 px line around the control is a warning (1.4.11; half, because a ring at a fractional position is smoothed over several rows of pixels). A focused control none of five points across which is itself is covered (2.4.11).",
 	"Screenshots (`--evidence`, 8 per page by default, 0 for none): after every walk, each finding's widget is found on the page by its name (and within it, the text the finding quotes), scrolled into view, boxed in magenta and captured with 24 px around it, at most 720×400, in the mode and at the width the finding was made in. Failures come before warnings; the rest are counted. Text that fails in both modes and looks the same in both gets one crop. A screenshot is evidence for its finding and decides nothing.",
+	"Baseline (`--snapshot`, `--baseline`): each page is screenshotted last, in light mode, 1280 px wide, every scrolling box at its start and the window made as tall as the tallest one's content (at most 6000 px), with `--mask` selectors painted grey. Pages are matched by URL. Two screenshots are compared as pixelmatch does: a pixel is changed when its colour moves more than 0.1 of the YIQ range, which antialiasing by the same browser does not reach; area one page has and the other not is changed. Changed pixels in touching 16 px cells are one region; the three largest per page are cropped before and after. The scores are recomputed from both runs' measures, so an annotation counts on both sides.",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
 var UILimits = []string{
 	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached. Column balance and lengthened text (`--stretch-text`) are later parts of this report (docs/11-proposals/PROPOSAL_report_ui.md).",
-	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights. Dark mode and other widths are not scored, and there is no trend against an earlier run yet; balance, colourfulness and visual complexity, the proposal's advisory measures, are not computed.",
+	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights. Dark mode and other widths are not scored; its trend is against a baseline (`--baseline`) only; balance, colourfulness and visual complexity, the proposal's advisory measures, are not computed.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
 	"A finding whose widget is not on the page by name, or has no size, has no screenshot; a page has the first `--evidence` of its findings, failures first. Screenshots are only in the HTML report (and the JSON, base64); Markdown says how many there are.",
+	"A baseline comparison says what changed, never whether it is right. Data that differs between the runs (a counter, today's date, a generated id) reads as changed unless it is masked; the comparison is as stable as the database it ran on. The screenshot is one width in light mode, and content past 6000 px is cut off.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
 	"Placeholder text and the text inside input fields are not text runs and are not measured yet. Borders are measured for text fields (their boundary) and focus rings (by the focus walk); the boundary of any other control, a button, a checkbox, a chart, is not.",
@@ -421,6 +430,11 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if scoreOn {
 		doc.Sections = append(doc.Sections, scoreSec)
+	}
+	if d.Baseline != nil {
+		sec, st := uiBaselineSection(d, ann)
+		doc.Sections = append(doc.Sections, sec)
+		doc.Stats = append(doc.Stats, st)
 	}
 	doc.Sections = append(doc.Sections, uiUndecidedSection(d, darkOn), uiPagesSection(d, darkOn))
 	return Frame(env, ann, doc), nil

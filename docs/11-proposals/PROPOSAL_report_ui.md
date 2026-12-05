@@ -371,7 +371,9 @@ mxcli report ui -p app.mpr --local --baseline docs/reports/ui-v1.4 -o ui.html
 | `--modes` | `light`, `dark` (default: both where the theme defines dark) |
 | `--viewports` | widths in CSS px (default `1280`; layout checks use all given) |
 | `--evidence <n>` | crop up to n findings a page, widget boxed, failures first (written; default 8) |
-| `--baseline <dir>` | earlier run's screenshots for regression |
+| `--snapshot <dir>` | save the run as a baseline: JSON and page screenshots (written) |
+| `--baseline <dir>` | earlier run's screenshots and scores for regression (written) |
+| `--mask <selector>` | paint over what changes every run in the page screenshots (written) |
 | `--static` | layer 1 only |
 | `--stretch-text` | lengthen captions and data text by about 40% in the browser and rerun the layout checks; findings are labelled *would break with longer text* |
 
@@ -667,7 +669,10 @@ a non-Mendix page, measured from the pixels, not from a run.
    layout criteria (target size, reflow at 320 px, text spacing, resize text).
 7. The visual consistency score, from the layout layer's boxes and styles.
 8. Screenshot evidence crops (written: `uiprobe/evidence.js`, `--evidence`, a
-   gallery under each finding's section), `--baseline`, and the advisory measures.
+   gallery under each finding's section), `--baseline` (written: `--snapshot`
+   saves a run's JSON and page screenshots, `--baseline` compares screenshots and
+   scores, `--mask`; `uiprobe/pageshot.js`, `projectreport/ui_shotdiff.go`), and
+   the advisory measures.
 
 ## Version Compatibility
 

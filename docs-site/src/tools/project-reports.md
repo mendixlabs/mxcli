@@ -397,13 +397,23 @@ left out. A screenshot is evidence for its finding and decides nothing: a
 finding whose widget cannot be found keeps its row and has no picture. On an
 8-page app they cost no measurable time and about 4 KB each.
 
+**Changes since a baseline.** `--snapshot <dir>` saves the run: its JSON and a
+screenshot of each page (light mode, 1280 px wide, as tall as its content).
+A later run with `--baseline <dir>` compares each page, matched by URL, pixel by
+pixel as pixelmatch does, and shows each changed area before and after, with
+the page's score part by part. It also lists pages that are new, gone or could
+not be compared, and why. A change is a prompt to look, never a failure: it is
+often the fix you made. `--mask <selector>` paints over what changes every run
+(a date, a live counter, a generated id); give both runs the same mask. On an
+8-page app with its live counters masked, an unchanged app compared clean on 7
+pages, and the eighth showed the error reference it generates each time.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
-a baseline to compare the pages' screenshots against, score weights, a score trend against an
-earlier run and the advisory measures (balance, colourfulness, complexity) are later
+score weights and the advisory measures (balance, colourfulness, complexity) are later
 steps of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
