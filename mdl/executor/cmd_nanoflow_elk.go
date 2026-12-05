@@ -72,5 +72,7 @@ func nanoflowELK(ctx *ExecContext, name string) error {
 
 // NanoflowELK is an Executor method wrapper.
 func (e *Executor) NanoflowELK(name string) error {
-	return nanoflowELK(e.newExecContext(context.Background()), name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return nanoflowELK(ctx, name)
 }

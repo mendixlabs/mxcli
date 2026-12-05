@@ -46,7 +46,9 @@ func describeMermaid(ctx *ExecContext, objectType, name string) error {
 
 // DescribeMermaid is a method wrapper for external callers.
 func (e *Executor) DescribeMermaid(objectType, name string) error {
-	return describeMermaid(e.newExecContext(context.Background()), objectType, name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return describeMermaid(ctx, objectType, name)
 }
 
 // domainModelToMermaid generates a Mermaid erDiagram for a module's domain model.

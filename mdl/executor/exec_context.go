@@ -102,8 +102,14 @@ type ExecContext struct {
 	// Fragments holds script-scoped fragment definitions.
 	Fragments map[string]*ast.DefineFragmentStmt
 
-	// Catalog provides MDL name resolution.
+	// Catalog provides MDL name resolution. Install one with setCatalog, so
+	// a catalog this context loaded is closed when it is replaced.
 	Catalog *catalog.Catalog
+
+	// sharedCatalog is the executor's catalog when this context was made. The
+	// executor owns it (syncBack hands it over and closes it); anything else in
+	// Catalog was loaded by this context and is this context's to close.
+	sharedCatalog *catalog.Catalog
 
 	// Cache holds per-session cached data for performance.
 	Cache *executorCache
@@ -505,4 +511,23 @@ func (ctx *ExecContext) GetWidgetRegistry() *WidgetRegistry {
 	// widget rather than as an error.
 	ctx.widgetRegistry = LoadWidgetRegistry(ctx.MprPath)
 	return ctx.widgetRegistry
+}
+
+// setCatalog makes cat the context's catalog. The catalog it replaces is
+// closed when this context loaded it itself: overwriting it left its file
+// handle open, and on Windows .mxcli/catalog.db could then not be removed
+// (ako/mxcli#2861). The executor's shared catalog is never closed here.
+func (ctx *ExecContext) setCatalog(cat *catalog.Catalog) {
+	if old := ctx.Catalog; old != nil && old != cat && old != ctx.sharedCatalog {
+		old.Close()
+	}
+	ctx.Catalog = cat
+}
+
+// releaseCatalog closes a catalog this context loaded, for a context nothing
+// syncs back: an Executor method's throwaway context, or a statement the
+// wall-clock guard gave up on. Without it the catalog was installed nowhere
+// and never closed (ako/mxcli#2861).
+func (ctx *ExecContext) releaseCatalog() {
+	ctx.setCatalog(ctx.sharedCatalog)
 }

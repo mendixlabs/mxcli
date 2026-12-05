@@ -35,6 +35,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 		return nil
 	}
 	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
 	if !ctx.Connected() {
 		return nil
 	}

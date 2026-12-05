@@ -123,7 +123,9 @@ func diffLocal(ctx *ExecContext, ref string, opts DiffOptions) error {
 
 // DiffLocal is a method wrapper for external callers.
 func (e *Executor) DiffLocal(ref string, opts DiffOptions) error {
-	return diffLocal(e.newExecContext(context.Background()), ref, opts)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return diffLocal(ctx, ref, opts)
 }
 
 // gitChange represents a file change from git

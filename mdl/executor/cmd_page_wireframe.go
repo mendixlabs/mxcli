@@ -572,9 +572,13 @@ func mapWidgetToLines(nodes []wireframeNode, lines []string, sourceMap map[strin
 }
 
 func (e *Executor) PageWireframeJSON(name string) error {
-	return PageWireframeJSON(e.newExecContext(context.Background()), name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return PageWireframeJSON(ctx, name)
 }
 
 func (e *Executor) SnippetWireframeJSON(name string) error {
-	return SnippetWireframeJSON(e.newExecContext(context.Background()), name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return SnippetWireframeJSON(ctx, name)
 }

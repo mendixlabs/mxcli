@@ -92,7 +92,9 @@ func (e *Executor) CheckFlowAccess(prog *ast.Program) []linter.Violation {
 	if e == nil {
 		return nil
 	}
-	return CheckFlowAccess(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckFlowAccess(ctx, prog)
 }
 
 // CheckFlowAccess simulates the script's effect on flow access and flow uses,
