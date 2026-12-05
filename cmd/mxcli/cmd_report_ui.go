@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -56,7 +57,9 @@ px with no room around them (WCAG 2.5.8). --layout=false skips it.
 Each page is also scored for visual consistency, 0-100, in light mode at the
 window's width: palette, type scale, typefaces, spacing, alignment, line
 length, line height and density, each part with what it measured and what to
-change. It is information, never a verdict. --score=false skips it.
+change. It is information, never a verdict. Beside it are the advisory
+measures of the first screen: colourfulness, visual complexity, balance and
+symmetry, values with no score. --score=false skips both.
 
 Each page is also read, in light mode, for the WCAG criteria a tool decides
 without interacting: buttons, links, form controls and images with no
@@ -214,7 +217,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
-			PageShot: snapshot != "" || baseline != "", PageMask: mask,
+			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -276,6 +279,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		p.Layout = uiLayout(s.Layout)
 	}
 	p.Score = uiScore(s.Score)
+	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
 	p.Evidence, p.EvidenceSkipped, p.EvidenceError = uiEvidence(p.Name, s)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
@@ -301,6 +305,23 @@ func uiEvidence(page string, s docker.PageSignals) ([]projectreport.UIShot, int,
 		shots = append(shots, projectreport.UIShot{Key: kind + ":" + page + ":" + rest, Mode: e.Mode, Width: e.Width, PNG: e.PNG})
 	}
 	return shots, s.EvidenceSkipped, s.EvidenceError
+}
+
+// uiAdvisory is the advisory measures of the page's first screen; nil when
+// it was not taken.
+func uiAdvisory(s docker.PageSignals) *projectreport.UIAdvisory {
+	if s.FirstScreen == "" {
+		return nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(s.FirstScreen)
+	if err != nil {
+		return &projectreport.UIAdvisory{Error: "the screenshot: " + err.Error()}
+	}
+	a, err := projectreport.UIAdvisoryMeasures(raw)
+	if err != nil {
+		return &projectreport.UIAdvisory{Error: "the screenshot: " + err.Error()}
+	}
+	return &a
 }
 
 // uiPalette is one mode's palette walk as the report keeps it, each rule

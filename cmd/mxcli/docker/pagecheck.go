@@ -112,6 +112,9 @@ type PageSignals struct {
 	// why it failed.
 	PageShot      *PageShot `json:"pageShot,omitempty"`
 	PageShotError string    `json:"pageShotError,omitempty"`
+	// FirstScreen is the page's first screen, PNG base64, at 1280×720 in
+	// light mode, unmasked, when ProbeOptions.FirstScreen asked for it.
+	FirstScreen string `json:"firstScreen,omitempty"`
 }
 
 // PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
@@ -334,13 +337,16 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           if (ev.skipped) out.evidenceSkipped = ev.skipped;
         }
       }
-      if (req.pageShot) {
+      if (req.pageShot || req.firstScreen) {
         // The very last: light mode, the window's width, scrolled to the start.
         const dark = !!((req.contrast || req.palette) && req.dark) && !(req.evidence > 0);
-        const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720 })
+        const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720, first: !!req.firstScreen, tall: !!req.pageShot })
           .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
         if (ps.error) out.pageShotError = ps.error;
-        else out.pageShot = ps;
+        else {
+          if (ps.first) out.firstScreen = ps.first;
+          if (ps.png) out.pageShot = { png: ps.png, width: ps.width, height: ps.height, cut: ps.cut };
+        }
       }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
@@ -556,8 +562,10 @@ type ProbeOptions struct {
 	// selectors painted over in it (what changes every run).
 	PageShot     bool
 	PageShotMask []string
-	Timeout      time.Duration // whole run; default 60s + (30s + WaitMs) per page
-	MxBuildPath  string        // node fallback when none is on PATH
+	// FirstScreen takes a screenshot of each page's first screen, last.
+	FirstScreen bool
+	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
+	MxBuildPath string        // node fallback when none is on PATH
 }
 
 // DefaultPageWaitMs is how long a page may take to settle before the probe
@@ -587,6 +595,7 @@ type probeRequest struct {
 	Evidence       int          `json:"evidence,omitempty"`
 	PageShot       bool         `json:"pageShot,omitempty"`
 	PageShotMask   []string     `json:"pageShotMask,omitempty"`
+	FirstScreen    bool         `json:"firstScreen,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -626,7 +635,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
-		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask,
+		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask, FirstScreen: opts.FirstScreen,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

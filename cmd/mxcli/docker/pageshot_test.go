@@ -104,3 +104,30 @@ func TestPageShot_LightWholeAndMasked(t *testing.T) {
 		}
 	}
 }
+
+// The first screen is the window as it opens, 1280×720 in light mode, taken
+// before the window is stretched; alone, it takes no page shot.
+func TestPageShot_FirstScreen(t *testing.T) {
+	srv := serveFixtures(t, map[string]string{"/shot": pageShotFixture})
+	for _, both := range []bool{false, true} {
+		sigs, err := ProbePages(ProbeOptions{Pages: []PageTarget{{URL: srv.URL + "/shot"}}, Contrast: true, Dark: true,
+			FirstScreen: true, PageShot: both, ColorScheme: "light", WaitMs: 2000})
+		if err != nil {
+			t.Skipf("the probe could not run here: %v", err)
+		}
+		s := sigs[0]
+		if s.FirstScreen == "" {
+			t.Fatalf("no first screen: %s", s.PageShotError)
+		}
+		if (s.PageShot != nil) != both {
+			t.Errorf("page shot taken: %v, asked: %v", s.PageShot != nil, both)
+		}
+		img := decodeShot(t, &PageShot{PNG: s.FirstScreen})
+		if b := img.Bounds(); b.Dx() != 1280 || b.Dy() != 720 {
+			t.Errorf("first screen is %dx%d", b.Dx(), b.Dy())
+		}
+		if r, g, b, _ := img.At(1200, 300).RGBA(); r>>8 != 255 || g>>8 != 255 || b>>8 != 255 {
+			t.Errorf("first screen not in light mode")
+		}
+	}
+}

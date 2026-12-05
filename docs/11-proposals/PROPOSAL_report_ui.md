@@ -672,7 +672,10 @@ a non-Mendix page, measured from the pixels, not from a run.
    gallery under each finding's section), `--baseline` (written: `--snapshot`
    saves a run's JSON and page screenshots, `--baseline` compares screenshots and
    scores, `--mask`; `uiprobe/pageshot.js`, `projectreport/ui_shotdiff.go`), and
-   the advisory measures.
+   the advisory measures (written: `projectreport/ui_advisory.go`, from the first
+   screen the probe takes when the score runs; colourfulness checked against an
+   independent implementation on two GitPizza screens, 45.18 and 33.41, equal to
+   two decimals).
 
 ## Version Compatibility
 

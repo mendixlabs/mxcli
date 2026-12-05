@@ -358,6 +358,17 @@ target and what pulls it down.
 | Line height | paragraphs are set at 1.4 × their size or more |
 | Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
 
+Beside the score, and not part of it, are the **advisory measures** of each
+page's first screen (1280×720, light mode): colourfulness (Hasler & Süsstrunk's
+M, with their word for it: *not*, *slightly*, *moderately*… *extremely
+colourful*), visual complexity (the blocks of a quadtree split while a block's
+brightness varies, down to 8 px), balance (Ngo, Teo & Byrne's measure, 0–1, of
+the content's weight either side of the centre lines) and symmetry (the share of
+content mirrored across the vertical centre line). They are values with no
+score and no verdict. Colourfulness and complexity predict a first impression
+of appeal (Reinecke et al., CHI 2013), but through a model fit to people's
+ratings that varies between groups. Compare them between pages of one app.
+
 A banded part falls linearly to 0 at twice its upper bound, or at zero; a part with
 nothing to measure (no scale declared, no paragraph) is left out rather than given
 full marks. The score is for comparing the pages of one app and following a page
@@ -412,9 +423,8 @@ A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
-score weights and the advisory measures (balance, colourfulness, complexity) are later
-steps of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance
+and score weights are later steps of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does

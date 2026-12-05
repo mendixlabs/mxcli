@@ -144,11 +144,16 @@ func CompareShots(before, after []byte) (ShotCompare, error) {
 // in YIQ, pixelmatch's colour distance.
 func shotDiffers(a, b *image.RGBA, x, y int) bool {
 	i, j := a.PixOffset(x, y), b.PixOffset(x, y)
-	pa, pb := a.Pix[i:i+4:i+4], b.Pix[j:j+4:j+4]
+	return pixelsDiffer(a.Pix[i:i+4:i+4], b.Pix[j:j+4:j+4])
+}
+
+// pixelsDiffer reports whether two RGBA pixels are visibly different: their
+// YIQ distance, over white as pixelmatch blends transparency, is above
+// shotMaxDelta.
+func pixelsDiffer(pa, pb []byte) bool {
 	if pa[0] == pb[0] && pa[1] == pb[1] && pa[2] == pb[2] && pa[3] == pb[3] {
 		return false
 	}
-	// Blend over white, as pixelmatch does with transparency.
 	rgb := func(p []byte) (float64, float64, float64) {
 		al := float64(p[3]) / 255
 		return 255 + (float64(p[0])-255)*al, 255 + (float64(p[1])-255)*al, 255 + (float64(p[2])-255)*al
