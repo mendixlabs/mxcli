@@ -388,12 +388,21 @@ than a text field, text resized to 200 % and anything in a flow rather than on a
 the same checks is lint rules A11Y001, A11Y002 and A11Y005. `--focus=false` skips
 the tabbing, `--wcag=false` all of it.
 
+**Screenshots.** In the HTML report each finding is shown as well as listed: its
+widget, found by name, boxed in magenta and cropped with 24 px around it, in the
+mode and at the width the finding was made in, under the section of its finding
+and captioned with its annotation key. `--evidence` caps them per page (default
+8, failures before warnings; `0` for none) and the Pages section counts what was
+left out. A screenshot is evidence for its finding and decides nothing: a
+finding whose widget cannot be found keeps its row and has no picture. On an
+8-page app they cost no measurable time and about 4 KB each.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
-a baseline to compare screenshots against, score weights, a score trend against an
+a baseline to compare the pages' screenshots against, score weights, a score trend against an
 earlier run and the advisory measures (balance, colourfulness, complexity) are later
 steps of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).

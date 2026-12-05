@@ -101,6 +101,12 @@ type PageSignals struct {
 	// Wcag is the WCAG walk's findings, in light mode, when ProbeOptions.Wcag
 	// asked for them: kept raw, in the report's shape (projectreport.UIWcag).
 	Wcag json.RawMessage `json:"wcag,omitempty"`
+	// Evidence is the crops ProbeOptions.Evidence asked for, failures first;
+	// EvidenceSkipped the findings past the cap, EvidenceError why the crops
+	// failed.
+	Evidence        []EvidenceShot `json:"evidence,omitempty"`
+	EvidenceSkipped int            `json:"evidenceSkipped,omitempty"`
+	EvidenceError   string         `json:"evidenceError,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -304,6 +310,16 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
         }
       }
+      if (req.evidence > 0) {
+        // Last: it scrolls, resizes and switches the page back to light mode.
+        const ev = await evidence(p, out, { max: req.evidence, dark: !!((req.contrast || req.palette) && req.dark) })
+          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (ev.error) out.evidenceError = ev.error;
+        else {
+          if (ev.shots.length) out.evidence = ev.shots;
+          if (ev.skipped) out.evidenceSkipped = ev.skipped;
+        }
+      }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
     }
@@ -324,6 +340,7 @@ func probeScript() string {
 		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
 		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
 		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
+		"const evidence = " + strings.TrimSpace(evidenceJS) + ";\n" +
 		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
 
@@ -508,7 +525,10 @@ type ProbeOptions struct {
 	// Wcag runs the WCAG walk in light mode.
 	Wcag bool
 	// Focus adds the focus walk to the WCAG walk: the page is tabbed through.
-	Focus       bool
+	Focus bool
+	// Evidence is the most crops taken per page, of the findings the walks
+	// made; 0 takes none.
+	Evidence    int
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -537,6 +557,7 @@ type probeRequest struct {
 	Score          bool         `json:"score,omitempty"`
 	Wcag           bool         `json:"wcag,omitempty"`
 	Focus          bool         `json:"focus,omitempty"`
+	Evidence       int          `json:"evidence,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -575,7 +596,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
-		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
+		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

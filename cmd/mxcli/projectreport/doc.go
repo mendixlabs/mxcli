@@ -162,6 +162,20 @@ type Figure struct {
 	Fallback string
 }
 
+// Gallery is a grid of screenshots, each with a caption: the evidence for a
+// table's rows. Src is a data: URI. Markdown prints Fallback instead.
+type Gallery struct {
+	Caption  string
+	Shots    []Shot
+	Fallback string
+}
+
+// Shot is one screenshot in a gallery; Alt describes it for a screen reader.
+type Shot struct {
+	Src, Caption, Alt string
+}
+
+func (Gallery) isBlock() {}
 func (Para) isBlock()    {}
 func (Bullets) isBlock() {}
 func (Callout) isBlock() {}
@@ -257,6 +271,10 @@ func writeMarkdownBlock(b *strings.Builder, bl Block) {
 		}
 		b.WriteString("\n")
 	case Figure:
+		if v.Fallback != "" {
+			fmt.Fprintf(b, "%s\n\n", v.Fallback)
+		}
+	case Gallery:
 		if v.Fallback != "" {
 			fmt.Fprintf(b, "%s\n\n", v.Fallback)
 		}
@@ -538,6 +556,18 @@ func writeHTMLBlock(b *strings.Builder, bl Block) {
 			fmt.Fprintf(b, "<figcaption>%s</figcaption>", inline(v.Caption))
 		}
 		b.WriteString("</figure>\n")
+	case Gallery:
+		if v.Caption != "" {
+			fmt.Fprintf(b, "<p class=\"gallery-cap\">%s</p>", inline(v.Caption))
+		}
+		b.WriteString(`<div class="gallery">`)
+		for _, sh := range v.Shots {
+			if !strings.HasPrefix(sh.Src, "data:image/") {
+				continue
+			}
+			fmt.Fprintf(b, `<figure><img src="%s" alt="%s" loading="lazy"><figcaption>%s</figcaption></figure>`, esc(sh.Src), esc(sh.Alt), inline(sh.Caption))
+		}
+		b.WriteString("</div>\n")
 	}
 }
 
@@ -751,7 +781,7 @@ tr.group th{background:var(--bg);color:var(--fg);font-weight:600;text-align:left
 .tag.bad{background:var(--bad-bg);color:var(--bad)}.tag.none{background:var(--none-bg);color:var(--muted)}
 .status{display:block;font:600 12px/1 var(--body);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px}
 .status.good{color:var(--good)}.status.warn{color:var(--warn)}.status.bad{color:var(--bad)}.status.none{color:var(--muted)}
-figure{margin:10px 0 16px;overflow-x:auto}figcaption{color:var(--muted);font-size:13px}
+figure{margin:10px 0 16px;overflow-x:auto}figcaption{color:var(--muted);font-size:13px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:8px 0 16px}.gallery figure{margin:0}.gallery img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px}.gallery figcaption{overflow-wrap:anywhere}.gallery-cap{color:var(--muted);font-size:13px;margin:12px 0 4px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:18px}
 .rcard{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:grid;gap:10px;align-content:start}
 .rcard h3{font:700 19px/1.2 var(--mono);margin:0}.rcard h3 a{color:var(--fg);text-decoration:none}.rcard p{margin:0;color:var(--muted)}
