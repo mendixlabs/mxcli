@@ -17,8 +17,8 @@ const onePixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8
 func TestRenderUI_Evidence(t *testing.T) {
 	home := UIPage{Name: "Shop.Home", URL: "/", Status: UIPageChecked,
 		UIModeResult: UIModeResult{Checked: 2, Passed: 1, Failed: 1, Failures: []UIContrast{{UIContrastText: UIContrastText{Widget: "txtFaint", Text: "Prices"}, Ratio: 2.1, Need: 4.5, FG: "#bbbbbb", Ground: "#ffffff"}}},
-		Layout: &UILayout{Widths: []int{1280, 390}, Findings: []UILayoutFinding{{Check: UILayoutCut, Widget: "lblCut", Detail: "cut", Widths: []int{390}, Count: 1}}},
-		Wcag:   &UIWcag{Lang: "en", Headings: []int{1}, Findings: []UIWcagFinding{{Check: UIWcagName, Criterion: "4.1.2", Widget: "btnIcon", Detail: "a button with no accessible name", Count: 1}}},
+		Layout:       &UILayout{Widths: []int{1280, 390}, Findings: []UILayoutFinding{{Check: UILayoutCut, Widget: "lblCut", Detail: "cut", Widths: []int{390}, Count: 1}}},
+		Wcag:         &UIWcag{Lang: "en", Headings: []int{1}, Findings: []UIWcagFinding{{Check: UIWcagName, Criterion: "4.1.2", Widget: "btnIcon", Detail: "a button with no accessible name", Count: 1}}},
 		Evidence: []UIShot{
 			{Key: "contrast:Shop.Home:txtFaint", Mode: "light", Width: 1280, PNG: onePixel},
 			{Key: "layout:Shop.Home:cut:lblCut", Mode: "light", Width: 390, PNG: onePixel},
