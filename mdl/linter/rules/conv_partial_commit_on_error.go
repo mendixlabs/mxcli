@@ -137,6 +137,13 @@ type partialCommitScan struct {
 	entities      map[string]string               // activity ID -> entity (from the catalog)
 	calleeCommits func(microflow string) []string // entities a called microflow commits
 	out           []linter.Violation
+
+	// visit, when set, replaces CONV023's check: it is called for every
+	// object outside a loop's own node, with a function returning the
+	// nearest earlier commit on a path into it ("" for none). CONV024 uses it.
+	visit func(obj microflows.MicroflowObject, earlier func() string)
+	// commitsOnly leaves deletes out of what counts as an earlier commit.
+	commitsOnly bool
 }
 
 // stores describes what an activity stores — "commits S.Order", "calls
@@ -172,7 +179,9 @@ func (s *partialCommitScan) stores(obj microflows.MicroflowObject) string {
 			return name("changes and commits")
 		}
 	case *microflows.DeleteObjectAction:
-		return name("deletes")
+		if !s.commitsOnly {
+			return name("deletes")
+		}
 	case *microflows.MicroflowCallAction:
 		if a.MicroflowCall == nil || a.MicroflowCall.Microflow == "" || a.MicroflowCall.QueueSettings != nil {
 			return ""
@@ -260,6 +269,11 @@ func (s *partialCommitScan) walk(oc *microflows.MicroflowObjectCollection, befor
 	for _, obj := range oc.Objects {
 		if loop, ok := obj.(*microflows.LoopedActivity); ok {
 			s.walk(loop.ObjectCollection, earlier(loop.GetID()))
+			continue
+		}
+		if s.visit != nil {
+			id := obj.GetID()
+			s.visit(obj, func() string { return earlier(id) })
 			continue
 		}
 		how, ok := keepsEarlier(obj)

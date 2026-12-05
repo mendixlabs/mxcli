@@ -63,6 +63,7 @@ mxcli lint -p app.mpr --baseline lint-baseline.json
 | CONV021 | quality | CreateChangeThenCommit - A create/change without commit directly followed by a Commit of the same object; set Commit on the create/change instead |
 | CONV022 | quality | CommitSkipsBeforeCommit - A commit without events of an entity with a before-commit event handler, which then does not run |
 | CONV023 | quality | PartialCommitOnError - A step that stores data, with error handling that keeps earlier changes (custom without rollback, continue), after a commit on the same path |
+| CONV024 | quality | CommitBeforeValidation - A validation microflow call (VAL_, option `validation_prefixes`) or validation feedback after a commit on the same path |
 
 ## Bundled Starlark Rules
 
