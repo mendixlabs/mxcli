@@ -94,7 +94,7 @@ These are loaded automatically from `.claude/lint-rules/`:
 | CONV009 | quality | MaxMicroflowObjects - Microflows should have <= 15 activities |
 | CONV010 | architecture | ACTMicroflowContent - ACT_ microflows should only have UI actions |
 | CONV015 | quality | NoEntityValidationRules - Use VAL_ microflows instead |
-| CONV016 | performance | NoEventHandlers - Use explicit microflow calls instead |
+| CONV016 | performance | NoEventHandlers - Use explicit microflow calls instead; a warning when a handler writes other entities |
 | CONV017 | performance | NoCalculatedAttributes - Use stored attributes updated by microflows |
 
 ## Best Practices Report
