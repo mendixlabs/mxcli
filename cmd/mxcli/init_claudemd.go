@@ -129,11 +129,14 @@ var classicGates = []projectGate{
 // verifyGates is the list for a project that has recorded its verify baselines:
 // verify runs lint and mx check against them, so it replaces both gates.
 var verifyGates = []projectGate{
-	{"check script.mdl -p %s", "syntax + references, no apply (~2s)", "mxcli check", "check"},
-	{"exec script.mdl -p %s", "apply", "mxcli exec", "exec"},
-	// verify is lint and mx check in one run, against the baselines recorded at
-	// bootstrap, so it reports what the change made worse and not the backlog.
-	{"verify -p %s", "lint + mx check, new findings only (~10s)", "mxcli verify", "verify"},
+	// No separate check gate: verify --apply runs check first and stops there,
+	// writing nothing, when it fails, so a check call before it is paid twice.
+	// verify --apply is check, exec, lint and mx check in one call, against the
+	// baselines recorded at bootstrap, so it reports what the change made worse
+	// and not the backlog. It replaces the exec gate too: exec then verify was
+	// three tool calls for what this does in one, and a script already applied
+	// while iterating re-applies as a no-op (a second exec writes nothing).
+	{"verify --apply script.mdl -p %s", "check, exec, lint, mx check: new findings only", "mxcli verify", "verify"},
 	{"report -p %s", "scored quality report", "mxcli report", "report"},
 	{"test tests/ -p %s --local", "microflow tests (~30s cold, ~2s warm)", "mxcli test", "test"},
 	{"run --local --watch --detach -p %s", "the app, backgrounded; then `run wait`/`status`/`stop`", "mxcli run --local", "run"},
@@ -313,7 +316,11 @@ func generateClaudeMDIn(projectDir, projectName, mprFile string) string {
 	w("all been run and you have said what each one reported.\n\n")
 	w("**Once per change, not per edit** — a change being a coherent unit of work, not a\n")
 	w("statement and not a file write. Iterate with " + bt + "exec" + bt + ", then run the gates once over the\n")
-	w("result: the whole list after every edit proves nothing the one run at the end does not.\n\n")
+	w("result: the whole list after every edit proves nothing the one run at the end does not.\n")
+	if verifyMode {
+		w(bt + "verify --apply" + bt + " takes every script of the change; if " + bt + "check" + bt + " fails it writes nothing.\n")
+	}
+	w("\n")
 	w(bt3 + "bash\n")
 	w(renderProjectGates(gates, mprPath))
 	w(bt3 + "\n\n")

@@ -201,24 +201,24 @@ done" reads as the whole list after every edit, which is ~55s and five tool call
 time, and was the dominant cost in a measured agent session.
 
 The list below is the one a project gets once it has recorded its baselines. Before that
-(and in a project that never does), `CLAUDE.md` lists `mxcli lint` and `mxcli docker check` in place
-of the one `verify` line: `verify` is those two run against the baselines, and without
-baselines it reports everything the project already had as new. The list follows the
+(and in a project that never does), `CLAUDE.md` lists `mxcli check`, `mxcli exec`, `mxcli lint` and
+`mxcli docker check` in place of the one `verify --apply` line: `verify --apply` is those four
+in one call, with lint and mx check run against the baselines, and without baselines it
+refuses. It writes nothing when `check` fails, and a script already applied while iterating
+re-applies as a no-op. The list follows the
 project, not the mxcli version: it changes when `verify-baseline/` appears or is removed,
 at the next session start.
 
 ```bash
-./mxcli check change.mdl -p <AppName>.mpr --references   # syntax + references (~2s)
-./mxcli exec change.mdl -p <AppName>.mpr                 # apply
-./mxcli verify -p <AppName>.mpr                          # lint + mx check, new findings only (~10s)
+./mxcli verify --apply change.mdl -p <AppName>.mpr       # check, exec, lint, mx check: new findings only
 ./mxcli report -p <AppName>.mpr                          # scored quality report
 ./mxcli test tests/ -p <AppName>.mpr --local             # microflow tests (~30s cold, ~2s warm)
 ./mxcli run --local --watch --detach -p <AppName>.mpr    # the app, in the background; then `run wait`
 ```
 
-Each buys something the one above it cannot: [`verify`](mxcli-verify.md) runs
-[`lint`](mxcli-lint.md) and `mx check` against the baselines taken at bootstrap and reports
-only what the change made worse, [`report`](mxcli-report.md) scores the model that `check` only proved was well-formed,
+Each buys something the one above it cannot: [`verify --apply`](mxcli-verify.md) checks and
+applies the change, then runs [`lint`](mxcli-lint.md) and `mx check` against the baselines taken
+at bootstrap and reports only what the change made worse, [`report`](mxcli-report.md) scores the model that `check` only proved was well-formed,
 [`test`](testing.md) proves behaviour that a clean build does not, and the running app
 is the only thing that proves how a page renders. `report`'s six category scores are
 comparable against the baseline taken at bootstrap — a score that fell is a finding.

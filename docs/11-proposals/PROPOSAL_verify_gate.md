@@ -506,7 +506,10 @@ type Stage interface {
 15. **`report` in the gate.** Informational line only, or should the scores get a
     machine baseline (recorded by `--update-baseline`) so a score that fell is a
     finding, as the bootstrap skill says it should be?
-16. **The generated gate list.** Once `--apply` exists, should `CLAUDE.md` replace
-    `check`, `exec` and `verify` with one line (`verify --apply <script>`), or keep
-    them separate until there is evidence an agent uses the long form well? The
-    file is near its test-enforced byte budget.
+16. ~~**The generated gate list.** Once `--apply` exists, should `CLAUDE.md` replace
+    `check`, `exec` and `verify` with one line?~~ **Settled:** for a project with
+    baselines, one `verify --apply script.mdl` line replaces the `check`, `exec` and
+    `verify` gates. Iterating still uses `exec`; re-applying at the end is a no-op
+    for what is already applied, and the check stage stops before anything is
+    written. It also freed bytes under the budget. Whether agents use it well is
+    still to be measured.
