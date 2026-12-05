@@ -43,7 +43,10 @@ type MapData struct {
 	Queues      []MapQueue     `json:"queues"`
 	Prefixes    []MapPrefix    `json:"prefixes"`
 	SharedFlows []MapShared    `json:"sharedFlows"`
-	Index       []MapIndexDoc  `json:"index"`
+	// CommitScopes is, per entry point and entity, where its call tree
+	// commits that entity (ako/mxcli#2786).
+	CommitScopes []MapCommitScope `json:"commitScopes"`
+	Index        []MapIndexDoc    `json:"index"`
 	// Features is the app by plan slice, when the project has a brain with
 	// requirements (AddFeatures); Unowned is what no feature reaches.
 	Features []MapFeature `json:"features,omitempty"`
@@ -447,6 +450,9 @@ func CollectMap(q Querier, opt ScopeOptions, purposes map[string]string) (*MapDa
 		return nil, err
 	}
 	if err := collectMapLandscape(q, d, appList, flowIdx); err != nil {
+		return nil, err
+	}
+	if err := collectMapCommitScopes(q, d, flowIdx); err != nil {
 		return nil, err
 	}
 	d.Index = buildMapIndex(q, d, refRows, inApp)

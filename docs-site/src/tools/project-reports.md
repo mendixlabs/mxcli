@@ -192,7 +192,10 @@ inside each module its data model with other modules' entities as ghosts and the
 flows that write each entity, entry points grouped by what starts them, and the call
 closure of one entry point; page flows per role, with the pages a role may open but
 no click path reaches; associations crossing module boundaries; naming prefixes,
-shared flows and an entry-point × module matrix; published operations with their
+shared flows and an entry-point × module matrix; commit scopes (per entry point, each
+entity its call tree commits, where, how — without events, error handling that keeps
+earlier commits, through another entity's event handler — and the validation the use
+case calls); published operations with their
 call closure, consumed services, HTTP calls, queues, schedules, Java actions and
 constants; and a searchable index of every document with "uses" and "used by".
 
