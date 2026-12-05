@@ -40,3 +40,21 @@ func TestUIAdvisory_FromTheFirstScreen(t *testing.T) {
 		t.Errorf("a broken screenshot: %+v", a)
 	}
 }
+
+// What breaks only with longer text becomes layout findings of its own; a
+// failed pass says why; a page not stretched has none.
+func TestUIStretched_FromTheProbe(t *testing.T) {
+	if l := uiStretched(docker.PageSignals{}); l != nil {
+		t.Errorf("stretched without --stretch-text: %+v", l)
+	}
+	l := uiStretched(docker.PageSignals{LayoutStretched: []docker.LayoutResult{
+		{Width: 1280, Cut: []docker.LayoutText{{Widget: "txtAddress", Text: "Delivery address", By: "clip", Axis: "x", Px: 18}}},
+		{Width: 390, Cut: []docker.LayoutText{{Widget: "txtAddress", Text: "Delivery address", By: "clip", Axis: "x", Px: 30}}},
+	}})
+	if l == nil || len(l.Findings) != 1 || l.Findings[0].Widget != "txtAddress" || len(l.Findings[0].Widths) != 2 {
+		t.Errorf("stretched: %+v", l)
+	}
+	if l := uiStretched(docker.PageSignals{StretchError: "boom"}); l == nil || l.Error != "boom" {
+		t.Errorf("a failed pass: %+v", l)
+	}
+}

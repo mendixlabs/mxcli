@@ -166,31 +166,13 @@ func uiLayoutSection(d UIData, ann *Annotations) (Section, int, int, int) {
 		for _, f := range p.Layout.Findings {
 			total++
 			key := uiLayoutKey(p, f)
-			status, cls := uiStatus(ann, key)
 			if !uiAccepted(ann, key) {
 				open++
 				if !uiLayoutWarnOnly[f.Check] {
 					bad++
 				}
 			}
-			if uiLayoutWarnOnly[f.Check] && cls == "bad" {
-				cls = "warn"
-			}
-			what := f.Detail
-			if f.Text != "" {
-				what = "“" + f.Text + "”: " + f.Detail
-			}
-			if f.Count > 1 {
-				what += fmt.Sprintf(" (%d×)", f.Count)
-			}
-			var fw []string
-			for _, w := range f.Widths {
-				fw = append(fw, fmt.Sprint(w))
-			}
-			t.Rows = append(t.Rows, []string{uiLayoutNames[f.Check], "`" + nonEmpty(f.Widget, "?") + "`", what,
-				strings.Join(fw, ", "), uiLayoutFix[f.Check], status})
-			t.Classes = append(t.Classes, []string{"", "", "", "", "", cls})
-			t.Groups = append(t.Groups, uiGroupLabel(p))
+			uiLayoutRow(&t, ann, p, f, key, uiLayoutWarnOnly[f.Check])
 		}
 	}
 	if total == 0 {
@@ -202,4 +184,73 @@ func uiLayoutSection(d UIData, ann *Annotations) (Section, int, int, int) {
 		s.Blocks = append(s.Blocks, Callout{Kind: "warn", Text: "The layout walk failed on: " + strings.Join(failed, "; ") + "."})
 	}
 	return s, open, bad, total
+}
+
+// uiLayoutRow adds a layout finding's row to t under key; warn shows it open
+// as a warning, not a failure.
+func uiLayoutRow(t *Table, ann *Annotations, p UIPage, f UILayoutFinding, key string, warn bool) {
+	status, cls := uiStatus(ann, key)
+	if warn && cls == "bad" {
+		cls = "warn"
+	}
+	what := f.Detail
+	if f.Text != "" {
+		what = "“" + f.Text + "”: " + f.Detail
+	}
+	if f.Count > 1 {
+		what += fmt.Sprintf(" (%d×)", f.Count)
+	}
+	var fw []string
+	for _, w := range f.Widths {
+		fw = append(fw, fmt.Sprint(w))
+	}
+	t.Rows = append(t.Rows, []string{uiLayoutNames[f.Check], "`" + nonEmpty(f.Widget, "?") + "`", what,
+		strings.Join(fw, ", "), uiLayoutFix[f.Check], status})
+	t.Classes = append(t.Classes, []string{"", "", "", "", "", cls})
+	t.Groups = append(t.Groups, uiGroupLabel(p))
+}
+
+// uiStretchKey is the annotation key of what breaks only with longer text:
+// stretch:<page>:<check>:<widget>, apart from the layout finding of the same
+// widget, which is about today's text.
+func uiStretchKey(p UIPage, f UILayoutFinding) string {
+	return "stretch:" + nonEmpty(p.Name, "home") + ":" + f.Check + ":" + nonEmpty(f.Widget, "?")
+}
+
+// uiStretchBlocks lists, after the layout findings, what broke only once the
+// page's text was 40% longer (`--stretch-text`): warnings, since it fits
+// today. ran is false when no page was stretched.
+func uiStretchBlocks(d UIData, ann *Annotations) (blocks []Block, open, total int, ran bool) {
+	t := Table{Columns: []string{"Check", "Widget", "What", "Widths", "Fix", "Status"}}
+	var failed []string
+	for _, p := range d.Pages {
+		if p.Stretched == nil {
+			continue
+		}
+		ran = true
+		if p.Stretched.Error != "" {
+			failed = append(failed, uiGroupLabel(p)+": "+p.Stretched.Error)
+		}
+		for _, f := range p.Stretched.Findings {
+			total++
+			key := uiStretchKey(p, f)
+			if !uiAccepted(ann, key) {
+				open++
+			}
+			uiLayoutRow(&t, ann, p, f, key, true)
+		}
+	}
+	if !ran {
+		return nil, 0, 0, false
+	}
+	intro := "Would break with longer text: every text on the page was made 40% longer in the browser (a translation, or a customer's name longer than the test data's), word by word, without a new place to break, and the layout walk run again at each width. Listed is only what broke then and not before, named by its text as it is; none of it is a defect today."
+	if total == 0 {
+		blocks = []Block{Para{Text: intro}, Para{Text: "Nothing broke with the text 40% longer."}}
+	} else {
+		blocks = []Block{Para{Text: intro}, t}
+	}
+	if len(failed) > 0 {
+		blocks = append(blocks, Callout{Kind: "warn", Text: "Lengthening the text failed on: " + strings.Join(failed, "; ") + "."})
+	}
+	return blocks, open, total, true
 }

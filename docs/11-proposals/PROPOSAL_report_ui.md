@@ -175,7 +175,11 @@ data is not. Two deterministic levers:
   captions and data text are lengthened by about 40% (the usual allowance for
   German or Dutch translations) in the browser, then the layout checks rerun.
   Findings under it are labelled *would break with longer text*, never mixed with
-  what is broken now.
+  what is broken now. (Written: `uiprobe/stretch.js`, annotation
+  `stretch:<page>:<check>:<widget>`. Each word repeats its own letters, so it
+  gains no break opportunity. On GitPizza, with no layout finding at any width,
+  it found 32, among them the demo banner cut by 186 px at 768 px, and added
+  about 3 s to a 67 s run.)
 
 Measured on a user-supplied screenshot of a Mendix data grid (8 rows × 8 equal
 columns, 2× pixels): the description column was cut with an ellipsis in **8 of 8**
@@ -375,7 +379,7 @@ mxcli report ui -p app.mpr --local --baseline docs/reports/ui-v1.4 -o ui.html
 | `--baseline <dir>` | earlier run's screenshots and scores for regression (written) |
 | `--mask <selector>` | paint over what changes every run in the page screenshots (written) |
 | `--static` | layer 1 only |
-| `--stretch-text` | lengthen captions and data text by about 40% in the browser and rerun the layout checks; findings are labelled *would break with longer text* |
+| `--stretch-text` | lengthen captions and data text by about 40% in the browser and rerun the layout checks; findings are labelled *would break with longer text* (written) |
 
 **Annotation keys:**
 - `contrast:<page>:<selector>`
@@ -676,6 +680,8 @@ a non-Mendix page, measured from the pixels, not from a run.
    screen the probe takes when the score runs; colourfulness checked against an
    independent implementation on two GitPizza screens, 45.18 and 33.41, equal to
    two decimals).
+9. `--stretch-text` (written: `uiprobe/stretch.js`, a second table in the layout
+   section and its own tile).
 
 ## Version Compatibility
 
