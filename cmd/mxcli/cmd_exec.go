@@ -56,9 +56,9 @@ file's content as it was does not touch it and is not reported.
 A script is applied all or nothing: if a statement still fails while it is
 written (after the checks passed), the writes of the statements before it are
 rolled back and the project is left as it was: the model (.mpr and
-mprcontents/) and a Java or JavaScript action's source. The module source
-folders DROP MODULE removes are not restored yet. With --continue-on-error each
-statement stands on its own and nothing is rolled back.
+mprcontents/), a Java or JavaScript action's source, and the module source
+folders DROP MODULE removes. With --continue-on-error each statement stands on
+its own and nothing is rolled back.
 
 With -p the rollback survives the process: a run killed before it ends (a
 crash, kill -9, a closed terminal) is rolled back by the next mxcli run that

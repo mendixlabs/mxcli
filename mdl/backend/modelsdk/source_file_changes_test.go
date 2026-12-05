@@ -140,7 +140,9 @@ func TestRemovingAModulesSourceFoldersIsRecorded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	b.removeModuleSourceDirs("Probe")
+	if err := b.removeModuleSourceDirs("Probe"); err != nil {
+		t.Fatal(err)
+	}
 	want := []backend.SourceFileChange{
 		{Path: "themesource/probe/", Removed: true, What: "module theme source"},
 		{Path: "javasource/probe/", Removed: true, What: "module Java source"},
