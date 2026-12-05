@@ -262,6 +262,18 @@ V.conventions=function(){
   h+=table(['Module'].concat(P.entryKinds),D.modules.map(function(m){return [esc(m.name)].concat(P.entryKinds.map(function(k){return m.entryPoints[k]||'';}));}));
   return h;
 };
+V.commits=function(){
+  var x=D.commitScopes||[];
+  var h=h2('Commit scopes','Per use case, every entity its call tree commits and where. Several places for one entity, a commit without events, or error handling that keeps earlier commits is what to look at: does the use case store a set together, after validating all of it? The lint rules CONV022–CONV025 check each part; this shows the whole.');
+  if(!x.length)return h+'<p>No entry point commits anything.</p>';
+  var last='';
+  h+=table(['Entry point','Started by','Entity','Committed in','Validation in the use case'],x.map(function(s){
+    var first=s.entry!==last;last=s.entry;
+    return [first?link(s.entry):'',first?esc(s.kinds):'',link(s.entity),
+      (s['in']||[]).map(function(p){var m=/^([^ ]+)(.*)$/.exec(p);return m&&D.flows.some(function(f){return f.name===m[1];})?link(m[1])+esc(m[2]):esc(p);}).join('<br>'),
+      first?esc((s.validates||[]).join(', ')||'none'):''];}));
+  return h;
+};
 V.apis=function(){
   var h=h2('Published REST operations','Each operation, the microflow it runs, and the size of that microflow\'s call closure.');
   h+=table(['Service','Operation','Microflow','Closure'],(D.published||[]).map(function(o){return [link(o.service),esc(o.method+' '+o.path),'<a class="doc" data-flowmod="'+esc(o.microflow)+'">'+esc(o.microflow)+'</a>',o.closure];}));
@@ -308,7 +320,7 @@ function showDoc(name){
 function openDoc(name){ if(cur!=='index') go('index',''); showDoc(name); }
 
 // ---- shell
-var tabs=[['landscape','Landscape']].concat((D.features||[]).length?[['features','Features']]:[]).concat([['modules','Module map'],['module','Inside a module'],['pageflows','Page flows'],['data','Data across modules'],['conventions','Conventions'],['apis','APIs & background'],['index','Index'],['about','How this was made']]);
+var tabs=[['landscape','Landscape']].concat((D.features||[]).length?[['features','Features']]:[]).concat([['modules','Module map'],['module','Inside a module'],['pageflows','Page flows'],['data','Data across modules'],['conventions','Conventions'],['commits','Commit scopes'],['apis','APIs & background'],['index','Index'],['about','How this was made']]);
 V.about=function(){
   return h2('How this was measured')+'<ul>'+P.method.map(function(m){return '<li>'+esc(m)+'</li>';}).join('')+'</ul>'+
     h2('What this does not cover')+'<ul>'+P.limits.map(function(m){return '<li>'+esc(m)+'</li>';}).join('')+'</ul>';

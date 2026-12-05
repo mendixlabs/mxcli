@@ -146,6 +146,24 @@ func RenderMap(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	doc.Sections = append(doc.Sections, Section{ID: "conventions", Title: "Logic conventions", Blocks: []Block{pt, sh, em}})
 
+	// Commit scopes.
+	cs := Table{Columns: []string{"Entry point", "Started by", "Entity", "Committed in", "Validation in the use case"}}
+	last := ""
+	for _, s := range d.CommitScopes {
+		entry, kinds, val := "", "", ""
+		if s.Entry != last {
+			entry, kinds, val = "`"+s.Entry+"`", s.Kinds, strings.Join(s.Validates, ", ")
+			if val == "" {
+				val = "none"
+			}
+		}
+		last = s.Entry
+		cs.Rows = append(cs.Rows, []string{entry, kinds, "`" + s.Entity + "`", strings.Join(s.In, "; "), val})
+	}
+	doc.Sections = append(doc.Sections, Section{ID: "commits", Title: "Commit scopes",
+		Intro:  "Per use case, every entity its call tree commits and where. Several places for one entity, a commit without events, or error handling that keeps earlier commits is what to look at: does the use case store a set together, after validating all of it? The lint rules CONV022–CONV025 check each part; this shows the whole.",
+		Blocks: []Block{cs}})
+
 	// APIs and background.
 	ot := Table{Caption: "Published REST operations", Columns: []string{"Service", "Operation", "Microflow", "Call closure"}}
 	for _, o := range d.Published {
