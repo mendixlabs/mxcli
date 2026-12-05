@@ -24,9 +24,9 @@ description: "Microflow syntax reference in MDL — every activity type, control
 | 494-550 | Calling Microflows |
 | 551-578 | Page Navigation |
 | 579-595 | Validation Checklist |
-| 596-607 | Tips for Success |
-| 608-614 | Related Documentation |
-| 615-727 | Quick Reference |
+| 596-608 | Tips for Success |
+| 609-615 | Related Documentation |
+| 616-728 | Quick Reference |
 
 <!-- /skill-index -->
 # Mendix Microflow Skill
@@ -602,8 +602,9 @@ Before executing a microflow script, verify:
 5. **Comment complex logic**: Use `--` for inline comments
 6. **Log important events**: Help with debugging and auditing
 7. **Handle empty cases**: Check for `= empty` before using objects
-8. **Use WITHOUT EVENTS appropriately**: Only when handlers must be skipped (events are on by default)
-9. **Validate before executing**: Use `mxcli check script.mdl -p app.mpr --references` to catch errors
+8. **Use WITHOUT EVENTS appropriately**: Only when handlers must be skipped (events are on by default) — it also skips the before-commit handler's checks
+9. **Decide the commit scope in the process microflow**: validate the whole set, then commit it once; sub-microflows change and return rather than commit, and a step after a commit keeps rollback error handling (see patterns-crud, Commit Scope Pattern)
+10. **Validate before executing**: Use `mxcli check script.mdl -p app.mpr --references` to catch errors
 
 ## Related Documentation
 
