@@ -602,7 +602,7 @@ Before executing a microflow script, verify:
 5. **Comment complex logic**: Use `--` for inline comments
 6. **Log important events**: Help with debugging and auditing
 7. **Handle empty cases**: Check for `= empty` before using objects
-8. **Use WITHOUT EVENTS appropriately**: Only when handlers must be skipped (events are on by default)
+8. **Decide the commit scope in the process microflow**: validate the whole set, then commit it once; sub-microflows change and return rather than commit, a step after a commit keeps rollback error handling, and WITHOUT EVENTS only where handlers must be skipped — it skips the before-commit handler's checks too (see patterns-crud, Commit Scope Pattern)
 9. **Validate before executing**: Use `mxcli check script.mdl -p app.mpr --references` to catch errors
 
 ## Related Documentation
