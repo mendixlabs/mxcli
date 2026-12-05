@@ -45,6 +45,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV020** | Created object never persisted -- A microflow creates an object of a persistent entity without commit, and never commits, returns or passes it on, so the object is discarded when the microflow ends ([details](#conv020-details)) |
 | **CONV021** | Create/change then commit -- A Create or Change object activity without commit, directly followed by a Commit of the same object; one create/change with Commit set does both ([details](#conv021-details)) |
 | **CONV022** | Commit skips before-commit -- A commit without events (a Commit activity with events off, or a create/change with Commit *Yes without events*) of an entity that has a before-commit event handler, its own or inherited; the handler does not run ([details](#conv022-details)) |
+| **CONV023** | Partial commit on error -- A step that stores data (a commit, a create/change with commit, a delete, a call to a microflow that commits) with error handling that keeps earlier changes (custom without rollback, or continue), placed after a commit on the same path; if it fails the objects are stored partly ([details](#conv023-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -121,6 +122,30 @@ measured.
 If skipping the handler is intended — a bulk or migration path — do what the
 handler does explicitly before the commit, or exclude the finding with a
 documented reason.
+
+### CONV023 details {#conv023-details}
+
+A client-started microflow and the microflows it calls run in one transaction,
+and error handling decides what a failure undoes. Measured on Mendix 11.12.6: a
+microflow commits an order, then calls a sub-microflow that commits a line and
+throws.
+
+| Error handling on the call | The order (committed before) | The line (committed in the call) |
+|---|---|---|
+| Custom **without rollback** | kept | undone |
+| **Continue** | kept | undone |
+| Custom with rollback | undone | undone |
+| None | undone | undone |
+
+So with *without rollback* or *continue* the order is stored without its line.
+The rule reports such a step when a commit — an activity, a loop that commits,
+or a call to a microflow that commits — precedes it on a path through the
+microflow. It follows called microflows three levels deep.
+
+Not reported: REST, web service and Java action calls, where CONV013 asks for
+custom error handling and keeping the earlier commit when an outside system
+fails is usually the point; a call that runs in a task queue, which has its own
+transaction.
 
 ## Running Built-in Rules
 
