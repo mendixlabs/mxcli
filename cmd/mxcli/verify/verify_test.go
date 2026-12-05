@@ -410,3 +410,48 @@ func TestErrorsToAcceptAreTheNewMxCheckErrors(t *testing.T) {
 		t.Errorf("an unmasked error is also accepted by a re-record: %+v", got)
 	}
 }
+
+// A stage without a baseline would report everything the project already has as
+// new, so the run refuses before any stage runs: with --apply nothing is written,
+// which keeps the project as it was for the baseline to be recorded on.
+func TestRunRefusesWhenAStageHasNoBaseline(t *testing.T) {
+	var ran []string
+	stage := func(name string) Stage {
+		return func() (Outcome, error) { ran = append(ran, name); return Outcome{}, nil }
+	}
+	all := map[string]Stage{StageCheck: stage(StageCheck), StageExec: stage(StageExec), StageLint: stage(StageLint), StageMxCheck: stage(StageMxCheck)}
+	opts := Options{Project: "app.mpr", Stages: AllStages, Apply: true, ScriptsGiven: true,
+		NoBaseline: map[string]string{StageLint: "verify-baseline/lint.json"}}
+
+	r := Run(opts, all)
+	if len(ran) != 0 {
+		t.Errorf("stages ran without a baseline: %v", ran)
+	}
+	if r.Exit != ExitCouldNotRun {
+		t.Errorf("exit = %d, want %d", r.Exit, ExitCouldNotRun)
+	}
+	st := statuses(r)
+	if st[StageLint] != StatusError || st[StageExec] != StatusSkipped || st[StageMxCheck] != StatusSkipped {
+		t.Errorf("statuses = %v", st)
+	}
+	for _, s := range r.Stages {
+		if s.Name == StageLint && (!strings.Contains(s.Note, "verify-baseline/lint.json") || !strings.Contains(s.Note, "--update-baseline")) {
+			t.Errorf("lint note does not point at the baseline to record: %q", s.Note)
+		}
+	}
+
+	// A stage with nothing to do still says why, not that a baseline is missing.
+	opts.Skip = map[string]string{StageCheck: "no scripts given"}
+	for _, s := range Run(opts, all).Stages {
+		if s.Name == StageCheck && s.Note != "no scripts given" {
+			t.Errorf("check note = %q", s.Note)
+		}
+	}
+
+	// The control: with the baseline there, every stage runs.
+	ran = nil
+	opts.NoBaseline, opts.Skip = nil, nil
+	if r := Run(opts, all); r.Exit != ExitOK || len(ran) != 4 {
+		t.Errorf("with baselines: exit %d, ran %v", r.Exit, ran)
+	}
+}

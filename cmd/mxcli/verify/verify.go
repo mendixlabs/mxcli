@@ -164,6 +164,11 @@ type Options struct {
 	// ScriptsGiven says scripts were passed. Without Apply they are checked and
 	// not applied, which the result says in Notes.
 	ScriptsGiven bool
+	// NoBaseline maps a selected stage that compares against a baseline to the
+	// baseline file it does not have. Without it the stage would report every
+	// finding the project already has as new, so the run refuses before any
+	// stage runs (nothing is applied) and says how to record one.
+	NoBaseline map[string]string
 }
 
 // ScriptsNotAppliedNote is what a run that checked scripts without applying
@@ -180,6 +185,10 @@ func Run(opts Options, stages map[string]Stage) Result {
 	res := Result{Project: opts.Project}
 	if opts.ScriptsGiven && !opts.Apply {
 		res.Notes = append(res.Notes, ScriptsNotAppliedNote)
+	}
+	if refused := refuseWithoutBaseline(opts, selected); refused != nil {
+		res.Stages, res.Exit = refused, ExitCouldNotRun
+		return res
 	}
 	failed, errored, stop := false, false, false
 	blocked := "" // why the stages after a failed check or exec do not run (--apply only)
@@ -247,6 +256,48 @@ func Run(opts Options, stages map[string]Stage) Result {
 		res.Exit = ExitFailedBase | mask
 	}
 	return res
+}
+
+// refuseWithoutBaseline is the result of a run that has selected stages without
+// a baseline, or nil when every selected stage has one. No stage runs: the
+// missing ones are errors that say how to record the baseline, the rest skipped.
+func refuseWithoutBaseline(opts Options, selected map[string]bool) []StageResult {
+	var missing []string
+	for _, name := range AllStages {
+		if selected[name] && opts.NoBaseline[name] != "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	record := "mxcli verify -p " + opts.Project
+	if len(missing) == 1 {
+		record += " --stages " + missing[0]
+	}
+	record += " --update-baseline"
+	var out []StageResult
+	for _, name := range AllStages {
+		sr := StageResult{Name: name, New: []Finding{}, Status: StatusSkipped}
+		switch {
+		case !selected[name]:
+			sr.Note = notSelectedNote
+		case opts.Skip[name] != "":
+			sr.Note = opts.Skip[name]
+		case opts.NoBaseline[name] != "":
+			sr.Status = StatusError
+			sr.Note = "no baseline (" + opts.NoBaseline[name] + "): every finding the project already has would read as new. " +
+				"Record it on the project as it is before your change with `" + record + "` and commit it"
+		default:
+			has := " has"
+			if len(missing) > 1 {
+				has = " have"
+			}
+			sr.Note = "not run: " + strings.Join(missing, " and ") + has + " no baseline; nothing was checked or written"
+		}
+		out = append(out, sr)
+	}
+	return out
 }
 
 func joinNote(a, b string) string {

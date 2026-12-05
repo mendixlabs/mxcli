@@ -228,7 +228,7 @@ drop the `./` if it came pre-installed on `PATH`.
 
    `verify --update-baseline` writes `verify-baseline/` next to the `.mpr`. **Commit
    it** — it is what every later `verify` compares against, and a fresh clone or a
-   reaped session without it reports every finding as new. The project's `CLAUDE.md`
+   reaped session without it makes `verify` refuse until it is recorded again. The project's `CLAUDE.md`
    lists `verify` as a gate only once `verify-baseline/` exists (until then it lists
    `lint` and `docker check`, which `verify` replaces), so regenerate it now with
    `./mxcli init --sync-skills .`; the session hook would only do it at the next start. Report the warning count
