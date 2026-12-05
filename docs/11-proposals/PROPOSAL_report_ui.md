@@ -609,9 +609,17 @@ and blurred, with transitions and the caret off, and the pixels are compared:
   fixed header's control moved as the page scrolled, the walk never saw focus
   come back, and it ran to its cap with each header control counted twice.
 - **Cost.** GitPizza's eight pages: 41 s for the whole report.
-- **Not yet:** a field's or button's boundary contrast (1.4.11 for components):
-  Atlas's default input border is 1.5:1 on white, so it would flag every field of
-  every Atlas app; it needs a decision on whether that is a finding or a warning.
+- **Field boundaries (1.4.11), a warning.** Decided as a warning, not a failure:
+  Atlas's default input border is about 1.4:1 on white, so as a failure it would
+  put a readiness risk on every Atlas page with a form. A text field, select or
+  text area passes when its best border side or its fill reaches 3:1 against
+  the ancestors' background colours. Measured: GitPizza's track fields 1.40:1;
+  Spike's data-grid filters 1.32:1. A bare field inside a themed search bar
+  first read 1.00:1 — the bar draws the boundary — so a field that draws none is
+  measured by a box hugging it (3 levels, 48 px taller, 96 px wider at most);
+  GitPizza's bars sit on a translucent header over a background image and are
+  not decided. Buttons are left out: a button identified by its text needs no
+  boundary under 1.4.11.
 
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.

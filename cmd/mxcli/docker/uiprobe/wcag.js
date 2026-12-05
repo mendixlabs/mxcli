@@ -20,6 +20,13 @@
 //   - h1, heading-skip (1.3.1, best practice): no level-1 heading, more than
 //              one, or a level skipped on the way down. Headings are not
 //              required by WCAG; these are warnings.
+//   - boundary (1.4.11, a warning): a text field, select or text area whose
+//              border and fill both stay under 3:1 against what is behind it,
+//              so nothing shows where to type. The best side counts (a field
+//              marked by a bottom line passes). Behind is the ancestors'
+//              background colours composited; over an ancestor's background
+//              image it is not decided. Disabled and read-only fields are exempt, and a
+//              checkbox or radio is drawn by the browser, not measured.
 // Hidden elements, aria-hidden subtrees and the demo-user switcher are not
 // read. Findings repeat per widget in a list; each is counted once with Count.
 (function wcagWalk(opts) {
@@ -116,8 +123,31 @@
   }
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   if (opts.mathOnly) return { ratio, parse };
+  // rgba reads a colour with its alpha; over composites it on an opaque one.
+  function rgba(s) {
+    const m = /^rgba?\(([^)]+)\)$/.exec(String(s || '').trim());
+    if (!m) return null;
+    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  const over = (c, under) => ({ r: c.r * c.a + under.r * (1 - c.a), g: c.g * c.a + under.g * (1 - c.a), b: c.b * c.a + under.b * (1 - c.a) });
+  // behind is the opaque colour behind el: its ancestors' backgrounds
+  // composited onto white, or null over a background image.
+  function behind(el) {
+    const layers = [];
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+      const c = rgba(cs.backgroundColor);
+      if (c && c.a > 0) layers.push(c);
+      if (c && c.a >= 1) break;
+    }
+    let base = { r: 255, g: 255, b: 255 };
+    for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+    return base;
+  }
 
-  const out = { lang: document.documentElement.getAttribute('lang') || '', findings: [], checked: { controls: 0, links: 0, headings: 0 }, headings: [] };
+  const out = { lang: document.documentElement.getAttribute('lang') || '', findings: [], checked: { controls: 0, links: 0, headings: 0, fields: 0 }, headings: [] };
   const seen = {};
   const add = (f) => {
     const k = f.check + '|' + f.widget + '|' + (f.detail || '');
@@ -175,6 +205,53 @@
     if (rt >= 3) continue;
     add({ check: 'link', criterion: '1.4.1', widget: label(a), tag: 'a', text: textOf(a).slice(0, 60),
       detail: 'told apart from the text around it by colour only, at ' + rt.toFixed(2) + ':1 (needs 3:1, or an underline)' });
+  }
+
+  const FIELD_SEL = 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=tel], input[type=url], ' +
+    'input[type=password], input[type=number], input[type=date], input[type=datetime-local], input[type=time], input[type=month], ' +
+    'input[type=week], select, textarea';
+  // measure reads the boundary el draws: the best of its fill and its
+  // borders against what is behind it, and whether it draws one at all.
+  // Its own background image is ignored: on a field it is a select's arrow
+  // or a search icon, drawn over the fill.
+  function measure(el) {
+    const cs = getComputedStyle(el);
+    const back = behind(el);
+    if (!back) return null;
+    const own = rgba(cs.backgroundColor);
+    const fill = own ? over(own, back) : back;
+    let best = ratio(fill, back), drawn = !!(own && own.a > 0);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      if (cs['border' + side + 'Style'] === 'none' || cs['border' + side + 'Style'] === 'hidden' || !(parseFloat(cs['border' + side + 'Width']) > 0)) continue;
+      const c = rgba(cs['border' + side + 'Color']);
+      if (!c || c.a === 0) continue;
+      drawn = true;
+      best = Math.max(best, ratio(over(c, fill), back));
+    }
+    return { best, drawn };
+  }
+  for (const el of document.querySelectorAll(FIELD_SEL)) {
+    if (!visible(el) || el.disabled || el.readOnly || el.getAttribute('aria-disabled') === 'true') continue;
+    let m = measure(el), by = '';
+    if (!m) continue;
+    // A bare field in a box that draws the boundary (an icon beside it, a
+    // themed search bar): the box's boundary is the field's. The box hugs
+    // the field: at most 3 levels up, 48 px taller and 96 px wider.
+    if (!m.drawn) {
+      const r = el.getBoundingClientRect();
+      for (let a = el.parentElement, i = 0; a && i < 3; a = a.parentElement, i++) {
+        const ar = a.getBoundingClientRect();
+        if (ar.height > r.height + 48 || ar.width > r.width + 96) break;
+        const am = measure(a);
+        if (!am) { m = null; break; } // the box is over an image: not decided
+        if (am.drawn) { m = am; by = 'its box\'s'; break; }
+      }
+    }
+    if (!m) continue;
+    out.checked.fields++;
+    if (m.best >= 3) continue;
+    add({ check: 'boundary', criterion: '1.4.11', widget: label(el), tag: el.tagName.toLowerCase(),
+      detail: (by || 'its') + ' border and fill reach ' + m.best.toFixed(2) + ':1 against what is behind it at best (a field\'s boundary needs 3:1)' });
   }
   return out;
 })
