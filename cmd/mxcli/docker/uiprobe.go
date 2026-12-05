@@ -52,6 +52,9 @@ var focusWalkJS string
 //go:embed uiprobe/evidence.js
 var evidenceJS string
 
+//go:embed uiprobe/pageshot.js
+var pageShotJS string
+
 // EvidenceShot is one crop: the finding's key without its page
 // ("contrast:<widget>", "layout:<check>:<widget>", "wcag:<check>:<widget>",
 // "contrast-dark:<widget>", "darkmode:<widget>"), the mode and width it was

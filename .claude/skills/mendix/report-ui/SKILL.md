@@ -12,8 +12,8 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 |---|---|
 | 29-47 | Run it |
 | 48-167 | Reading it |
-| 168-199 | What it does not see |
-| 200-204 | Related |
+| 168-200 | What it does not see |
+| 201-205 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -178,13 +178,14 @@ set in a cross-origin sheet is still measured, but its source may read *not foun
 and one held in a Sass variable is traced to the file that defines the variable.
 Layout is measured in light mode, on the data the page has, and only text in a
 scrolling region's window is sampled for being painted over (the page itself is
-scrolled to each window). The score is light mode at one width, with equal weights
-and no trend against an earlier run yet. Each finding's widget is boxed
+scrolled to each window). The score is light mode at one width, with equal weights. Each finding's widget is boxed
 and cropped into the HTML report (`--evidence`, 8 a page, failures first; `0`
 for none): look at the crop before arguing with a finding, and treat a finding
-with no crop as one whose widget the probe could not find by name. Column
-balance, screenshot baselines,
-score weights and trends, and the advisory measures (balance, colourfulness,
+with no crop as one whose widget the probe could not find by name. Between
+releases, save a run with `--snapshot <dir>` and compare with `--baseline <dir>`
+(screenshots pixel by pixel, the score by part); mask what changes every run
+with `--mask <selector>` on both, and read a change as a prompt to look. Column
+balance, score weights and the advisory measures (balance, colourfulness,
 complexity) are later steps of the proposal.
 
 WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image

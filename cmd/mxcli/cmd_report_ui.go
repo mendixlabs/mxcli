@@ -72,6 +72,14 @@ cropped, in the mode and at the width it was found, under its section and
 captioned with its annotation key. --evidence N caps it at N a page (default 8,
 failures first; 0 for none). A screenshot is evidence and decides nothing.
 
+To follow the app between releases, save a run with --snapshot <dir> (its
+JSON and a full screenshot of each page, light mode, 1280 px wide, as tall as
+its content) and compare a later run with --baseline <dir>: each page's
+screenshot pixel by pixel, the changed areas shown before and after, and its
+score by part. A change is a prompt to look, never a failure. --mask paints
+over what changes every run (a date, a counter, a generated id); give the same
+--mask to both runs.
+
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
 Annotation keys, with status accepted, fixed or open and a note (the page
@@ -93,6 +101,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
   mxcli report ui --from ui.json --annotations ui-notes.yaml -o ui.html
+  mxcli report ui -p app.mpr --mask .mx-name-clock --snapshot docs/reports/ui-v1.4 -o ui.html
+  mxcli report ui -p app.mpr --mask .mx-name-clock --baseline docs/reports/ui-v1.4 -o ui.html
   mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md`,
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
@@ -102,6 +112,9 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, field boundaries, reflow at 320 px, text spacing, focus")
 		cmd.Flags().Bool("focus", true, "With --wcag, tab through each page: focus visible, at 3:1, and not covered")
 		cmd.Flags().Int("evidence", 8, "Screenshot up to this many findings per page, each widget boxed, failures first, into the HTML report (0: none)")
+		cmd.Flags().String("snapshot", "", "Save this run as a baseline in this folder: ui.json and a screenshot of each page")
+		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
+		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -141,6 +154,17 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	wcag, _ := cmd.Flags().GetBool("wcag")
 	focus, _ := cmd.Flags().GetBool("focus")
 	evidence, _ := cmd.Flags().GetInt("evidence")
+	snapshot, _ := cmd.Flags().GetString("snapshot")
+	baseline, _ := cmd.Flags().GetString("baseline")
+	mask, _ := cmd.Flags().GetStringSlice("mask")
+	var earlier *uiBaselineRun
+	if baseline != "" {
+		// Read before the app is measured: a wrong folder fails at once.
+		var err error
+		if earlier, err = readUIBaseline(baseline); err != nil {
+			return nil, err
+		}
+	}
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -166,6 +190,8 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 	}
 
+	shots := map[int]*docker.PageShot{} // plan index → its screenshot
+	shotWhy := map[int]string{}
 	var targets []string
 	var idx []int // plan index of each target
 	for i, p := range plan {
@@ -188,6 +214,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
+			PageShot: snapshot != "" || baseline != "", PageMask: mask,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -197,12 +224,27 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		scss := projectreport.NewSCSSIndex(filepath.Dir(projectPath))
 		for j, s := range res.Signals {
 			uiApplySignals(&plan[idx[j]], s, res.Fails[j], scss)
+			if s.PageShot != nil {
+				shots[idx[j]] = s.PageShot
+			} else if s.PageShotError != "" {
+				shotWhy[idx[j]] = "the screenshot failed: " + s.PageShotError
+			}
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
 			}
 		}
 	}
 	d.Pages = plan
+	d.Mask = mask
+	if earlier != nil {
+		d.Baseline = earlier.compare(d, shots, shotWhy)
+	}
+	if snapshot != "" {
+		if err := writeUISnapshot(snapshot, reportProjectName(projectPath), d, shots); err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(os.Stderr, "Saved the baseline in %s\n", snapshot)
+	}
 	return projectreport.NewEnvelope("ui", reportProjectName(projectPath), reportNow(), version, d,
 		projectreport.UIMethod, projectreport.UILimits, nil)
 }
