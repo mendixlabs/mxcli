@@ -24,10 +24,13 @@ const (
 	// StageTest runs the microflow tests (`mxcli test --local`). It boots a
 	// runtime, so it is never a default stage: --through test or --stages asks.
 	StageTest = "test"
+	// StageReport prints the quality report's scores as one line. It is a
+	// summary, not a gate: it never changes the exit code and has no exit bit.
+	StageReport = "report"
 )
 
 // AllStages is the pipeline order the stages run in.
-var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest}
+var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageReport}
 
 // Through returns the stages up to and including last, in pipeline order: the
 // caller's answer to "how far should this run?".
@@ -213,6 +216,15 @@ func Run(opts Options, stages map[string]Stage) Result {
 			t0 := time.Now()
 			out, err := stages[name]()
 			sr.DurationMs = time.Since(t0).Milliseconds()
+			if informational(name) {
+				// Says what it found, or that it could not run, and leaves the
+				// exit code to the stages that gate.
+				sr.Status, sr.Note = StatusPassed, out.Note
+				if err != nil {
+					sr.Status, sr.Note = StatusError, err.Error()
+				}
+				break
+			}
 			if err != nil {
 				sr.Status, sr.Note = StatusError, err.Error()
 				errored = true
@@ -364,7 +376,7 @@ func ParseStages(list []string) ([]string, error) {
 		if s == "" || seen[s] {
 			continue
 		}
-		if _, ok := stageBit[s]; !ok {
+		if !isStage(s) {
 			return nil, fmt.Errorf("unknown stage %q (stages: %s)", s, strings.Join(AllStages, ", "))
 		}
 		seen[s] = true
@@ -375,6 +387,20 @@ func ParseStages(list []string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// isStage says whether name is a stage.
+func isStage(name string) bool {
+	for _, s := range AllStages {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
+
+// informational says the stage never changes the exit code: it reports, it
+// does not gate.
+func informational(name string) bool { return name == StageReport }
 
 // SortFindings orders findings deterministically (document, code, element, key).
 func SortFindings(fs []Finding) {

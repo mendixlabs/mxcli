@@ -32,12 +32,14 @@ pipeline order, and report only the findings that are new against a baseline.
   mxcheck   mx check on a copy of the project, against its baseline
   test      mxcli test --local on tests/ (or --tests), against its baseline:
             boots the app (~30s cold), so it runs only when asked for
+  report    the quality report's scores as one line (mxcli report, ~3s); a
+            summary, not a gate: it never changes the exit code
 
 You say how far it runs. --through <stage> runs every stage up to and including
 that one (--through exec is check and exec in one call); --stages names an explicit
 set. Without either it runs lint and mxcheck (check too, if scripts are given), and
-with --apply it runs through mxcheck. The test stage is never a default: ask for it
-with --through test or --stages. --through without --apply leaves exec out.
+with --apply it runs through mxcheck. The test and report stages are never defaults:
+ask for them with --through test, --through report or --stages. --through without --apply leaves exec out.
 
 Scripts are applied only with --apply. Without it they are checked and not
 applied, so lint and mxcheck describe the project WITHOUT them, and the result
@@ -95,6 +97,7 @@ Examples:
   mxcli verify -p app.mpr --stages lint --format json
   mxcli verify -p app.mpr --through test        # lint, mx check and the tests
   mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
+  mxcli verify -p app.mpr --apply script.mdl --through report  # everything, plus the score
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		os.Exit(runVerify(cmd, args))
@@ -102,8 +105,8 @@ Examples:
 }
 
 func init() {
-	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test (default: lint and mxcheck, and with --apply check and exec first)")
-	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test (without --apply, exec is left out)")
+	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, report (default: lint and mxcheck, and with --apply check and exec first)")
+	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, report (without --apply, exec is left out)")
 	verifyCmd.Flags().Bool("apply", false, "Apply the scripts: check them, and only if they pass, exec them, then run lint and mxcheck on the result. Writes the project")
 	verifyCmd.Flags().Bool("fail-fast", false, "Stop at the first stage that fails instead of running every stage")
 	verifyCmd.Flags().String("fail-on", "error", "Lowest severity of a new finding that fails the gate: error or warning")
@@ -191,6 +194,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		verify.StageLint:    vr.lint,
 		verify.StageMxCheck: vr.mxcheck,
 		verify.StageTest:    vr.test,
+		verify.StageReport:  vr.report,
 	})
 	if format == "json" {
 		if err := verify.WriteJSON(os.Stdout, res); err != nil {
@@ -574,6 +578,51 @@ func (v *verifyRunner) test() (verify.Outcome, error) {
 	}
 	out.Note = joinVerifyNote(fmt.Sprintf("%d test(s) ran", run.Ran), out.Note)
 	return out, nil
+}
+
+// report prints the quality report's scores as one line. It runs without mx
+// check (--no-mx-check): the mxcheck stage is the gate's mx check, and the score
+// does not depend on it. The stage never changes the exit code.
+func (v *verifyRunner) report() (verify.Outcome, error) {
+	stdout, stderr, err := v.sub("report", "-p", v.project, "--format", "json", "--no-mx-check")
+	line, perr := verifyReportSummary(stdout)
+	if perr != nil {
+		return verify.Outcome{}, fmt.Errorf("mxcli report produced no readable report: %v%s", perr, verifyTail(stderr, err))
+	}
+	return verify.Outcome{Note: line}, nil
+}
+
+// verifyReportSummary is the one line the report stage prints: the overall
+// score, each category's in the report's order, and how many findings the
+// project has accepted as intended.
+func verifyReportSummary(data []byte) (string, error) {
+	var r struct {
+		OverallScore *float64 `json:"overallScore"`
+		Accepted     int      `json:"accepted"`
+		Categories   []struct {
+			Name  string  `json:"name"`
+			Score float64 `json:"score"`
+		} `json:"categories"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return "", err
+	}
+	if r.OverallScore == nil {
+		return "", fmt.Errorf("the report has no overall score")
+	}
+	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+	line := "score " + num(*r.OverallScore) + "/100"
+	var cats []string
+	for _, c := range r.Categories {
+		cats = append(cats, c.Name+" "+num(c.Score))
+	}
+	if len(cats) > 0 {
+		line += " (" + strings.Join(cats, ", ") + ")"
+	}
+	if r.Accepted > 0 {
+		line += fmt.Sprintf("; %d accepted", r.Accepted)
+	}
+	return line, nil
 }
 
 // joinVerifyNote joins two notes with "; ", either of which may be empty.

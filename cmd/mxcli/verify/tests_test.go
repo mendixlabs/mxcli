@@ -3,6 +3,7 @@
 package verify
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -125,5 +126,53 @@ func TestNoBaselineIgnoresASkippedStage(t *testing.T) {
 	}, map[string]Stage{StageLint: func() (Outcome, error) { ranLint = true; return Outcome{}, nil }})
 	if !ranLint || r.Exit != ExitOK {
 		t.Errorf("a skipped stage's missing baseline refused the run: exit %d, lint ran %v", r.Exit, ranLint)
+	}
+}
+
+// report is informational: it never changes the exit code, not even when it
+// cannot run, and it has no exit bit.
+func TestReportNeverChangesTheExit(t *testing.T) {
+	if _, ok := stageBit[StageReport]; ok {
+		t.Error("report has an exit bit")
+	}
+	if got, err := ParseStages([]string{"report"}); err != nil || len(got) != 1 {
+		t.Errorf("ParseStages(report) = %v, %v", got, err)
+	}
+	if got, err := Through(StageReport); err != nil || got[len(got)-1] != StageReport {
+		t.Errorf("Through(report) = %v, %v", got, err)
+	}
+	r := Run(Options{Stages: []string{StageLint, StageReport}}, map[string]Stage{
+		StageLint:   ok(Outcome{}),
+		StageReport: func() (Outcome, error) { return Outcome{}, errors.New("report could not run") },
+	})
+	if r.Exit != ExitOK {
+		t.Errorf("a report that could not run changed the exit to %d", r.Exit)
+	}
+	if st := statuses(r); st[StageReport] != StatusError {
+		t.Errorf("report status = %q; it still says it could not run", st[StageReport])
+	}
+	// The control: the same run with lint failing still fails.
+	r = Run(Options{Stages: []string{StageLint, StageReport}}, map[string]Stage{
+		StageLint:   ok(Outcome{New: []Finding{f(StageLint, "k", "error")}}),
+		StageReport: ok(Outcome{Note: "score 80"}),
+	})
+	if r.Exit != ExitFailedBase|2 {
+		t.Errorf("exit = %d, want %d", r.Exit, ExitFailedBase|2)
+	}
+}
+
+// The report line is the score, labelled as information rather than a pass, with
+// no finding counts: the stage has no findings to count.
+func TestReportRendersAsALine(t *testing.T) {
+	var b strings.Builder
+	WriteText(&b, Result{Project: "app.mpr", Stages: []StageResult{
+		{Name: StageReport, Status: StatusPassed, New: []Finding{}, Note: "score 82.5/100 (Security 71)"},
+	}}, "error")
+	out := b.String()
+	if !strings.Contains(out, "report   INFO     score 82.5/100 (Security 71)\n") {
+		t.Errorf("report line:\n%s", out)
+	}
+	if strings.Contains(out, "pre-existing") || strings.Contains(out, "PASSED") {
+		t.Errorf("the report line counts findings or says it passed:\n%s", out)
 	}
 }
