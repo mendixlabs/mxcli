@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-167 | Reading it |
-| 168-200 | What it does not see |
-| 201-205 | Related |
+| 48-170 | Reading it |
+| 171-202 | What it does not see |
+| 203-207 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -120,6 +120,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
     score, never counted as full marks.
   Take a part out of a page's score with `score:<part>:<page>` when it is so by
   design (a dense dashboard, a sparse landing page).
+  - *Advisory measures* — colourfulness, visual complexity, balance and symmetry
+    of the first screen, values with no verdict: compare a page with the app's
+    others (an outlier is worth a look), never with a target or another app.
 - **WCAG beyond contrast** — what a tool decides from the loaded page and by
   tabbing through it, each finding with its criterion. Not a verdict that a page
   is accessible.
@@ -185,8 +188,7 @@ with no crop as one whose widget the probe could not find by name. Between
 releases, save a run with `--snapshot <dir>` and compare with `--baseline <dir>`
 (screenshots pixel by pixel, the score by part); mask what changes every run
 with `--mask <selector>` on both, and read a change as a prompt to look. Column
-balance, score weights and the advisory measures (balance, colourfulness,
-complexity) are later steps of the proposal.
+balance and score weights are later steps of the proposal.
 
 WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image
 with no alternative text), A11Y002 (button with no caption and no tooltip, so no

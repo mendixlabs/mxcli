@@ -415,6 +415,7 @@ func uiScoreSection(d UIData, ann *Annotations) (Section, float64, float64, floa
 	if len(failed) > 0 {
 		s.Blocks = append(s.Blocks, Callout{Kind: "warn", Text: "The score walk failed on: " + strings.Join(failed, "; ") + "."})
 	}
+	s.Blocks = append(s.Blocks, uiAdvisoryBlocks(d)...)
 	if len(scores) == 0 {
 		return s, 0, 0, 0, 0
 	}

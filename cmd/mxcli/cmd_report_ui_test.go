@@ -3,6 +3,7 @@
 package main
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/mendixlabs/mxcli/cmd/mxcli/docker"
@@ -22,5 +23,20 @@ func TestUIEvidence_KeysCarryThePage(t *testing.T) {
 	}
 	if shots, _, _ := uiEvidence("", s); shots[0].Key != "contrast:home:txtFaint" {
 		t.Errorf("an unnamed page: %s", shots[0].Key)
+	}
+}
+
+// The first screen is measured into the advisory measures; none taken, none
+// measured; a broken one says so.
+func TestUIAdvisory_FromTheFirstScreen(t *testing.T) {
+	if a := uiAdvisory(docker.PageSignals{}); a != nil {
+		t.Errorf("measured with no screenshot: %+v", a)
+	}
+	a := uiAdvisory(docker.PageSignals{FirstScreen: shotOf(t, color.RGBA{220, 30, 30, 255}).PNG})
+	if a == nil || a.Error != "" || a.Width != 200 || !a.Content || a.Complexity < 2 {
+		t.Errorf("a red dot on white: %+v", a)
+	}
+	if a := uiAdvisory(docker.PageSignals{FirstScreen: "bm90IGEgcG5n"}); a == nil || a.Error == "" {
+		t.Errorf("a broken screenshot: %+v", a)
 	}
 }

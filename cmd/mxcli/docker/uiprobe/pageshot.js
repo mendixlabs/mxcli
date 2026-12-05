@@ -11,6 +11,11 @@
 // document, so the window is made as tall as the tallest region's content (at
 // most 6000 px) for the shot, and then put back. Elements matching opts.mask
 // (a date, an id) are painted over, so what changes every run is not a change.
+//
+// With opts.first it also returns the first screen, at the window's size,
+// unmasked, before the window is stretched (a box sized to the window's height
+// grows with it, so the stretched shot's top is not the first screen): the
+// advisory measures read it. opts.tall false takes only that.
 (async function pageShot(p, opts) {
   opts = opts || {};
   const vp = p.viewportSize() || { width: 1280, height: 720 };
@@ -37,6 +42,12 @@
     }
     return more;
   });
+  const res = { width };
+  if (opts.first) {
+    await settle();
+    res.first = (await p.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64');
+  }
+  if (opts.tall === false) return res;
   const tall = Math.min(6000, height + Math.max(0, extra));
   if (tall !== height) {
     await p.setViewportSize({ width, height: tall });
@@ -46,5 +57,5 @@
   const mask = (opts.mask || []).map((s) => p.locator(s));
   const png = await p.screenshot({ animations: 'disabled', caret: 'hide', mask, maskColor: '#888888' });
   if (tall !== height) await p.setViewportSize({ width, height });
-  return { png: png.toString('base64'), width, height: tall, cut: height + Math.max(0, extra) > 6000 };
+  return Object.assign(res, { png: png.toString('base64'), height: tall, cut: height + Math.max(0, extra) > 6000 });
 })
