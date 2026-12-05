@@ -664,7 +664,7 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 		unchanged: fmt.Sprintf("entity access: %s.%s (%s)", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", ")),
 	})
 	// Printed on a re-run too: an unchanged write leaves the overlap in place.
-	if w := grantOverlapWarning(entityQN, entity.AccessRules, roleNames, xpathConstraint); w != "" {
+	if w := grantOverlapWarning(entityQN, entity.AccessRules, roleNames, xpathConstraint, grantRights(s.Rights)); w != "" {
 		ctx.reportAccessRule(heldReport{notice: true, text: w})
 	}
 	return nil
@@ -674,20 +674,24 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 // grant that, beside the rule it writes, hold a rule on the entity of the other
 // kind — one with no constraint beside a constrained grant, or a constrained one
 // beside an unconstrained grant. Access rules add up, so the constraint limits
-// nothing. rules are the entity's rules as they were before the grant.
-func grantOverlapWarning(entityQN string, rules []*domainmodel.AccessRule, roleNames []string, xpath string) string {
+// nothing — for the rights the unconstrained side already grants
+// (ako/mxcli#2792). rules are the entity's rules as they were before the grant;
+// rights is what the grant grants.
+func grantOverlapWarning(entityQN string, rules []*domainmodel.AccessRule, roleNames []string, xpath string, rights accessRights) string {
 	constrained := strings.TrimSpace(xpath) != ""
-	want := map[string]bool{}
-	for _, r := range roleNames {
-		want[r] = true
-	}
+	open, constr := storedRightsByRole(rules)
 	hit := map[string]bool{}
-	for _, rule := range rules {
-		if (strings.TrimSpace(rule.XPathConstraint) != "") == constrained {
+	for _, role := range roleNames {
+		if constrained {
+			if o, ok := open[role]; ok && o.covers(rights) {
+				hit[role] = true
+			}
 			continue
 		}
-		for _, role := range rule.ModuleRoleNames {
-			if want[role] {
+		if c, ok := constr[role]; ok {
+			o := open[role]
+			o.add(rights)
+			if o.covers(c) {
 				hit[role] = true
 			}
 		}
