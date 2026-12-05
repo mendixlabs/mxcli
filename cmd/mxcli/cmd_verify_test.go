@@ -124,7 +124,7 @@ func TestVerifyOutputContract(t *testing.T) {
 	if dec.More() {
 		t.Errorf("more than one document on stdout:\n%s", r.stdout)
 	}
-	if len(doc.Stages) != 4 || doc.Stages[0].Name != "check" || doc.Stages[0].Status != "skipped" || doc.Stages[0].Note != "no scripts given" {
+	if len(doc.Stages) != len(verify.AllStages) || doc.Stages[0].Name != "check" || doc.Stages[0].Status != "skipped" || doc.Stages[0].Note != "no scripts given" {
 		t.Errorf("stages = %+v", doc.Stages)
 	}
 
@@ -274,6 +274,10 @@ func TestVerifyStageSelection(t *testing.T) {
 		{"exec never runs without --apply (through)", nil, false, "exec", false, true, "ERR"},
 		{"exec never runs without --apply (stages)", []string{"exec"}, true, "", false, true, "ERR"},
 		{"unknown stage", nil, false, "smoke", true, true, "ERR"},
+		{"--through test without --apply leaves exec out", nil, false, "test", false, false, "check,lint,mxcheck,test"},
+		{"--through test with --apply", nil, false, "test", true, true, "check,exec,lint,mxcheck,test"},
+		{"test is never a default", nil, false, "", true, true, "check,exec,lint,mxcheck"},
+		{"--stages test alone", []string{"test"}, true, "", false, false, "test"},
 	}
 	for _, c := range cases {
 		got := join(verifyStageSelection(c.stages, c.stagesSet, c.through, c.apply, c.files))
@@ -380,9 +384,10 @@ func TestLintOutcomeCarriesFixedAsResolved(t *testing.T) {
 // file is reported for a selected one only, and never while recording.
 func TestVerifyMissingBaselines(t *testing.T) {
 	dir := t.TempDir()
-	stages := []string{verify.StageCheck, verify.StageLint, verify.StageMxCheck}
+	stages := []string{verify.StageCheck, verify.StageLint, verify.StageMxCheck, verify.StageTest}
 	got := verifyMissingBaselines(stages, dir, false)
-	if len(got) != 2 || got[verify.StageLint] != filepath.Join(dir, "lint.json") || got[verify.StageMxCheck] != filepath.Join(dir, "mxcheck.json") {
+	if len(got) != 3 || got[verify.StageLint] != filepath.Join(dir, "lint.json") || got[verify.StageMxCheck] != filepath.Join(dir, "mxcheck.json") ||
+		got[verify.StageTest] != filepath.Join(dir, "test.json") {
 		t.Errorf("missing = %v", got)
 	}
 	if got := verifyMissingBaselines(stages, dir, true); len(got) != 0 {
@@ -392,12 +397,81 @@ func TestVerifyMissingBaselines(t *testing.T) {
 		t.Errorf("an unselected stage was reported: %v", got)
 	}
 	// The control: with the files there, nothing is missing.
-	for _, n := range []string{"lint.json", "mxcheck.json"} {
+	for _, n := range []string{"lint.json", "mxcheck.json", "test.json"} {
 		if err := os.WriteFile(filepath.Join(dir, n), []byte("{}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got := verifyMissingBaselines(stages, dir, false); len(got) != 0 {
 		t.Errorf("missing with both files present: %v", got)
+	}
+}
+
+// The test stage runs the tests/ folder next to the project unless --tests names
+// others; with none there it has nothing to do and says where it looked.
+func TestVerifyTestPaths(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "App.mpr")
+	if paths, note := verifyTestPaths(nil, project); len(paths) != 0 || !strings.Contains(note, filepath.Join(dir, "tests")) {
+		t.Errorf("no tests/: paths %v, note %q", paths, note)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if paths, note := verifyTestPaths(nil, project); len(paths) != 1 || paths[0] != filepath.Join(dir, "tests") || note != "" {
+		t.Errorf("tests/ present: paths %v, note %q", paths, note)
+	}
+	// A named path that does not exist is not silently dropped.
+	if paths, note := verifyTestPaths([]string{"nope/"}, project); len(paths) != 0 || !strings.Contains(note, "nope") {
+		t.Errorf("missing --tests path: paths %v, note %q", paths, note)
+	}
+	// Paths are absolute, so the test files the report names are relative to nothing
+	// but the project.
+	paths, _ := verifyTestPaths([]string{"tests"}, project)
+	if len(paths) != 1 || !filepath.IsAbs(paths[0]) {
+		t.Errorf("paths %v are not absolute", paths)
+	}
+}
+
+// A run of some test files says nothing about the tests in the others: their
+// baseline failures are neither resolved nor dropped when the baseline is
+// re-recorded.
+func TestTestBaselineOutsideTheRunIsNotResolved(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.json")
+	fail := func(file, name string) verify.Finding {
+		return verify.Finding{Stage: verify.StageTest, Code: "FAIL", Severity: "error", Document: file, Element: name,
+			Key: "test\x00" + file + "\x00" + name, MxStage: -1}
+	}
+	other := fail("tests/Other.test.mdl", "old failure")
+	if err := verify.WriteMxBaseline(path, "mxcli test", "", []verify.Finding{other}); err != nil {
+		t.Fatal(err)
+	}
+	ran := map[string]bool{"tests/A.test.mdl": true}
+	inRun := func(f verify.Finding) bool { return ran[f.Document] }
+
+	v := &verifyRunner{}
+	out, err := v.againstBaselineIn("test", path, "mxcli test", "", nil, false, inRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Resolved != 0 {
+		t.Errorf("a failure in a file that did not run was resolved: %+v", out)
+	}
+	// The control: the same file in the run, now passing, is resolved.
+	ran["tests/Other.test.mdl"] = true
+	if out, _ := v.againstBaselineIn("test", path, "mxcli test", "", nil, false, inRun); out.Resolved != 1 {
+		t.Errorf("a failure that passes again was not resolved: %+v", out)
+	}
+	delete(ran, "tests/Other.test.mdl")
+
+	// Re-recording a run of A keeps Other's failure.
+	v.update = true
+	if _, err := v.againstBaselineIn("test", path, "mxcli test", "", nil, false, inRun); err != nil {
+		t.Fatal(err)
+	}
+	b, err := verify.LoadMxBaseline(path)
+	if err != nil || b == nil || len(b.Findings) != 1 || b.Findings[0].Key != other.Key {
+		t.Errorf("re-recording a subset dropped the rest: %+v, %v", b, err)
 	}
 }
