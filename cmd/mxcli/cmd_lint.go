@@ -82,6 +82,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Calculated attributes (CONV017) - a warning when the calculation queries the database (a query per object retrieved), info otherwise
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
   - Create/change then commit (CONV021) - a create/change directly followed by a commit of the same object; set Commit on it instead
+  - Commit skips before-commit (CONV022) - a commit without events of an entity with a before-commit event handler, which then does not run
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -657,6 +658,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewNoContinueErrorHandlingRule(),
 		rules.NewCreatedObjectNeverPersistedRule(), // CONV020 - create without commit, never persisted or passed on
 		rules.NewCreateChangeThenCommitRule(),      // CONV021 - create/change then a commit of the same object
+		rules.NewCommitSkipsBeforeCommitRule(),     // CONV022 - commit without events skips a before-commit handler
 		rules.NewIrreducibleFlowGraphRule(),        // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),    // MDL-MAP04 - First over an object-rooted mapping in the model
 	}
