@@ -724,6 +724,14 @@ func buildCatalog(ctx *ExecContext, full, isSource, communities bool, resolution
 }
 
 // execRefreshCatalogStmt handles REFRESH CATALOG [FULL] [SOURCE] [FORCE] [BACKGROUND] command.
+// backgroundCatalogHook, when set, runs in a REFRESH CATALOG BACKGROUND
+// goroutine: start before the build, done(installed) when it has finished.
+// Tests use it to hold a build back and to wait for its outcome.
+var backgroundCatalogHook *struct {
+	start func()
+	done  func(installed bool)
+}
+
 func execRefreshCatalogStmt(ctx *ExecContext, stmt *ast.RefreshCatalogStmt) error {
 	if !ctx.Connected() {
 		return mdlerrors.NewNotConnected()
@@ -831,7 +839,13 @@ func execRefreshCatalogStmt(ctx *ExecContext, stmt *ast.RefreshCatalogStmt) erro
 		sw := &syncWriter{w: ctx.Output} // shared mutex-wrapped writer
 		bgCtx.Output = sw                // background goroutine writes through sw
 		syncCatalog := ctx.SyncCatalog   // capture callback before returning
+		hook := backgroundCatalogHook
 		go func() {
+			installed := false
+			if h := hook; h != nil {
+				h.start()
+				defer func() { h.done(installed) }()
+			}
 			if err := buildCatalog(&bgCtx, full, source, stmt.Communities, stmt.Resolution); err != nil {
 				fmt.Fprintf(bgCtx.Output, "Background catalog build failed: %v\n", err)
 				return
@@ -841,9 +855,12 @@ func execRefreshCatalogStmt(ctx *ExecContext, stmt *ast.RefreshCatalogStmt) erro
 			// so we use the SyncCatalog callback to write directly to e.catalog.
 			if bgCtx.Catalog != nil {
 				if syncCatalog != nil {
-					syncCatalog(bgCtx.Catalog)
+					installed = syncCatalog(bgCtx.Catalog)
 				} else {
 					bgCtx.Catalog.Close()
+				}
+				if !installed {
+					fmt.Fprintln(bgCtx.Output, "Background catalog discarded: another catalog was installed while it was being built")
 				}
 			}
 		}()

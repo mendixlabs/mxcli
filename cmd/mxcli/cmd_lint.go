@@ -83,6 +83,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
   - Create/change then commit (CONV021) - a create/change directly followed by a commit of the same object; set Commit on it instead
   - Commit skips before-commit (CONV022) - a commit without events of an entity with a before-commit event handler, which then does not run
+  - Partial commit on error (CONV023) - a step that stores data, with error handling that keeps earlier changes, after a commit on the same path
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -659,6 +660,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewCreatedObjectNeverPersistedRule(), // CONV020 - create without commit, never persisted or passed on
 		rules.NewCreateChangeThenCommitRule(),      // CONV021 - create/change then a commit of the same object
 		rules.NewCommitSkipsBeforeCommitRule(),     // CONV022 - commit without events skips a before-commit handler
+		rules.NewPartialCommitOnErrorRule(),        // CONV023 - a step that keeps earlier commits on error, after a commit
 		rules.NewIrreducibleFlowGraphRule(),        // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),    // MDL-MAP04 - First over an object-rooted mapping in the model
 	}

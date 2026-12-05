@@ -75,6 +75,11 @@ func (e *Executor) syncBack(ctx *ExecContext) {
 	if old != ctx.Catalog {
 		e.catalogGen++
 	}
+	if ctx.catalogGen != nil {
+		// The statement's own swap is not "a newer catalog" to a build it
+		// started in the background (ako/mxcli#2770).
+		*ctx.catalogGen = e.catalogGen
+	}
 	e.catalogMu.Unlock()
 	// Close the previously installed catalog whenever ownership moved to a
 	// different catalog value. This includes transitions to nil; otherwise the
@@ -93,7 +98,8 @@ func (e *Executor) syncBack(ctx *ExecContext) {
 func (e *Executor) newExecContext(ctx context.Context) *ExecContext {
 	e.catalogMu.RLock()
 	cat := e.catalog
-	gen := e.catalogGen
+	gen := new(uint64)
+	*gen = e.catalogGen
 	e.catalogMu.RUnlock()
 	return &ExecContext{
 		Context:            ctx,
@@ -125,23 +131,28 @@ func (e *Executor) newExecContext(ctx context.Context) *ExecContext {
 		ExecuteFn:          e.Execute,
 		ExecuteProgramFn:   e.ExecuteProgram,
 		FinalizeFn:         e.finalizeProgramExecution,
-		SyncCatalog: func(cat *catalog.Catalog) {
+		catalogGen:         gen,
+		SyncCatalog: func(cat *catalog.Catalog) bool {
 			e.catalogMu.Lock()
 			defer e.catalogMu.Unlock()
 			// Only apply the background result if no newer catalog has been
-			// installed since the build started (generation check). This
-			// prevents an out-of-date background build from overwriting a
-			// fresher foreground refresh.
-			if e.catalogGen != gen {
+			// installed since the statement that started the build (generation
+			// check). This prevents an out-of-date background build from
+			// overwriting a fresher foreground refresh. The statement's own
+			// swap — REFRESH CATALOG closes the catalog it replaces — moved gen
+			// along with it in syncBack, so it does not count.
+			if e.catalogGen != *gen {
 				cat.Close()
-				return
+				return false
 			}
 			old := e.catalog
 			e.catalog = cat
 			e.catalogGen++
+			*gen = e.catalogGen
 			if old != nil && old != cat {
 				old.Close()
 			}
+			return true
 		},
 	}
 }
