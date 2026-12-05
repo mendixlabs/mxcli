@@ -236,7 +236,7 @@ Returned by `widgets()` (full catalog — auto-detected).
 | `style` | string | The inline `Style` (Appearance), e.g. `"width:100%;"`, else `""` |
 | `dynamic_classes` | string | The `Dynamic classes` expression (Appearance), else `""` |
 | `action_type` | string | Stored type of the widget's primary action — the button's action, else a container's on-click action, else a list view's or image's click action: `"Forms$DeleteClientAction"`, `"Forms$MicroflowAction"`, `"Forms$CallNanoflowClientAction"`, `"Forms$FormAction"` (show page), `"Forms$SaveChangesClientAction"`, `"Forms$CancelChangesClientAction"`, `"Forms$ClosePageClientAction"`, `"Forms$CreateObjectClientAction"`, `"Forms$OpenLinkClientAction"`, `"Forms$NoAction"`; `""` for a widget with no action property. Pluggable widgets' actions (inside their property bag) are not read |
-| `has_confirmation` | bool | The primary action asks for confirmation. Only a microflow, nanoflow or workflow call can; a delete action (`"Forms$DeleteClientAction"`) has no confirmation setting at all, so "a delete must confirm" is enforced as "no button uses the delete action directly — call a microflow or nanoflow with a confirmation" |
+| `has_confirmation` | bool | The primary action asks for confirmation. Only a microflow, nanoflow or workflow call can; a delete action (`"Forms$DeleteClientAction"`) has no confirmation setting at all, so "a delete must confirm" is enforced as "no button uses the delete action directly — call a microflow or nanoflow with a confirmation". It is the **button's** setting only: a nanoflow that asks itself (`NanoflowCommons.ShowConfirmation`) leaves it false — see the second example below |
 | `caption` | string | `"Delete sale"` — the widget's own caption in the project's default language (buttons and labels; an input's label and a dynamic text's content are not its caption); `""` when it has none. Other languages: `strings(language = …)` rows with `widget_id == w.id` |
 | `tooltip` | string | The tooltip in the project's default language; `""` when none is set |
 | `alternative_text` | string | An image's alternative text in the project's default language; `""` when none is set or the widget is not an image |
@@ -261,6 +261,55 @@ def check():
                                  location=loc))
     return out
 ```
+
+A button whose flow deletes must ask first — on the button (`has_confirmation`)
+**or** in the nanoflow it calls, which asks with
+`NanoflowCommons.ShowConfirmation` before calling the delete (ako/mxcli#2797). A
+rule that reads only `has_confirmation` reports every button of the second kind.
+The nanoflow's call to the JavaScript action is a `refs_from` row; whether a flow
+deletes is its `activities_for` rows (`action_type == "DeleteObjectAction"`),
+followed through the flows it calls:
+
+```python
+CONFIRM_ACTIONS = ["NanoflowCommons.ShowConfirmation"]
+
+def deletes(flow, seen):
+    if flow in seen:
+        return False
+    seen[flow] = True
+    for a in activities_for(flow):
+        if a.action_type == "DeleteObjectAction":
+            return True
+    for r in refs_from(flow):
+        if r.ref_kind == "call" and r.target_type in ("MICROFLOW", "NANOFLOW") and deletes(r.target_name, seen):
+            return True
+    return False
+
+def asks(nanoflow):
+    for r in refs_from(nanoflow):
+        if r.target_name in CONFIRM_ACTIONS:
+            return True
+    return False
+
+def check():
+    out = []
+    for w in widgets():
+        flow = w.nanoflow_ref or w.microflow_ref
+        if not flow or w.has_confirmation:
+            continue
+        if w.nanoflow_ref and asks(w.nanoflow_ref):
+            continue
+        if deletes(flow, {}):
+            out.append(violation(
+                message="{} calls {} without confirmation".format(w.name, flow),
+                location=location(module=w.module_name, document_type=w.container_type.lower(),
+                                  document_name=w.container_qualified_name.split(".")[-1],
+                                  document_id=w.container_id)))
+    return out
+```
+
+`asks` accepts the call anywhere in the nanoflow, not only on the path before
+the delete; a rule that needs the order reads the flow's activities in sequence.
 
 ### permission
 
