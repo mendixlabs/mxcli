@@ -11,6 +11,7 @@ a mature project the result is about the change just made, not the backlog.
 | `lint` | `mxcli lint` on the project | `verify-baseline/lint.json` |
 | `mxcheck` | `mx check` on a copy of the project | `verify-baseline/mxcheck.json` |
 | `test` | `mxcli test --local` on `tests/` next to the project (or `--tests`); only when asked for | `verify-baseline/test.json` |
+| `report` | `mxcli report`, as one line of scores; only when asked for, and never changes the exit code | nothing: it is a summary, not a gate |
 
 `mx check` is the authority. `mxcli check` cannot yet predict everything it rejects, so a project
 that passes `check` and `lint` can still fail `mxcheck`; that is why the stage is part of the gate.
@@ -33,6 +34,9 @@ mxcli verify -p app.mpr --apply change.mdl --through exec   # check and exec onl
 mxcli verify -p app.mpr --stages test --update-baseline     # once: record which tests fail
 mxcli verify -p app.mpr --through test
 mxcli verify -p app.mpr --apply change.mdl --through test
+
+# Everything, plus the quality score as one line
+mxcli verify -p app.mpr --apply change.mdl --through report
 ```
 
 ## Which gate list a project gets
@@ -49,9 +53,9 @@ changes nothing.
 ## How far it runs
 
 You say how far. `--through <stage>` runs every stage up to and including that one, in pipeline
-order `check`, `exec`, `lint`, `mxcheck`, `test`; `--stages` names an explicit set. Without either, `verify`
+order `check`, `exec`, `lint`, `mxcheck`, `test`, `report`; `--stages` names an explicit set. Without either, `verify`
 runs `lint` and `mxcheck` (and `check` when scripts are given), and with `--apply` it runs through
-`mxcheck`; `test` runs only when asked for. Iterate with `--through exec`, finish a change with the default.
+`mxcheck`; `test` and `report` run only when asked for. Iterate with `--through exec`, finish a change with the default.
 
 Scripts are applied only with `--apply`. Without it they are checked and not applied, so `lint` and
 `mxcheck` describe the project **without** them, and the result says so. With `--apply`:
@@ -101,6 +105,15 @@ about the others: their baseline failures are reported as not checked, never res
 re-recording keeps them. A project with no `tests/` folder skips the stage and
 needs no `test.json`. A suite that cannot run at all (a build failure outside the tests, no JDK for
 the project's Java version) is an error (exit 2), not a pass.
+
+## The report line
+
+`report` prints the overall quality score and each category's on one line
+(`score 82.5/100 (Security 71, Quality 66, ...); 22 accepted`). It is a summary, not a gate: it never
+changes the exit code, not even when the report cannot be produced (the stage then says why). It runs
+`mxcli report` without its own mx check, since the `mxcheck` stage is the gate's. There is no score
+baseline yet, so it does not say whether the score fell: compare it with the one recorded at bootstrap,
+or run `mxcli report` for the findings behind it.
 
 ## When lint cannot vouch for its result
 

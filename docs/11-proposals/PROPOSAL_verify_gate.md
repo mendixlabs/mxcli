@@ -182,7 +182,7 @@ become mandatory: the full pipeline on every edit is the cost the generated
   baseline for scores yet (bootstrap writes them into `FINDINGS.md` by hand), so
   it does not compare; see the open question.
 - **Exit codes** keep their meaning. The new stages take the next bits: `exec` 8,
-  `test` 16, with 32 reserved for `smoke`; `report` has none. `check` 1, `lint` 2
+  `test` 32 (16 is the base itself), with 64 reserved for `smoke`; `report` has none. `check` 1, `lint` 2
   and `mxcheck` 4 do not change, so `18` is still "lint failed".
 - **What the agent runs.** Iterating: `verify --apply s.mdl --through exec` (or
   plain `exec`). Finishing a change: `verify --apply s.mdl` (through `mxcheck`).
@@ -447,7 +447,12 @@ type Stage interface {
    out, so `--through test` is a read-only run. Checked on real MxBuild 11.16.1
    with JDK 25: three passing tests in 35 s warm for all four read-only stages; one
    changed expectation failed the gate naming the test, and recording it was
-   refused without `--accept-errors`. The `report` line is still to do.
+   refused without `--accept-errors`. The `report` line is implemented as
+   designed: an opt-in stage that prints the overall and category scores from
+   `mxcli report --format json --no-mx-check` (the `mxcheck` stage is the gate's mx
+   check; the report takes about 3 s without its own), labelled `INFO` in the text
+   output, with no exit bit and no effect on the exit code even when the report
+   cannot be produced. It has no score baseline (question 15 stays open).
 6. **`--base <git ref>`** via scratch export.
 7. **`build` and `smoke` stages.** `smoke` is also the only stage that can reach
    the runtime-only findings listed under Evidence.

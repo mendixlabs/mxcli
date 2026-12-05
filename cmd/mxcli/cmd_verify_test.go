@@ -278,6 +278,8 @@ func TestVerifyStageSelection(t *testing.T) {
 		{"--through test with --apply", nil, false, "test", true, true, "check,exec,lint,mxcheck,test"},
 		{"test is never a default", nil, false, "", true, true, "check,exec,lint,mxcheck"},
 		{"--stages test alone", []string{"test"}, true, "", false, false, "test"},
+		{"--through report runs everything read-only", nil, false, "report", false, false, "check,lint,mxcheck,test,report"},
+		{"--stages report alone", []string{"report"}, true, "", false, false, "report"},
 	}
 	for _, c := range cases {
 		got := join(verifyStageSelection(c.stages, c.stagesSet, c.through, c.apply, c.files))
@@ -473,5 +475,26 @@ func TestTestBaselineOutsideTheRunIsNotResolved(t *testing.T) {
 	b, err := verify.LoadMxBaseline(path)
 	if err != nil || b == nil || len(b.Findings) != 1 || b.Findings[0].Key != other.Key {
 		t.Errorf("re-recording a subset dropped the rest: %+v, %v", b, err)
+	}
+}
+
+// The report stage is one line: the overall score and each category's, in the
+// report's order. Recorded shape from `mxcli report --format json`.
+func TestVerifyReportSummary(t *testing.T) {
+	data := `{"projectName": "FieldService", "overallScore": 82.5, "accepted": 22,
+	  "categories": [{"name": "Security", "score": 71}, {"name": "Quality", "score": 66.4}, {"name": "Performance", "score": 100}],
+	  "violations": []}`
+	got, err := verifyReportSummary([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "score 82.5/100 (Security 71, Quality 66.4, Performance 100); 22 accepted"; got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+	if _, err := verifyReportSummary([]byte("Error: no project")); err == nil {
+		t.Error("text that is not a report was read as one")
+	}
+	if _, err := verifyReportSummary([]byte(`{"projectName": "x"}`)); err == nil {
+		t.Error("a report without a score was read as one")
 	}
 }

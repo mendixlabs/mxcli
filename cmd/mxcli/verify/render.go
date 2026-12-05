@@ -34,6 +34,11 @@ func WriteText(w io.Writer, r Result, failOn string) {
 		if s.Status == StatusSkipped && s.Note == notSelectedNote {
 			continue // the JSON keeps it; a text line per stage nobody asked for is noise
 		}
+		if informational(s.Name) && s.Status == StatusPassed {
+			// A summary, not a gate: what it says, labelled as information.
+			fmt.Fprintf(w, "  %-8s %-8s %s\n", s.Name, "INFO", s.Note)
+			continue
+		}
 		listed, quiet := splitByThreshold(s.New, opts)
 		fmt.Fprintf(w, "  %-8s %-8s %s\n", s.Name, strings.ToUpper(s.Status), summary(s, len(quiet), countBySeverity(quiet)))
 		for _, f := range listed {
