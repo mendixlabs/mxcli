@@ -30,11 +30,14 @@ pipeline order, and report only the findings that are new against a baseline.
   exec      apply the scripts; only with --apply, and only if check passed
   lint      mxcli lint on the project, against its baseline
   mxcheck   mx check on a copy of the project, against its baseline
+  test      mxcli test --local on tests/ (or --tests), against its baseline:
+            boots the app (~30s cold), so it runs only when asked for
 
 You say how far it runs. --through <stage> runs every stage up to and including
 that one (--through exec is check and exec in one call); --stages names an explicit
 set. Without either it runs lint and mxcheck (check too, if scripts are given), and
-with --apply it runs through mxcheck.
+with --apply it runs through mxcheck. The test stage is never a default: ask for it
+with --through test or --stages. --through without --apply leaves exec out.
 
 Scripts are applied only with --apply. Without it they are checked and not
 applied, so lint and mxcheck describe the project WITHOUT them, and the result
@@ -57,7 +60,8 @@ already hold; --accept-errors records them on purpose.
 
 Baselines live in --baseline-dir (default verify-baseline/ next to the project):
 lint.json is a ` + "`mxcli lint --baseline`" + ` file, mxcheck.json records mx check's
-findings by their element IDs. Without one a stage cannot tell what a change
+findings by their element IDs, and test.json the tests that fail, by file and
+@test name (a renamed test is another test). Without one a stage cannot tell what a change
 added from what the project already had, so verify refuses (exit 2) before any
 stage runs, and with --apply nothing is written. Record the current state with
 --update-baseline on the project before your change (commit the files); the run
@@ -73,8 +77,9 @@ Exit codes:
   0       nothing new
   1       usage error
   2       a stage could not run (no mx, ...), and nothing failed
-  16+bits a stage failed; the bits say which: 1 check, 2 lint, 4 mxcheck, 8 exec
-          (18 = lint failed, 22 = lint and mxcheck failed, 24 = exec refused)
+  16+bits a stage failed; the bits say which: 1 check, 2 lint, 4 mxcheck, 8 exec,
+          32 test (18 = lint failed, 22 = lint and mxcheck failed, 24 = exec
+          refused, 48 = a test newly fails)
 
 --format json prints one document: a list of stages with status, duration and
 every new finding of each, and the exit code. The text output lists only the new
@@ -88,6 +93,8 @@ Examples:
   mxcli verify -p app.mpr --apply script.mdl    # check, exec, lint, mx check in one call
   mxcli verify -p app.mpr --apply script.mdl --through exec   # check and exec only
   mxcli verify -p app.mpr --stages lint --format json
+  mxcli verify -p app.mpr --through test        # lint, mx check and the tests
+  mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		os.Exit(runVerify(cmd, args))
@@ -95,8 +102,8 @@ Examples:
 }
 
 func init() {
-	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck (default: lint and mxcheck, and with --apply check and exec first)")
-	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck")
+	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test (default: lint and mxcheck, and with --apply check and exec first)")
+	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test (without --apply, exec is left out)")
 	verifyCmd.Flags().Bool("apply", false, "Apply the scripts: check them, and only if they pass, exec them, then run lint and mxcheck on the result. Writes the project")
 	verifyCmd.Flags().Bool("fail-fast", false, "Stop at the first stage that fails instead of running every stage")
 	verifyCmd.Flags().String("fail-on", "error", "Lowest severity of a new finding that fails the gate: error or warning")
@@ -104,6 +111,7 @@ func init() {
 	verifyCmd.Flags().String("baseline-dir", "", "Where the baselines live (default verify-baseline/ next to the project)")
 	verifyCmd.Flags().Bool("update-baseline", false, "Record the current lint and mx check findings as the baseline instead of comparing")
 	verifyCmd.Flags().Bool("accept-errors", false, "With --update-baseline, record errors the baseline does not already hold (without it, recording them is refused)")
+	verifyCmd.Flags().StringSlice("tests", nil, "With the test stage, the test files or folders to run (default: tests/ next to the project)")
 	verifyCmd.Flags().String("mxbuild-path", "", "Path to MxBuild/Mendix installation (used to find mx)")
 	verifyCmd.Flags().StringP("format", "f", "text", "Output format: text, json")
 	rootCmd.AddCommand(verifyCmd)
@@ -122,6 +130,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	update, _ := cmd.Flags().GetBool("update-baseline")
 	acceptErrors, _ := cmd.Flags().GetBool("accept-errors")
 	mxbuildPath, _ := cmd.Flags().GetString("mxbuild-path")
+	testsFlag, _ := cmd.Flags().GetStringSlice("tests")
 
 	usage := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
@@ -154,6 +163,10 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if !apply {
 		skip[verify.StageExec] = "scripts are only applied with --apply"
 	}
+	testPaths, noTests := verifyTestPaths(testsFlag, projectPath)
+	if noTests != "" {
+		skip[verify.StageTest] = noTests
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return usage("cannot locate this executable: %v", err)
@@ -161,8 +174,14 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if acceptErrors && !update {
 		return usage("--accept-errors only applies with --update-baseline")
 	}
-	noBaseline := verifyMissingBaselines(stages, baselineDir, update)
-	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts}
+	var stagesToBaseline []string
+	for _, s := range stages {
+		if skip[s] == "" {
+			stagesToBaseline = append(stagesToBaseline, s)
+		}
+	}
+	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
+	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
 		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
@@ -171,6 +190,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		verify.StageExec:    vr.exec,
 		verify.StageLint:    vr.lint,
 		verify.StageMxCheck: vr.mxcheck,
+		verify.StageTest:    vr.test,
 	})
 	if format == "json" {
 		if err := verify.WriteJSON(os.Stdout, res); err != nil {
@@ -192,8 +212,48 @@ func defaultVerifyBaselineDir(projectPath string) string {
 	return filepath.Join(filepath.Dir(projectPath), "verify-baseline")
 }
 
+// verifyTestPaths resolves the test stage's files or folders: --tests when given,
+// else tests/ next to the project. Each is made absolute, so the files the test
+// report names can be made relative to the project and nothing else. note says
+// why there is nothing to run, or is "".
+func verifyTestPaths(given []string, projectPath string) (paths []string, note string) {
+	if len(given) == 0 {
+		given = []string{filepath.Join(filepath.Dir(projectPath), "tests")}
+	}
+	var missing []string
+	for _, p := range resolveTestPaths(given, projectPath) {
+		abs, err := filepath.Abs(p)
+		if err != nil || !verifyPathExists(abs) {
+			missing = append(missing, p)
+			continue
+		}
+		paths = append(paths, abs)
+	}
+	if len(missing) > 0 {
+		return nil, "no tests: " + strings.Join(missing, ", ") + " not found"
+	}
+	return paths, ""
+}
+
+// verifyPathExists says whether a file or folder exists.
+func verifyPathExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// verifyWithout is stages without the one named.
+func verifyWithout(stages []string, drop string) []string {
+	var out []string
+	for _, s := range stages {
+		if s != drop {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // verifyMissingBaselines maps each selected stage that compares against a
-// baseline (lint, mxcheck) to its file when that file does not exist. Recording
+// baseline (lint, mxcheck, test) to its file when that file does not exist. Recording
 // needs none.
 func verifyMissingBaselines(stages []string, baselineDir string, update bool) map[string]string {
 	if update {
@@ -207,6 +267,8 @@ func verifyMissingBaselines(stages []string, baselineDir string, update bool) ma
 			name = "lint.json"
 		case verify.StageMxCheck:
 			name = "mxcheck.json"
+		case verify.StageTest:
+			name = "test.json"
 		default:
 			continue
 		}
@@ -232,7 +294,13 @@ func verifyStageSelection(stages []string, stagesSet bool, through string, apply
 	var err error
 	switch {
 	case through != "":
-		sel, err = verify.Through(strings.ToLower(strings.TrimSpace(through)))
+		last := strings.ToLower(strings.TrimSpace(through))
+		sel, err = verify.Through(last)
+		if err == nil && !apply && last != verify.StageExec {
+			// Read-only: every stage up to the one named, except the one that
+			// writes. --through exec without --apply stays an error below.
+			sel = verifyWithout(sel, verify.StageExec)
+		}
 	case stagesSet:
 		sel, err = verify.ParseStages(stages)
 	case apply:
@@ -255,6 +323,7 @@ type verifyRunner struct {
 	self, project, baselineDir, mxbuildPath string
 	update, acceptErrors                    bool
 	scripts                                 []string
+	tests                                   []string // absolute test files or folders (test stage)
 }
 
 // sub runs this executable with args and returns its stdout. Its stderr is
@@ -399,23 +468,48 @@ func (v *verifyRunner) mxcheck() (verify.Outcome, error) {
 	}
 	current := mxFindings(report)
 	version := verifyMxVersionOf(report.MxPath)
-	path := filepath.Join(v.baselineDir, "mxcheck.json")
+	return v.againstBaseline("mx check", filepath.Join(v.baselineDir, "mxcheck.json"), "mx check", version, current, true)
+}
+
+// againstBaseline records current as the stage's baseline (--update-baseline) or
+// compares it with the one at path. label names the stage in messages, checker
+// and version the tool that produced the findings: a baseline is only compared
+// with a run of the same one. staging is mx check's: earlier errors hide later ones.
+func (v *verifyRunner) againstBaseline(label, path, checker, version string, current []verify.Finding, staging bool) (verify.Outcome, error) {
+	return v.againstBaselineIn(label, path, checker, version, current, staging, nil)
+}
+
+// againstBaselineIn is againstBaseline for a run that covered only part of what
+// the baseline holds: inRun says which baseline findings the run could have
+// reported (nil: all). The others are neither compared, so a test that did not run
+// is never resolved, nor dropped when the baseline is re-recorded.
+func (v *verifyRunner) againstBaselineIn(label, path, checker, version string, current []verify.Finding, staging bool, inRun func(verify.Finding) bool) (verify.Outcome, error) {
+	split := func(fs []verify.Finding) (in, out []verify.Finding) {
+		for _, f := range fs {
+			if inRun == nil || inRun(f) {
+				in = append(in, f)
+			} else {
+				out = append(out, f)
+			}
+		}
+		return in, out
+	}
 	if v.update {
 		// Recording must not turn a failing gate into a passing one without a say:
 		// errors the existing baseline does not hold are accepted only on request.
-		var held []verify.Finding
-		if old, err := verify.LoadMxBaseline(path); err == nil && old != nil && old.CheckCompatible("mx check", version) == nil {
-			held = old.Findings
+		var held, keep []verify.Finding
+		if old, err := verify.LoadMxBaseline(path); err == nil && old != nil && old.CheckCompatible(checker, version) == nil {
+			held, keep = split(old.Findings)
 			if held == nil {
 				held = []verify.Finding{}
 			}
 		}
-		toAccept := verify.ErrorsToAccept(held, current, true)
+		toAccept := verify.ErrorsToAccept(held, current, staging)
 		if len(toAccept) > 0 && !v.acceptErrors {
-			return verify.Outcome{}, fmt.Errorf("the mx check baseline was not recorded: it would accept %d error(s) it does not hold: %s. Fix them, or record them on purpose with --accept-errors",
-				len(toAccept), verifyListFindings(toAccept, 5))
+			return verify.Outcome{}, fmt.Errorf("the %s baseline was not recorded: it would accept %d error(s) it does not hold: %s. Fix them, or record them on purpose with --accept-errors",
+				label, len(toAccept), verifyListFindings(toAccept, 5))
 		}
-		if err := verify.WriteMxBaseline(path, "mx check", version, current); err != nil {
+		if err := verify.WriteMxBaseline(path, checker, version, append(append([]verify.Finding{}, current...), keep...)); err != nil {
 			return verify.Outcome{}, err
 		}
 		note := "baseline recorded at " + path
@@ -429,12 +523,68 @@ func (v *verifyRunner) mxcheck() (verify.Outcome, error) {
 		return verify.Outcome{}, err
 	}
 	if base == nil {
-		return verify.Outcome{New: current, Note: "no mx check baseline (" + path + "): every finding is reported as new; record one with --update-baseline"}, nil
+		return verify.Outcome{New: current, Note: "no " + label + " baseline (" + path + "): every finding is reported as new; record one with --update-baseline"}, nil
 	}
-	if err := base.CheckCompatible("mx check", version); err != nil {
+	if err := base.CheckCompatible(checker, version); err != nil {
 		return verify.Outcome{}, err
 	}
-	return verify.Classify(base.Findings, current, true), nil
+	in, notRun := split(base.Findings)
+	out := verify.Classify(in, current, staging)
+	if len(notRun) > 0 {
+		out.Note = fmt.Sprintf("%d baseline finding(s) outside this run are not checked", len(notRun))
+	}
+	return out, nil
+}
+
+// test runs the microflow tests on mxcli's local runtime and compares the tests
+// that fail with the baseline's: a test that newly fails or throws fails the gate,
+// one that already failed does not. It boots the app (about 30s cold), which is
+// why the stage is never a default.
+func (v *verifyRunner) test() (verify.Outcome, error) {
+	junit, err := os.CreateTemp("", "mxcli-verify-junit-*.xml")
+	if err != nil {
+		return verify.Outcome{}, err
+	}
+	junitPath := junit.Name()
+	junit.Close()
+	defer os.Remove(junitPath)
+	args := append([]string{"test"}, v.tests...)
+	args = append(args, "-p", v.project, "--local", "--junit", junitPath)
+	// The run's progress and results table go to our stderr: stdout carries
+	// verify's own report.
+	_, stderr, runErr := v.sub(args...)
+	data, _ := os.ReadFile(junitPath)
+	if len(bytes.TrimSpace(data)) == 0 {
+		// No report: the suite did not run (a build failure that is not a test's,
+		// no runtime, a test file that does not parse).
+		return verify.Outcome{}, fmt.Errorf("mxcli test produced no results%s", verifyTail(stderr, runErr))
+	}
+	projectDir, err := filepath.Abs(filepath.Dir(v.project))
+	if err != nil {
+		return verify.Outcome{}, err
+	}
+	run, err := verify.JUnitFindings(data, projectDir)
+	if err != nil {
+		return verify.Outcome{}, fmt.Errorf("mxcli test results could not be read: %v%s", err, verifyTail(stderr, runErr))
+	}
+	inRun := func(f verify.Finding) bool { return run.Files[f.Document] }
+	out, err := v.againstBaselineIn("test", filepath.Join(v.baselineDir, "test.json"), "mxcli test", "", run.Findings, false, inRun)
+	if err != nil {
+		return out, err
+	}
+	out.Note = joinVerifyNote(fmt.Sprintf("%d test(s) ran", run.Ran), out.Note)
+	return out, nil
+}
+
+// joinVerifyNote joins two notes with "; ", either of which may be empty.
+func joinVerifyNote(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return a + "; " + b
 }
 
 // mxFindings turns the errors of an mx check report into gate findings. Warnings

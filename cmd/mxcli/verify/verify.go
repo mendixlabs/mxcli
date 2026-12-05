@@ -21,10 +21,13 @@ const (
 	StageExec    = "exec" // applies the scripts; runs only with Options.Apply
 	StageLint    = "lint"
 	StageMxCheck = "mxcheck"
+	// StageTest runs the microflow tests (`mxcli test --local`). It boots a
+	// runtime, so it is never a default stage: --through test or --stages asks.
+	StageTest = "test"
 )
 
 // AllStages is the pipeline order the stages run in.
-var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck}
+var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest}
 
 // Through returns the stages up to and including last, in pipeline order: the
 // caller's answer to "how far should this run?".
@@ -55,7 +58,9 @@ const (
 	ExitFailedBase  = 16
 )
 
-var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8}
+// stageBit is each stage's bit in a failure exit code. 16 is ExitFailedBase
+// itself, so the test stage takes 32: a failed test exits 48, never 16.
+var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8, StageTest: 32}
 
 // Finding is one problem a stage reports. Key is the identity a baseline matches
 // on; it must not contain the message or any name that renaming changes.
@@ -264,7 +269,7 @@ func Run(opts Options, stages map[string]Stage) Result {
 func refuseWithoutBaseline(opts Options, selected map[string]bool) []StageResult {
 	var missing []string
 	for _, name := range AllStages {
-		if selected[name] && opts.NoBaseline[name] != "" {
+		if selected[name] && opts.Skip[name] == "" && opts.NoBaseline[name] != "" {
 			missing = append(missing, name)
 		}
 	}

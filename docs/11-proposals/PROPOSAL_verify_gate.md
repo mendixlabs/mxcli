@@ -110,7 +110,8 @@ The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `re
   first run is neither silently green nor a failure on the whole backlog (Q12).
 - **Exit code** (a contract, printed in `--help`): `0` nothing new; `1` usage
   error; `2` a stage could not run (no `mx`, ...) and nothing failed; **`16` plus
-  one bit per failed stage** (1 `check`, 2 `lint`, 4 `mxcheck`; later 8 `exec`, 16 `test`) when a stage
+  one bit per failed stage** (1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test`; 16 would
+  be the base itself, so a failed test would read as a failure of no stage) when a stage
   failed, so `18` is lint, `22` is lint and mxcheck, and a failure can never be
   read as "could not run" or as a usage error. When one stage failed and another
   could not run, the failure code wins (it is the actionable one) and the
@@ -437,7 +438,16 @@ type Stage interface {
    leaves the project byte-identical and skips the rest (exit 17); a good-plus-bad
    set writes nothing; `--through exec` takes under a second.
 5. **`test` stage and the `report` summary line**, both reached only by
-   `--through test` / `--through report` or `--stages`.
+   `--through test` / `--through report` or `--stages`. The `test` stage is
+   implemented: `mxcli test --local --junit` on `tests/` (or `--tests`), the
+   failing tests keyed by file and `@test` name and compared with
+   `verify-baseline/test.json` under the same rules as `mxcheck` (accepting a new
+   failure needs `--accept-errors`). Its exit bit is 32, not the 16 planned
+   above: 16 is the failure base. `--through` without `--apply` now leaves `exec`
+   out, so `--through test` is a read-only run. Checked on real MxBuild 11.16.1
+   with JDK 25: three passing tests in 35 s warm for all four read-only stages; one
+   changed expectation failed the gate naming the test, and recording it was
+   refused without `--accept-errors`. The `report` line is still to do.
 6. **`--base <git ref>`** via scratch export.
 7. **`build` and `smoke` stages.** `smoke` is also the only stage that can reach
    the runtime-only findings listed under Evidence.
