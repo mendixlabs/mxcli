@@ -233,6 +233,37 @@ func bumpMtime(t *testing.T, path string) {
 	}
 }
 
+// A pass that outlives its reader's Close — a script that CONNECTs again
+// replaces the backend, and the run's unit-read scope is released on the one
+// it started with — flushes a store that is closed. That must not reopen the
+// file and leave it held: on Windows the project folder could then not be
+// removed or moved.
+func TestUnitStore_ReleaseAfterCloseDoesNotReopenTheFile(t *testing.T) {
+	p, ids := storeProject(t, 5)
+	warm(t, p, ids)
+
+	r := p.reader()
+	release := r.CacheUnitReads()
+	if err := r.buildUnitCache(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	release()
+
+	store := r.unitStore()
+	store.mu.Lock()
+	reopened := store.db != nil
+	store.mu.Unlock()
+	if reopened {
+		t.Error("releasing a unit-read scope after Close reopened the unit store, and nothing closes it")
+	}
+	if err := os.Remove(storePath(p)); err != nil {
+		t.Errorf("the unit store file is still held after Close: %v", err)
+	}
+}
+
 // The store is a SQLite file the reader holds open until Close. Where a file
 // that is open cannot be removed (Windows) that is what made every test that
 // read a project through a reader it never closed fail in TempDir's cleanup:
