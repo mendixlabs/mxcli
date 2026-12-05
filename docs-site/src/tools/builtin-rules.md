@@ -47,6 +47,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV022** | Commit skips before-commit -- A commit without events (a Commit activity with events off, or a create/change with Commit *Yes without events*) of an entity that has a before-commit event handler, its own or inherited; the handler does not run ([details](#conv022-details)) |
 | **CONV023** | Partial commit on error -- A step that stores data (a commit, a create/change with commit, a delete, a call to a microflow that commits) with error handling that keeps earlier changes (custom without rollback, or continue), placed after a commit on the same path; if it fails the objects are stored partly ([details](#conv023-details)) |
 | **CONV024** | Commit before validation -- A call to a validation microflow (`VAL_`) or a Validation feedback activity reached from a commit on the same path: the object is stored before it is validated ([details](#conv024-details)) |
+| **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -166,6 +167,28 @@ rules:
     options:
       validation_prefixes: [VAL_, Check_]
 ```
+
+### CONV025 details {#conv025-details}
+
+Commits spread across sub-microflows make it hard to see what a use case stores
+together, and easy to change one part without the other. The commit-scope
+pattern keeps that decision in one process microflow: the sub-microflows change
+objects and return them, and the process microflow commits the set once.
+
+The rule walks each entry point's call tree (ten levels deep) and reports every
+entity committed in more than one microflow of it. Logging, staging and bulk
+paths legitimately commit as they go, so the rule is **off by default** and
+info. Turn it on in `lint-config.yaml`, excluding what should commit as it goes:
+
+```yaml
+rules:
+  CONV025:
+    options:
+      exclude_modules: [Logging]
+      exclude_entities: [Staging.ImportRow]
+```
+
+or for one run, `mxcli lint -p app.mpr --rules CONV025`.
 
 ## Running Built-in Rules
 

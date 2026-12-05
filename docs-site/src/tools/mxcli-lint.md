@@ -164,6 +164,10 @@ where the rule expects a list of prefixes — is reported at **warning** level a
 The rule still runs, on its built-in default, and the warning is kept out of the
 score like any other rule failure.
 
+A rule that is **off by default** (`--list-rules` marks it, e.g. CONV025) runs
+only when `lint-config.yaml` names it — `enabled: true`, or only `options` — or
+when `--rules` names it.
+
 A rule file that does not load at all (for example, one calling a builtin this
 mxcli lacks) is skipped with a warning on stderr.
 
