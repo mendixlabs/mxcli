@@ -53,6 +53,10 @@ ellipsis, text running out of its box (worse when a neighbour paints over it),
 a page wider than the window, controls that overlap (a fixed bar only when no
 scrolling frees what it covers), buttons that touch, and targets under 24×24
 px with no room around them (WCAG 2.5.8). --layout=false skips it.
+--stretch-text then makes every text 40% longer in the browser (each word
+repeats its own letters, so it gains no place to break) and reruns the checks
+at each width: what breaks only then is listed apart, as what would break
+with longer data or a translation.
 
 Each page is also scored for visual consistency, 0-100, in light mode at the
 window's width: palette, type scale, typefaces, spacing, alignment, line
@@ -93,6 +97,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
+  stretch:<page>:<check>:<widget> what breaks only with longer text
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
                                  lang, link, h1, heading-skip, boundary,
                                  reflow, spacing, focus, focus-faint or
@@ -118,6 +123,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("snapshot", "", "Save this run as a baseline in this folder: ui.json and a screenshot of each page")
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
+		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -152,6 +158,10 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 				return nil, fmt.Errorf("--widths: %d px is not a viewport width", w)
 			}
 		}
+	}
+	stretch, _ := cmd.Flags().GetBool("stretch-text")
+	if stretch && len(widths) == 0 {
+		return nil, fmt.Errorf("--stretch-text reruns the layout checks: it needs --layout")
 	}
 	score, _ := cmd.Flags().GetBool("score")
 	wcag, _ := cmd.Flags().GetBool("wcag")
@@ -218,8 +228,9 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
-			WaitMs: int(wait.Milliseconds()),
-			Stdout: os.Stderr, Stderr: os.Stderr,
+			StretchText: stretch,
+			WaitMs:      int(wait.Milliseconds()),
+			Stdout:      os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
 			return nil, err
@@ -278,6 +289,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	if len(s.Layout) > 0 {
 		p.Layout = uiLayout(s.Layout)
 	}
+	p.Stretched = uiStretched(s)
 	p.Score = uiScore(s.Score)
 	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
@@ -375,6 +387,18 @@ func uiModeResult(c *docker.ContrastResult) projectreport.UIModeResult {
 		})
 	}
 	return r
+}
+
+// uiStretched is what the layout walk found only with the text 40% longer,
+// as layout findings; nil when it was not run.
+func uiStretched(s docker.PageSignals) *projectreport.UILayout {
+	switch {
+	case s.StretchError != "":
+		return &projectreport.UILayout{Error: s.StretchError}
+	case len(s.LayoutStretched) > 0:
+		return uiLayout(s.LayoutStretched)
+	}
+	return nil
 }
 
 // uiLayout turns the layout walk at each width into findings, one per check

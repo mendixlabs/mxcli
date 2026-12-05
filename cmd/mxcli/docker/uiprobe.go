@@ -55,6 +55,12 @@ var evidenceJS string
 //go:embed uiprobe/pageshot.js
 var pageShotJS string
 
+// stretchJS is the lengthened-text pass: the layout walk again with the
+// page's text 40% longer, keeping only what breaks then. It runs in node.
+//
+//go:embed uiprobe/stretch.js
+var stretchJS string
+
 // EvidenceShot is one crop: the finding's key without its page
 // ("contrast:<widget>", "layout:<check>:<widget>", "wcag:<check>:<widget>",
 // "contrast-dark:<widget>", "darkmode:<widget>"), the mode and width it was
@@ -198,7 +204,9 @@ type LayoutResult struct {
 	Small    []LayoutTarget `json:"small"`
 	Touching []LayoutPair   `json:"touching"`
 	Counts   map[string]int `json:"counts"`
-	Error    string         `json:"error,omitempty"`
+	// Stretched is how many text runs the lengthened-text pass made longer.
+	Stretched int    `json:"stretched,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // LayoutHScroll is a page wider than the window, with the element reaching

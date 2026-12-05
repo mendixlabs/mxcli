@@ -343,6 +343,17 @@ painted over it a window at a time, with the page scrolled to it. A finding is o
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
 
+**Longer text.** Test data is short and English captions are shorter than their
+German or Dutch translations. `--stretch-text` makes every text on the page 40%
+longer in the browser, word by word, each word repeating its own letters so it
+gains no place to break (as a German compound has none), and reruns the checks
+at each width. What breaks only then is listed under *would break with longer
+text*, apart from what is broken now and as warnings, with the text as it is;
+icon-font glyphs and input values are left alone, and the text is put back
+before anything else is measured. Accept one with
+`stretch:<page>:<check>:<widget>`. On an 8-page app with no layout finding it
+found 32, among them a banner cut by 186 px at 768 px, for about 3 seconds.
+
 Each page also gets a **visual consistency** score, 0–100, in light mode at the
 window's width: the mean of eight parts, each shown with what it measured, its
 target and what pulls it down.

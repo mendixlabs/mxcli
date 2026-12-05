@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-170 | Reading it |
-| 171-202 | What it does not see |
-| 203-207 | Related |
+| 48-174 | Reading it |
+| 175-206 | What it does not see |
+| 207-211 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -100,7 +100,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   Warnings: *spills out of its box* (readable, looks broken) and *buttons touch*
   (under 4 px apart, outside a `btn-group`, pager or toolbar — Atlas stacks
   full-width buttons with no gap at narrow widths).
-  Most layout defects need longer data than the test database has; seed long names.
+  Most layout defects need longer data than the test database has; seed long names,
+  or run with `--stretch-text`: every text 40% longer, no new break points, and what
+  breaks only then listed apart as *would break with longer text* (warnings, key
+  `stretch:<page>:<check>:<widget>`). Read those as the next translation's bugs.
 - **Visual consistency** — a score per page, 0–100, and the mean in the tile. It is
   information for comparing the pages of one app and following a page between
   releases; never compare two apps by it, and it never blocks a release. Read the
@@ -164,7 +167,8 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   say — with `contrast:<page>:<widget>` (light), `contrast-dark:<page>:<widget>`
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-  `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
+  `spill`, `touching`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
+  checks, with longer text), `wcag:<page>:<check>:<widget>` (`name`,
   `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.
 

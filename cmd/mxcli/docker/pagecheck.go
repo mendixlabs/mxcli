@@ -115,6 +115,11 @@ type PageSignals struct {
 	// FirstScreen is the page's first screen, PNG base64, at 1280×720 in
 	// light mode, unmasked, when ProbeOptions.FirstScreen asked for it.
 	FirstScreen string `json:"firstScreen,omitempty"`
+	// LayoutStretched is, at each width, what the layout walk finds only
+	// once the page's text is 40% longer, when ProbeOptions.StretchText asked
+	// for it; StretchError says why it is missing.
+	LayoutStretched []LayoutResult `json:"layoutStretched,omitempty"`
+	StretchError    string         `json:"stretchError,omitempty"`
 }
 
 // PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
@@ -287,6 +292,14 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         }
       }
+      if (req.stretchText) {
+        // The layout walk again with the page's text 40% longer, at each
+        // layout width or the window's: only what breaks that did not before.
+        // The text is put back before anything else runs.
+        const vp = p.viewportSize() || { width: 1280, height: 720 };
+        out.layoutStretched = await stretchLayout(p, req.layout && req.layout.length ? req.layout : [vp.width])
+          .catch(e => { out.stretchError = String(e && e.message || e).split('\n')[0]; return undefined; });
+      }
       if (req.wcag && out.wcag && !out.wcag.error) {
         // WCAG's layout criteria on the loaded page, after the layout walk.
         // Reflow (1.4.10): the page must not scroll sideways at 320 px.
@@ -370,6 +383,7 @@ func probeScript() string {
 		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
 		"const evidence = " + strings.TrimSpace(evidenceJS) + ";\n" +
 		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
+		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
 		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
 
@@ -564,6 +578,10 @@ type ProbeOptions struct {
 	PageShotMask []string
 	// FirstScreen takes a screenshot of each page's first screen, last.
 	FirstScreen bool
+	// StretchText runs the layout walk again at each Layout width (or the
+	// window's) with the page's text 40% longer, and keeps what breaks only
+	// then (PageSignals.LayoutStretched).
+	StretchText bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -596,6 +614,7 @@ type probeRequest struct {
 	PageShot       bool         `json:"pageShot,omitempty"`
 	PageShotMask   []string     `json:"pageShotMask,omitempty"`
 	FirstScreen    bool         `json:"firstScreen,omitempty"`
+	StretchText    bool         `json:"stretchText,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -636,6 +655,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
 		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask, FirstScreen: opts.FirstScreen,
+		StretchText: opts.StretchText,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")
