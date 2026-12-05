@@ -4,6 +4,7 @@ package projectreport
 
 import (
 	"bytes"
+	"sort"
 	"strings"
 	"testing"
 
@@ -161,8 +162,9 @@ func TestReadinessSaysFailedNotNotGiven(t *testing.T) {
 
 // The UI report is a risk source, never blocking (docs/11-proposals/
 // PROPOSAL_report_ui.md): open contrast failures per page and mode, open layout
-// defects that hide or block content, and pages that could not be measured.
-// Warn-only layout checks, the palette and the score never reach readiness.
+// defects that hide or block content, open WCAG failures beyond contrast, and
+// pages that could not be measured. Warn-only layout and WCAG checks, the
+// palette and the score never reach readiness.
 func TestReadinessUI(t *testing.T) {
 	in := everythingGiven()
 	if d := ComputeReadiness(in); readinessSource(d, "ui").Assessed || readinessSource(d, "ui").Decides {
@@ -181,8 +183,17 @@ func TestReadinessUI(t *testing.T) {
 			{Check: UILayoutSpill, Widget: "price"}, {Check: UILayoutTouching, Widget: "a + b"},
 		}},
 		Score: &UIScoreMeasures{},
+		Wcag: &UIWcag{Lang: "", FocusWalked: true, Findings: []UIWcagFinding{
+			{Check: UIWcagName, Criterion: "1.1.1", Widget: "logo", Count: 1},
+			{Check: UIWcagFocus, Criterion: "2.4.7", Widget: "search", Count: 1},
+			{Check: UIWcagFocus, Criterion: "2.4.7", Widget: "brand", Count: 1},
+			{Check: UIWcagLang, Criterion: "3.1.1", Widget: "html", Count: 1},
+			{Check: UIWcagH1, Criterion: "1.3.1", Widget: "page", Count: 1},
+			{Check: UIWcagFocusFaint, Criterion: "1.4.11", Widget: "toggle", Count: 1},
+		}},
 	}
-	menu := UIPage{Name: "Shop.Menu", Status: UIPageChecked, UIModeResult: UIModeResult{Failed: 1, Failures: []UIContrast{fail("tag")}}}
+	menu := UIPage{Name: "Shop.Menu", Status: UIPageChecked, UIModeResult: UIModeResult{Failed: 1, Failures: []UIContrast{fail("tag")}},
+		Wcag: &UIWcag{Error: "Target closed"}}
 	in.UI = &UIData{Modes: []string{"light", "dark"}, Pages: []UIPage{home, menu,
 		{Name: "Shop.Edit", Status: UIPageNotChecked, Reason: "needs a parameter"},
 		{Name: "Shop.Cart", Status: UIPageFailed, Reason: "the page did not mount"},
@@ -191,6 +202,8 @@ func TestReadinessUI(t *testing.T) {
 		"contrast:Shop.Menu:tag":       {Status: "accepted", Note: "brand tag"},
 		"layout:Shop.Home:small:close": {Status: "fixed"},
 		"contrast-dark:Shop.Home:hint": {Status: "open"},
+		"wcag:Shop.Home:lang:html":     {Status: "accepted", Note: "set per tenant"},
+		"wcag:Shop.Home:focus:brand":   {Status: "fixed"},
 	}}
 	d := ComputeReadiness(in)
 	if s := readinessSource(d, "ui"); !s.Assessed || s.Decides || d.Verdict != VerdictReadyRisks || len(d.Blocking) != 0 {
@@ -209,6 +222,10 @@ func TestReadinessUI(t *testing.T) {
 		// cut is open; small was fixed; spill and touching are warnings only.
 		"layout:Shop.Home": "1 layout defect (cut off)",
 		"page:Shop.Cart":   "could not be measured: the page did not mount",
+		// name and focus on search are open; lang accepted, brand fixed; the
+		// heading and the faint ring are warnings only.
+		"wcag:Shop.Home": "2 WCAG failures beyond contrast (no accessible name, focus not visible)",
+		"wcag:Shop.Menu": "the WCAG checks could not run: Target closed",
 	}
 	for k, w := range want {
 		if !strings.Contains(got[k], w) {
@@ -224,7 +241,8 @@ func TestReadinessUI(t *testing.T) {
 			accepted = append(accepted, a.Key+" "+a.Note)
 		}
 	}
-	if len(accepted) != 1 || !strings.Contains(accepted[0], "contrast:Shop.Menu:tag accepted: brand tag") {
+	sort.Strings(accepted)
+	if len(accepted) != 2 || !strings.Contains(accepted[0], "contrast:Shop.Menu:tag accepted: brand tag") || !strings.Contains(accepted[1], "wcag:Shop.Home:lang:html accepted: set per tenant") {
 		t.Errorf("ui accepted = %v", accepted)
 	}
 

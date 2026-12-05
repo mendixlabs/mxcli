@@ -10,11 +10,11 @@ description: "Produce and read the readiness report (mxcli report readiness): on
 
 | lines | section |
 |---|---|
-| 27-48 | Run it |
-| 49-58 | The verdict |
-| 59-68 | Accepting and signing off |
-| 69-74 | Never skip |
-| 75-78 | Related |
+| 27-50 | Run it |
+| 51-60 | The verdict |
+| 61-70 | Accepting and signing off |
+| 71-76 | Never skip |
+| 77-80 | Related |
 
 <!-- /skill-index -->
 # Readiness Report
@@ -39,7 +39,9 @@ mxcli report readiness -p app.mpr -o readiness.html
 ```
 
 The UI report is a risk source only: per page, contrast failures in each mode,
-layout defects that hide or block content, and a page it could not measure. Without
+layout defects that hide or block content, WCAG failures beyond contrast (names,
+language, colour-only links, focus not visible or covered — not the heading and
+faint-ring warnings), and a page it could not measure. Without
 it the verdict can still be "ready" — it decides no blocking question.
 
 `--milestone` names the milestone being released: its requirements not built in full
