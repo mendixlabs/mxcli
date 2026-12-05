@@ -374,6 +374,7 @@ func (e *Executor) SetFlowLayoutStyle(preset string) error {
 // default.
 func (e *Executor) FlowLayoutStyle() (style, source string, err error) {
 	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
 	l, err := ctx.ProjectFlowLayout()
 	if err != nil {
 		return "", "", err
@@ -918,6 +919,18 @@ func (e *Executor) Close() error {
 	if e.sqlMgr != nil {
 		e.sqlMgr.CloseAll()
 		e.sqlMgr = nil
+	}
+	// The catalog holds .mxcli/catalog.db open; Close left it so, and on
+	// Windows the project folder could not be removed (ako/mxcli#2861). The
+	// generation moves on too, so a background refresh that finishes after
+	// Close closes its result instead of installing it.
+	e.catalogMu.Lock()
+	cat := e.catalog
+	e.catalog = nil
+	e.catalogGen++
+	e.catalogMu.Unlock()
+	if cat != nil {
+		cat.Close()
 	}
 	return closeErr
 }

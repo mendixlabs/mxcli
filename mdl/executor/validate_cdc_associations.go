@@ -39,7 +39,9 @@ func (e *Executor) CheckCdcAssociations(prog *ast.Program) []linter.Violation {
 	if e == nil {
 		return nil
 	}
-	return CheckCdcAssociations(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckCdcAssociations(ctx, prog)
 }
 
 // CheckCdcAssociations checks every tracked association of every change data

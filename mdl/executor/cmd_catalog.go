@@ -362,6 +362,13 @@ func ensureCatalog(ctx *ExecContext, full bool) error {
 // "full" or "source". A source requirement builds source; a full one builds at
 // the cached level when that is source (below).
 func ensureCatalogMode(ctx *ExecContext, requiredMode string) error {
+	// A catalog the context already holds is used as it is when it can answer:
+	// loading the cache again opened a second handle and dropped the first
+	// (ako/mxcli#2861). catalogCurrent also checks it is not behind the
+	// project, so a held catalog is never reused stale.
+	if catalogCurrent(ctx, requiredMode) {
+		return nil
+	}
 	full := requiredMode == "full" || requiredMode == "source"
 
 	// Try to load from cache first
@@ -496,7 +503,7 @@ func loadCachedCatalog(ctx *ExecContext, cachePath string) error {
 		return err
 	}
 
-	ctx.Catalog = cat
+	ctx.setCatalog(cat)
 	if !ctx.Quiet {
 		age := time.Since(info.BuildTime)
 		fmt.Fprintf(ctx.progress(), "Loading cached catalog (built %s ago, %s mode)...\n",
@@ -672,7 +679,7 @@ func buildCatalog(ctx *ExecContext, full, isSource, communities bool, resolution
 	cat.SetCacheInfo(catalog.AbsMprPath(ctx.MprPath), getMprModTime(ctx), version, buildMode, elapsed)
 
 	cat.SetBuilt(true)
-	ctx.Catalog = cat
+	ctx.setCatalog(cat)
 
 	if !ctx.Quiet {
 		fmt.Fprintf(ctx.progress(), "✓ Catalog ready (%.1fs)\n", elapsed.Seconds())
@@ -1397,6 +1404,9 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 		}
 		return !catalogHasSourceIndex(ctx), nil
 	}
+	if catalogCurrent(ctx, "source") {
+		return false, nil // as in ensureCatalogMode (ako/mxcli#2861)
+	}
 	if cachePath := getCachePath(ctx); cachePath != "" {
 		if valid, _ := isCacheValid(ctx, cachePath, "source"); valid {
 			return false, loadCachedCatalog(ctx, cachePath)
@@ -1611,13 +1621,17 @@ func (e *Executor) Search(query, format string) error {
 // found (at most 50 per index), so a caller can act on "found something" without
 // parsing the output it just printed.
 func (e *Executor) SearchWith(query, format string, opts SearchOptions) (int, error) {
-	return searchWith(e.newExecContext(context.Background()), query, format, opts)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return searchWith(ctx, query, format, opts)
 }
 
 // SearchReport is SearchWith with the outcome in full: the hits, and whether
 // MDL source went unsearched because NoBuild found no source index.
 func (e *Executor) SearchReport(query, format string, opts SearchOptions) (SearchOutcome, error) {
-	return searchReport(e.newExecContext(context.Background()), query, format, opts)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return searchReport(ctx, query, format, opts)
 }
 
 // builtinWidgetMetas adapts the built-in WidgetRegistry's definitions into

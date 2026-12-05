@@ -46,6 +46,9 @@ func (e *Executor) executeInner(ctx context.Context, stmt ast.Statement) error {
 			e.catalogMu.RUnlock()
 		}
 		e.syncBack(ectx)
+	} else {
+		// Nothing installs what this statement loaded: close it.
+		ectx.releaseCatalog()
 	}
 	return err
 }
@@ -111,6 +114,7 @@ func (e *Executor) newExecContext(ctx context.Context) *ExecContext {
 		Logger:             e.logger,
 		Fragments:          e.fragments,
 		Catalog:            cat,
+		sharedCatalog:      cat,
 		Cache:              e.cache,
 		MprPath:            e.mprPath,
 		FlowLayoutOverride: e.flowLayoutOverride,

@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 // Catalog provides SQL querying over Mendix project metadata.
 type Catalog struct {
+	closed        atomic.Bool
 	db            CatalogDB
 	projectID     string
 	projectName   string
@@ -73,10 +75,11 @@ func NewFromDB(db CatalogDB) (*Catalog, error) {
 		projectID: "default",
 		snapshots: make(map[string]*Snapshot),
 	}
+	openCatalogs.Add(1)
 
 	// Create tables
 	if err := c.createTables(); err != nil {
-		db.Close()
+		c.Close()
 		return nil, fmt.Errorf("failed to create tables: %w", err)
 	}
 
@@ -260,13 +263,26 @@ func (c *Catalog) ProjectName() string {
 	return c.projectName
 }
 
-// Close releases catalog resources.
+// Close releases catalog resources. Closing a catalog twice is harmless.
 func (c *Catalog) Close() error {
+	if c.closed.Swap(true) {
+		return nil
+	}
+	openCatalogs.Add(-1)
 	if c.db != nil {
 		return c.db.Close()
 	}
 	return nil
 }
+
+// openCatalogs counts the catalogs made and not yet closed.
+var openCatalogs atomic.Int64
+
+// OpenCatalogs reports how many catalogs were made and not yet closed. Tests
+// use it to show a code path closes what it opens: a handle left open is
+// invisible on Linux, where an open file can still be removed
+// (ako/mxcli#2861).
+func OpenCatalogs() int64 { return openCatalogs.Load() }
 
 // GetActiveSnapshot returns the active snapshot.
 func (c *Catalog) GetActiveSnapshot() *Snapshot {
@@ -357,6 +373,7 @@ func NewFromFile(path string) (*Catalog, error) {
 		snapshots: make(map[string]*Snapshot),
 		built:     true, // Assume built if loading from file
 	}
+	openCatalogs.Add(1)
 
 	if err := c.migrateIfSchemaMismatch(); err != nil {
 		c.Close()

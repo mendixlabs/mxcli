@@ -66,6 +66,7 @@ func (e *Executor) CheckPublishedRestOperationDrops(prog *ast.Program) []linter.
 		return nil
 	}
 	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
 	if prog == nil || !ctx.Connected() {
 		return nil
 	}

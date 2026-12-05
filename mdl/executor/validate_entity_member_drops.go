@@ -194,7 +194,9 @@ func (e *Executor) CheckEntityMemberDrops(prog *ast.Program) []linter.Violation 
 	if e == nil {
 		return nil
 	}
-	return CheckEntityMemberDrops(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckEntityMemberDrops(ctx, prog)
 }
 
 // entityDropState is one tracked entity's simulated member set plus the members
