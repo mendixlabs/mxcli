@@ -57,9 +57,12 @@ Scripts are applied only with `--apply`. Without it they are checked and not app
   and the finding says how far it got.
 
 Commit `verify-baseline/`. It lives next to the `.mpr`, not under `.mxcli/` (which `mxcli init`
-git-ignores): a baseline that is not committed is gone with the next fresh clone, and every run
-then reports every finding as new. Without a baseline a stage reports every finding as new and
-says so.
+git-ignores): a baseline that is not committed is gone with the next fresh clone. Without a
+baseline a stage cannot tell what a change added from what the project already had, so `verify`
+refuses (exit 2) before any stage runs, names the missing file and the command that records it,
+and with `--apply` writes nothing. Record it on the project as it is *before* your change: a
+baseline recorded after the change accepts the change's own findings (errors only with
+`--accept-errors`).
 
 The pre-existing count says what the already-known findings are, worst first (`8 pre-existing
 (2 errors, 1 warning, 5 info)`), so a baseline that accepted errors shows them on every run; `--format json`

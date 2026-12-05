@@ -105,8 +105,9 @@ The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `re
 - Findings are classified **new / resolved / pre-existing** against the baseline (`mxcheck` adds **unmasked** and **hidden**, see the staging section),
   keyed by IDs for `mxcheck` (see Finding identity) and by lint's own key for
   `lint` — never by message text or line number, which drift between runs (the
-  problem #1313 describes). A stage without a baseline reports every finding as
-  new and says so (`note`), so a first run is honest, not silently green.
+  problem #1313 describes). A selected stage without a baseline makes the run
+  refuse (exit 2) before any stage runs, with the command that records it, so a
+  first run is neither silently green nor a failure on the whole backlog (Q12).
 - **Exit code** (a contract, printed in `--help`): `0` nothing new; `1` usage
   error; `2` a stage could not run (no `mx`, ...) and nothing failed; **`16` plus
   one bit per failed stage** (1 `check`, 2 `lint`, 4 `mxcheck`; later 8 `exec`, 16 `test`) when a stage
@@ -491,9 +492,11 @@ type Stage interface {
     **Settled:** it replaces them (see Phasing).
 12. ~~Existing projects.~~ **Settled:** the gate list follows whether the project has
     baselines (step 3), so a sync moves no project onto `verify` before it has
-    recorded them. Still open: should the first `verify` on a project with no
-    baseline refuse with a pointer instead of reporting everything as new, and
-    should `mxcli init --sync-skills` say that a project has no baseline yet?
+    recorded them. The first `verify` on a project with no baseline now
+    refuses with a pointer instead of reporting everything as new: nothing runs,
+    so `--apply` writes nothing before the baseline is recorded on the unchanged
+    project. Still open: should `mxcli init --sync-skills` say that a project has
+    no baseline yet?
 13. **`exec` that fails partway.** `exec` refuses atomically when its pre-flight
     fails, but is not transactional once statements run (`check`'s own help says
     so). Should `verify --apply` snapshot the project and restore it when `exec`

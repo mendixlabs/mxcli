@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -372,5 +373,31 @@ func TestLintOutcomeCarriesFixedAsResolved(t *testing.T) {
 	_, bl, _ = parseReport("lint", []byte(`{"violations": [], "baseline": {"new": 0, "unchanged": 451, "fixed": 0}}`))
 	if out := lintOutcome(nil, bl, 0, ""); out.Resolved != 0 {
 		t.Errorf("resolved = %d with nothing fixed", out.Resolved)
+	}
+}
+
+// The stages that compare against a baseline are lint and mxcheck; a missing
+// file is reported for a selected one only, and never while recording.
+func TestVerifyMissingBaselines(t *testing.T) {
+	dir := t.TempDir()
+	stages := []string{verify.StageCheck, verify.StageLint, verify.StageMxCheck}
+	got := verifyMissingBaselines(stages, dir, false)
+	if len(got) != 2 || got[verify.StageLint] != filepath.Join(dir, "lint.json") || got[verify.StageMxCheck] != filepath.Join(dir, "mxcheck.json") {
+		t.Errorf("missing = %v", got)
+	}
+	if got := verifyMissingBaselines(stages, dir, true); len(got) != 0 {
+		t.Errorf("recording reported missing baselines: %v", got)
+	}
+	if got := verifyMissingBaselines([]string{verify.StageMxCheck}, dir, false); len(got) != 1 {
+		t.Errorf("an unselected stage was reported: %v", got)
+	}
+	// The control: with the files there, nothing is missing.
+	for _, n := range []string{"lint.json", "mxcheck.json"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := verifyMissingBaselines(stages, dir, false); len(got) != 0 {
+		t.Errorf("missing with both files present: %v", got)
 	}
 }

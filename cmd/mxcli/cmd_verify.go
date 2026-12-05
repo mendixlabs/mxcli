@@ -57,9 +57,11 @@ already hold; --accept-errors records them on purpose.
 
 Baselines live in --baseline-dir (default verify-baseline/ next to the project):
 lint.json is a ` + "`mxcli lint --baseline`" + ` file, mxcheck.json records mx check's
-findings by their element IDs. Without one, every finding is reported as new and
-the stage says so. Record the current state with --update-baseline (commit the
-files); the run then reports what it recorded and exits 0.
+findings by their element IDs. Without one a stage cannot tell what a change
+added from what the project already had, so verify refuses (exit 2) before any
+stage runs, and with --apply nothing is written. Record the current state with
+--update-baseline on the project before your change (commit the files); the run
+then reports what it recorded and exits 0.
 
 mx check reports errors in stages: an earlier-stage error hides later ones. A
 finding that appears only because the baseline's earlier error was fixed is
@@ -159,10 +161,11 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if acceptErrors && !update {
 		return usage("--accept-errors only applies with --update-baseline")
 	}
+	noBaseline := verifyMissingBaselines(stages, baselineDir, update)
 	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
-		Apply: apply, ScriptsGiven: len(scripts) > 0,
+		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
 	}, map[string]verify.Stage{
 		verify.StageCheck:   vr.check,
 		verify.StageExec:    vr.exec,
@@ -184,9 +187,34 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 // otherwise. It is deliberately NOT under .mxcli/: `mxcli init` git-ignores that
 // directory (it holds machine-local state such as constants), and a baseline that
 // is not committed is gone with the next fresh clone or reaped session, after
-// which every run reports every finding as new.
+// which every run refuses until it is recorded again.
 func defaultVerifyBaselineDir(projectPath string) string {
 	return filepath.Join(filepath.Dir(projectPath), "verify-baseline")
+}
+
+// verifyMissingBaselines maps each selected stage that compares against a
+// baseline (lint, mxcheck) to its file when that file does not exist. Recording
+// needs none.
+func verifyMissingBaselines(stages []string, baselineDir string, update bool) map[string]string {
+	if update {
+		return nil
+	}
+	out := map[string]string{}
+	for _, s := range stages {
+		var name string
+		switch s {
+		case verify.StageLint:
+			name = "lint.json"
+		case verify.StageMxCheck:
+			name = "mxcheck.json"
+		default:
+			continue
+		}
+		if p := filepath.Join(baselineDir, name); !verifyFileExists(p) {
+			out[s] = p
+		}
+	}
+	return out
 }
 
 // verifyStageSelection turns --stages, --through and --apply into the stage list.
