@@ -155,8 +155,18 @@ type ExecContext struct {
 
 	// SyncCatalog propagates an asynchronously built catalog back to the
 	// Executor. Used by REFRESH CATALOG BACKGROUND so the goroutine can
-	// deliver the result after syncBack has already run.
-	SyncCatalog func(*catalog.Catalog)
+	// deliver the result after syncBack has already run. It reports whether
+	// the catalog was installed; when another catalog was installed after the
+	// statement that started the build, the result is closed instead.
+	SyncCatalog func(*catalog.Catalog) bool
+
+	// catalogGen is the executor's catalog generation this context's
+	// statement left behind: set when the context is made, and moved on by
+	// syncBack when the statement itself swapped the catalog. SyncCatalog
+	// compares against it, so a statement's own swap does not make its
+	// background build look stale (ako/mxcli#2770). Guarded by the
+	// executor's catalogMu.
+	catalogGen *uint64
 
 	// DescribingMicroflowHasReturnValue is set while rendering a microflow body.
 	// It lets activity formatting distinguish a terminal void EndEvent from an
