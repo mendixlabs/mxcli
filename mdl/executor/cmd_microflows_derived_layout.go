@@ -49,6 +49,10 @@ type flowLayoutKeep struct {
 	anchor   map[model.ID]bool // @anchor on an object
 	curve    map[model.ID]bool // @curve on an object
 	start    bool              // @start
+	// mergeEntry holds the flows from a branch's last statement into its
+	// split's closing merge whose side the description states, as that
+	// branch's `merge:` (ako/mxcli#2851). Keyed by the stored flow.
+	mergeEntry map[model.ID]bool
 }
 
 func newFlowLayoutKeep() *flowLayoutKeep {
@@ -56,6 +60,8 @@ func newFlowLayoutKeep() *flowLayoutKeep {
 		position: map[model.ID]bool{},
 		anchor:   map[model.ID]bool{},
 		curve:    map[model.ID]bool{},
+
+		mergeEntry: map[model.ID]bool{},
 	}
 }
 
@@ -439,6 +445,12 @@ func pinMisroutedFlows(p *flowPairing, keep *flowLayoutKeep) bool {
 			sf.DestinationConnectionIndex != bf.DestinationConnectionIndex {
 			pin(keep.anchor, sf.OriginID)
 			pin(keep.anchor, sf.DestinationID)
+		}
+		// Only the split can say which side a branch enters its merge by.
+		if sf.DestinationConnectionIndex != bf.DestinationConnectionIndex {
+			if _, ok := p.stored.object[sf.DestinationID].(*microflows.ExclusiveMerge); ok {
+				pin(keep.mergeEntry, sid)
+			}
 		}
 		if orZeroVector(sf.OriginControlVector) != orZeroVector(bf.OriginControlVector) ||
 			orZeroVector(sf.DestinationControlVector) != orZeroVector(bf.DestinationControlVector) {

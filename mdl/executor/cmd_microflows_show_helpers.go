@@ -413,7 +413,7 @@ func emitAnchorAnnotation(
 	lines *[]string,
 	indentStr string,
 ) {
-	emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, nil, lines, indentStr)
+	emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, nil, nil, lines, indentStr)
 }
 
 func emitAnchorAnnotationWithActivityMap(
@@ -421,18 +421,21 @@ func emitAnchorAnnotationWithActivityMap(
 	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
 	flowsByDest map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
+	layout *flowLayoutKeep,
 	lines *[]string,
 	indentStr string,
 ) {
 	id := obj.GetID()
 
 	if _, isSplit := obj.(*microflows.ExclusiveSplit); isSplit {
+		entries := branchMergeEntries(id, flowsByOrigin, activityMap, layout)
 		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, false,
-			mergeExitAnchor(id, flowsByOrigin, activityMap), enumCaseAnchorFragments(id, flowsByOrigin, activityMap)...)
+			mergeExitAnchor(id, flowsByOrigin, activityMap), entries,
+			enumCaseAnchorFragments(id, flowsByOrigin, activityMap, entries)...)
 		return
 	}
 	if _, isSplit := obj.(*microflows.InheritanceSplit); isSplit {
-		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, true, "")
+		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, true, "", nil)
 		return
 	}
 	if loop, isLoop := obj.(*microflows.LoopedActivity); isLoop {
@@ -826,6 +829,7 @@ func emitSplitAnchorAnnotation(
 	indentStr string,
 	preserveDefaultIncoming bool,
 	mergeExitFrom string,
+	mergeEntries map[model.ID]string,
 	caseParts ...string,
 ) {
 	// Incoming flow anchor (where the previous activity's flow lands on the split).
@@ -836,14 +840,16 @@ func emitSplitAnchorAnnotation(
 
 	trueFlow, falseFlow := findBranchFlows(flowsByOrigin[id])
 
-	var trueFrom, trueTo, falseFrom, falseTo string
+	var trueFrom, trueTo, falseFrom, falseTo, trueMerge, falseMerge string
 	if trueFlow != nil {
 		trueFrom = anchorSideKeyword(trueFlow.OriginConnectionIndex)
 		trueTo = anchorSideKeyword(trueFlow.DestinationConnectionIndex)
+		trueMerge = mergeEntries[trueFlow.ID]
 	}
 	if falseFlow != nil {
 		falseFrom = anchorSideKeyword(falseFlow.OriginConnectionIndex)
 		falseTo = anchorSideKeyword(falseFlow.DestinationConnectionIndex)
+		falseMerge = mergeEntries[falseFlow.ID]
 	}
 
 	if inTo == "" && trueFrom == "" && trueTo == "" && falseFrom == "" && falseTo == "" && mergeExitFrom == "" && len(caseParts) == 0 {
@@ -864,10 +870,20 @@ func emitSplitAnchorAnnotation(
 	if inTo != "" && (preserveDefaultIncoming || inTo != splitDefaultIn) {
 		parts = append(parts, "to: "+inTo)
 	}
-	if p := branchAnchorFragmentWithDefaultSides("true", trueFrom, trueTo, trueDefaultFroms, trueDefaultTos); p != "" {
+	// A boolean outcome the case fragments already name carries its own
+	// `merge:` there; a second `true:` entry would contradict it.
+	for _, cp := range caseParts {
+		switch {
+		case strings.HasPrefix(cp, "true:"):
+			trueMerge = ""
+		case strings.HasPrefix(cp, "false:"):
+			falseMerge = ""
+		}
+	}
+	if p := withMergeSide(branchAnchorFragmentWithDefaultSides("true", trueFrom, trueTo, trueDefaultFroms, trueDefaultTos), "true", trueMerge); p != "" {
 		parts = append(parts, p)
 	}
-	if p := branchAnchorFragmentWithDefaultSides("false", falseFrom, falseTo, falseDefaultFroms, falseDefaultTos); p != "" {
+	if p := withMergeSide(branchAnchorFragmentWithDefaultSides("false", falseFrom, falseTo, falseDefaultFroms, falseDefaultTos), "false", falseMerge); p != "" {
 		parts = append(parts, p)
 	}
 	parts = append(parts, caseParts...)
@@ -940,6 +956,7 @@ func enumCaseAnchorFragments(
 	splitID model.ID,
 	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
+	mergeEntries map[model.ID]string,
 ) []string {
 	split := activityMap[splitID]
 	if split == nil {
@@ -981,7 +998,7 @@ func enumCaseAnchorFragments(
 			slot.origin = origins[i]
 		}
 		_, intoMerge := activityMap[b.dest].(*microflows.ExclusiveMerge)
-		for _, f := range b.flows {
+		for k, f := range b.flows {
 			def := &microflows.SequenceFlow{}
 			slot.apply(def, split.GetPosition(), targetOf(b.dest))
 			var inner []string
@@ -991,6 +1008,11 @@ func enumCaseAnchorFragments(
 			if intoMerge && f.DestinationConnectionIndex != def.DestinationConnectionIndex {
 				inner = append(inner, "to: "+anchorSideKeyword(f.DestinationConnectionIndex))
 			}
+			// The outcome's body shares one tail into the merge, so its side
+			// is written once, on the first of the outcome's values.
+			if k == 0 && mergeEntries[f.ID] != "" {
+				inner = append(inner, "merge: "+mergeEntries[f.ID])
+			}
 			if len(inner) > 0 {
 				value, _ := enumCaseValue(f)
 				out = append(out, formatEnumSplitCaseValue(value)+": ("+strings.Join(inner, ", ")+")")
@@ -998,6 +1020,98 @@ func enumCaseAnchorFragments(
 		}
 	}
 	return out
+}
+
+// withMergeSide adds `merge: side` to a branch's `label: (…)` fragment, making
+// one when the branch's own sides are all default (ako/mxcli#2851).
+func withMergeSide(fragment, label, side string) string {
+	if side == "" {
+		return fragment
+	}
+	if fragment == "" {
+		return fmt.Sprintf("%s: (merge: %s)", label, side)
+	}
+	return strings.TrimSuffix(fragment, ")") + ", merge: " + side + ")"
+}
+
+// branchMergeEntries returns, keyed by the ID of the flow that leaves the split
+// for a branch, the side that branch's last flow enters the closing merge by —
+// for every branch whose side a description must state (ako/mxcli#2851). The
+// edge has no statement of its own: the merge is not written, and the branch's
+// last statement owns only the side its flow leaves by.
+//
+// A canonical description states the side when the rebuild would draw it
+// elsewhere (flowLayoutKeep.mergeEntry); one with no keep set, when it is not
+// the side the builder derives from where the two ends stand. A branch that
+// goes straight into the merge has no such edge: its `to:` is that side.
+func branchMergeEntries(
+	splitID model.ID,
+	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
+	activityMap map[model.ID]microflows.MicroflowObject,
+	layout *flowLayoutKeep,
+) map[model.ID]string {
+	if activityMap == nil {
+		return nil
+	}
+	merge := commonMergeAfter(splitID, flowsByOrigin, activityMap)
+	if merge == nil {
+		merge = mergeAfterContinuingBranches(splitID, flowsByOrigin, activityMap)
+	}
+	if merge == nil {
+		return nil
+	}
+	mergeID := merge.GetID()
+	var out map[model.ID]string
+	for _, first := range findNormalFlows(flowsByOrigin[splitID]) {
+		if first.DestinationID == mergeID {
+			continue
+		}
+		entry := branchEntryInto(first.DestinationID, splitID, mergeID, flowsByOrigin)
+		if entry == nil {
+			continue
+		}
+		state := false
+		if layout == nil {
+			if from := activityMap[entry.OriginID]; from != nil {
+				state = entry.DestinationConnectionIndex != mergeSideFor(from.GetPosition(), merge.GetPosition())
+			}
+		} else {
+			state = layout.mergeEntry[entry.ID]
+		}
+		if state {
+			if out == nil {
+				out = map[model.ID]string{}
+			}
+			out[first.ID] = anchorSideKeyword(entry.DestinationConnectionIndex)
+		}
+	}
+	return out
+}
+
+// branchEntryInto returns the flow by which the branch starting at start
+// reaches mergeID, or nil when it does not (it returns, or joins elsewhere).
+// The walk stays inside the branch: it does not pass the split or the merge.
+func branchEntryInto(start, splitID, mergeID model.ID, flowsByOrigin map[model.ID][]*microflows.SequenceFlow) *microflows.SequenceFlow {
+	const maxNodes = 500
+	seen := map[model.ID]bool{splitID: true, mergeID: true, start: true}
+	queue := []model.ID{start}
+	for len(queue) > 0 && len(seen) < maxNodes {
+		id := queue[0]
+		queue = queue[1:]
+		for _, f := range flowsByOrigin[id] {
+			if f.IsErrorHandler {
+				continue
+			}
+			if f.DestinationID == mergeID {
+				return f
+			}
+			if !seen[f.DestinationID] {
+				seen[f.DestinationID] = true
+				queue = append(queue, f.DestinationID)
+			}
+		}
+	}
+	return nil
 }
 
 // branchAnchorFragment builds a `key: (from: X, to: Y)` fragment for a branch
@@ -1244,7 +1358,7 @@ func emitObjectAnnotations(
 		// An if's anchor also carries the flow out of its closing merge, which
 		// has no statement of its own — so a pinned merge keeps the if's anchor.
 		if layout.keepsAnchor(currentID) || layout.keepsAnchor(closingMergeID(obj, flowsByOrigin, activityMap)) {
-			emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, activityMap, lines, indentStr)
+			emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, activityMap, layout, lines, indentStr)
 		}
 		if layout.keepsCurve(currentID) {
 			emitCurveAnnotation(obj, flowsByOrigin, activityMap, lines, indentStr)

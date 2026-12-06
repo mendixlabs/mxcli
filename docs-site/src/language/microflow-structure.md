@@ -213,6 +213,12 @@ end;
 
 This is how `DESCRIBE` writes a decision whose merge drops onto the next row.
 
+A branch's last flow enters the closing merge too, and that end has no statement
+either: `true: (merge: left)` (or `B: (merge: bottom)` on a `case` outcome) is
+the side it enters by. `DESCRIBE` writes it only when the builder would choose
+another side — a copy made from the description keeps the edge where it was
+drawn (ako/mxcli#2851).
+
 An annotation never reaches the far end of its own outgoing flow: that end is
 the next statement's `to:`. A straight vertical edge from A down to B is
 `@anchor(from: bottom)` on A **and** `@anchor(to: top)` on B.

@@ -266,6 +266,7 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 					flow = newHorizontalFlow(lastThenID, mergeID)
 				}
 				applyUserAnchors(flow, originAnchor, destAnchor)
+				applyMergeSide(flow, trueBranchAnchor)
 				fb.flows = append(fb.flows, flow)
 				fb.settleBranchFlow(lastThenID, mergeID, nil, nil, false)
 			} else {
@@ -404,6 +405,7 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 					}
 				}
 				applyUserAnchors(flow, originAnchor, destAnchor)
+				applyMergeSide(flow, falseBranchAnchor)
 				fb.flows = append(fb.flows, flow)
 				fb.settleBranchFlow(lastElseID, mergeID, nil, nil, false)
 			} else {
@@ -569,6 +571,7 @@ func (fb *flowBuilder) addIfStatement(s *ast.IfStmt) model.ID {
 					}
 				}
 				applyUserAnchors(flow, originAnchor, destAnchor)
+				applyMergeSide(flow, trueBranchAnchor)
 				fb.flows = append(fb.flows, flow)
 				fb.settleBranchFlow(lastThenID, mergeID, nil, nil, false)
 			} else {
