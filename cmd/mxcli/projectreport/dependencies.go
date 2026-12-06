@@ -34,6 +34,11 @@ type DependencyData struct {
 	// MarketplaceNote says why (no token, --offline, an error).
 	MarketplaceChecked bool   `json:"marketplaceChecked"`
 	MarketplaceNote    string `json:"marketplaceNote,omitempty"`
+	// MarketplaceLookupFailed counts the modules whose version lookup failed:
+	// they are not checked, and the report is not assessed in full
+	// (ako/mxcli#2481). No token or --offline is MarketplaceChecked false
+	// with this 0 — a choice, not a failure.
+	MarketplaceLookupFailed int `json:"marketplaceLookupFailed,omitempty"`
 	// VulnChecked is false when the advisory database was not asked.
 	VulnChecked bool   `json:"vulnChecked"`
 	VulnNote    string `json:"vulnNote,omitempty"`

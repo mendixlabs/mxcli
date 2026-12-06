@@ -11,9 +11,9 @@ description: "Produce and read the dependencies report (mxcli report dependencie
 | lines | section |
 |---|---|
 | 25-33 | Run it |
-| 34-61 | Reading it |
-| 62-66 | What it does not cover |
-| 67-70 | Related |
+| 34-64 | Reading it |
+| 65-69 | What it does not cover |
+| 70-73 | Related |
 
 <!-- /skill-index -->
 # Dependencies Report
@@ -50,6 +50,9 @@ mxcli report dependencies -p app.mpr --offline     # no network at all
 - **Marketplace modules** are matched by the version UUID they record, so "newer
   available" is certain. "Not identified" with "withdrawn" means the Marketplace no
   longer publishes the installed version: plan the move to the version it names.
+  A module **"not checked"** with "the Marketplace version lookup failed" is no
+  verdict — rerun the report (a rate limit or a network error; readiness counts the
+  report as not assessed in full until it is answered).
   **Before updating**, run `mxcli marketplace diff <content-id> -p app.mpr` — an update
   replaces the module and drops local changes.
 - **Widgets** are matched by name only (a widget package records no Marketplace ID).

@@ -362,6 +362,8 @@ func checkMarketplace(ctx context.Context, src marketplaceSource, mendixVersion 
 	if err != nil {
 		return err
 	}
+	var lookupFailed int
+	var firstLookupErr error
 	for i := range mods {
 		m := &mods[i]
 		if m.VersionID == "" {
@@ -388,9 +390,13 @@ func checkMarketplace(ctx context.Context, src marketplaceSource, mendixVersion 
 		identified := false
 		var sameName *mp.Content // a candidate whose name is the module's
 		var sameNameVersions []mp.Version
+		var lookupErr error // a candidate that could not be asked may be the one
 		for j, c := range candidates {
 			vs, err := src.Versions(ctx, c.ContentID)
 			if err != nil {
+				if lookupErr == nil {
+					lookupErr = fmt.Errorf("content %d: %w", c.ContentID, err)
+				}
 				continue
 			}
 			if foldName(c.LatestVersion.Name) == foldName(m.Name) {
@@ -421,6 +427,14 @@ func checkMarketplace(ctx context.Context, src marketplaceSource, mendixVersion 
 		}
 		switch {
 		case identified:
+		case lookupErr != nil:
+			// Not a verdict: the content that publishes this version may be
+			// the one that could not be asked (ako/mxcli#2481).
+			m.Status, m.Note = projectreport.DepNotChecked, "the Marketplace version lookup failed ("+lookupErr.Error()+")"
+			lookupFailed++
+			if firstLookupErr == nil {
+				firstLookupErr = lookupErr
+			}
 		case sameName != nil:
 			// The name is the module's, but the version it records is not
 			// published there (any more): withdrawn, or another publisher's.
@@ -447,8 +461,25 @@ func checkMarketplace(ctx context.Context, src marketplaceSource, mendixVersion 
 			w.Status = projectreport.DepNewer
 		}
 	}
+	if lookupFailed > 0 {
+		return &marketplaceLookupError{Failed: lookupFailed, First: firstLookupErr}
+	}
 	return nil
 }
+
+// marketplaceLookupError is a Marketplace check that ran, but could not ask
+// about every module: those are marked not checked, and the report is not
+// assessed in full (ako/mxcli#2481).
+type marketplaceLookupError struct {
+	Failed int
+	First  error
+}
+
+func (e *marketplaceLookupError) Error() string {
+	return fmt.Sprintf("the version lookup failed for %d module(s), marked not checked; first: %v", e.Failed, e.First)
+}
+
+func (e *marketplaceLookupError) Unwrap() error { return e.First }
 
 // widgetContent finds a widget's catalog item by name: an exact (folded) name
 // first, so "Badge" is not confused with "Badge Button", else a unique prefix
