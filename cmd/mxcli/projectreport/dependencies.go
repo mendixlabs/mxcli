@@ -34,10 +34,18 @@ type DependencyData struct {
 	// MarketplaceNote says why (no token, --offline, an error).
 	MarketplaceChecked bool   `json:"marketplaceChecked"`
 	MarketplaceNote    string `json:"marketplaceNote,omitempty"`
+	// MarketplaceLookupFailed counts the modules whose version lookup failed:
+	// they are not checked, and the report is not assessed in full
+	// (ako/mxcli#2481). No token or --offline is MarketplaceChecked false
+	// with this 0 — a choice, not a failure.
+	MarketplaceLookupFailed int `json:"marketplaceLookupFailed,omitempty"`
 	// VulnChecked is false when the advisory database was not asked.
 	VulnChecked bool   `json:"vulnChecked"`
 	VulnNote    string `json:"vulnNote,omitempty"`
 	VulnSource  string `json:"vulnSource,omitempty"`
+	// LicencesRead is false in a report collected before licences were read
+	// (ako/mxcli#2887): its libraries' licences are not known, not unknown.
+	LicencesRead bool `json:"licencesRead,omitempty"`
 }
 
 // Dependency statuses.
@@ -86,6 +94,22 @@ type DepLibrary struct {
 	Checked     bool      `json:"checked"`
 	Note        string    `json:"note,omitempty"`
 	Vulns       []DepVuln `json:"vulns,omitempty"`
+	// Licences are the SPDX ids the jar declares or bundles, a choice when
+	// several; LicenceDeclared what it declares when that is not recognised;
+	// LicenceFrom where they were read ("pom.xml", "manifest", "licence file
+	// <name>").
+	Licences        []string `json:"licences,omitempty"`
+	LicenceDeclared string   `json:"licenceDeclared,omitempty"`
+	LicenceFrom     string   `json:"licenceFrom,omitempty"`
+}
+
+// LicenceKey names a library in a licence annotation: group and artifact,
+// without the version, so the review survives an upgrade.
+func (l DepLibrary) LicenceKey() string {
+	if l.Group != "" {
+		return "licence:" + l.Group + ":" + l.Name
+	}
+	return "licence:" + l.Name
 }
 
 // DepVuln is one advisory against a library version.
@@ -122,6 +146,7 @@ var DependenciesMethod = []string{
 	"Marketplace modules are the modules that record a Marketplace version (FromAppStore). A module is identified by the version UUID it records (AppStoreGuid), not by its name or version number, which collide across content; the newest compatible version is the newest whose minimum Mendix version is at most the project's. This needs a Marketplace token (mxcli auth login).",
 	"Pluggable widgets are the packages in widgets/, with the name and version their package.xml declares; the newest published version comes from the Marketplace catalog by name.",
 	"Java libraries are the jars in userlib/ and vendorlib/. Maven coordinates come from the jar's own META-INF/maven/…/pom.properties; a jar without them is named after its file and cannot be looked up. Known vulnerabilities come from the OSV database (osv.dev), queried by Maven coordinates.",
+	"A library's licence is read from the jar itself: the licences its own pom.xml declares, else its OSGi Bundle-License header, else the licence text it bundles (META-INF/LICENSE…, LICENSE…, COPYING…) by its title. Several licences are a choice, as Maven reads them, so the most permissive counts. Permissive: Apache, MIT, BSD, ISC; weak copyleft: LGPL, MPL, EPL, CDDL, GPL with the Classpath exception; strong copyleft: GPL, AGPL. Strong copyleft and unknown licences are to review.",
 }
 
 var DependenciesLimits = []string{
@@ -129,6 +154,7 @@ var DependenciesLimits = []string{
 	"Support end dates are not known to mxcli; check the Mendix support policy for the line the project is on.",
 	"Vulnerabilities in JavaScript dependencies of widgets, in the Mendix runtime itself, and in jars that are not in userlib/ or vendorlib/ are not checked.",
 	"A vulnerability is listed for the library version; whether the app reaches the vulnerable code is not judged.",
+	"Whether a licence is acceptable depends on how the app is distributed and hosted, which is a legal decision; the report lists what to review and does not block on it. A licence a jar declares only through its parent pom, or not at all, is unknown. Licences of widgets, Marketplace modules and the libraries a jar shades inside it are not read.",
 }
 
 // RenderDependencies builds the dependencies page.
@@ -157,12 +183,30 @@ func RenderDependencies(env *Envelope, ann *Annotations) (Doc, error) {
 			behind++
 		}
 	}
+	var strong, unknown []string
+	for _, l := range d.Libraries {
+		if !d.LicencesRead {
+			break
+		}
+		if n, ok := ann.Peek(l.LicenceKey()); ok && n.Status != "" && n.Status != "open" {
+			continue
+		}
+		switch LicenceClass(l.Licences) {
+		case LicenceStrongCopyleft:
+			strong = append(strong, "`"+l.Coordinate()+"` ("+strings.Join(l.Licences, " or ")+")")
+		case LicenceUnknown:
+			unknown = append(unknown, "`"+l.Coordinate()+"`")
+		}
+	}
+	review := len(strong) + len(unknown)
 	doc.Stats = []Stat{
 		{Label: "Mendix", Value: d.MendixVersion, Note: lineNote(d), Status: statusIf(false, d.Line == "monthly")},
 		{Label: "Marketplace modules", Value: fmt.Sprint(len(d.Modules)), Note: checkedNote(d.MarketplaceChecked, fmt.Sprintf("%d behind", behind)), Status: statusIf(false, !d.MarketplaceChecked || behind > 0)},
 		{Label: "widget packages", Value: fmt.Sprint(len(d.Widgets))},
 		{Label: "Java libraries", Value: fmt.Sprint(len(d.Libraries)), Note: checkedNote(d.VulnChecked, fmt.Sprintf("%d with known vulnerabilities", vulnLibs))},
 		{Label: "high/critical vulnerabilities", Value: countOrDash(d.VulnChecked, blocking), Status: vulnStatus(d.VulnChecked, blocking)},
+		{Label: "licences to review", Value: countOrDash(d.LicencesRead, review),
+			Note: licenceNote(d.LicencesRead, len(strong), len(unknown)), Status: statusIf(false, review > 0)},
 	}
 
 	var head []Block
@@ -175,6 +219,19 @@ func RenderDependencies(env *Envelope, ann *Annotations) (Doc, error) {
 	if !d.VulnChecked {
 		head = append(head, Callout{Kind: "warn", Text: "Java libraries were not checked for vulnerabilities: " + d.VulnNote})
 	}
+	switch {
+	case !d.LicencesRead && len(d.Libraries) > 0:
+		head = append(head, Callout{Kind: "info", Text: "Licences were not read: this report was collected before mxcli read them. Collect it again to see them."})
+	case review > 0:
+		var parts []string
+		if len(strong) > 0 {
+			parts = append(parts, "strong copyleft: "+strings.Join(strong, ", "))
+		}
+		if len(unknown) > 0 {
+			parts = append(parts, "unknown: "+strings.Join(unknown, ", "))
+		}
+		head = append(head, Callout{Kind: "warn", Text: fmt.Sprintf("%d Java library licence(s) to review before release — %s. Whether one is acceptable depends on how the app is distributed and hosted (the AGPL covers use over a network); record the outcome with `licence:<group>:<artifact>`.", review, strings.Join(parts, "; "))})
+	}
 	if !d.MarketplaceChecked {
 		head = append(head, Callout{Kind: "warn", Text: "Marketplace versions were not checked: " + d.MarketplaceNote})
 	}
@@ -186,7 +243,7 @@ func RenderDependencies(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 
 	// Java libraries.
-	lt := Table{Columns: []string{"Library", "File", "Vulnerabilities", "Upgrade to at least", "Status"}}
+	lt := Table{Columns: []string{"Library", "File", "Licence", "Vulnerabilities", "Upgrade to at least", "Status"}}
 	libs := append([]DepLibrary(nil), d.Libraries...)
 	sort.SliceStable(libs, func(i, j int) bool { return worst(libs[i]) > worst(libs[j]) })
 	for _, l := range libs {
@@ -223,8 +280,13 @@ func RenderDependencies(env *Envelope, ann *Annotations) (Doc, error) {
 				status = joinNote(v.ID+" "+n.Status, n.Note, "")
 			}
 		}
-		lt.Rows = append(lt.Rows, []string{"`" + l.Coordinate() + "`", l.File, vulns, fixed, status})
-		lt.Classes = append(lt.Classes, []string{"", "", cls, "", ""})
+		lic, licCls := licenceCell(d, l)
+		if n, ok := ann.Get(l.LicenceKey()); ok {
+			status = joinNote(n.Status, n.Note, status)
+			licCls = ""
+		}
+		lt.Rows = append(lt.Rows, []string{"`" + l.Coordinate() + "`", l.File, lic, vulns, fixed, status})
+		lt.Classes = append(lt.Classes, []string{"", "", licCls, cls, "", ""})
 	}
 	libBlocks := []Block{lt}
 	if len(d.Libraries) == 0 {
@@ -397,3 +459,29 @@ func compareVersions(a, b string) int {
 }
 
 func versionSep(r rune) bool { return r == '.' || r == '-' }
+
+// licenceCell is a library's licence, its class and where it was read.
+func licenceCell(d DependencyData, l DepLibrary) (string, string) {
+	if !d.LicencesRead {
+		return "not read", ""
+	}
+	c := LicenceClass(l.Licences)
+	switch {
+	case len(l.Licences) > 0:
+		cls := ""
+		if c == LicenceStrongCopyleft {
+			cls = "warn"
+		}
+		return strings.Join(l.Licences, " or ") + " (" + c + ", from " + l.LicenceFrom + ")", cls
+	case l.LicenceDeclared != "":
+		return "unknown: declares " + l.LicenceDeclared, "info"
+	}
+	return "unknown: the jar declares none", "info"
+}
+
+func licenceNote(read bool, strong, unknown int) string {
+	if !read {
+		return "not read"
+	}
+	return fmt.Sprintf("%d strong copyleft, %d unknown", strong, unknown)
+}

@@ -1138,6 +1138,16 @@ func applyUserAnchors(flow *microflows.SequenceFlow, origin *ast.FlowAnchors, de
 	}
 }
 
+// applyMergeSide sets the side a branch's last flow enters the closing merge
+// by, when the split's @anchor states one for that branch — `true: (merge: …)`
+// on an IF, `Value: (merge: …)` on a CASE (ako/mxcli#2851). It is applied after
+// every derived side, so the stated one wins.
+func applyMergeSide(flow *microflows.SequenceFlow, branch *ast.FlowAnchors) {
+	if flow != nil && branch != nil && branch.Merge != nil && *branch.Merge != ast.AnchorSideUnset {
+		flow.DestinationConnectionIndex = int(*branch.Merge)
+	}
+}
+
 // originOnly is an anchor's `from:` alone, for an edge whose destination the
 // statement does not own.
 func originOnly(a *ast.FlowAnchors) *ast.FlowAnchors {

@@ -115,6 +115,18 @@ changes the exit code, not even when the report cannot be produced (the stage th
 baseline yet, so it does not say whether the score fell: compare it with the one recorded at bootstrap,
 or run `mxcli report` for the findings behind it.
 
+## Comparing with a git ref
+
+`--base <ref>` compares with the project as it is at a branch, tag or commit instead of with
+`verify-baseline/`: `mxcli verify -p app.mpr --base main` reports what the working copy made worse
+than `main`, and needs no committed baseline. It checks the commit out into a temporary git worktree,
+records the selected stages' baselines there (the base's own errors included: they are what "before"
+means) and removes the worktree. The recordings are cached per commit in the user cache directory, so
+only the first run against a commit pays for it. A base without `tests/` has no failing tests, so
+every failing test in the working copy is new. Findings below `--fail-on` are not offered for
+recording: against a ref they become part of the base when the change is merged into it. `--base`
+cannot be combined with `--update-baseline` or `--baseline-dir`.
+
 ## When lint cannot vouch for its result
 
 The lint baseline records which rules ran and a fingerprint of the lint configuration. If a later run

@@ -53,6 +53,10 @@ ellipsis, text running out of its box (worse when a neighbour paints over it),
 a page wider than the window, controls that overlap (a fixed bar only when no
 scrolling frees what it covers), buttons that touch, and targets under 24×24
 px with no room around them (WCAG 2.5.8). --layout=false skips it.
+Tables and data grids are read for column balance at each width too: a
+column cut with an ellipsis or wrapping to 3 lines in most rows next to
+columns using under half their width, and what giving it their width buys.
+It is information; --columns=false skips it.
 --stretch-text then makes every text 40% longer in the browser (each word
 repeats its own letters, so it gains no place to break) and reruns the checks
 at each width: what breaks only then is listed apart, as what would break
@@ -61,7 +65,9 @@ with longer data or a translation.
 Each page is also scored for visual consistency, 0-100, in light mode at the
 window's width: palette, type scale, typefaces, spacing, alignment, line
 length, line height and density, each part with what it measured and what to
-change. It is information, never a verdict. Beside it are the advisory
+change. It is information, never a verdict. Parts weigh the same unless
+--score-weights says otherwise (palette=2,density=0: 0 is off); it applies to
+--from too, so a saved run can be re-scored. Beside it are the advisory
 measures of the first screen: colourfulness, visual complexity, balance and
 symmetry, values with no score. --score=false skips both.
 
@@ -98,6 +104,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
   stretch:<page>:<check>:<widget> what breaks only with longer text
+  columns:<page>:<widget>:<column> a table column to rebalance
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
                                  lang, link, h1, heading-skip, boundary,
                                  reflow, spacing, focus, focus-faint or
@@ -123,6 +130,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("snapshot", "", "Save this run as a baseline in this folder: ui.json and a screenshot of each page")
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
+		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
+		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
@@ -132,7 +141,14 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().Duration("wait", time.Duration(docker.DefaultPageWaitMs)*time.Millisecond, "Longest a page may keep loading after it mounts before it is measured")
 	},
 	collect: collectUIReport,
-	render:  projectreport.RenderUI,
+	prepare: func(cmd *cobra.Command, env *projectreport.Envelope) error {
+		if !cmd.Flags().Changed("score-weights") {
+			return nil
+		}
+		specs, _ := cmd.Flags().GetStringSlice("score-weights")
+		return uiSetScoreWeights(env, specs)
+	},
+	render: projectreport.RenderUI,
 })
 
 func init() {
@@ -159,6 +175,8 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			}
 		}
 	}
+	columns, _ := cmd.Flags().GetBool("columns")
+	columns = columns && len(widths) > 0
 	stretch, _ := cmd.Flags().GetBool("stretch-text")
 	if stretch && len(widths) == 0 {
 		return nil, fmt.Errorf("--stretch-text reruns the layout checks: it needs --layout")
@@ -228,9 +246,9 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
-			StretchText: stretch,
-			WaitMs:      int(wait.Milliseconds()),
-			Stdout:      os.Stderr, Stderr: os.Stderr,
+			StretchText: stretch, Columns: columns,
+			WaitMs: int(wait.Milliseconds()),
+			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
 			return nil, err
@@ -290,6 +308,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 		p.Layout = uiLayout(s.Layout)
 	}
 	p.Stretched = uiStretched(s)
+	p.Columns = uiColumns(s.Columns)
 	p.Score = uiScore(s.Score)
 	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
@@ -387,6 +406,60 @@ func uiModeResult(c *docker.ContrastResult) projectreport.UIModeResult {
 		})
 	}
 	return r
+}
+
+// uiSetScoreWeights records the score weights in the report's data, so the
+// JSON says which weights its page was scored with and --from can re-score a
+// saved run. The rest of the data is kept as it is.
+func uiSetScoreWeights(env *projectreport.Envelope, specs []string) error {
+	w, err := projectreport.ParseUIScoreWeights(specs)
+	if err != nil {
+		return err
+	}
+	var data map[string]json.RawMessage
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		return err
+	}
+	if len(w) == 0 {
+		delete(data, "scoreWeights")
+	} else if data["scoreWeights"], err = json.Marshal(w); err != nil {
+		return err
+	}
+	env.Data, err = json.Marshal(data)
+	return err
+}
+
+// uiColumns is the column walk at each width as column balance findings;
+// nil when it was not run.
+func uiColumns(cs []docker.ColumnResult) *projectreport.UIColumns {
+	if len(cs) == 0 {
+		return nil
+	}
+	out := &projectreport.UIColumns{}
+	per := map[int][]projectreport.UIColumnFinding{}
+	var errs []string
+	for _, c := range cs {
+		out.Widths = append(out.Widths, c.Width)
+		if c.Error != "" {
+			errs = append(errs, fmt.Sprintf("%d px: %s", c.Width, c.Error))
+			continue
+		}
+		out.Tables = max(out.Tables, c.Tables)
+		for _, f := range c.Findings {
+			u := projectreport.UIColumnFinding{Widget: f.Widget, Column: f.Column, Why: f.Why, Rows: f.Rows, Width: f.Width,
+				Widest: f.Widest, Freed: f.Freed, Count: f.Cut, After: f.CutAfter}
+			if f.Why == "wraps" {
+				u.Count, u.Lines, u.After = f.Wrapped, f.Lines, f.LinesAfter
+			}
+			for _, i := range f.Idle {
+				u.Idle = append(u.Idle, projectreport.UIColumnIdle{Column: i.Column, Width: i.Width, Needs: i.Widest})
+			}
+			per[c.Width] = append(per[c.Width], u)
+		}
+	}
+	out.Findings = projectreport.UIColumnsMerge(out.Widths, per)
+	out.Error = strings.Join(errs, "; ")
+	return out
 }
 
 // uiStretched is what the layout walk found only with the text 40% longer,

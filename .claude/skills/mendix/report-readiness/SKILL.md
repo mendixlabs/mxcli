@@ -10,11 +10,11 @@ description: "Produce and read the readiness report (mxcli report readiness): on
 
 | lines | section |
 |---|---|
-| 27-50 | Run it |
-| 51-60 | The verdict |
-| 61-70 | Accepting and signing off |
-| 71-76 | Never skip |
-| 77-80 | Related |
+| 27-55 | Run it |
+| 56-65 | The verdict |
+| 66-75 | Accepting and signing off |
+| 76-81 | Never skip |
+| 82-85 | Related |
 
 <!-- /skill-index -->
 # Readiness Report
@@ -43,6 +43,11 @@ layout defects that hide or block content, WCAG failures beyond contrast (names,
 language, colour-only links, focus not visible or covered — not the heading and
 faint-ring warnings), and a page it could not measure. Without
 it the verdict can still be "ready" — it decides no blocking question.
+
+Java library licences are risks, never blocking: one per strong-copyleft library
+(GPL, AGPL), one for all the libraries with no recognised licence. A licence reviewed
+on the dependencies report (`licence:<group>:<artifact>`, status accepted) moves to
+accepted here.
 
 `--milestone` names the milestone being released: its requirements not built in full
 are blocking; other milestones' are risks. `--budget-ms` (default 1000) is the server

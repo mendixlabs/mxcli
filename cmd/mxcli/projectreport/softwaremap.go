@@ -84,6 +84,11 @@ type MapRole struct {
 	// starts reaches: workflow task pages, notification links, dead pages.
 	Unreached []string `json:"unreached"`
 	Allowed   int      `json:"allowed"`
+	// ViaFlow are pages with no page access for the role that a flow it may
+	// run opens. Mendix checks page access when the client opens a page itself
+	// (navigation, a button, a URL; mx's CE0557 asks for roles only then), not
+	// when a microflow or nanoflow shows it (ako/mxcli#2772).
+	ViaFlow []string `json:"viaFlow,omitempty"`
 }
 
 // MapSystem is something outside the app it talks to.
@@ -667,15 +672,21 @@ func collectMapPages(q Querier, d *MapData, appList string, refRows []map[string
 			starts = appendUnique(starts, h)
 		}
 		reach := map[string]bool{}
+		viaFlow := map[string]bool{}
 		var queue []string
-		visit := func(n string) {
+		// visit enters n from `from` ("" for a start). A page needs page
+		// access unless a flow opens it (ako/mxcli#2772).
+		visit := func(n, from string) {
 			if reach[n] || n == "" {
 				return
 			}
 			switch kindOf[n] {
 			case "PAGE":
 				if !allowedPage(n) {
-					return
+					if k := kindOf[from]; k != "MICROFLOW" && k != "NANOFLOW" {
+						return
+					}
+					viaFlow[n] = true
 				}
 			case "MICROFLOW", "NANOFLOW":
 				// A flow called from another flow runs with the caller's
@@ -693,7 +704,7 @@ func collectMapPages(q Querier, d *MapData, appList string, refRows []map[string
 				continue
 			}
 			role.Starts = append(role.Starts, s)
-			visit(s)
+			visit(s, "")
 		}
 		for len(queue) > 0 {
 			n := queue[0]
@@ -703,7 +714,7 @@ func collectMapPages(q Querier, d *MapData, appList string, refRows []map[string
 					(kindOf[m] == "MICROFLOW" || kindOf[m] == "NANOFLOW") && !allowedFlow(m) {
 					continue
 				}
-				visit(m)
+				visit(m, n)
 			}
 		}
 		for _, p := range d.Pages {
@@ -714,6 +725,8 @@ func collectMapPages(q Querier, d *MapData, appList string, refRows []map[string
 				} else {
 					role.Unreached = append(role.Unreached, p.Name)
 				}
+			} else if viaFlow[p.Name] {
+				role.ViaFlow = append(role.ViaFlow, p.Name)
 			}
 		}
 		d.Roles = append(d.Roles, role)

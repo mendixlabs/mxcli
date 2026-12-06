@@ -226,7 +226,7 @@ func TestPrependFreeAnnotationLines_ModelAnnotationsStayFree(t *testing.T) {
 		// for the writer to derive its place from — its own position is always
 		// emitted. This fixture sets none, hence (0, 0); a real canvas note
 		// carries the coordinates Studio Pro gave it (#1077).
-		"@annotation(text: 'free synthetic note', position: (0, 0))",
+		"@annotation(text: 'free synthetic note', position: (0, 0), free: true)",
 		"@position(100, 200)",
 		"@annotation 'attached synthetic note'",
 		"log info 'Synthetic' 'message';",

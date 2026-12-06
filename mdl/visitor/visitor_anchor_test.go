@@ -321,3 +321,51 @@ end case;`)
 		}
 	}
 }
+
+// ako/mxcli#2851: a split's branch entry takes `merge:`, the side the branch's
+// last flow enters the closing merge by. A loop's iterator and tail reach no
+// such merge, so there it is refused rather than dropped.
+func TestAnchorAnnotation_BranchMergeSide(t *testing.T) {
+	ifStmt := firstStatement(t, "@anchor(true: (from: bottom, merge: left), false: (merge: top))\nif true then\n  log info node 'A' 'x';\nend if;").(*ast.IfStmt)
+	a := ifStmt.Annotations
+	if a.TrueBranchAnchor == nil || a.TrueBranchAnchor.Merge == nil || *a.TrueBranchAnchor.Merge != ast.AnchorSideLeft ||
+		a.TrueBranchAnchor.From != ast.AnchorSideBottom {
+		t.Errorf("true branch: got %+v, want from bottom, merge left", a.TrueBranchAnchor)
+	}
+	if a.FalseBranchAnchor == nil || a.FalseBranchAnchor.Merge == nil || *a.FalseBranchAnchor.Merge != ast.AnchorSideTop {
+		t.Errorf("false branch: got %+v, want merge top", a.FalseBranchAnchor)
+	}
+
+	caseStmt := firstStatement(t, "@anchor(B: (merge: bottom))\ncase $E\n  when A then log info node 'A' 'a';\n  when B then log info node 'A' 'b';\nend case;").(*ast.EnumSplitStmt)
+	if ca := caseStmt.Annotations.CaseAnchors; len(ca) != 1 || ca[0].Anchors.Merge == nil || *ca[0].Anchors.Merge != ast.AnchorSideBottom {
+		t.Errorf("case outcome: got %+v, want B merge bottom", ca)
+	}
+
+	loop := firstStatement(t, "@anchor(tail: (merge: left))\nloop $U in $L\nbegin\n  log info node 'A' 'x';\nend loop;").(*ast.LoopStmt)
+	if loop.Annotations.BodyTailAnchor != nil || len(loop.Annotations.InvalidAnchors) != 1 {
+		t.Errorf("loop tail: want `merge:` refused, got tail %+v, invalid %q",
+			loop.Annotations.BodyTailAnchor, loop.Annotations.InvalidAnchors)
+	}
+}
+
+// ako/mxcli#2826: `free:` on a note states free or attached outright; any
+// other value, or `free: true` beside `existing:`, is refused, not ignored.
+func TestNoteAnnotation_FreeKey(t *testing.T) {
+	log := firstStatement(t, "@annotation(text: 'n', free: true)\nlog info node 'A' 'x';").(*ast.LogStmt)
+	if len(log.Annotations.FreeNotes) != 1 || len(log.Annotations.Notes) != 0 {
+		t.Errorf("free: true: got %d free / %d attached, want 1 / 0", len(log.Annotations.FreeNotes), len(log.Annotations.Notes))
+	}
+	log = firstStatement(t, "@annotation(text: 'n', free: false)\n@position(1, 2)\nlog info node 'A' 'x';").(*ast.LogStmt)
+	if len(log.Annotations.Notes) != 1 || len(log.Annotations.FreeNotes) != 0 {
+		t.Errorf("free: false: got %d attached / %d free, want 1 / 0", len(log.Annotations.Notes), len(log.Annotations.FreeNotes))
+	}
+	for _, src := range []string{
+		"@annotation(text: 'n', free: maybe)\nlog info node 'A' 'x';",
+		"@annotation(existing: 'n', free: true)\nlog info node 'A' 'x';",
+	} {
+		log = firstStatement(t, src).(*ast.LogStmt)
+		if len(log.Annotations.InvalidNotes) == 0 {
+			t.Errorf("%q: want the note refused, got none invalid", src)
+		}
+	}
+}

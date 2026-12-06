@@ -120,6 +120,9 @@ type PageSignals struct {
 	// for it; StretchError says why it is missing.
 	LayoutStretched []LayoutResult `json:"layoutStretched,omitempty"`
 	StretchError    string         `json:"stretchError,omitempty"`
+	// Columns is the column balance walk at each Layout width, when
+	// ProbeOptions.Columns asked for it.
+	Columns []ColumnResult `json:"columns,omitempty"`
 }
 
 // PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
@@ -286,6 +289,12 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await p.waitForTimeout(300);
           await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
           out.layout.push(await p.evaluate(layoutWalk, {}).catch(e => ({ width: w, error: String(e && e.message || e).split('\n')[0] })));
+          if (req.columns) {
+            out.columns = out.columns || [];
+            const c = await p.evaluate(columnWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+            c.width = w;
+            out.columns.push(c);
+          }
         }
         if (vp) {
           await p.setViewportSize(vp);
@@ -384,6 +393,7 @@ func probeScript() string {
 		"const evidence = " + strings.TrimSpace(evidenceJS) + ";\n" +
 		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
 		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
+		"const columnWalk = " + strings.TrimSpace(columnWalkJS) + ";\n" +
 		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
 
@@ -582,6 +592,8 @@ type ProbeOptions struct {
 	// window's) with the page's text 40% longer, and keeps what breaks only
 	// then (PageSignals.LayoutStretched).
 	StretchText bool
+	// Columns runs the column balance walk at each Layout width.
+	Columns     bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -615,6 +627,7 @@ type probeRequest struct {
 	PageShotMask   []string     `json:"pageShotMask,omitempty"`
 	FirstScreen    bool         `json:"firstScreen,omitempty"`
 	StretchText    bool         `json:"stretchText,omitempty"`
+	Columns        bool         `json:"columns,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -655,7 +668,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
 		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask, FirstScreen: opts.FirstScreen,
-		StretchText: opts.StretchText,
+		StretchText: opts.StretchText, Columns: opts.Columns,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

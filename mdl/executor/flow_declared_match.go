@@ -69,6 +69,7 @@ var positionFields = map[string]bool{"Position": true, "Start": true, "Size": tr
 var (
 	annotationsStructType = reflect.TypeOf(ast.ActivityAnnotations{})
 	noteStructType        = reflect.TypeOf(ast.MicroflowAnnotation{})
+	flowAnchorsStructType = reflect.TypeOf(ast.FlowAnchors{})
 	paramStructType       = reflect.TypeOf(ast.MicroflowParam{})
 	retrieveStructType    = reflect.TypeOf(ast.RetrieveStmt{})
 	sourceExprStructType  = reflect.TypeOf(ast.SourceExpr{})
@@ -82,8 +83,11 @@ var geometryFields = map[reflect.Type]map[string]bool{
 		"IteratorAnchor": true, "BodyTailAnchor": true, "CaseAnchors": true, "Curve": true, "TrueCurve": true, "FalseCurve": true, "Merge": true, "Start": true,
 		"MergeSize": true, "Size": true, // ako/mxcli#2369
 	},
-	noteStructType:  {"Position": true, "Size": true},
-	paramStructType: {"Position": true},
+	noteStructType: {"Position": true, "Size": true},
+	// A branch's `merge:` side (ako/mxcli#2851): a canonical description
+	// states it only where the rebuild would draw it elsewhere.
+	flowAnchorsStructType: {"Merge": true},
+	paramStructType:       {"Position": true},
 }
 
 // spellingFields names, per AST type, the fields that record how a statement
@@ -108,6 +112,9 @@ var spellingFields = map[reflect.Type]map[string]bool{
 	// `case X` / `else` are the legacy spellings of `when X then` /
 	// `when (empty) then`; both build the identical split.
 	reflect.TypeOf(ast.InheritanceSplitStmt{}): {"LegacyCaseKeyword": true, "LegacyElseKeyword": true},
+	// `free:` decides which list a note is put in (Notes / FreeNotes), and
+	// that is compared; the flag itself is how it was said (ako/mxcli#2826).
+	noteStructType: {"Free": true},
 }
 
 func matchValue(d, s reflect.Value, mode matchMode) bool {
