@@ -486,7 +486,8 @@ One go/no-go page rolled up from the other reports, with its verdict rule stated
 vulnerability, a location fixed to localhost or a test host, a literal credential, an
 open high security finding, a failing test or journey, an unbuilt requirement of the
 milestone being released), **risks** (among them, per page, text below WCAG AA in
-each mode, layout defects that hide or block content, WCAG failures beyond contrast,
+each mode, layout defects that hide or block content, Java libraries whose licence is
+strong copyleft or not recognised, WCAG failures beyond contrast,
 and a page the UI report could not measure — never the palette, the visual
 consistency score or the WCAG warnings), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
