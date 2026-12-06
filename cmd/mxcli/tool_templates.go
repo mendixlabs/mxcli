@@ -406,7 +406,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget apt-transp
 # CLI's browserName:chromium resolution is unreliable, so we pin the bundled
 # Chromium headless-shell through a stable symlink referenced by
 # .playwright/cli.config.json (executablePath). The symlink keeps the config
-# revision-proof as the headless-shell build number changes.
+# revision-proof as the headless-shell build number changes. Its location is not:
+# on x64 the headless shell is Chrome for Testing's
+# chrome-headless-shell-linux64/chrome-headless-shell, on arm64 Playwright's own
+# chrome-linux/headless_shell. Link whichever exists, and fail the build when
+# neither does — a glob that matches nothing would otherwise leave a dangling
+# link and a passing build (ako/mxcli#2825).
 # @playwright/cli is pinned (not @latest): it is a young package whose CLI
 # surface still shifts between releases, and an unexpected bump has silently
 # broken browser provisioning before. Bump deliberately after re-verifying the
@@ -417,7 +422,10 @@ RUN npm install -g @playwright/cli@0.1.15 && \
     CORE="$(npm root -g)/@playwright/cli/node_modules/playwright-core/cli.js" && \
     node "$CORE" install --with-deps chromium chromium-headless-shell && \
     chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH" && \
-    ln -sf "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-linux/headless_shell /usr/local/bin/mx-headless-shell
+    HS="$(ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
+                "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-linux/headless_shell 2>/dev/null | head -n1)" && \
+    { test -x "$HS" || { echo "no Chromium headless shell under $PLAYWRIGHT_BROWSERS_PATH" >&2; exit 1; }; } && \
+    ln -sf "$HS" /usr/local/bin/mx-headless-shell
 ` + podmanSetup
 }
 
@@ -428,7 +436,8 @@ func generatePlaywrightConfig() string {
     "isolated": true,
     "launchOptions": {
       "headless": true,
-      "executablePath": "/usr/local/bin/mx-headless-shell"
+      "executablePath": "/usr/local/bin/mx-headless-shell",
+      "chromiumSandbox": false
     }
   },
   "timeouts": {
