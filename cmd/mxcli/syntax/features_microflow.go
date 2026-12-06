@@ -1063,7 +1063,9 @@ func init() {
 			"@annotation(existing: 'note text')    -- ALTER fragments only: attaches the stored note\n" +
 			"                                      -- with that text (it must be the only one)\n" +
 			"@annotation(text: 'a note', link: start)  -- a line from the note to the start event\n" +
-			"@annotation(text: 'a note', link: n1)     -- a line from the note to the note `id: n1`\n\n" +
+			"@annotation(text: 'a note', link: n1)     -- a line from the note to the note `id: n1`\n" +
+			"@annotation(text: 'a note', position: (x, y), free: true)  -- a note on the canvas,\n" +
+			"                                      -- attached to nothing (`free: false`: attached)\n\n" +
 			"An @anchor never reaches the far end of its own outgoing flow: that end is\n" +
 			"the NEXT statement's `to:`. A straight vertical edge from A down to B is\n" +
 			"@anchor(from: bottom) on A and @anchor(to: top) on B; `to: top` on A alone\n" +

@@ -347,3 +347,25 @@ func TestAnchorAnnotation_BranchMergeSide(t *testing.T) {
 			loop.Annotations.BodyTailAnchor, loop.Annotations.InvalidAnchors)
 	}
 }
+
+// ako/mxcli#2826: `free:` on a note states free or attached outright; any
+// other value, or `free: true` beside `existing:`, is refused, not ignored.
+func TestNoteAnnotation_FreeKey(t *testing.T) {
+	log := firstStatement(t, "@annotation(text: 'n', free: true)\nlog info node 'A' 'x';").(*ast.LogStmt)
+	if len(log.Annotations.FreeNotes) != 1 || len(log.Annotations.Notes) != 0 {
+		t.Errorf("free: true: got %d free / %d attached, want 1 / 0", len(log.Annotations.FreeNotes), len(log.Annotations.Notes))
+	}
+	log = firstStatement(t, "@annotation(text: 'n', free: false)\n@position(1, 2)\nlog info node 'A' 'x';").(*ast.LogStmt)
+	if len(log.Annotations.Notes) != 1 || len(log.Annotations.FreeNotes) != 0 {
+		t.Errorf("free: false: got %d attached / %d free, want 1 / 0", len(log.Annotations.Notes), len(log.Annotations.FreeNotes))
+	}
+	for _, src := range []string{
+		"@annotation(text: 'n', free: maybe)\nlog info node 'A' 'x';",
+		"@annotation(existing: 'n', free: true)\nlog info node 'A' 'x';",
+	} {
+		log = firstStatement(t, src).(*ast.LogStmt)
+		if len(log.Annotations.InvalidNotes) == 0 {
+			t.Errorf("%q: want the note refused, got none invalid", src)
+		}
+	}
+}
