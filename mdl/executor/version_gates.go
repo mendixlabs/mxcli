@@ -733,7 +733,9 @@ func checkVersionGates(ctx *ExecContext, stmt ast.Statement) error {
 // they reach it, after the statements before it. `mxcli check -p` and exec's
 // pre-flight run it, so both refuse the script before anything is written.
 func (e *Executor) CheckVersionGates(prog *ast.Program) []linter.Violation {
-	return versionGateViolations(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return versionGateViolations(ctx, prog)
 }
 
 func versionGateViolations(ctx *ExecContext, prog *ast.Program) []linter.Violation {

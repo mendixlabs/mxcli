@@ -45,6 +45,33 @@ var wcagWalkJS string
 //go:embed uiprobe/focus.js
 var focusWalkJS string
 
+// evidenceJS takes the evidence crops: each finding's widget boxed and
+// screenshotted, in the mode and at the width it was found in. It runs in
+// node, last, given the page and the walks' results.
+//
+//go:embed uiprobe/evidence.js
+var evidenceJS string
+
+//go:embed uiprobe/pageshot.js
+var pageShotJS string
+
+// stretchJS is the lengthened-text pass: the layout walk again with the
+// page's text 40% longer, keeping only what breaks then. It runs in node.
+//
+//go:embed uiprobe/stretch.js
+var stretchJS string
+
+// EvidenceShot is one crop: the finding's key without its page
+// ("contrast:<widget>", "layout:<check>:<widget>", "wcag:<check>:<widget>",
+// "contrast-dark:<widget>", "darkmode:<widget>"), the mode and width it was
+// taken at, and the PNG, base64.
+type EvidenceShot struct {
+	Key   string `json:"key"`
+	Mode  string `json:"mode"`
+	Width int    `json:"width"`
+	PNG   string `json:"png"`
+}
+
 // ContrastResult is what the contrast walk found on one page.
 type ContrastResult struct {
 	// Checked counts the visible text runs examined; Passed + FailedCount +
@@ -177,7 +204,9 @@ type LayoutResult struct {
 	Small    []LayoutTarget `json:"small"`
 	Touching []LayoutPair   `json:"touching"`
 	Counts   map[string]int `json:"counts"`
-	Error    string         `json:"error,omitempty"`
+	// Stretched is how many text runs the lengthened-text pass made longer.
+	Stretched int    `json:"stretched,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // LayoutHScroll is a page wider than the window, with the element reaching

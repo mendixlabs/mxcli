@@ -117,10 +117,12 @@ func TestGateListFollowsTheVerifyBaseline(t *testing.T) {
 	if strings.Contains(without, "mxcli verify") {
 		t.Errorf("a project without baselines is told to run verify:\n%s", without)
 	}
-	if !strings.Contains(with, "./mxcli verify -p Demo.mpr") {
-		t.Errorf("a project with baselines is not told to run verify:\n%s", with)
+	// One call applies the change and gates it (check, exec, lint, mx check): the
+	// separate exec and verify gates were three tool calls for the same thing.
+	if !strings.Contains(with, "./mxcli verify --apply script.mdl -p Demo.mpr") {
+		t.Errorf("a project with baselines is not told to apply through verify:\n%s", with)
 	}
-	for _, not := range []string{"./mxcli lint -p", "./mxcli docker check"} {
+	for _, not := range []string{"./mxcli lint -p", "./mxcli docker check", "./mxcli exec script.mdl"} {
 		if strings.Contains(with, not) {
 			t.Errorf("a project with baselines still runs %q, which verify runs:\n%s", not, with)
 		}
@@ -183,7 +185,7 @@ func TestSyncMovesAProjectOnAndOffTheVerifyGateList(t *testing.T) {
 		t.Fatalf("a synced project without baselines:\n%s", got)
 	}
 	mustWrite(t, filepath.Join(dir, verifyBaselineDir, "lint.json"), `{"version":1,"findings":[]}`)
-	if got := syncAndRead(); !strings.Contains(got, "./mxcli verify -p") || strings.Contains(got, "docker check") {
+	if got := syncAndRead(); !strings.Contains(got, "./mxcli verify --apply") || strings.Contains(got, "docker check") {
 		t.Fatalf("a synced project with baselines:\n%s", got)
 	}
 	if err := os.Remove(filepath.Join(dir, verifyBaselineDir, "lint.json")); err != nil {

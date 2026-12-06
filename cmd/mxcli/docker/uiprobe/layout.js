@@ -111,10 +111,22 @@
   // text's own element, an ancestor or a descendant, not a fixed bar passing
   // over it (it scrolls away), and one that paints (a background, a border or
   // text of its own); a transparent wrapper on top hides nothing.
+  // inlineIn is the block an inline element flows in; null for one that is
+  // not inline.
+  const inlineIn = (el) => {
+    if (getComputedStyle(el).display !== 'inline') return null;
+    let b = el.parentElement;
+    while (b && getComputedStyle(b).display === 'inline') b = b.parentElement;
+    return b;
+  };
   const over = (el, x, y) => {
     if (!(x >= 0 && y >= 0 && x < innerWidth && y < innerHeight)) return null;
     const hit = document.elementFromPoint(x, y);
     if (!hit || hit === el || el.contains(hit) || hit.contains(el) || fixedOf(hit)) return null;
+    // Two inline runs of one line container sit side by side, never one over
+    // the other; the hit test at a run's last pixel can land on the next run
+    // (measured: the trailing space of a span in a line of code).
+    if (inlineIn(el) && inlineIn(el) === inlineIn(hit)) return null;
     const s = getComputedStyle(hit);
     if (parseFloat(s.opacity) === 0) return null;
     const ownText = [...hit.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());

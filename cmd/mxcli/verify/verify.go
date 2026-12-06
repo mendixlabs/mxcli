@@ -21,10 +21,16 @@ const (
 	StageExec    = "exec" // applies the scripts; runs only with Options.Apply
 	StageLint    = "lint"
 	StageMxCheck = "mxcheck"
+	// StageTest runs the microflow tests (`mxcli test --local`). It boots a
+	// runtime, so it is never a default stage: --through test or --stages asks.
+	StageTest = "test"
+	// StageReport prints the quality report's scores as one line. It is a
+	// summary, not a gate: it never changes the exit code and has no exit bit.
+	StageReport = "report"
 )
 
 // AllStages is the pipeline order the stages run in.
-var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck}
+var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageReport}
 
 // Through returns the stages up to and including last, in pipeline order: the
 // caller's answer to "how far should this run?".
@@ -55,7 +61,9 @@ const (
 	ExitFailedBase  = 16
 )
 
-var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8}
+// stageBit is each stage's bit in a failure exit code. 16 is ExitFailedBase
+// itself, so the test stage takes 32: a failed test exits 48, never 16.
+var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8, StageTest: 32}
 
 // Finding is one problem a stage reports. Key is the identity a baseline matches
 // on; it must not contain the message or any name that renaming changes.
@@ -164,6 +172,11 @@ type Options struct {
 	// ScriptsGiven says scripts were passed. Without Apply they are checked and
 	// not applied, which the result says in Notes.
 	ScriptsGiven bool
+	// NoBaseline maps a selected stage that compares against a baseline to the
+	// baseline file it does not have. Without it the stage would report every
+	// finding the project already has as new, so the run refuses before any
+	// stage runs (nothing is applied) and says how to record one.
+	NoBaseline map[string]string
 }
 
 // ScriptsNotAppliedNote is what a run that checked scripts without applying
@@ -180,6 +193,10 @@ func Run(opts Options, stages map[string]Stage) Result {
 	res := Result{Project: opts.Project}
 	if opts.ScriptsGiven && !opts.Apply {
 		res.Notes = append(res.Notes, ScriptsNotAppliedNote)
+	}
+	if refused := refuseWithoutBaseline(opts, selected); refused != nil {
+		res.Stages, res.Exit = refused, ExitCouldNotRun
+		return res
 	}
 	failed, errored, stop := false, false, false
 	blocked := "" // why the stages after a failed check or exec do not run (--apply only)
@@ -199,6 +216,15 @@ func Run(opts Options, stages map[string]Stage) Result {
 			t0 := time.Now()
 			out, err := stages[name]()
 			sr.DurationMs = time.Since(t0).Milliseconds()
+			if informational(name) {
+				// Says what it found, or that it could not run, and leaves the
+				// exit code to the stages that gate.
+				sr.Status, sr.Note = StatusPassed, out.Note
+				if err != nil {
+					sr.Status, sr.Note = StatusError, err.Error()
+				}
+				break
+			}
 			if err != nil {
 				sr.Status, sr.Note = StatusError, err.Error()
 				errored = true
@@ -247,6 +273,48 @@ func Run(opts Options, stages map[string]Stage) Result {
 		res.Exit = ExitFailedBase | mask
 	}
 	return res
+}
+
+// refuseWithoutBaseline is the result of a run that has selected stages without
+// a baseline, or nil when every selected stage has one. No stage runs: the
+// missing ones are errors that say how to record the baseline, the rest skipped.
+func refuseWithoutBaseline(opts Options, selected map[string]bool) []StageResult {
+	var missing []string
+	for _, name := range AllStages {
+		if selected[name] && opts.Skip[name] == "" && opts.NoBaseline[name] != "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	record := "mxcli verify -p " + opts.Project
+	if len(missing) == 1 {
+		record += " --stages " + missing[0]
+	}
+	record += " --update-baseline"
+	var out []StageResult
+	for _, name := range AllStages {
+		sr := StageResult{Name: name, New: []Finding{}, Status: StatusSkipped}
+		switch {
+		case !selected[name]:
+			sr.Note = notSelectedNote
+		case opts.Skip[name] != "":
+			sr.Note = opts.Skip[name]
+		case opts.NoBaseline[name] != "":
+			sr.Status = StatusError
+			sr.Note = "no baseline (" + opts.NoBaseline[name] + "): every finding the project already has would read as new. " +
+				"Record it on the project as it is before your change with `" + record + "` and commit it"
+		default:
+			has := " has"
+			if len(missing) > 1 {
+				has = " have"
+			}
+			sr.Note = "not run: " + strings.Join(missing, " and ") + has + " no baseline; nothing was checked or written"
+		}
+		out = append(out, sr)
+	}
+	return out
 }
 
 func joinNote(a, b string) string {
@@ -308,7 +376,7 @@ func ParseStages(list []string) ([]string, error) {
 		if s == "" || seen[s] {
 			continue
 		}
-		if _, ok := stageBit[s]; !ok {
+		if !isStage(s) {
 			return nil, fmt.Errorf("unknown stage %q (stages: %s)", s, strings.Join(AllStages, ", "))
 		}
 		seen[s] = true
@@ -319,6 +387,20 @@ func ParseStages(list []string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// isStage says whether name is a stage.
+func isStage(name string) bool {
+	for _, s := range AllStages {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
+
+// informational says the stage never changes the exit code: it reports, it
+// does not gate.
+func informational(name string) bool { return name == StageReport }
 
 // SortFindings orders findings deterministically (document, code, element, key).
 func SortFindings(fs []Finding) {

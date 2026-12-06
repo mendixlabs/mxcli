@@ -838,7 +838,9 @@ func pageDefinedAfter(prog *ast.Program, ref string, fromIdx int) bool {
 func (e *Executor) ValidateProgram(prog *ast.Program) []error {
 	defer e.enterLanguage(prog.LanguageVersion)()
 	defer e.CacheUnitReads()()
-	return validateProgram(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return validateProgram(ctx, prog)
 }
 
 // ValidateProgramWithWarnings is ValidateProgram plus the findings that do not
@@ -849,7 +851,9 @@ func (e *Executor) ValidateProgramWithWarnings(prog *ast.Program) ([]error, []st
 	// (viewAutoNumberRefused), as it does for exec.
 	defer e.enterLanguage(prog.LanguageVersion)()
 	defer e.CacheUnitReads()()
-	return validateProgramWithWarnings(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return validateProgramWithWarnings(ctx, prog)
 }
 
 // CheckProjectConflicts walks prog in statement order and returns errors for
@@ -858,14 +862,18 @@ func (e *Executor) ValidateProgramWithWarnings(prog *ast.Program) ([]error, []st
 // excluded — those will be caught by CheckScriptDuplicates.
 func (e *Executor) CheckProjectConflicts(prog *ast.Program) []error {
 	defer e.CacheUnitReads()()
-	return CheckProjectConflicts(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckProjectConflicts(ctx, prog)
 }
 
 // CheckProjectNameClashes returns an error for every create that would give an
 // element a name another kind already has in its module (ako/mxcli#793).
 func (e *Executor) CheckProjectNameClashes(prog *ast.Program) []error {
 	defer e.CacheUnitReads()()
-	return CheckProjectNameClashes(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckProjectNameClashes(ctx, prog)
 }
 
 // validateWithContext validates a statement, considering objects defined in the script.
@@ -1503,7 +1511,9 @@ func validate(ctx *ExecContext, stmt ast.Statement) error {
 
 // Validate checks if a statement's references are valid without executing it.
 func (e *Executor) Validate(stmt ast.Statement) error {
-	return validate(e.newExecContext(context.Background()), stmt)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return validate(ctx, stmt)
 }
 
 // ----------------------------------------------------------------------------

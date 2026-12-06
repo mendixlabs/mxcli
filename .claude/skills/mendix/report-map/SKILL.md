@@ -13,8 +13,8 @@ description: "Produce and use the software map (mxcli report map): one interacti
 | 26-39 | Run it |
 | 40-70 | Give each module a purpose |
 | 71-91 | The app by feature |
-| 92-109 | Reading it — and its traps |
-| 110-113 | Related |
+| 92-117 | Reading it — and its traps |
+| 118-121 | Related |
 
 <!-- /skill-index -->
 # Software Map
@@ -103,6 +103,14 @@ reach). Group slices into milestones with `mxcli brain milestone`.
   behind buttons, limited to what the role may open and execute. "May open, but no
   click path reaches" lists workflow task pages and notification links on purpose —
   read it as a question, not a verdict.
+- **Commit scopes** answer "does this use case store an order and its lines together,
+  after validating both?": per entry point (started by a page button, menu, service,
+  schedule, … or named `ACT_`), each entity its call tree commits (10 calls deep), the
+  microflows that commit it, and the `VAL_` flows and validation feedback in the tree.
+  An entity committed in several microflows of one use case, a note "error handling:
+  custom without rollback", or an empty validation column is where to look — the lint
+  rules CONV022–CONV025 each flag one part of that. The tree is not ordered: a
+  validation listed may still run after the commit (CONV024 checks order).
 - **Pop-ups** come from the page's layout type, not its name.
 - **Index:** attribute and enumeration-value references fold into their entity or
   enumeration, so an entity's "used by" is everything that touches it.

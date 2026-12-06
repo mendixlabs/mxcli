@@ -61,11 +61,16 @@ type PageCheckOptions struct {
 	ColorScheme string
 	Dark        bool
 	Palette     bool
-	Layout      []int  // viewport widths for the layout walk
-	Score       bool   // the score walk, in light mode
-	Wcag        bool   // the WCAG walk, in light mode
-	Focus       bool   // with Wcag, tab through the page for the focus checks
-	Screenshot  string // PNG path; per-page suffix when there are several pages
+	Layout      []int    // viewport widths for the layout walk
+	Score       bool     // the score walk, in light mode
+	Wcag        bool     // the WCAG walk, in light mode
+	Focus       bool     // with Wcag, tab through the page for the focus checks
+	Evidence    int      // crop a screenshot of up to this many findings per page
+	PageShot    bool     // screenshot each page, last
+	PageMask    []string // selectors painted over in it
+	FirstScreen bool     // screenshot each page's first screen, last
+	StretchText bool     // the layout walk again with the text 40% longer
+	Screenshot  string   // PNG path; per-page suffix when there are several pages
 	WaitMs      int
 
 	Stdout io.Writer
@@ -246,7 +251,7 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		Pages: pages, WaitMs: opts.WaitMs,
 		Texts: opts.Spec.Texts, CountSelectors: opts.Spec.CountSelectors(),
 		MxBuildPath: mxbuild,
-		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
+		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence, PageShot: opts.PageShot, PageShotMask: opts.PageMask, FirstScreen: opts.FirstScreen, StretchText: opts.StretchText,
 	}
 	if creds.user == "" {
 		return probePagesFn(probe)

@@ -175,7 +175,11 @@ data is not. Two deterministic levers:
   captions and data text are lengthened by about 40% (the usual allowance for
   German or Dutch translations) in the browser, then the layout checks rerun.
   Findings under it are labelled *would break with longer text*, never mixed with
-  what is broken now.
+  what is broken now. (Written: `uiprobe/stretch.js`, annotation
+  `stretch:<page>:<check>:<widget>`. Each word repeats its own letters, so it
+  gains no break opportunity. On GitPizza, with no layout finding at any width,
+  it found 32, among them the demo banner cut by 186 px at 768 px, and added
+  about 3 s to a 67 s run.)
 
 Measured on a user-supplied screenshot of a Mendix data grid (8 rows × 8 equal
 columns, 2× pixels): the description column was cut with an ellipsis in **8 of 8**
@@ -370,9 +374,12 @@ mxcli report ui -p app.mpr --local --baseline docs/reports/ui-v1.4 -o ui.html
 | `--pages`, `--roles` | default: the navigation's pages, every role with a demo user |
 | `--modes` | `light`, `dark` (default: both where the theme defines dark) |
 | `--viewports` | widths in CSS px (default `1280`; layout checks use all given) |
-| `--baseline <dir>` | earlier run's screenshots for regression |
+| `--evidence <n>` | crop up to n findings a page, widget boxed, failures first (written; default 8) |
+| `--snapshot <dir>` | save the run as a baseline: JSON and page screenshots (written) |
+| `--baseline <dir>` | earlier run's screenshots and scores for regression (written) |
+| `--mask <selector>` | paint over what changes every run in the page screenshots (written) |
 | `--static` | layer 1 only |
-| `--stretch-text` | lengthen captions and data text by about 40% in the browser and rerun the layout checks; findings are labelled *would break with longer text* |
+| `--stretch-text` | lengthen captions and data text by about 40% in the browser and rerun the layout checks; findings are labelled *would break with longer text* (written) |
 
 **Annotation keys:**
 - `contrast:<page>:<selector>`
@@ -577,8 +584,10 @@ page tabbed through, which the other checks do not.
 - **Headings.** WCAG does not require headings, so these are warnings (1.3.1):
   GitPizza's menu goes h1 → h3, its checkout has no h1 and its three error pages
   no heading at all; Spike's account overview goes h2 → h4 and has no h1.
-- **Not yet:** a finding is not a readiness risk; whether it should be, and at what
-  weight, waits for the remaining checks.
+- **Readiness:** open failures are one risk per page, named by check, as contrast
+  and layout are; warnings (headings, a faint ring) never reach it, and a walk
+  that failed is a risk of its own. On GitPizza's run: 7 risks, one per page with
+  a failure — `Shop.Home`: 6 (no accessible name, focus not visible).
 
 **Focus checks, the second slice** (`focus.js`, run in node after the other walks;
 Spike and GitPizza, Mendix 11.16, 2026-12-04). The page is tabbed through from the
@@ -607,9 +616,32 @@ and blurred, with transitions and the caret off, and the pixels are compared:
   fixed header's control moved as the page scrolled, the walk never saw focus
   come back, and it ran to its cap with each header control counted twice.
 - **Cost.** GitPizza's eight pages: 41 s for the whole report.
-- **Not yet:** a field's or button's boundary contrast (1.4.11 for components):
-  Atlas's default input border is 1.5:1 on white, so it would flag every field of
-  every Atlas app; it needs a decision on whether that is a finding or a warning.
+- **Field boundaries (1.4.11), a warning.** Decided as a warning, not a failure:
+  Atlas's default input border is about 1.4:1 on white, so as a failure it would
+  put a readiness risk on every Atlas page with a form. A text field, select or
+  text area passes when its best border side or its fill reaches 3:1 against
+  the ancestors' background colours. Measured: GitPizza's track fields 1.40:1;
+  Spike's data-grid filters 1.32:1. A bare field inside a themed search bar
+  first read 1.00:1 — the bar draws the boundary — so a field that draws none is
+  measured by a box hugging it (3 levels, 48 px taller, 96 px wider at most);
+  GitPizza's bars sit on a translucent header over a background image and are
+  not decided. Buttons are left out: a button identified by its text needs no
+  boundary under 1.4.11.
+- **Reflow (1.4.10) and text spacing (1.4.12), failures.** Reflow is the layout
+  walk's sideways-scroll check at 320 px, run after the layout widths; Spike's
+  planted 600 px container (`ctnLayWide`) is the one finding on either app.
+  Text spacing runs the layout walk twice at each layout width, without and with
+  WCAG's overrides, and reports text cut off or painted over only with them
+  (spill is left out: it loses nothing). GitPizza: the demo banner, cut at
+  768 px once its letters spread. The first run also listed every span of
+  GitPizza's syntax-coloured code lines as "painted over" by the next: the hit
+  test at a run's last pixel lands on its neighbour (with the fallback monospace
+  font it did so at the default spacing too, in the layout check). Inline runs
+  of one line container never paint over each other, and the layout walk now
+  says so, for both. Cost: 52 s for GitPizza's run against 41 s.
+- **Not yet: resize text (1.4.4).** Chromium zooms the page, not the text; 200 %
+  page zoom of a 1280 px window is the layout at 640 px, between the 768 and
+  390 px widths already checked.
 
 The layout examples in Layer 3 come from screenshots of a further Mendix app and
 a non-Mendix page, measured from the pixels, not from a run.
@@ -626,7 +658,7 @@ a non-Mendix page, measured from the pixels, not from a run.
 | `cmd/mxcli/cmd_report_ui.go` (new) | the report kind, flags, `report all` and readiness wiring |
 | `cmd/mxcli/projectreport/readiness.go` | contrast failures as risks; "not given" and "failed" sources |
 | `.claude/lint-rules/a11y00*_*.star` (new) | WCAG model rules: alternative text, icon-only buttons, unlabelled inputs, clickable containers, page titles (+ `lint_rules_shipped.txt`). A11Y001, A11Y002 and A11Y005 written; `widgets_data` gains `AlternativeText` and `ImageSource` (catalog schema 56) |
-| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links and headings written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`); focus visible, faint and hidden written in `uiprobe/focus.js` (`--focus`) |
+| `cmd/mxcli/docker/uiprobe/wcag.js` (new), `projectreport/ui_wcag.go` (new) | the rendered WCAG checks: component and focus contrast, focus visible and not hidden, colour-only links, accessible names, language, headings. Names, language, colour-only links, headings and field boundaries written (`--wcag`, annotation `wcag:<page>:<check>:<widget>`); focus visible, faint and hidden written in `uiprobe/focus.js` (`--focus`); reflow and text spacing written on the layout walk (`wcagLayout` in `pagecheck.go`) |
 | `.claude/skills/mendix/report-ui/SKILL.md` (new) | producing and reading the report; seed-data and determinism preconditions |
 | `docs-site/src/tools/project-reports.md` | the new kind |
 
@@ -640,7 +672,16 @@ a non-Mendix page, measured from the pixels, not from a run.
 6. Layout checks at viewports, as the second deliverable, including the WCAG
    layout criteria (target size, reflow at 320 px, text spacing, resize text).
 7. The visual consistency score, from the layout layer's boxes and styles.
-8. Screenshot evidence crops, `--baseline`, and the advisory measures.
+8. Screenshot evidence crops (written: `uiprobe/evidence.js`, `--evidence`, a
+   gallery under each finding's section), `--baseline` (written: `--snapshot`
+   saves a run's JSON and page screenshots, `--baseline` compares screenshots and
+   scores, `--mask`; `uiprobe/pageshot.js`, `projectreport/ui_shotdiff.go`), and
+   the advisory measures (written: `projectreport/ui_advisory.go`, from the first
+   screen the probe takes when the score runs; colourfulness checked against an
+   independent implementation on two GitPizza screens, 45.18 and 33.41, equal to
+   two decimals).
+9. `--stretch-text` (written: `uiprobe/stretch.js`, a second table in the layout
+   section and its own tile).
 
 ## Version Compatibility
 

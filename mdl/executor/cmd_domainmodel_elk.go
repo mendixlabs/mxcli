@@ -511,5 +511,7 @@ func classifyEntity(entity *domainmodel.Entity) string {
 
 // DomainModelELK is the exported Executor method, called from outside the package.
 func (e *Executor) DomainModelELK(name string) error {
-	return domainModelELK(e.newExecContext(context.Background()), name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return domainModelELK(ctx, name)
 }

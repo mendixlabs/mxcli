@@ -100,7 +100,9 @@ func (e *Executor) CheckDefaultLanguageCaptions(prog *ast.Program) []linter.Viol
 	if e == nil {
 		return nil
 	}
-	return CheckDefaultLanguageCaptions(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckDefaultLanguageCaptions(ctx, prog)
 }
 
 // CheckDefaultLanguageCaptions foresees CE4899 for a script that changes the

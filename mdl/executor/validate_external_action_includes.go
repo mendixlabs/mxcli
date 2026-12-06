@@ -25,7 +25,9 @@ func (e *Executor) CheckCarriedIncludedAssociations(prog *ast.Program) []linter.
 	if e == nil {
 		return nil
 	}
-	return CheckCarriedIncludedAssociations(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckCarriedIncludedAssociations(ctx, prog)
 }
 
 // CheckCarriedIncludedAssociations is the ExecContext-level entry point.

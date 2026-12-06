@@ -82,6 +82,10 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Calculated attributes (CONV017) - a warning when the calculation queries the database (a query per object retrieved), info otherwise
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
   - Create/change then commit (CONV021) - a create/change directly followed by a commit of the same object; set Commit on it instead
+  - Commit skips before-commit (CONV022) - a commit without events of an entity with a before-commit event handler, which then does not run
+  - Partial commit on error (CONV023) - a step that stores data, with error handling that keeps earlier changes, after a commit on the same path
+  - Commit before validation (CONV024) - a VAL_ call or validation feedback after a commit on the same path
+  - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -299,6 +303,9 @@ modules, and findings that are not about those documents are not reported.
 				}
 				if !allowed {
 					lint.ConfigureRule(rule.ID(), linter.RuleConfig{Enabled: false})
+				} else if !lint.RuleEnabled(rule.ID()) && lint.IsOffByDefault(rule.ID()) {
+					// Naming an off-by-default rule with --rules asks for it.
+					lint.ConfigureRule(rule.ID(), linter.RuleConfig{Enabled: true, Severity: rule.DefaultSeverity()})
 				}
 			}
 		}
@@ -308,7 +315,11 @@ modules, and findings that are not about those documents are not reported.
 			fmt.Println("Available lint rules:")
 			fmt.Println()
 			for _, rule := range lint.Rules() {
-				fmt.Printf("  %s (%s) - %s\n", rule.ID(), rule.Name(), rule.Description())
+				off := ""
+				if lint.IsOffByDefault(rule.ID()) {
+					off = " [off by default: enable in lint-config.yaml or name it with --rules]"
+				}
+				fmt.Printf("  %s (%s) - %s%s\n", rule.ID(), rule.Name(), rule.Description(), off)
 				fmt.Printf("      Category: %s, Severity: %s\n", rule.Category(), rule.DefaultSeverity())
 				fmt.Println()
 			}
@@ -657,6 +668,10 @@ func builtinLintRules() []linter.Rule {
 		rules.NewNoContinueErrorHandlingRule(),
 		rules.NewCreatedObjectNeverPersistedRule(), // CONV020 - create without commit, never persisted or passed on
 		rules.NewCreateChangeThenCommitRule(),      // CONV021 - create/change then a commit of the same object
+		rules.NewCommitSkipsBeforeCommitRule(),     // CONV022 - commit without events skips a before-commit handler
+		rules.NewPartialCommitOnErrorRule(),        // CONV023 - a step that keeps earlier commits on error, after a commit
+		rules.NewCommitBeforeValidationRule(),      // CONV024 - validation after a commit on the same path
+		rules.NewScatteredCommitsRule(),            // CONV025 - an entry point committing an entity in several microflows (off by default)
 		rules.NewIrreducibleFlowGraphRule(),        // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),    // MDL-MAP04 - First over an object-rooted mapping in the model
 	}

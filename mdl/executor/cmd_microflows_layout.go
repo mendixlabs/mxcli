@@ -65,7 +65,9 @@ func (r FlowLayoutResult) Changed() bool { return r.Moved > 0 || r.Flows > 0 || 
 // A flow that cannot be laid out safely is reported in Refused, not as an
 // error: a batch over a module should skip it and carry on.
 func (e *Executor) LayoutFlow(kind string, name ast.QualifiedName, dryRun bool) (FlowLayoutResult, error) {
-	return layoutFlow(e.newExecContext(context.Background()), kind, name, dryRun)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return layoutFlow(ctx, kind, name, dryRun)
 }
 
 // Modules lists the connected project's modules.

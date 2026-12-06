@@ -10,6 +10,8 @@ a mature project the result is about the change just made, not the backlog.
 | `exec` | `mxcli exec` on those scripts; only with `--apply`, and only if `check` passed | nothing: it applies the change |
 | `lint` | `mxcli lint` on the project | `verify-baseline/lint.json` |
 | `mxcheck` | `mx check` on a copy of the project | `verify-baseline/mxcheck.json` |
+| `test` | `mxcli test --local` on `tests/` next to the project (or `--tests`); only when asked for | `verify-baseline/test.json` |
+| `report` | `mxcli report`, as one line of scores; only when asked for, and never changes the exit code | nothing: it is a summary, not a gate |
 
 `mx check` is the authority. `mxcli check` cannot yet predict everything it rejects, so a project
 that passes `check` and `lint` can still fail `mxcheck`; that is why the stage is part of the gate.
@@ -27,14 +29,22 @@ mxcli verify -p app.mpr --stages lint --format json
 # Check, apply and verify a change in one call
 mxcli verify -p app.mpr --apply change.mdl
 mxcli verify -p app.mpr --apply change.mdl --through exec   # check and exec only
+
+# Also run the microflow tests (boots the app, ~30s cold)
+mxcli verify -p app.mpr --stages test --update-baseline     # once: record which tests fail
+mxcli verify -p app.mpr --through test
+mxcli verify -p app.mpr --apply change.mdl --through test
+
+# Everything, plus the quality score as one line
+mxcli verify -p app.mpr --apply change.mdl --through report
 ```
 
 ## Which gate list a project gets
 
-The generated `CLAUDE.md` lists `verify` as a gate (in place of `mxcli lint` and `mxcli docker check`,
-which it runs) only once the project has recorded its baselines, that is once `verify-baseline/lint.json`
-exists. Without baselines `verify` reports every finding the project already had as new, and on a project
-with errors it fails on the whole backlog, so a project keeps the separate gates until it has them.
+The generated `CLAUDE.md` lists `verify --apply script.mdl` as a gate (in place of `mxcli check`,
+`mxcli exec`, `mxcli lint` and `mxcli docker check`, which it runs in one call) only once the project
+has recorded its baselines, that is once `verify-baseline/lint.json` exists. Without baselines `verify`
+refuses, so a project keeps the separate gates until it has them.
 The list follows the project and not the mxcli version: the session-start sync regenerates it every
 session, so recording the baselines moves a project onto `verify` at the next session start
 (`mxcli init --sync-skills .` does it at once), and removing them moves it back. Upgrading mxcli alone
@@ -43,9 +53,9 @@ changes nothing.
 ## How far it runs
 
 You say how far. `--through <stage>` runs every stage up to and including that one, in pipeline
-order `check`, `exec`, `lint`, `mxcheck`; `--stages` names an explicit set. Without either, `verify`
+order `check`, `exec`, `lint`, `mxcheck`, `test`, `report`; `--stages` names an explicit set. Without either, `verify`
 runs `lint` and `mxcheck` (and `check` when scripts are given), and with `--apply` it runs through
-`mxcheck`. Iterate with `--through exec`, finish a change with the default.
+`mxcheck`; `test` and `report` run only when asked for. Iterate with `--through exec`, finish a change with the default.
 
 Scripts are applied only with `--apply`. Without it they are checked and not applied, so `lint` and
 `mxcheck` describe the project **without** them, and the result says so. With `--apply`:
@@ -57,9 +67,12 @@ Scripts are applied only with `--apply`. Without it they are checked and not app
   and the finding says how far it got.
 
 Commit `verify-baseline/`. It lives next to the `.mpr`, not under `.mxcli/` (which `mxcli init`
-git-ignores): a baseline that is not committed is gone with the next fresh clone, and every run
-then reports every finding as new. Without a baseline a stage reports every finding as new and
-says so.
+git-ignores): a baseline that is not committed is gone with the next fresh clone. Without a
+baseline a stage cannot tell what a change added from what the project already had, so `verify`
+refuses (exit 2) before any stage runs, names the missing file and the command that records it,
+and with `--apply` writes nothing. Record it on the project as it is *before* your change: a
+baseline recorded after the change accepts the change's own findings (errors only with
+`--accept-errors`).
 
 The pre-existing count says what the already-known findings are, worst first (`8 pre-existing
 (2 errors, 1 warning, 5 info)`), so a baseline that accepted errors shows them on every run; `--format json`
@@ -75,6 +88,32 @@ rest by severity. A baseline taken on a blank app leaves most of a built app's l
 any, the output ends with the command that accepts them, scoped to the stages that have them
 (`--stages lint --update-baseline`), because `--update-baseline` records every selected stage.
 Review them first: re-recording is how a finding becomes accepted.
+
+## The test stage
+
+`test` runs the microflow tests on mxcli's own runtime (`mxcli test --local`), the `tests/` folder
+next to the project unless `--tests` names files or folders. It boots the app, about 30 seconds
+cold, so it is never a default: `--through test` or `--stages test` asks for it. Without `--apply`,
+`--through test` runs `check`, `lint`, `mxcheck` and `test`, leaving out `exec`.
+
+A test that newly fails or throws fails the gate; a test the baseline already records as failing does
+not, and one that passes again is resolved. A test is identified by its file (relative to the project)
+and its `@test` name, never by its message, so renaming a failing test reads as one new failure and
+one resolved. Recording a baseline that holds a failing test it did not hold before needs
+`--accept-errors`, as for the other stages. A run of only some test files (`--tests`) says nothing
+about the others: their baseline failures are reported as not checked, never resolved, and
+re-recording keeps them. A project with no `tests/` folder skips the stage and
+needs no `test.json`. A suite that cannot run at all (a build failure outside the tests, no JDK for
+the project's Java version) is an error (exit 2), not a pass.
+
+## The report line
+
+`report` prints the overall quality score and each category's on one line
+(`score 82.5/100 (Security 71, Quality 66, ...); 22 accepted`). It is a summary, not a gate: it never
+changes the exit code, not even when the report cannot be produced (the stage then says why). It runs
+`mxcli report` without its own mx check, since the `mxcheck` stage is the gate's. There is no score
+baseline yet, so it does not say whether the score fell: compare it with the one recorded at bootstrap,
+or run `mxcli report` for the findings behind it.
 
 ## When lint cannot vouch for its result
 
@@ -113,7 +152,7 @@ mxcli verify -p app.mpr --update-baseline --accept-errors
 | 0 | nothing new |
 | 1 | usage error |
 | 2 | a stage could not run (no `mx`, ...) and nothing failed |
-| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec` (18 = lint, 22 = lint and mxcheck, 24 = exec refused) |
+| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test` (18 = lint, 22 = lint and mxcheck, 24 = exec refused, 48 = a test newly fails) |
 
 A stage that could not run is never reported as passed.
 

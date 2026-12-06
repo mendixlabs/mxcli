@@ -434,5 +434,7 @@ func emitMicroflowELK(ctx *ExecContext, data microflowELKData) error {
 
 // MicroflowELK is an Executor method wrapper for callers in unmigrated code.
 func (e *Executor) MicroflowELK(name string) error {
-	return microflowELK(e.newExecContext(context.Background()), name)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return microflowELK(ctx, name)
 }

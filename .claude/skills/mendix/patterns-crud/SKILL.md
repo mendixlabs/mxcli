@@ -10,16 +10,17 @@ description: "Standard Create/Read/Update/Delete microflow patterns with the nam
 
 | lines | section |
 |---|---|
-| 29-37 | Naming Conventions |
-| 38-67 | Save Pattern (Create/Update) |
-| 68-107 | Validation Pattern |
-| 108-131 | Delete Pattern |
-| 132-155 | Cancel Pattern |
-| 156-179 | Create New Pattern |
-| 180-202 | Data Source Pattern |
-| 203-224 | Edit Pattern |
-| 225-238 | Complete CRUD Set |
-| 239-246 | Best Practices |
+| 30-38 | Naming Conventions |
+| 39-68 | Save Pattern (Create/Update) |
+| 69-120 | Commit Scope Pattern (an object and its children) |
+| 121-160 | Validation Pattern |
+| 161-184 | Delete Pattern |
+| 185-208 | Cancel Pattern |
+| 209-232 | Create New Pattern |
+| 233-255 | Data Source Pattern |
+| 256-277 | Edit Pattern |
+| 278-291 | Complete CRUD Set |
+| 292-299 | Best Practices |
 
 <!-- /skill-index -->
 # CRUD Action Patterns
@@ -64,6 +65,58 @@ begin
   return $IsValid;
 end;
 ```
+
+## Commit Scope Pattern (an object and its children)
+
+When a use case stores objects that belong together — an order and its lines —
+decide that set in **one** process microflow, validate the **whole** set, then
+commit it **once**. Sub-microflows change objects and return; they do not commit
+on their own.
+
+```mdl
+mdl 1;
+create microflow Module.ACT_Order_Save (
+  $Order: Module."Order"
+)
+returns boolean
+begin
+  retrieve $Lines from $Order/Module.OrderLine_Order;
+
+  -- 1. Validate the whole set before anything is stored
+  $IsValid = call microflow Module.VAL_Order_Save(Order = $Order, Lines = $Lines);
+  if not($IsValid) then
+    return false;
+  end if;
+
+  -- 2. Derive values in memory: the sub-microflow changes, it does not commit
+  call microflow Module.SUB_Order_CalculateTotals(Order = $Order, Lines = $Lines);
+
+  -- 3. Commit the set once
+  commit $Order;
+  commit $Lines;
+  close page;
+  return true;
+end;
+```
+
+Why each step, measured on Mendix 11.12.6:
+
+- **Validate before the commit.** A commit stores the object at once; a
+  validation after it cannot keep an invalid object out (lint CONV024).
+- **Keep rollback on steps that store data.** If a step after a commit fails
+  with error handling *custom without rollback* or *continue*, the earlier
+  commit stays and what the step stored is undone — the order is stored without
+  its lines (CONV023). A step with rollback, or no handler, undoes both.
+- **Commit with events.** `commit … without events` skips the entity's
+  before-commit handler, so its checks do not run (CONV022). A handler that
+  commits *other* entities widens the set invisibly (CONV016 warns).
+- **One commit place per entity.** Commits spread over sub-microflows make the
+  set hard to see (CONV025, off by default — enable it per project).
+
+**When not to apply it:** logging, audit and staging records that must be kept
+even when the use case fails, and bulk imports that commit in batches to bound
+memory. Exclude those modules or entities from CONV025 rather than forcing them
+into one commit.
 
 ## Validation Pattern
 
@@ -238,7 +291,7 @@ For a typical entity, create these microflows:
 
 ## Best Practices
 
-1. **Always validate before commit**: Call VAL_ microflow in ACT_Save
+1. **Always validate before commit**: Call VAL_ microflow in ACT_Save; for an object with children, validate and commit the whole set in one place (Commit Scope Pattern)
 2. **Events are on by default**: a bare `commit $entity` triggers the event handlers; write `commit $entity without events` only to skip them
 3. **Close page on success**: Use `close page` after successful save/delete
 4. **Rollback on cancel**: Use `rollback $entity` to discard changes

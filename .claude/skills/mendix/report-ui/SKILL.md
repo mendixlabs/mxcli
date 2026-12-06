@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-157 | Reading it |
-| 158-183 | What it does not see |
-| 184-188 | Related |
+| 48-174 | Reading it |
+| 175-206 | What it does not see |
+| 207-211 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -100,7 +100,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   Warnings: *spills out of its box* (readable, looks broken) and *buttons touch*
   (under 4 px apart, outside a `btn-group`, pager or toolbar — Atlas stacks
   full-width buttons with no gap at narrow widths).
-  Most layout defects need longer data than the test database has; seed long names.
+  Most layout defects need longer data than the test database has; seed long names,
+  or run with `--stretch-text`: every text 40% longer, no new break points, and what
+  breaks only then listed apart as *would break with longer text* (warnings, key
+  `stretch:<page>:<check>:<widget>`). Read those as the next translation's bugs.
 - **Visual consistency** — a score per page, 0–100, and the mean in the tile. It is
   information for comparing the pages of one app and following a page between
   releases; never compare two apps by it, and it never blocks a release. Read the
@@ -120,6 +123,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
     score, never counted as full marks.
   Take a part out of a page's score with `score:<part>:<page>` when it is so by
   design (a dense dashboard, a sparse landing page).
+  - *Advisory measures* — colourfulness, visual complexity, balance and symmetry
+    of the first screen, values with no verdict: compare a page with the app's
+    others (an outlier is worth a look), never with a target or another app.
 - **WCAG beyond contrast** — what a tool decides from the loaded page and by
   tabbing through it, each finding with its criterion. Not a verdict that a page
   is accessible.
@@ -132,6 +138,16 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *link by colour only* — underline links in running text.
   - *level-1 heading* / *heading level skipped* — warnings: one h1 per page (its
     title), and no level skipped; style a heading with a class, not its level.
+  - *field boundary faint* — a warning: a text field whose border and fill are
+    both under 3:1 against what is behind it. Atlas's default input border
+    (`$form-input-border-color`, gray-200) is about 1.4:1, so a stock Atlas form
+    shows it on every field: darken the token once, in the theme.
+  - *no reflow at 320 px* — the page scrolls sideways at 320 CSS px (WCAG's
+    width, narrower than the 390 px layout check); a fixed or minimum width on
+    the element named. A wide table belongs in a box that scrolls on its own.
+  - *lost at wider text spacing* — text fits only at the default line height
+    and letter spacing: a fixed `height`, or `white-space: nowrap` in a box that
+    clips. Let the box grow; the row says at which widths.
   - *focus not visible* — the control takes focus and no pixel changes: a theme
     rule with `outline: none` and no replacement. Give `:focus-visible` a 2 px
     ring; on a field, a `:focus-within` ring on its wrapper counts.
@@ -151,8 +167,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   say — with `contrast:<page>:<widget>` (light), `contrast-dark:<page>:<widget>`
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-  `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
-  `lang`, `link`, `h1`, `heading-skip`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
+  `spill`, `touching`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
+  checks, with longer text), `wcag:<page>:<check>:<widget>` (`name`,
+  `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.
 
 ## What it does not see
@@ -168,18 +185,24 @@ set in a cross-origin sheet is still measured, but its source may read *not foun
 and one held in a Sass variable is traced to the file that defines the variable.
 Layout is measured in light mode, on the data the page has, and only text in a
 scrolling region's window is sampled for being painted over (the page itself is
-scrolled to each window). The score is light mode at one width, with equal weights
-and no trend against an earlier run yet. Column balance, screenshot baselines,
-score weights and trends, and the advisory measures (balance, colourfulness,
-complexity) are later steps of the proposal.
+scrolled to each window). The score is light mode at one width, with equal weights. Each finding's widget is boxed
+and cropped into the HTML report (`--evidence`, 8 a page, failures first; `0`
+for none): look at the crop before arguing with a finding, and treat a finding
+with no crop as one whose widget the probe could not find by name. Between
+releases, save a run with `--snapshot <dir>` and compare with `--baseline <dir>`
+(screenshots pixel by pixel, the score by part); mask what changes every run
+with `--mask <selector>` on both, and read a change as a prompt to look. Column
+balance and score weights are later steps of the proposal.
 
 WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image
 with no alternative text), A11Y002 (button with no caption and no tooltip, so no
 name) and A11Y005 (page with no title) run in `mxcli lint` and the scored report.
 The rendered checks read the page in light mode, as loaded and tabbed through
-with Tab only: the focus order, arrow-key and Escape handling, a field's boundary
-contrast and dialogs an action opens are not checked, and a WCAG finding is not a
-readiness risk.
+with Tab only: the focus order, arrow-key and Escape handling, the boundary of a
+control other than a text field, text resized to 200 % and dialogs an action
+opens are not checked.
+Open WCAG failures are one readiness risk per page; the warnings never reach
+readiness.
 
 ## Related
 

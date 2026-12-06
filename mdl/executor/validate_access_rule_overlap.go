@@ -42,15 +42,134 @@ const (
 )
 
 // roleRules is what one role holds on one entity: an unconstrained rule and a
-// constrained one, each by where it came from.
+// constrained one, each by where it came from and with the rights it grants.
 type roleRules struct {
-	open, constrained accessRuleOrigin
+	open, constrained             accessRuleOrigin
+	openRights, constrainedRights accessRights
 }
 
-// storedAccessRules answers, for an entity, the roles holding a rule with no
-// constraint and those holding one with a constraint; ok is false where the
-// project cannot say (no project, or no such entity).
-type storedAccessRules func(entity string) (open, constrained map[string]bool, ok bool)
+// accessRights is what a rule, or the rules of one kind, grant (ako/mxcli#2792):
+// a constraint narrows only the rights the role does not also hold without it,
+// so the overlap is reported only when the unconstrained rights cover the
+// constrained ones. Member names are lower-cased, unqualified.
+type accessRights struct {
+	create, delete, readAll, writeAll bool
+	read, write                       map[string]bool
+}
+
+func (a *accessRights) add(b accessRights) {
+	a.create = a.create || b.create
+	a.delete = a.delete || b.delete
+	a.readAll = a.readAll || b.readAll
+	a.writeAll = a.writeAll || b.writeAll
+	for m := range b.read {
+		a.addMember(&a.read, m)
+	}
+	for m := range b.write {
+		a.addMember(&a.write, m)
+	}
+}
+
+func (a *accessRights) addMember(set *map[string]bool, m string) {
+	if *set == nil {
+		*set = map[string]bool{}
+	}
+	(*set)[m] = true
+}
+
+// covers reports whether a grants everything b does. Write on a member implies
+// read on it, as Mendix's ReadWrite does.
+func (a accessRights) covers(b accessRights) bool {
+	if (b.create && !a.create) || (b.delete && !a.delete) || (b.writeAll && !a.writeAll) {
+		return false
+	}
+	if b.readAll && !a.readAll && !a.writeAll {
+		return false
+	}
+	for m := range b.write {
+		if !a.writeAll && !a.write[m] {
+			return false
+		}
+	}
+	for m := range b.read {
+		if !a.readAll && !a.writeAll && !a.read[m] && !a.write[m] {
+			return false
+		}
+	}
+	return true
+}
+
+func accessMemberKey(name string) string {
+	if i := strings.LastIndex(name, "."); i >= 0 {
+		name = name[i+1:]
+	}
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+// grantRights is what a GRANT's rights list grants.
+func grantRights(rights []ast.EntityAccessRight) accessRights {
+	var r accessRights
+	for _, x := range rights {
+		switch x.Type {
+		case ast.EntityAccessCreate:
+			r.create = true
+		case ast.EntityAccessDelete:
+			r.delete = true
+		case ast.EntityAccessReadAll:
+			r.readAll = true
+		case ast.EntityAccessWriteAll:
+			r.writeAll = true
+		case ast.EntityAccessReadMembers:
+			for _, m := range x.Members {
+				r.addMember(&r.read, accessMemberKey(m))
+			}
+		case ast.EntityAccessWriteMembers:
+			for _, m := range x.Members {
+				r.addMember(&r.write, accessMemberKey(m))
+			}
+		}
+	}
+	return r
+}
+
+// storedRuleRights is what a stored rule grants. A rule listing no members
+// grants its default member rights on all of them; one that lists them grants
+// "all" only when every listed member has that right.
+func storedRuleRights(rule *domainmodel.AccessRule) accessRights {
+	r := accessRights{create: rule.AllowCreate, delete: rule.AllowDelete}
+	if len(rule.MemberAccesses) == 0 {
+		switch rule.DefaultMemberAccessRights {
+		case domainmodel.MemberAccessRightsReadWrite:
+			r.readAll, r.writeAll = true, true
+		case domainmodel.MemberAccessRightsReadOnly:
+			r.readAll = true
+		}
+		return r
+	}
+	allRead, allWrite := true, true
+	for _, ma := range rule.MemberAccesses {
+		name := ma.AttributeName
+		if name == "" {
+			name = ma.AssociationName
+		}
+		switch ma.AccessRights {
+		case domainmodel.MemberAccessRightsReadWrite:
+			r.addMember(&r.write, accessMemberKey(name))
+		case domainmodel.MemberAccessRightsReadOnly:
+			r.addMember(&r.read, accessMemberKey(name))
+			allWrite = false
+		default:
+			allRead, allWrite = false, false
+		}
+	}
+	r.readAll, r.writeAll = allRead, allWrite
+	return r
+}
+
+// storedAccessRules answers, for an entity, what each role holds in rules with
+// no constraint and in rules with one; ok is false where the project cannot say
+// (no project, or no such entity).
+type storedAccessRules func(entity string) (open, constrained map[string]accessRights, ok bool)
 
 // ValidateAccessRuleOverlap reports MDL-GRANT03 for the overlaps the script
 // makes with itself. It needs no project.
@@ -65,26 +184,37 @@ func (e *Executor) CheckAccessRuleOverlap(prog *ast.Program) []linter.Violation 
 		return nil
 	}
 	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
 	if !ctx.Connected() {
 		return nil
 	}
-	return accessRuleOverlaps(prog, func(entity string) (map[string]bool, map[string]bool, bool) {
+	return accessRuleOverlaps(prog, func(entity string) (map[string]accessRights, map[string]accessRights, bool) {
 		e := lookupEntityForAccess(ctx, entity)
 		if e == nil {
 			return nil, nil, false
 		}
-		open, constrained := map[string]bool{}, map[string]bool{}
-		for _, r := range e.AccessRules {
-			for _, role := range r.ModuleRoleNames {
-				if strings.TrimSpace(r.XPathConstraint) == "" {
-					open[role] = true
-				} else {
-					constrained[role] = true
-				}
-			}
-		}
+		open, constrained := storedRightsByRole(e.AccessRules)
 		return open, constrained, true
 	})
+}
+
+// storedRightsByRole sums an entity's stored rules per role, unconstrained and
+// constrained apart.
+func storedRightsByRole(rules []*domainmodel.AccessRule) (open, constrained map[string]accessRights) {
+	open, constrained = map[string]accessRights{}, map[string]accessRights{}
+	for _, r := range rules {
+		target := constrained
+		if strings.TrimSpace(r.XPathConstraint) == "" {
+			target = open
+		}
+		rights := storedRuleRights(r)
+		for _, role := range r.ModuleRoleNames {
+			cur := target[role]
+			cur.add(rights)
+			target[role] = cur
+		}
+	}
+	return open, constrained
 }
 
 // accessRuleOverlaps walks the program in order, tracking per entity and role
@@ -103,21 +233,21 @@ func accessRuleOverlaps(prog *ast.Program, stored storedAccessRules) []linter.Vi
 		m := map[string]*roleRules{}
 		if stored != nil {
 			if open, constrained, ok := stored(entity); ok {
-				for role := range open {
+				for role, rights := range open {
 					rr := m[role]
 					if rr == nil {
 						rr = &roleRules{}
 						m[role] = rr
 					}
-					rr.open = ruleStored
+					rr.open, rr.openRights = ruleStored, rights
 				}
-				for role := range constrained {
+				for role, rights := range constrained {
 					rr := m[role]
 					if rr == nil {
 						rr = &roleRules{}
 						m[role] = rr
 					}
-					rr.constrained = ruleStored
+					rr.constrained, rr.constrainedRights = ruleStored, rights
 				}
 			}
 		}
@@ -138,6 +268,7 @@ func accessRuleOverlaps(prog *ast.Program, stored storedAccessRules) []linter.Vi
 			entity := s.Entity.String()
 			m := entityState(entity)
 			constrained := strings.TrimSpace(s.XPathConstraint) != ""
+			rights := grantRights(s.Rights)
 			var hit []string
 			for _, r := range s.Roles {
 				role := r.String()
@@ -147,12 +278,14 @@ func accessRuleOverlaps(prog *ast.Program, stored storedAccessRules) []linter.Vi
 					m[role] = rr
 				}
 				if constrained {
-					if rr.open != ruleNone && report(rr.open, ruleScript) {
+					if rr.open != ruleNone && report(rr.open, ruleScript) && rr.openRights.covers(rights) {
 						hit = append(hit, role)
 					}
 					rr.constrained = ruleScript
+					rr.constrainedRights.add(rights)
 				} else {
-					if rr.constrained != ruleNone && report(rr.constrained, ruleScript) {
+					rr.openRights.add(rights)
+					if rr.constrained != ruleNone && report(rr.constrained, ruleScript) && rr.openRights.covers(rr.constrainedRights) {
 						hit = append(hit, role)
 					}
 					rr.open = ruleScript

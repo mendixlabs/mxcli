@@ -145,7 +145,7 @@ func TestRenderUI_WcagFocus(t *testing.T) {
 		"`wcag:Shop.Home:focus:grepInput`", "`wcag:Shop.Home:focus-faint:btnSave`", "`wcag:Shop.Home:focus-hidden:btnUnder`",
 		"| 2.4.7 Focus visible | controls whose focus changes nothing on screen | Shop.Home",
 		"| 2.4.11 Focus not obscured (minimum) | focused controls covered entirely | Shop.Home",
-		"| 1.4.11 Non-text contrast | focus indicators under 3:1 (warnings) | warnings only |",
+		"| 1.4.11 Non-text contrast | field boundaries and focus indicators under 3:1 (warnings) | warnings only |",
 		"Tabbing stopped short on: Shop.Home",
 		"Shop.Menu (tabbing through it): Target closed",
 		"the focus order;",
@@ -162,7 +162,78 @@ func TestRenderUI_WcagWithoutFocus(t *testing.T) {
 	w := &UIWcag{Lang: "en", Headings: []int{1}}
 	d := UIData{Modes: []string{"light"}, Pages: []UIPage{{Name: "Shop.Home", URL: "/", Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}}}
 	_, out := renderUIMarkdown(t, d, nil)
-	if strings.Contains(out, "| 2.4.7 Focus visible") || strings.Contains(out, "| 2.4.11 Focus") || !strings.Contains(out, "focus (the page was not tabbed through)") {
+	if strings.Contains(out, "| 2.4.7 Focus visible") || strings.Contains(out, "| 2.4.11 Focus") || !strings.Contains(out, "focus (the page was not tabbed through)") ||
+		!strings.Contains(out, "| 1.4.11 Non-text contrast | field boundaries under 3:1 (warnings) | warnings only |") {
 		t.Errorf("without the focus walk:\n%s", out)
+	}
+}
+
+// A faint field boundary is a warning: listed with its fix and key, counted
+// in the warnings and not in the failures.
+func TestRenderUI_WcagBoundary(t *testing.T) {
+	w := &UIWcag{Lang: "en", Headings: []int{1}, Findings: []UIWcagFinding{
+		{Check: UIWcagBoundary, Criterion: "1.4.11", Widget: "txtNumber", Tag: "input", Detail: "its border and fill reach 1.40:1 against what is behind it at best", Count: 2},
+	}}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{{Name: "Shop.Track", URL: "/p/track", Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	found := false
+	for _, s := range doc.Stats {
+		if s.Label == "WCAG failures, open" {
+			found = true
+			if s.Value != "0" || !strings.Contains(s.Note, "1 warning") {
+				t.Errorf("WCAG stat: %+v", s)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no WCAG stat: %+v", doc.Stats)
+	}
+	for _, want := range []string{"`wcag:Shop.Track:boundary:txtNumber`", "field boundary faint", "1.40:1", "3:1 against the background"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+	if strings.Contains(out, "the contrast of a field's or button's boundary") {
+		t.Errorf("a field's boundary is checked now; the not-covered text still says it is not")
+	}
+}
+
+// Reflow and text spacing are failures with their criteria, fixes and keys;
+// their coverage rows appear only when a page was checked for them, and a
+// failed run says so.
+func TestRenderUI_WcagLayoutCriteria(t *testing.T) {
+	home := &UIWcag{Lang: "en", Headings: []int{1}, Findings: []UIWcagFinding{
+		{Check: UIWcagReflow, Criterion: "1.4.10", Widget: "ctnWide", Tag: "div", Detail: "the page scrolls sideways at 320 px: 600 px wide in a 320 px window", Count: 1},
+		{Check: UIWcagSpacing, Criterion: "1.4.12", Widget: "bannerLong", Text: "Payments are simulated", Detail: "fits at the default spacing; with WCAG's text-spacing overrides it is cut off by 'bannerTxt' (at 768 px)", Count: 1},
+	}}
+	home.Checked.Reflow, home.Checked.Spacing = 1, 3
+	menu := &UIWcag{Lang: "en", Headings: []int{1}, LayoutError: "Target closed"}
+	page := func(name, url string, w *UIWcag) UIPage {
+		return UIPage{Name: name, URL: url, Status: UIPageChecked, UIModeResult: UIModeResult{Checked: 1, Passed: 1}, Wcag: w}
+	}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{page("Shop.Home", "/", home), page("Shop.Menu", "/p/menu", menu)}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	for _, s := range doc.Stats {
+		if s.Label == "WCAG failures, open" && s.Value != "2" {
+			t.Errorf("WCAG stat: %+v", s)
+		}
+	}
+	for _, want := range []string{
+		"`wcag:Shop.Home:reflow:ctnWide`", "`wcag:Shop.Home:spacing:bannerLong`",
+		"| 1.4.10 Reflow | pages that scroll sideways at 320 px | Shop.Home",
+		"| 1.4.12 Text spacing | text cut off or painted over once WCAG's text-spacing overrides are set | Shop.Home",
+		"Shop.Menu (reflow and text spacing): Target closed",
+		"Remove the fixed width", "no reflow at 320 px", "lost at wider text spacing",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+
+	// A run from before these checks claims nothing for them.
+	old := &UIWcag{Lang: "en", Headings: []int{1}}
+	_, out = renderUIMarkdown(t, UIData{Modes: []string{"light"}, Pages: []UIPage{page("Shop.Home", "/", old)}}, nil)
+	if strings.Contains(out, "| 1.4.10 Reflow") || strings.Contains(out, "| 1.4.12 Text spacing") {
+		t.Errorf("a run without the layout criteria lists them as checked:\n%s", out)
 	}
 }

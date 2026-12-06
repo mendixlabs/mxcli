@@ -65,7 +65,7 @@ type wcagFinding struct {
 func probeWcag(t *testing.T, url string) (out struct {
 	Lang     string
 	Findings []wcagFinding
-	Checked  struct{ Controls, Links, Headings int }
+	Checked  struct{ Controls, Links, Headings, Fields int }
 	Headings []int
 	Error    string
 }) {
@@ -129,5 +129,92 @@ func TestWcagWalk_FindsEachPlantedFailureAndNotItsControl(t *testing.T) {
 	clean := probeWcag(t, srv.URL+"/clean")
 	if len(clean.Findings) != 0 || clean.Lang != "en" || len(clean.Headings) != 4 {
 		t.Errorf("the control page: %+v", clean)
+	}
+}
+
+// boundaryFixture plants a field whose boundary is too faint to find it
+// (WCAG 1.4.11, a warning) next to the fields that must pass: Atlas's default
+// input border on white; a field whose dark border reaches 3:1; one marked
+// only by a dark bottom border; one with no border but a fill that stands out
+// from the dark panel it sits on; a dark border on that dark panel (faint:
+// the background is the panel's, not the page's); a translucent black border,
+// composited before it is measured, at 0.6 (passes) and 0.2 (faint); a select
+// with the faint border; a disabled and a read-only field, which are exempt; a
+// field over a background image, which is not decided; a checkbox, drawn by
+// the browser; a bare field in a box whose border is the field's boundary, at
+// 3:1, faint, and on an image (not decided); a bare field in a card, too big
+// to be its box; a grey field on white veiled black and then white, the layers
+// composited from the bottom up (#c0c0c0 behind, 2:1: faint; the other way
+// round it would be white, 3.95:1); and a select whose arrow is a background
+// image, measured all the same.
+const boundaryFixture = `<!doctype html><html lang="en"><head><style>
+body { margin: 0; font: 16px Arial, sans-serif; color: #222222; background: #ffffff; }
+input, select { display: block; margin: 8px; padding: 6px; font: inherit; background: #ffffff; }
+.faint { border: 1px solid #ced4da; }
+.ok { border: 1px solid #767676; }
+.under { border: none; border-bottom: 2px solid #555555; }
+.panel { background: #333333; padding: 8px; }
+.fill { border: none; background: #d0d0d0; }
+.darkline { border: 1px solid #444444; background: #333333; color: #ffffff; }
+.alpha { border: 1px solid rgba(0, 0, 0, 0.6); }
+.box { display: inline-flex; margin: 8px; padding: 4px; }
+.box input { border: none; background: transparent; margin: 0; }
+.boxok { border: 1px solid #767676; }
+.boxfaint { border: 1px solid #ced4da; }
+.alphafaint { border: 1px solid rgba(0, 0, 0, 0.2); }
+.card { border: 1px solid #767676; padding: 60px; margin: 8px; }
+.card input { border: none; background: transparent; }
+.veil { background: rgba(0, 0, 0, 0.5); padding: 4px; }
+.mist { background: rgba(255, 255, 255, 0.5); padding: 4px; }
+.arrow { background: #ffffff url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7") no-repeat right center; }
+.photo { background-image: linear-gradient(#ffffff, #eeeeee); padding: 8px; }
+</style></head><body><div class="mx-page"><h1>Fields</h1>
+<div class="mx-name-txtFaint"><input aria-label="Faint" class="faint"></div>
+<div class="mx-name-txtFaint"><input aria-label="Faint" class="faint"></div>
+<div class="mx-name-txtOk"><input aria-label="Ok" class="ok"></div>
+<div class="mx-name-txtUnder"><input aria-label="Under" class="under"></div>
+<div class="panel"><div class="mx-name-txtFill"><input aria-label="Fill" class="fill"></div>
+<div class="mx-name-txtDarkLine"><input aria-label="Dark line" class="darkline"></div></div>
+<div class="mx-name-txtAlpha"><input aria-label="Alpha" class="alpha"></div>
+<div class="mx-name-txtAlphaFaint"><input aria-label="Alpha faint" class="alphafaint"></div>
+<div class="mx-name-txtReadOnly"><input aria-label="Read-only" class="faint" readonly></div>
+<div class="card"><div class="mx-name-txtInCard"><input aria-label="In a card"></div></div>
+<div class="mx-name-selFaint"><select aria-label="Size" class="faint"><option>M</option></select></div>
+<div class="mx-name-txtDisabled"><input aria-label="Disabled" class="faint" disabled></div>
+<div class="photo"><div class="mx-name-txtPhoto"><input aria-label="Photo" class="faint" style="background: transparent"></div></div>
+<div class="box boxok"><span>⌕</span><div class="mx-name-txtInBox"><input aria-label="In a box"></div></div>
+<div class="box boxfaint"><span>⌕</span><div class="mx-name-txtInFaintBox"><input aria-label="In a faint box"></div></div>
+<div class="photo"><div class="box boxfaint" style="background: #ffffff"><span>⌕</span><div class="mx-name-txtBoxOverPhoto"><input aria-label="Box over a photo"></div></div></div>
+<div class="veil"><div class="mist"><div class="mx-name-txtLayers"><input aria-label="Layers" style="border: none; background: #808080"></div></div></div>
+<div class="mx-name-selArrow"><select aria-label="Arrow" class="ok arrow"><option>M</option></select></div>
+<div class="mx-name-cbFaint"><input type="checkbox" aria-label="Agree" class="faint"></div>
+</div></body></html>`
+
+func TestWcagWalk_FieldBoundary(t *testing.T) {
+	srv := serveFixtures(t, map[string]string{"/boundary": boundaryFixture})
+	got := probeWcag(t, srv.URL+"/boundary")
+	var keys []string
+	by := map[string]wcagFinding{}
+	for _, f := range got.Findings {
+		k := f.Check + ":" + f.Widget
+		keys = append(keys, k)
+		by[k] = f
+	}
+	sort.Strings(keys)
+	want := []string{"boundary:selFaint", "boundary:txtAlphaFaint", "boundary:txtDarkLine", "boundary:txtFaint", "boundary:txtInCard", "boundary:txtInFaintBox", "boundary:txtLayers"}
+	if strings.Join(keys, " ") != strings.Join(want, " ") {
+		t.Errorf("findings:\n got %v\nwant %v", keys, want)
+	}
+	if f := by["boundary:txtFaint"]; f.Criterion != "1.4.11" || f.Count != 2 || !strings.Contains(f.Detail, "1.4") {
+		t.Errorf("the faint field: %+v", f)
+	}
+	if d := by["boundary:txtInFaintBox"].Detail; !strings.HasPrefix(d, "its box's border") {
+		t.Errorf("the field in a faint box is measured by the box: %q", d)
+	}
+	// Faint, Faint, Ok, Under, Fill, DarkLine, Alpha, AlphaFaint, InCard,
+	// Size, InBox, InFaintBox, Layers, Arrow: the disabled and read-only
+	// fields, the two on an image and the checkbox are not measured.
+	if got.Checked.Fields != 14 {
+		t.Errorf("fields measured = %d, want 14", got.Checked.Fields)
 	}
 }

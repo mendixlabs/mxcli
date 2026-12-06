@@ -101,6 +101,34 @@ type PageSignals struct {
 	// Wcag is the WCAG walk's findings, in light mode, when ProbeOptions.Wcag
 	// asked for them: kept raw, in the report's shape (projectreport.UIWcag).
 	Wcag json.RawMessage `json:"wcag,omitempty"`
+	// Evidence is the crops ProbeOptions.Evidence asked for, failures first;
+	// EvidenceSkipped the findings past the cap, EvidenceError why the crops
+	// failed.
+	Evidence        []EvidenceShot `json:"evidence,omitempty"`
+	EvidenceSkipped int            `json:"evidenceSkipped,omitempty"`
+	EvidenceError   string         `json:"evidenceError,omitempty"`
+	// PageShot is the page's screenshot ProbeOptions.PageShot asked for: light
+	// mode, at the window's width, made as tall as its content; PageShotError
+	// why it failed.
+	PageShot      *PageShot `json:"pageShot,omitempty"`
+	PageShotError string    `json:"pageShotError,omitempty"`
+	// FirstScreen is the page's first screen, PNG base64, at 1280×720 in
+	// light mode, unmasked, when ProbeOptions.FirstScreen asked for it.
+	FirstScreen string `json:"firstScreen,omitempty"`
+	// LayoutStretched is, at each width, what the layout walk finds only
+	// once the page's text is 40% longer, when ProbeOptions.StretchText asked
+	// for it; StretchError says why it is missing.
+	LayoutStretched []LayoutResult `json:"layoutStretched,omitempty"`
+	StretchError    string         `json:"stretchError,omitempty"`
+}
+
+// PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
+// set when the content was taller than the 6000 px it is cut at.
+type PageShot struct {
+	PNG    string `json:"png"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Cut    bool   `json:"cut,omitempty"`
 }
 
 // pageProbeJS runs in node with Playwright. It reports signals and never
@@ -264,6 +292,22 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         }
       }
+      if (req.stretchText) {
+        // The layout walk again with the page's text 40% longer, at each
+        // layout width or the window's: only what breaks that did not before.
+        // The text is put back before anything else runs.
+        const vp = p.viewportSize() || { width: 1280, height: 720 };
+        out.layoutStretched = await stretchLayout(p, req.layout && req.layout.length ? req.layout : [vp.width])
+          .catch(e => { out.stretchError = String(e && e.message || e).split('\n')[0]; return undefined; });
+      }
+      if (req.wcag && out.wcag && !out.wcag.error) {
+        // WCAG's layout criteria on the loaded page, after the layout walk.
+        // Reflow (1.4.10): the page must not scroll sideways at 320 px.
+        // Text spacing (1.4.12): with WCAG's overrides set, no text may be cut
+        // off or painted over that was not already; at each layout width, or
+        // the window's. The overrides come off again before anything else runs.
+        await wcagLayout(p, out.wcag, req.layout).catch(e => { out.wcag.layoutError = String(e && e.message || e).split('\n')[0]; });
+      }
       if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
         // The keyboard walk, after every walk that reads the page at rest:
         // it moves focus and scrolls, and puts both back when it is done.
@@ -296,6 +340,27 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
           await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
         }
       }
+      if (req.evidence > 0) {
+        // Last: it scrolls, resizes and switches the page back to light mode.
+        const ev = await evidence(p, out, { max: req.evidence, dark: !!((req.contrast || req.palette) && req.dark) })
+          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (ev.error) out.evidenceError = ev.error;
+        else {
+          if (ev.shots.length) out.evidence = ev.shots;
+          if (ev.skipped) out.evidenceSkipped = ev.skipped;
+        }
+      }
+      if (req.pageShot || req.firstScreen) {
+        // The very last: light mode, the window's width, scrolled to the start.
+        const dark = !!((req.contrast || req.palette) && req.dark) && !(req.evidence > 0);
+        const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720, first: !!req.firstScreen, tall: !!req.pageShot })
+          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        if (ps.error) out.pageShotError = ps.error;
+        else {
+          if (ps.first) out.firstScreen = ps.first;
+          if (ps.png) out.pageShot = { png: ps.png, width: ps.width, height: ps.height, cut: ps.cut };
+        }
+      }
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
     }
@@ -316,8 +381,78 @@ func probeScript() string {
 		"const scoreWalk = " + strings.TrimSpace(scoreWalkJS) + ";\n" +
 		"const wcagWalk = " + strings.TrimSpace(wcagWalkJS) + ";\n" +
 		"const focusWalk = " + strings.TrimSpace(focusWalkJS) + ";\n" +
-		paletteSourcesJS + pageProbeJS
+		"const evidence = " + strings.TrimSpace(evidenceJS) + ";\n" +
+		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
+		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
+		paletteSourcesJS + wcagLayoutJS + pageProbeJS
 }
+
+// wcagLayoutJS runs the layout walk for WCAG's layout criteria and adds what
+// it finds to the WCAG walk's findings: reflow (1.4.10) at 320 px, and text
+// spacing (1.4.12), the text cut off or painted over only once WCAG's spacing
+// overrides are set. The walk is run in pairs, without and with the
+// overrides, at a cap high enough that a long list does not hide a
+// difference.
+const wcagLayoutJS = `
+async function wcagLayout(p, w, widths) {
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const vp = p.viewportSize() || { width: 1280, height: 720 };
+  const seen = {};
+  const add = (f) => {
+    const k = f.check + '|' + f.widget;
+    if (seen[k]) { seen[k].count++; if (f.width && !seen[k].widths.includes(f.width)) seen[k].widths.push(f.width); return; }
+    f.count = 1; f.widths = f.width ? [f.width] : [];
+    seen[k] = f; w.findings.push(f);
+  };
+  w.findings = w.findings || [];
+  w.checked = w.checked || {};
+  const cap = { max: 400 };
+  // Reflow at 320 px.
+  await p.setViewportSize({ width: 320, height: vp.height });
+  await p.waitForTimeout(300);
+  await settle();
+  const r = await p.evaluate(layoutWalk, cap);
+  w.checked.reflow = 1;
+  if (r.hscroll) {
+    const wd = r.hscroll.widest || {};
+    add({ check: 'reflow', criterion: '1.4.10', widget: wd.widget || wd.tag || 'page', tag: wd.tag || 'html',
+      detail: 'the page scrolls sideways at 320 px: ' + r.hscroll.scrollWidth + ' px wide in a ' + r.hscroll.clientWidth + ' px window' });
+  }
+  // Text spacing at each width.
+  const lost = (l) => (l.cut || []).map(t => ({ t, how: 'cut off by \'' + t.by + '\'' }))
+    .concat((l.covered || []).map(t => ({ t, how: 'painted over by \'' + t.under + '\'' })));
+  w.checked.spacing = 0;
+  for (const width of (widths && widths.length ? widths : [vp.width])) {
+    await p.setViewportSize({ width, height: vp.height });
+    await p.waitForTimeout(300);
+    await settle();
+    const before = await p.evaluate(layoutWalk, cap);
+    await p.evaluate(() => {
+      const s = document.createElement('style');
+      s.setAttribute('data-mxcli-spacing', '');
+      s.textContent = '*{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important}p{margin-bottom:2em!important}';
+      document.head.appendChild(s);
+    });
+    await settle();
+    const after = await p.evaluate(layoutWalk, cap);
+    await p.evaluate(() => { const s = document.querySelector('style[data-mxcli-spacing]'); if (s) s.remove(); });
+    await settle();
+    w.checked.spacing++;
+    const had = new Set(lost(before).map(x => x.t.widget + '|' + x.t.text));
+    for (const x of lost(after)) {
+      if (had.has(x.t.widget + '|' + x.t.text)) continue;
+      add({ check: 'spacing', criterion: '1.4.12', widget: x.t.widget || 'page', tag: '', text: x.t.text,
+        detail: 'fits at the default spacing; with WCAG\'s text-spacing overrides it is ' + x.how, width });
+    }
+  }
+  await p.setViewportSize(vp);
+  await settle();
+  for (const f of w.findings) {
+    if (f.widths && f.widths.length) f.detail += ' (at ' + f.widths.join(', ') + ' px)';
+    delete f.widths; delete f.width;
+  }
+}
+`
 
 // paletteSourcesJS asks the browser's DevTools which declaration set each
 // off-palette colour the palette walk marked: the cascade, specificity,
@@ -433,7 +568,20 @@ type ProbeOptions struct {
 	// Wcag runs the WCAG walk in light mode.
 	Wcag bool
 	// Focus adds the focus walk to the WCAG walk: the page is tabbed through.
-	Focus       bool
+	Focus bool
+	// Evidence is the most crops taken per page, of the findings the walks
+	// made; 0 takes none.
+	Evidence int
+	// PageShot takes a screenshot of each page, last; PageShotMask lists
+	// selectors painted over in it (what changes every run).
+	PageShot     bool
+	PageShotMask []string
+	// FirstScreen takes a screenshot of each page's first screen, last.
+	FirstScreen bool
+	// StretchText runs the layout walk again at each Layout width (or the
+	// window's) with the page's text 40% longer, and keeps what breaks only
+	// then (PageSignals.LayoutStretched).
+	StretchText bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -462,6 +610,11 @@ type probeRequest struct {
 	Score          bool         `json:"score,omitempty"`
 	Wcag           bool         `json:"wcag,omitempty"`
 	Focus          bool         `json:"focus,omitempty"`
+	Evidence       int          `json:"evidence,omitempty"`
+	PageShot       bool         `json:"pageShot,omitempty"`
+	PageShotMask   []string     `json:"pageShotMask,omitempty"`
+	FirstScreen    bool         `json:"firstScreen,omitempty"`
+	StretchText    bool         `json:"stretchText,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -500,7 +653,9 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
-		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus,
+		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
+		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask, FirstScreen: opts.FirstScreen,
+		StretchText: opts.StretchText,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

@@ -61,6 +61,10 @@ mxcli lint -p app.mpr --baseline lint-baseline.json
 | CONV014 | quality | NoContinueErrorHandling - Don't silently swallow errors with Continue |
 | CONV020 | quality | CreatedObjectNeverPersisted - A microflow creates a persistent object without commit and never commits, returns or passes it on, so it is discarded |
 | CONV021 | quality | CreateChangeThenCommit - A create/change without commit directly followed by a Commit of the same object; set Commit on the create/change instead |
+| CONV022 | quality | CommitSkipsBeforeCommit - A commit without events of an entity with a before-commit event handler, which then does not run |
+| CONV023 | quality | PartialCommitOnError - A step that stores data, with error handling that keeps earlier changes (custom without rollback, continue), after a commit on the same path |
+| CONV024 | quality | CommitBeforeValidation - A validation microflow call (VAL_, option `validation_prefixes`) or validation feedback after a commit on the same path |
+| CONV025 | architecture | ScatteredCommits - (off by default) An entry point whose call tree commits the same entity in several microflows; options `exclude_modules`, `exclude_entities` |
 
 ## Bundled Starlark Rules
 
@@ -93,7 +97,7 @@ These are loaded automatically from `.claude/lint-rules/`:
 | CONV009 | quality | MaxMicroflowObjects - Microflows should have <= 15 activities |
 | CONV010 | architecture | ACTMicroflowContent - ACT_ microflows should only have UI actions |
 | CONV015 | quality | NoEntityValidationRules - Use VAL_ microflows instead |
-| CONV016 | performance | NoEventHandlers - Use explicit microflow calls instead |
+| CONV016 | performance | NoEventHandlers - Use explicit microflow calls instead; a warning when a handler writes other entities |
 | CONV017 | performance | NoCalculatedAttributes - Use stored attributes updated by microflows |
 
 ## Best Practices Report

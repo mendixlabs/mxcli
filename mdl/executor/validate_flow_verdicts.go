@@ -79,7 +79,9 @@ func (e *Executor) CheckFlowVerdictsReport(prog *ast.Program) FlowVerdictReport 
 	}
 	defer e.enterLanguage(prog.LanguageVersion)()
 	defer e.CacheUnitReads()()
-	return checkFlowVerdicts(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return checkFlowVerdicts(ctx, prog)
 }
 
 // CheckFlowVerdicts is the ExecContext-level entry point. A disconnected

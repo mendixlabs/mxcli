@@ -192,7 +192,10 @@ inside each module its data model with other modules' entities as ghosts and the
 flows that write each entity, entry points grouped by what starts them, and the call
 closure of one entry point; page flows per role, with the pages a role may open but
 no click path reaches; associations crossing module boundaries; naming prefixes,
-shared flows and an entry-point × module matrix; published operations with their
+shared flows and an entry-point × module matrix; commit scopes (per entry point, each
+entity its call tree commits, where, how — without events, error handling that keeps
+earlier commits, through another entity's event handler — and the validation the use
+case calls); published operations with their
 call closure, consumed services, HTTP calls, queues, schedules, Java actions and
 constants; and a searchable index of every document with "uses" and "used by".
 
@@ -343,6 +346,17 @@ painted over it a window at a time, with the page scrolled to it. A finding is o
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
 
+**Longer text.** Test data is short and English captions are shorter than their
+German or Dutch translations. `--stretch-text` makes every text on the page 40%
+longer in the browser, word by word, each word repeating its own letters so it
+gains no place to break (as a German compound has none), and reruns the checks
+at each width. What breaks only then is listed under *would break with longer
+text*, apart from what is broken now and as warnings, with the text as it is;
+icon-font glyphs and input values are left alone, and the text is put back
+before anything else is measured. Accept one with
+`stretch:<page>:<check>:<widget>`. On an 8-page app with no layout finding it
+found 32, among them a banner cut by 186 px at 768 px, for about 3 seconds.
+
 Each page also gets a **visual consistency** score, 0–100, in light mode at the
 window's width: the mean of eight parts, each shown with what it measured, its
 target and what pulls it down.
@@ -358,6 +372,17 @@ target and what pulls it down.
 | Line height | paragraphs are set at 1.4 × their size or more |
 | Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
 
+Beside the score, and not part of it, are the **advisory measures** of each
+page's first screen (1280×720, light mode): colourfulness (Hasler & Süsstrunk's
+M, with their word for it: *not*, *slightly*, *moderately*… *extremely
+colourful*), visual complexity (the blocks of a quadtree split while a block's
+brightness varies, down to 8 px), balance (Ngo, Teo & Byrne's measure, 0–1, of
+the content's weight either side of the centre lines) and symmetry (the share of
+content mirrored across the vertical centre line). They are values with no
+score and no verdict. Colourfulness and complexity predict a first impression
+of appeal (Reinecke et al., CHI 2013), but through a model fit to people's
+ratings that varies between groups. Compare them between pages of one app.
+
 A banded part falls linearly to 0 at twice its upper bound, or at zero; a part with
 nothing to measure (no scale declared, no paragraph) is left out rather than given
 full marks. The score is for comparing the pages of one app and following a page
@@ -365,7 +390,8 @@ between releases — not for comparing apps, and never for readiness. The page k
 the measures, so `--from` re-scores an older run. `--score=false` skips it.
 
 Each page is also read for the **WCAG** criteria a tool can decide, in light mode:
-first as loaded, then tabbed through from the top. Each finding names its criterion:
+as loaded, narrowed to 320 px, with wider text spacing, then tabbed through from
+the top. Each finding names its criterion:
 
 | Check | Criterion | Finding |
 |---|---|---|
@@ -373,32 +399,53 @@ first as loaded, then tabbed through from the top. Each finding names its criter
 | no page language | 3.1.1 | `<html lang>` missing or empty |
 | link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
 | level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
+| field boundary faint | 1.4.11 | a text field, select or text area whose border and fill both stay under 3:1 against what is behind it, so nothing shows where to type — a warning. A bare field inside a box that draws the boundary is measured by the box; disabled and read-only fields are exempt. Atlas's default input border is about 1.4:1 on white |
+| no reflow at 320 px | 1.4.10 | the page scrolls sideways in a 320 CSS px window; the element reaching furthest is named. A table that scrolls in its own box is allowed |
+| lost at wider text spacing | 1.4.12 | with WCAG's text-spacing overrides set (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph), text is cut off or painted over that was not at the default spacing — at each of `--widths` |
 | focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
 | focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
 | focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
 
 A coverage table lists which pages fail each criterion. A clean page is "no
 automatic WCAG failure found", never "accessible": whether a name is meaningful,
-the focus order, keyboard operation beyond Tab, the contrast of a field's boundary
-and anything in a flow rather than on a page are for a person. The model side of
+the focus order, keyboard operation beyond Tab, the boundary of a control other
+than a text field, text resized to 200 % and anything in a flow rather than on a page are for a person. The model side of
 the same checks is lint rules A11Y001, A11Y002 and A11Y005. `--focus=false` skips
 the tabbing, `--wcag=false` all of it.
+
+**Screenshots.** In the HTML report each finding is shown as well as listed: its
+widget, found by name, boxed in magenta and cropped with 24 px around it, in the
+mode and at the width the finding was made in, under the section of its finding
+and captioned with its annotation key. `--evidence` caps them per page (default
+8, failures before warnings; `0` for none) and the Pages section counts what was
+left out. A screenshot is evidence for its finding and decides nothing: a
+finding whose widget cannot be found keeps its row and has no picture. On an
+8-page app they cost no measurable time and about 4 KB each.
+
+**Changes since a baseline.** `--snapshot <dir>` saves the run: its JSON and a
+screenshot of each page (light mode, 1280 px wide, as tall as its content).
+A later run with `--baseline <dir>` compares each page, matched by URL, pixel by
+pixel as pixelmatch does, and shows each changed area before and after, with
+the page's score part by part. It also lists pages that are new, gone or could
+not be compared, and why. A change is a prompt to look, never a failure: it is
+often the fix you made. `--mask <selector>` paints over what changes every run
+(a date, a live counter, a generated id); give both runs the same mask. On an
+8-page app with its live counters masked, an unchanged app compared clean on 7
+pages, and the eighth showed the error reference it generates each time.
 
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance,
-a baseline to compare screenshots against, score weights, a score trend against an
-earlier run and the advisory measures (balance, colourfulness, complexity) are later
-steps of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance
+and score weights are later steps of the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
 `spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
-`lang`, `link`, `h1`, `heading-skip`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
+`lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 
@@ -409,8 +456,9 @@ One go/no-go page rolled up from the other reports, with its verdict rule stated
 vulnerability, a location fixed to localhost or a test host, a literal credential, an
 open high security finding, a failing test or journey, an unbuilt requirement of the
 milestone being released), **risks** (among them, per page, text below WCAG AA in
-each mode, layout defects that hide or block content, and a page the UI report could
-not measure — never the palette or the visual consistency score), **accepted** (with what accepts each), the
+each mode, layout defects that hide or block content, WCAG failures beyond contrast,
+and a page the UI report could not measure — never the palette, the visual
+consistency score or the WCAG warnings), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
 covers. A report that was not given, or could not check, is "not assessed", and keeps
 the verdict at "not assessed in full" — never "ready".

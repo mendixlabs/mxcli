@@ -35,7 +35,9 @@ func (e *Executor) CheckNativeBottomBarRoles(prog *ast.Program) []linter.Violati
 	if e == nil {
 		return nil
 	}
-	return CheckNativeBottomBarRoles(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckNativeBottomBarRoles(ctx, prog)
 }
 
 // CheckNativeBottomBarRoles warns about each NativePhone bottom bar item whose

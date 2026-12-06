@@ -105,11 +105,13 @@ The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `re
 - Findings are classified **new / resolved / pre-existing** against the baseline (`mxcheck` adds **unmasked** and **hidden**, see the staging section),
   keyed by IDs for `mxcheck` (see Finding identity) and by lint's own key for
   `lint` — never by message text or line number, which drift between runs (the
-  problem #1313 describes). A stage without a baseline reports every finding as
-  new and says so (`note`), so a first run is honest, not silently green.
+  problem #1313 describes). A selected stage without a baseline makes the run
+  refuse (exit 2) before any stage runs, with the command that records it, so a
+  first run is neither silently green nor a failure on the whole backlog (Q12).
 - **Exit code** (a contract, printed in `--help`): `0` nothing new; `1` usage
   error; `2` a stage could not run (no `mx`, ...) and nothing failed; **`16` plus
-  one bit per failed stage** (1 `check`, 2 `lint`, 4 `mxcheck`; later 8 `exec`, 16 `test`) when a stage
+  one bit per failed stage** (1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test`; 16 would
+  be the base itself, so a failed test would read as a failure of no stage) when a stage
   failed, so `18` is lint, `22` is lint and mxcheck, and a failure can never be
   read as "could not run" or as a usage error. When one stage failed and another
   could not run, the failure code wins (it is the actionable one) and the
@@ -180,7 +182,7 @@ become mandatory: the full pipeline on every edit is the cost the generated
   baseline for scores yet (bootstrap writes them into `FINDINGS.md` by hand), so
   it does not compare; see the open question.
 - **Exit codes** keep their meaning. The new stages take the next bits: `exec` 8,
-  `test` 16, with 32 reserved for `smoke`; `report` has none. `check` 1, `lint` 2
+  `test` 32 (16 is the base itself), with 64 reserved for `smoke`; `report` has none. `check` 1, `lint` 2
   and `mxcheck` 4 do not change, so `18` is still "lint failed".
 - **What the agent runs.** Iterating: `verify --apply s.mdl --through exec` (or
   plain `exec`). Finishing a change: `verify --apply s.mdl` (through `mxcheck`).
@@ -436,7 +438,21 @@ type Stage interface {
    leaves the project byte-identical and skips the rest (exit 17); a good-plus-bad
    set writes nothing; `--through exec` takes under a second.
 5. **`test` stage and the `report` summary line**, both reached only by
-   `--through test` / `--through report` or `--stages`.
+   `--through test` / `--through report` or `--stages`. The `test` stage is
+   implemented: `mxcli test --local --junit` on `tests/` (or `--tests`), the
+   failing tests keyed by file and `@test` name and compared with
+   `verify-baseline/test.json` under the same rules as `mxcheck` (accepting a new
+   failure needs `--accept-errors`). Its exit bit is 32, not the 16 planned
+   above: 16 is the failure base. `--through` without `--apply` now leaves `exec`
+   out, so `--through test` is a read-only run. Checked on real MxBuild 11.16.1
+   with JDK 25: three passing tests in 35 s warm for all four read-only stages; one
+   changed expectation failed the gate naming the test, and recording it was
+   refused without `--accept-errors`. The `report` line is implemented as
+   designed: an opt-in stage that prints the overall and category scores from
+   `mxcli report --format json --no-mx-check` (the `mxcheck` stage is the gate's mx
+   check; the report takes about 3 s without its own), labelled `INFO` in the text
+   output, with no exit bit and no effect on the exit code even when the report
+   cannot be produced. It has no score baseline (question 15 stays open).
 6. **`--base <git ref>`** via scratch export.
 7. **`build` and `smoke` stages.** `smoke` is also the only stage that can reach
    the runtime-only findings listed under Evidence.
@@ -491,9 +507,11 @@ type Stage interface {
     **Settled:** it replaces them (see Phasing).
 12. ~~Existing projects.~~ **Settled:** the gate list follows whether the project has
     baselines (step 3), so a sync moves no project onto `verify` before it has
-    recorded them. Still open: should the first `verify` on a project with no
-    baseline refuse with a pointer instead of reporting everything as new, and
-    should `mxcli init --sync-skills` say that a project has no baseline yet?
+    recorded them. The first `verify` on a project with no baseline now
+    refuses with a pointer instead of reporting everything as new: nothing runs,
+    so `--apply` writes nothing before the baseline is recorded on the unchanged
+    project. Still open: should `mxcli init --sync-skills` say that a project has
+    no baseline yet?
 13. **`exec` that fails partway.** `exec` refuses atomically when its pre-flight
     fails, but is not transactional once statements run (`check`'s own help says
     so). Should `verify --apply` snapshot the project and restore it when `exec`
@@ -503,7 +521,10 @@ type Stage interface {
 15. **`report` in the gate.** Informational line only, or should the scores get a
     machine baseline (recorded by `--update-baseline`) so a score that fell is a
     finding, as the bootstrap skill says it should be?
-16. **The generated gate list.** Once `--apply` exists, should `CLAUDE.md` replace
-    `check`, `exec` and `verify` with one line (`verify --apply <script>`), or keep
-    them separate until there is evidence an agent uses the long form well? The
-    file is near its test-enforced byte budget.
+16. ~~**The generated gate list.** Once `--apply` exists, should `CLAUDE.md` replace
+    `check`, `exec` and `verify` with one line?~~ **Settled:** for a project with
+    baselines, one `verify --apply script.mdl` line replaces the `check`, `exec` and
+    `verify` gates. Iterating still uses `exec`; re-applying at the end is a no-op
+    for what is already applied, and the check stage stops before anything is
+    written. It also freed bytes under the budget. Whether agents use it well is
+    still to be measured.

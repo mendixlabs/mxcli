@@ -442,23 +442,50 @@ func readinessUI(u *UIData, ann *Annotations, risk func(src, key, text string), 
 				risk("ui", key, text)
 			}
 		}
-		if p.Layout == nil {
+		if p.Layout != nil {
+			var checks []string
+			open := 0
+			for _, f := range p.Layout.Findings {
+				if uiLayoutWarnOnly[f.Check] || resolved(uiLayoutKey(p, f), "`"+page+"` `"+nonEmpty(f.Widget, "?")+"`: "+uiLayoutNames[f.Check]) {
+					continue
+				}
+				open++
+				if !contains(checks, uiLayoutNames[f.Check]) {
+					checks = append(checks, uiLayoutNames[f.Check])
+				}
+			}
+			if open > 0 {
+				risk("ui", "layout:"+page, fmt.Sprintf("`%s`: %d layout %s (%s)", page, open, plural(open, "defect", "defects"), strings.Join(checks, ", ")))
+			}
+		}
+		readinessUIWcag(p, page, resolved, risk)
+	}
+}
+
+// readinessUIWcag adds a page's open WCAG failures beyond contrast as one
+// risk: warnings (headings, a faint focus ring) never reach readiness, and a
+// walk that failed is a page the checks could not read.
+func readinessUIWcag(p UIPage, page string, resolved func(key, text string) bool, risk func(src, key, text string)) {
+	if p.Wcag == nil {
+		return
+	}
+	if p.Wcag.Error != "" {
+		risk("ui", "wcag:"+page, "`"+page+"`: the WCAG checks could not run: "+firstLine(p.Wcag.Error))
+		return
+	}
+	var checks []string
+	open := 0
+	for _, f := range p.Wcag.Findings {
+		if uiWcagWarnOnly[f.Check] || resolved(uiWcagKey(p, f), "`"+page+"` `"+nonEmpty(f.Widget, "?")+"`: "+uiWcagNames[f.Check]) {
 			continue
 		}
-		var checks []string
-		open := 0
-		for _, f := range p.Layout.Findings {
-			if uiLayoutWarnOnly[f.Check] || resolved(uiLayoutKey(p, f), "`"+page+"` `"+nonEmpty(f.Widget, "?")+"`: "+uiLayoutNames[f.Check]) {
-				continue
-			}
-			open++
-			if !contains(checks, uiLayoutNames[f.Check]) {
-				checks = append(checks, uiLayoutNames[f.Check])
-			}
+		open++
+		if !contains(checks, uiWcagNames[f.Check]) {
+			checks = append(checks, uiWcagNames[f.Check])
 		}
-		if open > 0 {
-			risk("ui", "layout:"+page, fmt.Sprintf("`%s`: %d layout %s (%s)", page, open, plural(open, "defect", "defects"), strings.Join(checks, ", ")))
-		}
+	}
+	if open > 0 {
+		risk("ui", "wcag:"+page, fmt.Sprintf("`%s`: %d WCAG %s beyond contrast (%s)", page, open, plural(open, "failure", "failures"), strings.Join(checks, ", ")))
 	}
 }
 
@@ -467,7 +494,7 @@ func readinessUI(u *UIData, ann *Annotations, risk func(src, key, text string), 
 var ReadinessMethod = []string{
 	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance, UI and architecture. Each item names the report it came from; open that report for the evidence.",
 	"Blocking: consistency errors; a release change that destroys production data; a high or critical vulnerability; a location fixed to localhost, a private address or a test host, or a literal credential; an open high security finding; a failing microflow test or journey; a requirement of the milestone being released (`--milestone`) that is not built in full.",
-	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours and visual consistency score never reach readiness.",
+	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll), WCAG failures beyond contrast (no accessible name, no page language, a link told apart by colour only, focus not visible or covered) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours, visual consistency score and its WCAG warnings (headings, a faint focus ring) never reach readiness.",
 	"Accepted: findings a project-brain decision accepts, verdicts recorded on the other reports (fixed, accepted, intended), and blocking items signed off on this page.",
 }
 

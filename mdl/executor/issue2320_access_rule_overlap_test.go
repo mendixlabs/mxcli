@@ -121,11 +121,11 @@ grant read * on entity Shop.Customer to Shop.Clerk where [Name != ''];`)
 func TestCheck_StoredOverlap_Issue2320(t *testing.T) {
 	prog := parseMDL(t, `mdl 1;
 grant read * on entity Shop.Customer to Shop.Clerk where [Name != ''];`)
-	stored := func(entity string) (map[string]bool, map[string]bool, bool) {
+	stored := func(entity string) (map[string]accessRights, map[string]accessRights, bool) {
 		if entity != "Shop.Customer" {
 			return nil, nil, false
 		}
-		return map[string]bool{"Shop.Clerk": true}, map[string]bool{}, true
+		return map[string]accessRights{"Shop.Clerk": {readAll: true}}, map[string]accessRights{}, true
 	}
 	if v := accessRuleOverlaps(prog, stored); len(v) != 1 {
 		t.Fatalf("violations = %v, want one", v)

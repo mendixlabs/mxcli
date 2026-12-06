@@ -48,7 +48,7 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 |------|-------------|
 | **CONV001-CONV010** | Best practice conventions including boolean naming, page suffixes, enumeration prefixes, snippet prefixes |
 | **CONV015** | Validation rules -- Checks for consistent validation patterns |
-| **CONV016** | Event handlers -- Validates event handler configuration |
+| **CONV016** | Event handlers -- Reports entity event handlers (info); a handler that commits, changes or deletes objects of another entity, itself or in a microflow it calls, is a warning naming what it writes |
 | **CONV017** | Calculated attributes -- a calculated attribute runs its microflow for every object retrieved: a warning when that microflow (or one it calls) retrieves data, a query per object, info when it only derives the value; names the pages showing it and suggests a view entity (Mendix 10.18+) or a stored attribute |
 | **CONV018** | Module folder organization -- A module past a readable size with every document loose in its root and no folders at all ([options](#conv018-options)) |
 | **CONV019** | Navigation page URL -- A page a navigation profile routes to that has no URL, so it cannot be linked to or bookmarked ([details](#conv019-details)) |

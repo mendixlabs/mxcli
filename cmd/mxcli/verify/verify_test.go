@@ -20,6 +20,9 @@ func mx(key string, mxStage int, unit string) Finding {
 // readOnly is the stage set of a run that does not apply scripts.
 var readOnly = []string{StageCheck, StageLint, StageMxCheck}
 
+// applyPipeline is the default stage set of a run that applies scripts.
+var applyPipeline = []string{StageCheck, StageExec, StageLint, StageMxCheck}
+
 func ok(o Outcome) Stage { return func() (Outcome, error) { return o, nil } }
 
 func statuses(r Result) map[string]string {
@@ -285,11 +288,11 @@ var errFinding = []Finding{{Stage: "x", Code: "E", Severity: "error", Key: "e", 
 // scripts were applied.
 func TestApplyRunsCheckExecLintMxcheck(t *testing.T) {
 	ran := map[string]bool{}
-	r := Run(applyOpts(AllStages...), map[string]Stage{
+	r := Run(applyOpts(applyPipeline...), map[string]Stage{
 		StageCheck: recording(ran, StageCheck, Outcome{}), StageExec: recording(ran, StageExec, Outcome{Applied: true}),
 		StageLint: recording(ran, StageLint, Outcome{}), StageMxCheck: recording(ran, StageMxCheck, Outcome{}),
 	})
-	for _, n := range AllStages {
+	for _, n := range applyPipeline {
 		if !ran[n] {
 			t.Errorf("%s did not run", n)
 		}
@@ -303,7 +306,7 @@ func TestApplyRunsCheckExecLintMxcheck(t *testing.T) {
 // reason says so. The control is the previous test: the same stages run when check passes.
 func TestApplyFailedCheckSkipsExecAndEverythingAfter(t *testing.T) {
 	ran := map[string]bool{}
-	r := Run(applyOpts(AllStages...), map[string]Stage{
+	r := Run(applyOpts(applyPipeline...), map[string]Stage{
 		StageCheck: recording(ran, StageCheck, Outcome{New: errFinding}), StageExec: recording(ran, StageExec, Outcome{Applied: true}),
 		StageLint: recording(ran, StageLint, Outcome{}), StageMxCheck: recording(ran, StageMxCheck, Outcome{}),
 	})
@@ -325,7 +328,7 @@ func TestApplyFailedCheckSkipsExecAndEverythingAfter(t *testing.T) {
 // project without it: they are skipped and the failure is exec's bit.
 func TestApplyFailedExecSkipsLintAndMxcheck(t *testing.T) {
 	ran := map[string]bool{}
-	r := Run(applyOpts(AllStages...), map[string]Stage{
+	r := Run(applyOpts(applyPipeline...), map[string]Stage{
 		StageCheck: recording(ran, StageCheck, Outcome{}), StageExec: recording(ran, StageExec, Outcome{New: errFinding}),
 		StageLint: recording(ran, StageLint, Outcome{}), StageMxCheck: recording(ran, StageMxCheck, Outcome{}),
 	})
@@ -362,13 +365,14 @@ func TestWithoutApplyStagesStayIndependentAndSaySo(t *testing.T) {
 func TestThroughStopsWhereAsked(t *testing.T) {
 	for last, want := range map[string]string{
 		"check": "check", "exec": "check,exec", "lint": "check,exec,lint", "mxcheck": "check,exec,lint,mxcheck",
+		"test": "check,exec,lint,mxcheck,test",
 	} {
 		got, err := Through(last)
 		if err != nil || strings.Join(got, ",") != want {
 			t.Errorf("Through(%q) = %v, %v; want %s", last, got, err, want)
 		}
 	}
-	if _, err := Through("test"); err == nil {
+	if _, err := Through("smoke"); err == nil {
 		t.Error("a stage that does not exist yet must be refused")
 	}
 }
@@ -377,7 +381,7 @@ func TestThroughStopsWhereAsked(t *testing.T) {
 // it, and is a "could not run", not a failure.
 func TestApplyExecThatCannotRunBlocksTheRest(t *testing.T) {
 	ran := map[string]bool{}
-	r := Run(applyOpts(AllStages...), map[string]Stage{
+	r := Run(applyOpts(applyPipeline...), map[string]Stage{
 		StageCheck: recording(ran, StageCheck, Outcome{}),
 		StageExec:  func() (Outcome, error) { return Outcome{}, errors.New("cannot start") },
 		StageLint:  recording(ran, StageLint, Outcome{}), StageMxCheck: recording(ran, StageMxCheck, Outcome{}),
@@ -408,5 +412,50 @@ func TestErrorsToAcceptAreTheNewMxCheckErrors(t *testing.T) {
 	// An error that appears only because a baseline error stopped hiding it is accepted too.
 	if got := ErrorsToAccept([]Finding{mx("ref", 0, "f")}, []Finding{mx("type", 3, "g")}, true); len(got) != 1 {
 		t.Errorf("an unmasked error is also accepted by a re-record: %+v", got)
+	}
+}
+
+// A stage without a baseline would report everything the project already has as
+// new, so the run refuses before any stage runs: with --apply nothing is written,
+// which keeps the project as it was for the baseline to be recorded on.
+func TestRunRefusesWhenAStageHasNoBaseline(t *testing.T) {
+	var ran []string
+	stage := func(name string) Stage {
+		return func() (Outcome, error) { ran = append(ran, name); return Outcome{}, nil }
+	}
+	all := map[string]Stage{StageCheck: stage(StageCheck), StageExec: stage(StageExec), StageLint: stage(StageLint), StageMxCheck: stage(StageMxCheck)}
+	opts := Options{Project: "app.mpr", Stages: applyPipeline, Apply: true, ScriptsGiven: true,
+		NoBaseline: map[string]string{StageLint: "verify-baseline/lint.json"}}
+
+	r := Run(opts, all)
+	if len(ran) != 0 {
+		t.Errorf("stages ran without a baseline: %v", ran)
+	}
+	if r.Exit != ExitCouldNotRun {
+		t.Errorf("exit = %d, want %d", r.Exit, ExitCouldNotRun)
+	}
+	st := statuses(r)
+	if st[StageLint] != StatusError || st[StageExec] != StatusSkipped || st[StageMxCheck] != StatusSkipped {
+		t.Errorf("statuses = %v", st)
+	}
+	for _, s := range r.Stages {
+		if s.Name == StageLint && (!strings.Contains(s.Note, "verify-baseline/lint.json") || !strings.Contains(s.Note, "--update-baseline")) {
+			t.Errorf("lint note does not point at the baseline to record: %q", s.Note)
+		}
+	}
+
+	// A stage with nothing to do still says why, not that a baseline is missing.
+	opts.Skip = map[string]string{StageCheck: "no scripts given"}
+	for _, s := range Run(opts, all).Stages {
+		if s.Name == StageCheck && s.Note != "no scripts given" {
+			t.Errorf("check note = %q", s.Note)
+		}
+	}
+
+	// The control: with the baseline there, every stage runs.
+	ran = nil
+	opts.NoBaseline, opts.Skip = nil, nil
+	if r := Run(opts, all); r.Exit != ExitOK || len(ran) != 4 {
+		t.Errorf("with baselines: exit %d, ran %v", r.Exit, ran)
 	}
 }

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -52,11 +53,17 @@ ellipsis, text running out of its box (worse when a neighbour paints over it),
 a page wider than the window, controls that overlap (a fixed bar only when no
 scrolling frees what it covers), buttons that touch, and targets under 24×24
 px with no room around them (WCAG 2.5.8). --layout=false skips it.
+--stretch-text then makes every text 40% longer in the browser (each word
+repeats its own letters, so it gains no place to break) and reruns the checks
+at each width: what breaks only then is listed apart, as what would break
+with longer data or a translation.
 
 Each page is also scored for visual consistency, 0-100, in light mode at the
 window's width: palette, type scale, typefaces, spacing, alignment, line
 length, line height and density, each part with what it measured and what to
-change. It is information, never a verdict. --score=false skips it.
+change. It is information, never a verdict. Beside it are the advisory
+measures of the first screen: colourfulness, visual complexity, balance and
+symmetry, values with no score. --score=false skips both.
 
 Each page is also read, in light mode, for the WCAG criteria a tool decides
 without interacting: buttons, links, form controls and images with no
@@ -66,6 +73,19 @@ Then it is tabbed through: a control whose focus changes nothing on screen
 (2.4.7), whose focus indicator is under 3:1 (1.4.11, a warning), or which is
 covered entirely while it has focus (2.4.11). --focus=false skips the tabbing;
 --wcag=false skips it all.
+
+In the HTML report each finding is shown too: its widget boxed in magenta and
+cropped, in the mode and at the width it was found, under its section and
+captioned with its annotation key. --evidence N caps it at N a page (default 8,
+failures first; 0 for none). A screenshot is evidence and decides nothing.
+
+To follow the app between releases, save a run with --snapshot <dir> (its
+JSON and a full screenshot of each page, light mode, 1280 px wide, as tall as
+its content) and compare a later run with --baseline <dir>: each page's
+screenshot pixel by pixel, the changed areas shown before and after, and its
+score by part. A change is a prompt to look, never a failure. --mask paints
+over what changes every run (a date, a counter, a generated id); give the same
+--mask to both runs.
 
 This is part of the UI report (docs/11-proposals/PROPOSAL_report_ui.md).
 
@@ -77,9 +97,11 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
                                  covered, overlap, small, spill or touching
+  stretch:<page>:<check>:<widget> what breaks only with longer text
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
-                                 lang, link, h1, heading-skip, focus,
-                                 focus-faint or focus-hidden
+                                 lang, link, h1, heading-skip, boundary,
+                                 reflow, spacing, focus, focus-faint or
+                                 focus-hidden
   score:<part>:<page>            take a part out of a page's score; part is
                                  palette, type, typefaces, spacing, alignment,
                                  line-length, line-height or density`,
@@ -87,14 +109,21 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   mxcli report ui -p app.mpr -o ui.html
   mxcli report ui -p app.mpr --role User --format json -o ui.json
   mxcli report ui --from ui.json --annotations ui-notes.yaml -o ui.html
+  mxcli report ui -p app.mpr --mask .mx-name-clock --snapshot docs/reports/ui-v1.4 -o ui.html
+  mxcli report ui -p app.mpr --mask .mx-name-clock --baseline docs/reports/ui-v1.4 -o ui.html
   mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md`,
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
 		cmd.Flags().Bool("layout", true, "Check the layout of each page at each of --widths")
 		cmd.Flags().Bool("score", true, "Score each page's visual consistency")
-		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, focus")
+		cmd.Flags().Bool("wcag", true, "Check each page for WCAG failures beyond contrast: accessible names, page language, links told apart by colour only, headings, field boundaries, reflow at 320 px, text spacing, focus")
 		cmd.Flags().Bool("focus", true, "With --wcag, tab through each page: focus visible, at 3:1, and not covered")
+		cmd.Flags().Int("evidence", 8, "Screenshot up to this many findings per page, each widget boxed, failures first, into the HTML report (0: none)")
+		cmd.Flags().String("snapshot", "", "Save this run as a baseline in this folder: ui.json and a screenshot of each page")
+		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
+		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
+		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
 		cmd.Flags().StringSlice("pages", nil, "Measure only these paths (comma-separated, e.g. /p/menu,/), instead of every page the model can open")
 		cmd.Flags().String("role", "", "Sign in as the project's demo user with this user role")
@@ -130,9 +159,25 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			}
 		}
 	}
+	stretch, _ := cmd.Flags().GetBool("stretch-text")
+	if stretch && len(widths) == 0 {
+		return nil, fmt.Errorf("--stretch-text reruns the layout checks: it needs --layout")
+	}
 	score, _ := cmd.Flags().GetBool("score")
 	wcag, _ := cmd.Flags().GetBool("wcag")
 	focus, _ := cmd.Flags().GetBool("focus")
+	evidence, _ := cmd.Flags().GetInt("evidence")
+	snapshot, _ := cmd.Flags().GetString("snapshot")
+	baseline, _ := cmd.Flags().GetString("baseline")
+	mask, _ := cmd.Flags().GetStringSlice("mask")
+	var earlier *uiBaselineRun
+	if baseline != "" {
+		// Read before the app is measured: a wrong folder fails at once.
+		var err error
+		if earlier, err = readUIBaseline(baseline); err != nil {
+			return nil, err
+		}
+	}
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
@@ -158,6 +203,8 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 	}
 
+	shots := map[int]*docker.PageShot{} // plan index → its screenshot
+	shotWhy := map[int]string{}
 	var targets []string
 	var idx []int // plan index of each target
 	for i, p := range plan {
@@ -179,9 +226,11 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			// and its text is measured; the verdict lines go to stderr as
 			// progress, since stdout may carry the report.
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
-			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus,
-			WaitMs: int(wait.Milliseconds()),
-			Stdout: os.Stderr, Stderr: os.Stderr,
+			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
+			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
+			StretchText: stretch,
+			WaitMs:      int(wait.Milliseconds()),
+			Stdout:      os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
 			return nil, err
@@ -189,12 +238,27 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		scss := projectreport.NewSCSSIndex(filepath.Dir(projectPath))
 		for j, s := range res.Signals {
 			uiApplySignals(&plan[idx[j]], s, res.Fails[j], scss)
+			if s.PageShot != nil {
+				shots[idx[j]] = s.PageShot
+			} else if s.PageShotError != "" {
+				shotWhy[idx[j]] = "the screenshot failed: " + s.PageShotError
+			}
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
 			}
 		}
 	}
 	d.Pages = plan
+	d.Mask = mask
+	if earlier != nil {
+		d.Baseline = earlier.compare(d, shots, shotWhy)
+	}
+	if snapshot != "" {
+		if err := writeUISnapshot(snapshot, reportProjectName(projectPath), d, shots); err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(os.Stderr, "Saved the baseline in %s\n", snapshot)
+	}
 	return projectreport.NewEnvelope("ui", reportProjectName(projectPath), reportNow(), version, d,
 		projectreport.UIMethod, projectreport.UILimits, nil)
 }
@@ -225,14 +289,51 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	if len(s.Layout) > 0 {
 		p.Layout = uiLayout(s.Layout)
 	}
+	p.Stretched = uiStretched(s)
 	p.Score = uiScore(s.Score)
+	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
+	p.Evidence, p.EvidenceSkipped, p.EvidenceError = uiEvidence(p.Name, s)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
 		r := uiModeResult(s.ContrastDark)
 		r.Palette, r.PaletteError = uiPalette(s.PaletteDark, scss)
 		p.Dark = &r
 	}
+}
+
+// uiEvidence is the page's crops, each keyed as its finding is annotated: the
+// probe keys them <kind>:<rest>, the report <kind>:<page>:<rest>.
+func uiEvidence(page string, s docker.PageSignals) ([]projectreport.UIShot, int, string) {
+	var shots []projectreport.UIShot
+	if page == "" {
+		page = "home"
+	}
+	for _, e := range s.Evidence {
+		kind, rest, ok := strings.Cut(e.Key, ":")
+		if !ok {
+			continue
+		}
+		shots = append(shots, projectreport.UIShot{Key: kind + ":" + page + ":" + rest, Mode: e.Mode, Width: e.Width, PNG: e.PNG})
+	}
+	return shots, s.EvidenceSkipped, s.EvidenceError
+}
+
+// uiAdvisory is the advisory measures of the page's first screen; nil when
+// it was not taken.
+func uiAdvisory(s docker.PageSignals) *projectreport.UIAdvisory {
+	if s.FirstScreen == "" {
+		return nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(s.FirstScreen)
+	if err != nil {
+		return &projectreport.UIAdvisory{Error: "the screenshot: " + err.Error()}
+	}
+	a, err := projectreport.UIAdvisoryMeasures(raw)
+	if err != nil {
+		return &projectreport.UIAdvisory{Error: "the screenshot: " + err.Error()}
+	}
+	return &a
 }
 
 // uiPalette is one mode's palette walk as the report keeps it, each rule
@@ -286,6 +387,18 @@ func uiModeResult(c *docker.ContrastResult) projectreport.UIModeResult {
 		})
 	}
 	return r
+}
+
+// uiStretched is what the layout walk found only with the text 40% longer,
+// as layout findings; nil when it was not run.
+func uiStretched(s docker.PageSignals) *projectreport.UILayout {
+	switch {
+	case s.StretchError != "":
+		return &projectreport.UILayout{Error: s.StretchError}
+	case len(s.LayoutStretched) > 0:
+		return uiLayout(s.LayoutStretched)
+	}
+	return nil
 }
 
 // uiLayout turns the layout walk at each width into findings, one per check

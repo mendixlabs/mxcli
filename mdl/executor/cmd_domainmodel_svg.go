@@ -538,5 +538,7 @@ func domainModelSVG(ctx *ExecContext, moduleName string) error {
 
 // DomainModelSVG is the exported Executor method, called from outside the package.
 func (e *Executor) DomainModelSVG(moduleName string) error {
-	return domainModelSVG(e.newExecContext(context.Background()), moduleName)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return domainModelSVG(ctx, moduleName)
 }

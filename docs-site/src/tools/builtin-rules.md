@@ -44,6 +44,10 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV014** | No continue error handling -- Warns against using CONTINUE error handling without logging |
 | **CONV020** | Created object never persisted -- A microflow creates an object of a persistent entity without commit, and never commits, returns or passes it on, so the object is discarded when the microflow ends ([details](#conv020-details)) |
 | **CONV021** | Create/change then commit -- A Create or Change object activity without commit, directly followed by a Commit of the same object; one create/change with Commit set does both ([details](#conv021-details)) |
+| **CONV022** | Commit skips before-commit -- A commit without events (a Commit activity with events off, or a create/change with Commit *Yes without events*) of an entity that has a before-commit event handler, its own or inherited; the handler does not run ([details](#conv022-details)) |
+| **CONV023** | Partial commit on error -- A step that stores data (a commit, a create/change with commit, a delete, a call to a microflow that commits) with error handling that keeps earlier changes (custom without rollback, or continue), placed after a commit on the same path; if it fails the objects are stored partly ([details](#conv023-details)) |
+| **CONV024** | Commit before validation -- A call to a validation microflow (`VAL_`) or a Validation feedback activity reached from a commit on the same path: the object is stored before it is validated ([details](#conv024-details)) |
+| **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -102,6 +106,89 @@ does:
   flow), and no other flow leads into the commit;
 - neither activity has **custom error handling**, which merging would move or
   drop.
+
+### CONV022 details {#conv022-details}
+
+A before-commit event handler is where an entity's validation or derived values
+often live. A commit **without events** does not run it — measured on Mendix
+11.12.6: the handler ran for `commit $Order;` and did not for `commit $Order
+without events;` nor for `create … commit without events` — so the object is
+stored without that check, and nothing at the commit says so.
+
+The rule follows the generalization: a commit of a specialization skips the
+handlers of its generalizations too. It does not report a commit inside one of
+the entity's own event handlers, where committing without events is how the
+handler avoids running itself again. Microflows only; nanoflows were not
+measured.
+
+If skipping the handler is intended — a bulk or migration path — do what the
+handler does explicitly before the commit, or exclude the finding with a
+documented reason.
+
+### CONV023 details {#conv023-details}
+
+A client-started microflow and the microflows it calls run in one transaction,
+and error handling decides what a failure undoes. Measured on Mendix 11.12.6: a
+microflow commits an order, then calls a sub-microflow that commits a line and
+throws.
+
+| Error handling on the call | The order (committed before) | The line (committed in the call) |
+|---|---|---|
+| Custom **without rollback** | kept | undone |
+| **Continue** | kept | undone |
+| Custom with rollback | undone | undone |
+| None | undone | undone |
+
+So with *without rollback* or *continue* the order is stored without its line.
+The rule reports such a step when a commit — an activity, a loop that commits,
+or a call to a microflow that commits — precedes it on a path through the
+microflow. It follows called microflows three levels deep.
+
+Not reported: REST, web service and Java action calls, where CONV013 asks for
+custom error handling and keeping the earlier commit when an outside system
+fails is usually the point; a call that runs in a task queue, which has its own
+transaction.
+
+### CONV024 details {#conv024-details}
+
+Validate before you commit: when the validation runs after the commit, the
+object is already stored and the validation can no longer keep it out. The rule
+reports a validation reached from a commit on a path through the microflow —
+a Commit activity, a create/change with commit, a loop that commits, or a call
+to a microflow that commits — where a validation is a call to a microflow whose
+name starts with `VAL_` or a Validation feedback activity.
+
+It is info: re-checking after a commit is sometimes deliberate, and the rule
+does not prove the validation is about the object committed. Other prefixes:
+
+```yaml
+rules:
+  CONV024:
+    options:
+      validation_prefixes: [VAL_, Check_]
+```
+
+### CONV025 details {#conv025-details}
+
+Commits spread across sub-microflows make it hard to see what a use case stores
+together, and easy to change one part without the other. The commit-scope
+pattern keeps that decision in one process microflow: the sub-microflows change
+objects and return them, and the process microflow commits the set once.
+
+The rule walks each entry point's call tree (ten levels deep) and reports every
+entity committed in more than one microflow of it. Logging, staging and bulk
+paths legitimately commit as they go, so the rule is **off by default** and
+info. Turn it on in `lint-config.yaml`, excluding what should commit as it goes:
+
+```yaml
+rules:
+  CONV025:
+    options:
+      exclude_modules: [Logging]
+      exclude_entities: [Staging.ImportRow]
+```
+
+or for one run, `mxcli lint -p app.mpr --rules CONV025`.
 
 ## Running Built-in Rules
 

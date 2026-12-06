@@ -65,7 +65,9 @@ func (e *Executor) CheckEntityAccessCalls(prog *ast.Program) []linter.Violation 
 	if e == nil {
 		return nil
 	}
-	return CheckEntityAccessCalls(e.newExecContext(context.Background()), prog)
+	ctx := e.newExecContext(context.Background())
+	defer ctx.releaseCatalog()
+	return CheckEntityAccessCalls(ctx, prog)
 }
 
 // CheckEntityAccessCalls simulates the script's microflows and rules and reports
