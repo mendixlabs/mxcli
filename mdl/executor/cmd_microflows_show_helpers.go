@@ -1040,17 +1040,19 @@ func withMergeSide(fragment, label, side string) string {
 // edge has no statement of its own: the merge is not written, and the branch's
 // last statement owns only the side its flow leaves by.
 //
-// A canonical description states the side when the rebuild would draw it
-// elsewhere (flowLayoutKeep.mergeEntry); one with no keep set, when it is not
-// the side the builder derives from where the two ends stand. A branch that
-// goes straight into the merge has no such edge: its `to:` is that side.
+// Only a canonical description can tell: it states the side when the rebuild
+// would draw it elsewhere (flowLayoutKeep.mergeEntry). The builder's default
+// depends on the split's layout — a CASE stack, columns, a row — which no
+// geometry rule here reproduces, and a guess printed a `merge:` on every CASE,
+// so a description with no keep set states none. A branch that goes straight
+// into the merge has no such edge: its `to:` is that side.
 func branchMergeEntries(
 	splitID model.ID,
 	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
 	layout *flowLayoutKeep,
 ) map[model.ID]string {
-	if activityMap == nil {
+	if activityMap == nil || layout == nil {
 		return nil
 	}
 	merge := commonMergeAfter(splitID, flowsByOrigin, activityMap)
@@ -1070,15 +1072,7 @@ func branchMergeEntries(
 		if entry == nil {
 			continue
 		}
-		state := false
-		if layout == nil {
-			if from := activityMap[entry.OriginID]; from != nil {
-				state = entry.DestinationConnectionIndex != mergeSideFor(from.GetPosition(), merge.GetPosition())
-			}
-		} else {
-			state = layout.mergeEntry[entry.ID]
-		}
-		if state {
+		if layout.mergeEntry[entry.ID] {
 			if out == nil {
 				out = map[model.ID]string{}
 			}
