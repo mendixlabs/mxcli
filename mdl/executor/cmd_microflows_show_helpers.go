@@ -1072,7 +1072,7 @@ func branchMergeEntries(
 		if entry == nil {
 			continue
 		}
-		if layout.mergeEntry[entry.ID] {
+		if layout.statesMergeEntry(entry.ID) {
 			if out == nil {
 				out = map[model.ID]string{}
 			}
