@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,9 +88,17 @@ apply), module:<Name>, licence:<group>:<artifact> (the licence review).`,
 			case len(d.Modules) == 0 && len(d.Widgets) == 0:
 				d.MarketplaceChecked = true
 			default:
-				if err := checkMarketplace(cmd.Context(), src, mendixVersion, d.Modules, d.Widgets); err != nil {
+				err := checkMarketplace(cmd.Context(), src, mendixVersion, d.Modules, d.Widgets)
+				var partial *marketplaceLookupError
+				switch {
+				case errors.As(err, &partial):
+					// Checked, but not in full: what was answered stands, and
+					// the report is not assessed in full (ako/mxcli#2481).
+					d.MarketplaceNote = partial.Error() + "."
+					d.MarketplaceLookupFailed = partial.Failed
+				case err != nil:
 					d.MarketplaceNote = fmt.Sprintf("the Marketplace could not be read (%v).", err)
-				} else {
+				default:
 					d.MarketplaceChecked = true
 				}
 			}

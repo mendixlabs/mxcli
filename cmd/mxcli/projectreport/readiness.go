@@ -197,6 +197,15 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		if !dep.VulnChecked {
 			note = "vulnerabilities were not checked: " + nonEmpty(dep.VulnNote, "no advisory source")
 		}
+		if dep.MarketplaceLookupFailed > 0 {
+			// A module the Marketplace could not be asked about has no
+			// verdict, so the source is not assessed in full (ako/mxcli#2481).
+			failed := fmt.Sprintf("the Marketplace version lookup failed for %d module(s)", dep.MarketplaceLookupFailed)
+			if note != "" {
+				failed = note + "; " + failed
+			}
+			note = failed
+		}
 		source("dependencies", true, true, note)
 		for _, l := range dep.Libraries {
 			for _, v := range l.Vulns {
