@@ -25,7 +25,7 @@ var newMarketplaceSource = func(cmd *cobra.Command) (marketplaceSource, error) {
 
 var reportDependenciesCmd = newReportKindCmd(reportKindSpec{
 	name:  "dependencies",
-	short: "What the app stands on: Mendix release line, Marketplace modules, widgets, Java libraries and their known vulnerabilities",
+	short: "What the app stands on: Mendix release line, Marketplace modules, widgets, Java libraries, their known vulnerabilities and licences",
 	long: `List what the app depends on and whether it is current and safe:
 
   Mendix version      the project's version and its release line (LTS, MTS or a
@@ -36,14 +36,15 @@ var reportDependenciesCmd = newReportKindCmd(reportKindSpec{
                       published one
   Java libraries      the jars in userlib/ and vendorlib/ with their Maven
                       coordinates and the known vulnerabilities (osv.dev) of
-                      that version, worst first
+                      that version, worst first, and the licence each declares
+                      (strong copyleft and unknown ones to review)
 
 The Marketplace needs a token ('mxcli auth login'); without one, or with
 --offline, the report says the versions were not checked. --offline also skips
 the vulnerability lookup. What was not checked is never shown as up to date.
 
 Annotation keys: vuln:<advisory id> (status accepted, and why it does not
-apply), module:<Name>.`,
+apply), module:<Name>, licence:<group>:<artifact> (the licence review).`,
 	example: `  mxcli report dependencies -p app.mpr -o dependencies.html
   mxcli report dependencies -p app.mpr --format json -o deps.json
   mxcli report dependencies -p app.mpr --offline`,
@@ -61,6 +62,7 @@ apply), module:<Name>.`,
 		d := &projectreport.DependencyData{
 			MendixVersion: mendixVersion, Line: versions.LineUnknown,
 			Modules: mods, Widgets: widgetPackages(dir), Libraries: javaLibraries(dir),
+			LicencesRead: true,
 		}
 		if reg, err := versions.Load(); err == nil {
 			if sv, err := versions.ParseSemVer(mendixVersion); err == nil {
