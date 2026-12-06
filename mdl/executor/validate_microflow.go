@@ -2020,7 +2020,8 @@ func (v *microflowValidator) checkUnknownAnnotations(s ast.MicroflowStatement) {
 			"A side is top, right, bottom or left. The flow leaving a statement is "+
 				"`@anchor(from: right, to: left)`; an IF's branches are `@anchor(true: (from: …, to: …), "+
 				"false: (…))`, a CASE's outcomes `@anchor(Open: (from: right), (empty): (…))`, a loop's "+
-				"`@anchor(iterator: (…), tail: (…))` — either side of a pair may be left out (mendixlabs/mxcli#992).")
+				"`@anchor(iterator: (…), tail: (…))` — either side of a pair may be left out (mendixlabs/mxcli#992). "+
+				"`merge: <side>` belongs only in an IF branch or CASE outcome entry (ako/mxcli#2851).")
 	}
 	v.checkCaseAnchors(s, ann)
 	v.checkExcludedOnNonActivity(s, ann)

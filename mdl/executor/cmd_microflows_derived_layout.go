@@ -49,6 +49,27 @@ type flowLayoutKeep struct {
 	anchor   map[model.ID]bool // @anchor on an object
 	curve    map[model.ID]bool // @curve on an object
 	start    bool              // @start
+	// mergeEntry holds the flows from a branch's last statement into its
+	// split's closing merge whose side the description states, as that
+	// branch's `merge:` (ako/mxcli#2851). Keyed by the stored flow.
+	mergeEntry map[model.ID]bool
+	// all keeps every annotation, as a nil set does, and states every
+	// branch's `merge:` too — the full-layout description create or modify
+	// diffs a script against (describedFlowStmt), which must hold whatever a
+	// canonical one can state.
+	all bool
+}
+
+// fullFlowLayout is the keep set of a full-layout description.
+var fullFlowLayout = &flowLayoutKeep{all: true}
+
+func (k *flowLayoutKeep) keepsAll() bool { return k == nil || k.all }
+
+// statesMergeEntry reports whether a description states the side the stored
+// flow id enters its merge by. A nil set does not: the builder's default
+// there depends on the split's layout, which no geometry rule reproduces.
+func (k *flowLayoutKeep) statesMergeEntry(id model.ID) bool {
+	return k != nil && (k.all || k.mergeEntry[id])
 }
 
 func newFlowLayoutKeep() *flowLayoutKeep {
@@ -56,18 +77,20 @@ func newFlowLayoutKeep() *flowLayoutKeep {
 		position: map[model.ID]bool{},
 		anchor:   map[model.ID]bool{},
 		curve:    map[model.ID]bool{},
+
+		mergeEntry: map[model.ID]bool{},
 	}
 }
 
-func (k *flowLayoutKeep) keepsPosition(id model.ID) bool { return k == nil || k.position[id] }
-func (k *flowLayoutKeep) keepsAnchor(id model.ID) bool   { return k == nil || k.anchor[id] }
-func (k *flowLayoutKeep) keepsCurve(id model.ID) bool    { return k == nil || k.curve[id] }
+func (k *flowLayoutKeep) keepsPosition(id model.ID) bool { return k.keepsAll() || k.position[id] }
+func (k *flowLayoutKeep) keepsAnchor(id model.ID) bool   { return k.keepsAll() || k.anchor[id] }
+func (k *flowLayoutKeep) keepsCurve(id model.ID) bool    { return k.keepsAll() || k.curve[id] }
 
 // startLines returns the @start line a description needs. With no keep set it
 // is the stored-geometry rule of startAnnotationLines; with one, the start is
 // emitted exactly when the rebuild would put it elsewhere.
 func (k *flowLayoutKeep) startLines(oc *microflows.MicroflowObjectCollection) []string {
-	if k == nil {
+	if k.keepsAll() {
 		return startAnnotationLines(oc)
 	}
 	if !k.start || oc == nil {
@@ -94,6 +117,9 @@ func (e *annotationEmitter) layoutKeep() *flowLayoutKeep {
 func describeLayoutOf(ctx *ExecContext) *flowLayoutKeep {
 	if ctx == nil {
 		return nil
+	}
+	if ctx.describeFullLayout && ctx.describeLayout == nil {
+		return fullFlowLayout
 	}
 	return ctx.describeLayout
 }
@@ -439,6 +465,12 @@ func pinMisroutedFlows(p *flowPairing, keep *flowLayoutKeep) bool {
 			sf.DestinationConnectionIndex != bf.DestinationConnectionIndex {
 			pin(keep.anchor, sf.OriginID)
 			pin(keep.anchor, sf.DestinationID)
+		}
+		// Only the split can say which side a branch enters its merge by.
+		if sf.DestinationConnectionIndex != bf.DestinationConnectionIndex {
+			if _, ok := p.stored.object[sf.DestinationID].(*microflows.ExclusiveMerge); ok {
+				pin(keep.mergeEntry, sid)
+			}
 		}
 		if orZeroVector(sf.OriginControlVector) != orZeroVector(bf.OriginControlVector) ||
 			orZeroVector(sf.DestinationControlVector) != orZeroVector(bf.DestinationControlVector) {

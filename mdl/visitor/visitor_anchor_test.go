@@ -321,3 +321,29 @@ end case;`)
 		}
 	}
 }
+
+// ako/mxcli#2851: a split's branch entry takes `merge:`, the side the branch's
+// last flow enters the closing merge by. A loop's iterator and tail reach no
+// such merge, so there it is refused rather than dropped.
+func TestAnchorAnnotation_BranchMergeSide(t *testing.T) {
+	ifStmt := firstStatement(t, "@anchor(true: (from: bottom, merge: left), false: (merge: top))\nif true then\n  log info node 'A' 'x';\nend if;").(*ast.IfStmt)
+	a := ifStmt.Annotations
+	if a.TrueBranchAnchor == nil || a.TrueBranchAnchor.Merge == nil || *a.TrueBranchAnchor.Merge != ast.AnchorSideLeft ||
+		a.TrueBranchAnchor.From != ast.AnchorSideBottom {
+		t.Errorf("true branch: got %+v, want from bottom, merge left", a.TrueBranchAnchor)
+	}
+	if a.FalseBranchAnchor == nil || a.FalseBranchAnchor.Merge == nil || *a.FalseBranchAnchor.Merge != ast.AnchorSideTop {
+		t.Errorf("false branch: got %+v, want merge top", a.FalseBranchAnchor)
+	}
+
+	caseStmt := firstStatement(t, "@anchor(B: (merge: bottom))\ncase $E\n  when A then log info node 'A' 'a';\n  when B then log info node 'A' 'b';\nend case;").(*ast.EnumSplitStmt)
+	if ca := caseStmt.Annotations.CaseAnchors; len(ca) != 1 || ca[0].Anchors.Merge == nil || *ca[0].Anchors.Merge != ast.AnchorSideBottom {
+		t.Errorf("case outcome: got %+v, want B merge bottom", ca)
+	}
+
+	loop := firstStatement(t, "@anchor(tail: (merge: left))\nloop $U in $L\nbegin\n  log info node 'A' 'x';\nend loop;").(*ast.LoopStmt)
+	if loop.Annotations.BodyTailAnchor != nil || len(loop.Annotations.InvalidAnchors) != 1 {
+		t.Errorf("loop tail: want `merge:` refused, got tail %+v, invalid %q",
+			loop.Annotations.BodyTailAnchor, loop.Annotations.InvalidAnchors)
+	}
+}

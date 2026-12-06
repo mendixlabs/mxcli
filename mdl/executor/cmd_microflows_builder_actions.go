@@ -788,6 +788,12 @@ func (fb *flowBuilder) addEnumSplit(s *ast.EnumSplitStmt) model.ID {
 			if column != nil {
 				tail.OriginConnectionIndex, tail.DestinationConnectionIndex = AnchorRight, AnchorBottom
 			}
+			for _, v := range br.values {
+				if fa := caseAnchorFor(caseAnchors, v); fa != nil && fa.Merge != nil {
+					applyMergeSide(tail, fa)
+					break
+				}
+			}
 			fb.flows = append(fb.flows, tail)
 			fb.settleBranchFlow(lastID, ensureMerge().ID, nil, nil, false)
 		}

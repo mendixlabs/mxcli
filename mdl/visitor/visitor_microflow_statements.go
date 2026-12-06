@@ -607,7 +607,9 @@ func parseAnchorAnnotation(params *parser.AnnotationParamsContext, result *ast.A
 				invalid(pCtx)
 				continue
 			}
-			fa, ok := parseNestedFlowAnchors(nested.(*parser.AnnotationParenValueContext))
+			// Only a split's branch reaches a closing merge; a loop's
+			// iterator and tail do not (ako/mxcli#2851).
+			fa, ok := parseNestedFlowAnchors(nested.(*parser.AnnotationParenValueContext), key == "true" || key == "false")
 			if !ok {
 				invalid(pCtx)
 				continue
@@ -631,7 +633,7 @@ func parseAnchorAnnotation(params *parser.AnnotationParamsContext, result *ast.A
 				invalid(pCtx)
 				continue
 			}
-			fa, ok := parseNestedFlowAnchors(nested.(*parser.AnnotationParenValueContext))
+			fa, ok := parseNestedFlowAnchors(nested.(*parser.AnnotationParenValueContext), true)
 			if !ok {
 				invalid(pCtx)
 				continue
@@ -652,7 +654,11 @@ func parseAnchorAnnotation(params *parser.AnnotationParamsContext, result *ast.A
 // parseNestedFlowAnchors parses a `(from: X, to: Y)` sub-expression into
 // FlowAnchors. Either side may be omitted; ok is false when the pair holds
 // anything else, or nothing.
-func parseNestedFlowAnchors(p *parser.AnnotationParenValueContext) (*ast.FlowAnchors, bool) {
+//
+// allowMerge admits `merge: X`, the side the branch's last flow enters the
+// closing merge by (ako/mxcli#2851); elsewhere it is refused like any other
+// unknown key.
+func parseNestedFlowAnchors(p *parser.AnnotationParenValueContext, allowMerge bool) (*ast.FlowAnchors, bool) {
 	inner := p.AnnotationParams()
 	if inner == nil {
 		return nil, false
@@ -674,6 +680,12 @@ func parseNestedFlowAnchors(p *parser.AnnotationParenValueContext) (*ast.FlowAnc
 			fa.From = side
 		case "to":
 			fa.To = side
+		case "merge":
+			if !allowMerge {
+				return nil, false
+			}
+			m := side
+			fa.Merge = &m
 		default:
 			return nil, false
 		}

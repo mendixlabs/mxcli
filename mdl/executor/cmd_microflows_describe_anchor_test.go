@@ -138,7 +138,7 @@ func TestEmitAnchorAnnotation_IgnoresLoopBodyTailOutgoingFlow(t *testing.T) {
 	}
 
 	var lines []string
-	emitAnchorAnnotationWithActivityMap(activity, flowsByOrigin, flowsByDest, activityMap, &lines, "")
+	emitAnchorAnnotationWithActivityMap(activity, flowsByOrigin, flowsByDest, activityMap, nil, &lines, "")
 
 	if len(lines) != 0 {
 		t.Fatalf("expected loop body tail flow to be ignored, got %v", lines)

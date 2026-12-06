@@ -359,6 +359,12 @@ const (
 type FlowAnchors struct {
 	From AnchorSide // OriginConnectionIndex on the outgoing SequenceFlow
 	To   AnchorSide // DestinationConnectionIndex on the INCOMING SequenceFlow
+
+	// Merge is the side the branch's LAST flow enters the closing merge by —
+	// a different edge from the one From/To name (ako/mxcli#2851). Only an
+	// IF's true/false entry and a CASE outcome's entry take it; nil is not
+	// stated, so the builder's default side (or the stored one) applies.
+	Merge *AnchorSide
 }
 
 // CaseAnchor is one outcome's entry in a CASE's @anchor: the WHEN value, as
