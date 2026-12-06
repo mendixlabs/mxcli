@@ -187,3 +187,16 @@ func TestClassifyCountsPreExistingBySeverity(t *testing.T) {
 		t.Errorf("pre=%d by=%v new=%d", o.PreExisting, o.PreExistingBy, len(o.New))
 	}
 }
+
+// Against --base the baseline is the ref: recording verify-baseline/ would not
+// change what the next --base run compares with, so the hint must not say to.
+func TestWriteTextHintUnderBaseDoesNotSayRecord(t *testing.T) {
+	r := Run(Options{Project: "App.mpr", Stages: []string{StageLint}}, map[string]Stage{
+		StageLint: ok(Outcome{New: manyInfos(3)}),
+	})
+	r.Base = "main"
+	out := textOf(r, "error")
+	if strings.Contains(out, "--update-baseline") || !strings.Contains(out, "once the change is in main") {
+		t.Errorf("the hint under --base:\n%s", out)
+	}
+}

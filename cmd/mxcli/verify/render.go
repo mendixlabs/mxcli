@@ -68,6 +68,12 @@ func WriteText(w io.Writer, r Result, failOn string) {
 	}
 	if below > 0 {
 		fmt.Fprintf(w, "%d new finding(s) are below --fail-on=%s and do not fail the gate. Review them (--format json lists\n", below, opts.failOn())
+		if r.Base != "" {
+			// The baseline is the ref: nothing to record, and recording into
+			// verify-baseline/ would not change what the next --base run compares with.
+			fmt.Fprintf(w, "every finding); they become part of the base once the change is in %s.\n", r.Base)
+			return
+		}
 		// Scoped to the stages that have them: --update-baseline records every
 		// selected stage, and accepting lint's infos must not also accept mx check errors.
 		fmt.Fprintf(w, "every finding); `mxcli verify -p %s --stages %s --update-baseline` accepts them.\n", r.Project, strings.Join(quietStages, ","))
