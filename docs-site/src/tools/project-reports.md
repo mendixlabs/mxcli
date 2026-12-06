@@ -271,6 +271,13 @@ not be checked — no token, `--offline`, a jar without coordinates — is said 
 never shown as up to date or clean. Annotate `vuln:<id>` with status `accepted`, and
 why, for an advisory that does not apply.
 
+Each jar's licence is read from the jar itself — its `pom.xml`, else its OSGi
+`Bundle-License`, else the licence text it bundles — and classed permissive, weak
+copyleft (LGPL, MPL, EPL, CDDL), strong copyleft (GPL, AGPL) or unknown. Strong
+copyleft and unknown licences are listed to review; they never block, because whether
+one is acceptable depends on how the app is distributed and hosted. Record the review
+with `licence:<group>:<artifact>`.
+
 ## configuration
 
 What each environment must supply, read from the model, as a checklist an
