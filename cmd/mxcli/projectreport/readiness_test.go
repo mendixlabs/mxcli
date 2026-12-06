@@ -283,3 +283,49 @@ func TestReadinessInputFrom_UI(t *testing.T) {
 		t.Errorf("readiness does not read ui.json from the folder: %v", ReadinessKinds)
 	}
 }
+
+// ako/mxcli#2887: a strong-copyleft licence is a risk per library, unknown
+// ones one risk together; a reviewed one is accepted; never blocking. A
+// dependencies report collected before licences were read adds none.
+func TestReadinessLicences(t *testing.T) {
+	in := everythingGiven()
+	in.Dependencies.LicencesRead = true
+	in.Dependencies.Libraries = []DepLibrary{
+		{Group: "com.itextpdf", Name: "itextpdf", Version: "5.5.13.3", Licences: []string{"AGPL-3.0"}},
+		{Name: "mysql-connector-j", Version: "8.3.0", Licences: []string{"GPL-2.0"}},
+		{Group: "ch.qos.logback", Name: "logback-classic", Version: "1.2.13", Licences: []string{"EPL-1.0", "LGPL-2.1"}},
+		{Name: "bcprov-jdk18on", Version: "1.78"},
+		{Name: "hibernate-core", Version: "5.6.15.Final"},
+	}
+	in.Annotations["dependencies"] = &Annotations{Items: map[string]Note{
+		"licence:mysql-connector-j": {Status: "accepted", Note: "commercial licence"},
+	}}
+	d := ComputeReadiness(in)
+	if d.Verdict != VerdictReadyRisks || len(d.Blocking) != 0 {
+		t.Fatalf("licences are risks, never blocking: verdict %q, blocking %v", d.Verdict, d.Blocking)
+	}
+	var risks []string
+	for _, r := range d.Risks {
+		risks = append(risks, r.Key+" = "+r.Text)
+	}
+	got := strings.Join(risks, "\n")
+	for _, want := range []string{
+		"licence:com.itextpdf:itextpdf = com.itextpdf:itextpdf:5.5.13.3 is AGPL-3.0 (strong copyleft): review how the app is distributed and hosted",
+		"licences-unknown = 2 Java librar(ies) declare no licence mxcli recognises: bcprov-jdk18on:1.78, hibernate-core:5.6.15.Final",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing risk %q in:\n%s", want, got)
+		}
+	}
+	if len(d.Risks) != 2 {
+		t.Errorf("want 2 risks (logback is weak copyleft), got:\n%s", got)
+	}
+	if len(d.Accepted) != 1 || d.Accepted[0].Key != "licence:mysql-connector-j" || !strings.Contains(d.Accepted[0].Note, "commercial licence") {
+		t.Errorf("the reviewed licence is accepted: %+v", d.Accepted)
+	}
+
+	in.Dependencies.LicencesRead = false
+	if d := ComputeReadiness(in); len(d.Risks) != 0 {
+		t.Errorf("licences not read add no risk: %v", d.Risks)
+	}
+}
