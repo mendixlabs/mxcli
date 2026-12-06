@@ -134,7 +134,8 @@ Under `auto` the app follows the operating system's `prefers-color-scheme`
 Mendix ships that slot (`theme/web/_theme-dark.scss` declares `:root.theme-dark`)
 but nothing that applies it, and its palette is stock Mendix blue. An mxcli theme
 re-declares the same selector from a file that compiles later, so the theme's own
-dark palette wins.
+palette wins — under every variant, including a baked `light` or `dark`, where the
+class then changes nothing.
 
 ### A user-facing toggle
 
