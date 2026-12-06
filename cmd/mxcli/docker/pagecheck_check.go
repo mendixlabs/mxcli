@@ -70,6 +70,7 @@ type PageCheckOptions struct {
 	PageMask    []string // selectors painted over in it
 	FirstScreen bool     // screenshot each page's first screen, last
 	StretchText bool     // the layout walk again with the text 40% longer
+	Columns     bool     // the column balance walk at each layout width
 	Screenshot  string   // PNG path; per-page suffix when there are several pages
 	WaitMs      int
 
@@ -251,7 +252,7 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		Pages: pages, WaitMs: opts.WaitMs,
 		Texts: opts.Spec.Texts, CountSelectors: opts.Spec.CountSelectors(),
 		MxBuildPath: mxbuild,
-		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence, PageShot: opts.PageShot, PageShotMask: opts.PageMask, FirstScreen: opts.FirstScreen, StretchText: opts.StretchText,
+		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence, PageShot: opts.PageShot, PageShotMask: opts.PageMask, FirstScreen: opts.FirstScreen, StretchText: opts.StretchText, Columns: opts.Columns,
 	}
 	if creds.user == "" {
 		return probePagesFn(probe)
