@@ -83,11 +83,11 @@ var geometryFields = map[reflect.Type]map[string]bool{
 		"IteratorAnchor": true, "BodyTailAnchor": true, "CaseAnchors": true, "Curve": true, "TrueCurve": true, "FalseCurve": true, "Merge": true, "Start": true,
 		"MergeSize": true, "Size": true, // ako/mxcli#2369
 	},
-	noteStructType:  {"Position": true, "Size": true},
+	noteStructType: {"Position": true, "Size": true},
 	// A branch's `merge:` side (ako/mxcli#2851): a canonical description
 	// states it only where the rebuild would draw it elsewhere.
 	flowAnchorsStructType: {"Merge": true},
-	paramStructType: {"Position": true},
+	paramStructType:       {"Position": true},
 }
 
 // spellingFields names, per AST type, the fields that record how a statement
