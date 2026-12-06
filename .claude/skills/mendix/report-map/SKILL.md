@@ -13,8 +13,8 @@ description: "Produce and use the software map (mxcli report map): one interacti
 | 26-39 | Run it |
 | 40-70 | Give each module a purpose |
 | 71-91 | The app by feature |
-| 92-117 | Reading it — and its traps |
-| 118-121 | Related |
+| 92-120 | Reading it — and its traps |
+| 121-124 | Related |
 
 <!-- /skill-index -->
 # Software Map
@@ -100,7 +100,10 @@ reach). Group slices into milestones with `mxcli brain milestone`.
   `by_name` / `queue` references the catalog now records. A flow with no entry and
   no caller may still be called from Java (#1819): check before calling it dead.
 - **Page flows per role** follow home pages, menus, show-page actions and the flows
-  behind buttons, limited to what the role may open and execute. "May open, but no
+  behind buttons, limited to what the role may open and execute. A page a flow the
+  role may run opens counts without page access — Mendix checks page access only
+  when the client opens a page itself (navigation, a button, a URL) — and is listed
+  apart, as "opened by a flow, no page access". "May open, but no
   click path reaches" lists workflow task pages and notification links on purpose —
   read it as a question, not a verdict.
 - **Commit scopes** answer "does this use case store an order and its lines together,
