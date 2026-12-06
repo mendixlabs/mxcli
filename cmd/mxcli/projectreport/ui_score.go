@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -311,19 +312,79 @@ func uiScoreKey(p UIPage, part string) string {
 }
 
 // uiPageScore is a page's score: the mean of its measured parts that no
-// annotation takes out. ok is false when no part counts.
-func uiPageScore(p UIPage, parts []UIScorePart, ann *Annotations) (float64, bool) {
-	sum, n := 0.0, 0
+// annotation takes out, each weighted by weights (1 when not named; 0 is
+// off). ok is false when no part counts.
+func uiPageScore(p UIPage, parts []UIScorePart, ann *Annotations, weights map[string]float64) (float64, bool) {
+	sum, n := 0.0, 0.0
 	for _, pt := range parts {
+		w := uiScoreWeight(weights, pt.Part)
 		if pt.Measured && !uiAccepted(ann, uiScoreKey(p, pt.Part)) {
-			sum += pt.Score
-			n++
+			sum += w * pt.Score
+			n += w
 		}
 	}
 	if n == 0 {
 		return 0, false
 	}
-	return sum / float64(n), true
+	return sum / n, true
+}
+
+// uiScoreWeight is a part's weight: as given, else 1.
+func uiScoreWeight(weights map[string]float64, part string) float64 {
+	if w, ok := weights[part]; ok {
+		return w
+	}
+	return 1
+}
+
+// ParseUIScoreWeights reads `--score-weights`: part=weight, each part one of
+// the score's parts, each weight from 0 (the part is off) to 100. None given
+// is nil, equal weights.
+func ParseUIScoreWeights(specs []string) (map[string]float64, error) {
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	known := map[string]bool{}
+	for _, p := range uiScoreOrder {
+		known[p] = true
+	}
+	out := map[string]float64{}
+	for _, s := range specs {
+		part, val, ok := strings.Cut(strings.TrimSpace(s), "=")
+		if !ok {
+			return nil, fmt.Errorf("--score-weights %q: want part=weight", s)
+		}
+		part = strings.TrimSpace(part)
+		if !known[part] {
+			return nil, fmt.Errorf("--score-weights: %q is not a part of the score (%s)", part, strings.Join(uiScoreOrder, ", "))
+		}
+		w, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+		if err != nil || w < 0 || w > 100 || math.IsNaN(w) {
+			return nil, fmt.Errorf("--score-weights %q: the weight is a number from 0 (off) to 100", s)
+		}
+		out[part] = w
+	}
+	return out, nil
+}
+
+// uiScoreWeightsText says the weights in use, "" when they are equal.
+func uiScoreWeightsText(weights map[string]float64) string {
+	var named []string
+	for _, p := range uiScoreOrder {
+		w, ok := weights[p]
+		switch {
+		case !ok || w == 1:
+			continue
+		case w == 0:
+			named = append(named, uiScoreNames[p]+" off")
+		default:
+			named = append(named, uiScoreNames[p]+" ×"+strconv.FormatFloat(w, 'f', -1, 64))
+		}
+	}
+	if len(named) == 0 {
+		return ""
+	}
+	return "Weights: " + strings.Join(named, ", ") + "; the rest ×1. A part that is off is shown and not counted."
 }
 
 // uiScoreOn reports whether any page was scored.
@@ -341,7 +402,7 @@ func uiScoreOn(d UIData) bool {
 // pages), its lowest and highest, and how many pages count.
 func uiScoreSection(d UIData, ann *Annotations) (Section, float64, float64, float64, int) {
 	s := Section{ID: "score", Title: "Visual consistency",
-		Intro: "Each page scored 0–100 from named parts, each the share of the page that keeps to the theme or a measured band, with equal weights. It scores consistency, not beauty: use it to compare pages of one app and to follow a page between releases, not to compare apps. It is information and never decides readiness. Measured in light mode at the probe window's width."}
+		Intro: "Each page scored 0–100 from named parts, each the share of the page that keeps to the theme or a measured band, equally weighted unless `--score-weights` says otherwise. It scores consistency, not beauty: use it to compare pages of one app and to follow a page between releases, not to compare apps. It is information and never decides readiness. Measured in light mode at the probe window's width."}
 	cols := []string{"Page", "Score"}
 	for _, pt := range uiScoreOrder {
 		cols = append(cols, uiScoreNames[pt])
@@ -359,7 +420,7 @@ func uiScoreSection(d UIData, ann *Annotations) (Section, float64, float64, floa
 			continue
 		}
 		parts := UIScoreParts(*p.Score)
-		score, ok := uiPageScore(p, parts, ann)
+		score, ok := uiPageScore(p, parts, ann, d.ScoreWeights)
 		row := []string{uiPageLabel(p), "—"}
 		cls := []string{"", ""}
 		bars := make([]*Bar, len(cols))
@@ -375,12 +436,14 @@ func uiScoreSection(d UIData, ann *Annotations) (Section, float64, float64, floa
 			switch {
 			case !pt.Measured:
 				row, cls = append(row, "n/a"), append(cls, "")
+			case uiScoreWeight(d.ScoreWeights, pt.Part) == 0:
+				row, cls = append(row, fmt.Sprintf("%.0f (off)", pt.Score)), append(cls, "")
 			case uiAccepted(ann, key):
 				row, cls = append(row, fmt.Sprintf("%.0f (accepted)", pt.Score)), append(cls, "ok")
 			default:
 				row, cls = append(row, fmt.Sprintf("%.0f", pt.Score)), append(cls, uiScoreClass(pt.Score))
 			}
-			if pt.Measured && pt.Score < 90 {
+			if pt.Measured && pt.Score < 90 && uiScoreWeight(d.ScoreWeights, pt.Part) > 0 {
 				low = append(low, pt)
 			}
 		}
@@ -403,6 +466,9 @@ func uiScoreSection(d UIData, ann *Annotations) (Section, float64, float64, floa
 			change.Classes = append(change.Classes, []string{"", "", "", uiScoreClass(pt.Score), "", c})
 			change.Groups = append(change.Groups, uiGroupLabel(p))
 		}
+	}
+	if w := uiScoreWeightsText(d.ScoreWeights); w != "" {
+		s.Blocks = append(s.Blocks, Para{Text: w})
 	}
 	if len(t.Rows) > 0 {
 		s.Blocks = append(s.Blocks, t)

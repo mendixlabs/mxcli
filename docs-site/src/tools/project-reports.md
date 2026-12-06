@@ -139,7 +139,10 @@ read grid with each access rule's XPath classified (own rows, via user, filtered
 all), client-callable flows triaged by whether they check the caller or rely on
 access rules, unsafe defaults (secret-looking constant defaults, test switches
 defaulting to true, demo users, guest access, strict mode, password policy), and
-the lint security rules grouped with a verdict slot.
+the lint security rules grouped with a verdict slot. Each finding and lint rule
+carries its OWASP Top 10 (2025) category, and a coverage table counts the open ones
+per category and says, for the categories a model review cannot see (supply chain,
+injection, integrity, logging, error handling), where to look instead.
 
 ```bash
 mxcli report security -p app.mpr -o security.html
@@ -268,6 +271,13 @@ not be checked — no token, `--offline`, a jar without coordinates — is said 
 never shown as up to date or clean. Annotate `vuln:<id>` with status `accepted`, and
 why, for an advisory that does not apply.
 
+Each jar's licence is read from the jar itself — its `pom.xml`, else its OSGi
+`Bundle-License`, else the licence text it bundles — and classed permissive, weak
+copyleft (LGPL, MPL, EPL, CDDL), strong copyleft (GPL, AGPL) or unknown. Strong
+copyleft and unknown licences are listed to review; they never block, because whether
+one is acceptable depends on how the app is distributed and hosted. Record the review
+with `licence:<group>:<artifact>`.
+
 ## configuration
 
 What each environment must supply, read from the model, as a checklist an
@@ -346,6 +356,18 @@ painted over it a window at a time, with the page scrolled to it. A finding is o
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
 
+**Column balance.** At each width every table and data grid is read column
+by column. A column whose values are cut with an ellipsis in most rows, or wrap
+to three lines or more and so set the row height, next to columns that use
+under half their width, is listed with what rebalancing buys: the idle columns
+cut to their widest value or header, the width that frees given to the needy
+column, and the rows still cut or the lines it would then take. Nothing
+overflows in such a table, so no other check sees it. It is information, keyed
+`columns:<page>:<widget>:<column>`; `--columns=false` skips it. On a Data Grid 2
+with long task titles beside short codes, cities and statuses, at 1280 px the
+title was cut in 4 of 5 rows while the other three columns used under a
+quarter of their 263 px: giving it their 628 px left no row cut.
+
 **Longer text.** Test data is short and English captions are shorter than their
 German or Dutch translations. `--stretch-text` makes every text on the page 40%
 longer in the browser, word by word, each word repeating its own letters so it
@@ -371,6 +393,14 @@ target and what pulls it down.
 | Line length | paragraphs (text that wraps, 90 characters or more) hold 45–75 characters a line |
 | Line height | paragraphs are set at 1.4 × their size or more |
 | Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
+
+The parts weigh the same. `--score-weights palette=2,density=0` weights them
+otherwise: a part not named weighs 1, and 0 turns it off (it is still shown,
+marked *off*, and not listed to change). The page states the weights, the JSON
+records them, and they apply to `--from` too, so a saved run can be re-scored
+without measuring again; a baseline is scored with this run's weights on both
+sides. The default weights and bands come from typography practice and
+published studies, not from designers' ratings of Mendix apps.
 
 Beside the score, and not part of it, are the **advisory measures** of each
 page's first screen (1280×720, light mode): colourfulness (Hasler & Süsstrunk's
@@ -437,8 +467,8 @@ A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance
-and score weights are later steps of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and
+its measurements are in the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
@@ -456,7 +486,8 @@ One go/no-go page rolled up from the other reports, with its verdict rule stated
 vulnerability, a location fixed to localhost or a test host, a literal credential, an
 open high security finding, a failing test or journey, an unbuilt requirement of the
 milestone being released), **risks** (among them, per page, text below WCAG AA in
-each mode, layout defects that hide or block content, WCAG failures beyond contrast,
+each mode, layout defects that hide or block content, Java libraries whose licence is
+strong copyleft or not recognised, WCAG failures beyond contrast,
 and a page the UI report could not measure — never the palette, the visual
 consistency score or the WCAG warnings), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report

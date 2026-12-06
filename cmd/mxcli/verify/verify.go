@@ -120,7 +120,10 @@ type Result struct {
 	// Notes are things a reader of the whole result must not miss (scripts that
 	// were checked but not applied).
 	Notes []string `json:"notes,omitempty"`
-	Exit  int      `json:"exit"`
+	// Base is the git ref the baselines were recorded at (--base), or "" when
+	// they came from the baseline directory.
+	Base string `json:"base,omitempty"`
+	Exit int    `json:"exit"`
 }
 
 // Outcome is what a Stage returns, before the orchestrator decides pass or fail.

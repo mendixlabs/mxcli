@@ -36,10 +36,12 @@ If you provision outside `mxcli init` or debug a browser-launch failure:
     "browserName": "chromium",
     "launchOptions": {
       "headless": true,
-      "executablePath": "/usr/local/bin/mx-headless-shell"
+      "executablePath": "/usr/local/bin/mx-headless-shell",
+      "chromiumSandbox": false
     }
   }
   ```
+  The headless shell is `chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell` on x64 and `chromium_headless_shell-*/chrome-linux/headless_shell` on arm64. `chromiumSandbox: false` matters because with an `executablePath` and no channel, Playwright turns the Chromium sandbox on, and inside a container that fails with "Chromium sandboxing failed!" on hosts that restrict unprivileged user namespaces.
 
 ## mxcli playwright check
 

@@ -99,6 +99,11 @@ func validateAlterUnscopedBindings(ctx *ExecContext, prog *ast.Program, sc *scri
 			for _, msg := range alterAssociationAsAttribute(ctx, mutator, target.Widget, into, modName, containerID, widgets) {
 				errs = append(errs, mdlerrors.NewValidation(fmt.Sprintf("%s: %s", label, msg)))
 			}
+			// And exec's snippet-parameter question (ako/mxcli#2880,
+			// validate_alter_snippet_params.go).
+			for _, msg := range alterSnippetCallParams(ctx, sc, mutator, target.Widget, into, modName, containerID, widgets) {
+				errs = append(errs, mdlerrors.NewValidation(fmt.Sprintf("%s: %s", label, msg)))
+			}
 		}
 	}
 	return errs

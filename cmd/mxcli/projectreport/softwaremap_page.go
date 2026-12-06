@@ -95,8 +95,9 @@ function wire(el,onNode){
 var V={};
 V.landscape=function(){
   var h=h2('User roles','Where each role starts, and how many of the pages it may open a click path reaches.');
-  h+=table(['Role','Starts at','Pages reached','May open, no path reaches'],D.roles.map(function(r){
+  h+=table(['Role','Starts at','Pages reached','Opened by a flow, no page access','May open, no path reaches'],D.roles.map(function(r){
     return [esc(r.name)+(r.anonymous?' <span class="pill">anonymous</span>':''),links(r.starts),(r.reachable||[]).length+' of '+r.allowed,
+      (r.viaFlow||[]).length?'<details><summary>'+r.viaFlow.length+'</summary>'+links(r.viaFlow)+'</details>':'0',
       (r.unreached||[]).length?'<details><summary>'+r.unreached.length+'</summary>'+links(r.unreached)+'</details>':'0'];}));
   h+=h2('Systems around the app');
   h+=table(['Kind','Name','Detail'],(D.systems||[]).map(function(s){return [esc(s.kind),link(s.name),esc(s.detail)];}));
@@ -227,9 +228,10 @@ V.pageflows=function(arg){
   var r=arg||(D.roles[0]&&D.roles[0].name)||'';
   var h='<div class="bar">Role <select id="role-sel">'+D.roles.map(function(x){return '<option'+(x.name===r?' selected':'')+'>'+esc(x.name)+'</option>';}).join('')+'</select></div>';
   var role=D.roles.filter(function(x){return x.name===r;})[0]; if(!role)return h+'<p>No user roles.</p>';
-  h+='<p>Starts at '+links(role.starts)+'. Reaches '+(role.reachable||[]).length+' of the '+role.allowed+' pages it may open.</p>';
-  var reach={}; (role.reachable||[]).forEach(function(p){reach[p]=1;});
-  var nodes=(role.reachable||[]).slice(0,70).map(function(p){var pg=pages[p];return {id:p,label:p,fill:(role.starts||[]).indexOf(p)>=0?'var(--okbg)':(pg&&pg.popup?'var(--infobg)':'var(--card)')};});
+  var via=role.viaFlow||[];
+  h+='<p>Starts at '+links(role.starts)+'. Reaches '+(role.reachable||[]).length+' of the '+role.allowed+' pages it may open'+(via.length?', and '+via.length+' without page access that a microflow or nanoflow it may run opens (page access is checked only when the client opens a page itself)':'')+'.</p>';
+  var reach={}; (role.reachable||[]).concat(via).forEach(function(p){reach[p]=1;});
+  var nodes=(role.reachable||[]).concat(via).slice(0,70).map(function(p){var pg=pages[p];return {id:p,label:p,fill:(role.starts||[]).indexOf(p)>=0?'var(--okbg)':(pg&&pg.popup?'var(--infobg)':'var(--card)')};});
   var keep={}; nodes.forEach(function(n){keep[n.id]=1;});
   var edges=(D.pageEdges||[]).filter(function(e){return keep[e.to]&&(keep[e.from]||flows[e.from]);}).map(function(e){
     if(keep[e.from])return {from:e.from,to:e.to,title:e.kind};
@@ -237,7 +239,8 @@ V.pageflows=function(arg){
     return null;}).filter(Boolean);
   D.pages.forEach(function(p){ if(!keep[p.name])return; (p.flows||[]).forEach(function(f){ (flows[f]&&flows[f].pages||[]).forEach(function(t){ if(keep[t]&&t!==p.name) edges.push({from:p.name,to:t,nav:1,title:'button runs '+f+', which opens '+t}); }); }); });
   h+=h2('Click paths','Green: where the role starts; blue: pop-ups; dashed arrows: a button runs a flow that opens the page.')+(nodes.length?layout(nodes,edges):'<p>No page is reached.</p>');
-  if((role.reachable||[]).length>70)h+='<p class="muted">Showing 70 of '+role.reachable.length+' pages.</p>';
+  if((role.reachable||[]).length+via.length>70)h+='<p class="muted">Showing 70 of '+((role.reachable||[]).length+via.length)+' pages.</p>';
+  if(via.length)h+=h2('Opened by a flow, no page access','The role has no page access to these; a microflow or nanoflow it may run shows them.')+'<p>'+links(via)+'</p>';
   h+=h2('May open, but no click path reaches','Workflow task pages and links from notifications are reached this way on purpose; anything else may be dead.')+'<p>'+(links(role.unreached)||'None.')+'</p>';
   return h;
 };

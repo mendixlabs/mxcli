@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-174 | Reading it |
-| 175-206 | What it does not see |
-| 207-211 | Related |
+| 48-178 | Reading it |
+| 179-210 | What it does not see |
+| 211-215 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -104,6 +104,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   or run with `--stretch-text`: every text 40% longer, no new break points, and what
   breaks only then listed apart as *would break with longer text* (warnings, key
   `stretch:<page>:<check>:<widget>`). Read those as the next translation's bugs.
+  *Column balance* (information) names a table column cut or wrapping in most rows
+  beside columns using under half their width, and what giving it their width buys;
+  fix it with Data Grid 2's column widths (auto or a fixed width for the short ones).
 - **Visual consistency** — a score per page, 0–100, and the mean in the tile. It is
   information for comparing the pages of one app and following a page between
   releases; never compare two apps by it, and it never blocks a release. Read the
@@ -122,7 +125,8 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *n/a* — nothing to measure (no paragraph, no scale declared); left out of the
     score, never counted as full marks.
   Take a part out of a page's score with `score:<part>:<page>` when it is so by
-  design (a dense dashboard, a sparse landing page).
+  design (a dense dashboard, a sparse landing page); weight parts for the whole app
+  with `--score-weights palette=2,density=0` (0 is off), which `--from` re-scores.
   - *Advisory measures* — colourfulness, visual complexity, balance and symmetry
     of the first screen, values with no verdict: compare a page with the app's
     others (an outlier is worth a look), never with a target or another app.
@@ -168,7 +172,7 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
   `spill`, `touching`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
-  checks, with longer text), `wcag:<page>:<check>:<widget>` (`name`,
+  checks, with longer text), `columns:<page>:<widget>:<column>`, `wcag:<page>:<check>:<widget>` (`name`,
   `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.
 
@@ -185,14 +189,14 @@ set in a cross-origin sheet is still measured, but its source may read *not foun
 and one held in a Sass variable is traced to the file that defines the variable.
 Layout is measured in light mode, on the data the page has, and only text in a
 scrolling region's window is sampled for being painted over (the page itself is
-scrolled to each window). The score is light mode at one width, with equal weights. Each finding's widget is boxed
+scrolled to each window). The score is light mode at one width, equally weighted unless `--score-weights` says otherwise. Each finding's widget is boxed
 and cropped into the HTML report (`--evidence`, 8 a page, failures first; `0`
 for none): look at the crop before arguing with a finding, and treat a finding
 with no crop as one whose widget the probe could not find by name. Between
 releases, save a run with `--snapshot <dir>` and compare with `--baseline <dir>`
 (screenshots pixel by pixel, the score by part); mask what changes every run
-with `--mask <selector>` on both, and read a change as a prompt to look. Column
-balance and score weights are later steps of the proposal.
+with `--mask <selector>` on both, and read a change as a prompt to look. Score weights
+are uncalibrated: the defaults are from typography practice, not designers' ratings.
 
 WCAG beyond contrast starts in the model, with no app: lint rules A11Y001 (image
 with no alternative text), A11Y002 (button with no caption and no tooltip, so no

@@ -359,6 +359,12 @@ const (
 type FlowAnchors struct {
 	From AnchorSide // OriginConnectionIndex on the outgoing SequenceFlow
 	To   AnchorSide // DestinationConnectionIndex on the INCOMING SequenceFlow
+
+	// Merge is the side the branch's LAST flow enters the closing merge by —
+	// a different edge from the one From/To name (ako/mxcli#2851). Only an
+	// IF's true/false entry and a CASE outcome's entry take it; nil is not
+	// stated, so the builder's default side (or the stored one) applies.
+	Merge *AnchorSide
 }
 
 // CaseAnchor is one outcome's entry in a CASE's @anchor: the WHEN value, as
@@ -544,6 +550,14 @@ type MicroflowAnnotation struct {
 	// (ako/mxcli#2670). The note the line is written on is the line's origin,
 	// as stored, so its direction survives the round trip too.
 	Links []string
+
+	// Free is the `free:` in `@annotation(text: '…', free: true)`: whether
+	// the note stands on the canvas attached to nothing (true) or is wired to
+	// the statement it is written on (false). Nil is not stated, and the
+	// note's place decides: free when a layout line follows it on the
+	// statement, attached otherwise — an implicit rule a generated script
+	// broke without seeing it (ako/mxcli#2826).
+	Free *bool
 }
 
 // BoxSize is a width/height pair in canvas pixels.

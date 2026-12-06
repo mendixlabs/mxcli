@@ -11,12 +11,12 @@ description: "The SCSS workflow and its traps — where styling actually compile
 | lines | section |
 |---|---|
 | 24-43 | When to Use This Skill |
-| 44-306 | SCSS Compilation Chain |
-| 307-325 | CSS Hot-Reload Workflow |
-| 326-421 | Caveats |
-| 422-436 | Validation with `mxcli check -p` |
-| 437-445 | Checklist |
-| 446-448 | Default styling + runtime theme switching (`mxcli theme list/show/create/apply/remove/switcher`, `mxcli new --theme`) |
+| 44-309 | SCSS Compilation Chain |
+| 310-328 | CSS Hot-Reload Workflow |
+| 329-424 | Caveats |
+| 425-439 | Validation with `mxcli check -p` |
+| 440-448 | Checklist |
+| 449-451 | Default styling + runtime theme switching (`mxcli theme list/show/create/apply/remove/switcher`, `mxcli new --theme`) |
 
 <!-- /skill-index -->
 # Theme & Styling — SCSS Workflow and Caveats
@@ -255,7 +255,10 @@ Three consequences worth knowing before building any light/dark support:
 2. **Your dark block must come after Mendix's.** `_theme-dark.scss` hardcodes
    stock Mendix blue at `:root.theme-dark`. Declare the same selector from a file
    imported later in `theme/web/main.scss` — same specificity, later wins — or
-   your brand vanishes the moment the class appears.
+   your brand vanishes the moment the class appears. **Same selector, not just
+   later**: a palette on a bare `:root` (0,1,0) loses to it at any position, so a
+   dark-first theme's base palette and a baked light or dark variant still need a
+   `:root.theme-dark` block restating the Atlas wiring (ako/mxcli#2837).
 3. **Never pin an Atlas variable to a literal colour.** Map it to a token
    (`--bg-color: var(--my-ground)`) so a variant restates the tokens, not the
    wiring. A hardcoded `--font-color-default` is invisible on a dark ground.

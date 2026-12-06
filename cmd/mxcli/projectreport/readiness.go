@@ -92,7 +92,7 @@ var ReadinessNotCovered = []string{
 	"Behaviour on the production infrastructure, and load beyond the measured journeys.",
 	"Hosting: TLS, HTTP security headers, network rules, the deployment's own constant values and scheduled-event switches.",
 	"Backups, and a restore that was actually tried.",
-	"Licences: the Mendix runtime licence and third-party terms.",
+	"Licences: the Mendix runtime licence, and the terms of widgets and Marketplace modules (Java library licences are in the dependencies report).",
 	"A penetration test, and a review of Java and JavaScript code the model does not show.",
 }
 
@@ -197,6 +197,15 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		if !dep.VulnChecked {
 			note = "vulnerabilities were not checked: " + nonEmpty(dep.VulnNote, "no advisory source")
 		}
+		if dep.MarketplaceLookupFailed > 0 {
+			// A module the Marketplace could not be asked about has no
+			// verdict, so the source is not assessed in full (ako/mxcli#2481).
+			failed := fmt.Sprintf("the Marketplace version lookup failed for %d module(s)", dep.MarketplaceLookupFailed)
+			if note != "" {
+				failed = note + "; " + failed
+			}
+			note = failed
+		}
 		source("dependencies", true, true, note)
 		for _, l := range dep.Libraries {
 			for _, v := range l.Vulns {
@@ -225,6 +234,31 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		}
 		if behind > 0 {
 			risk("dependencies", "modules-behind", fmt.Sprintf("%d Marketplace module(s) have a newer compatible version", behind))
+		}
+		// Licences (ako/mxcli#2887): a legal decision, so a risk, never
+		// blocking; strong copyleft per library, unknown together.
+		var unknown []string
+		for _, l := range dep.Libraries {
+			if !dep.LicencesRead {
+				break
+			}
+			c := LicenceClass(l.Licences)
+			if c != LicenceStrongCopyleft && c != LicenceUnknown {
+				continue
+			}
+			key := l.LicenceKey()
+			if n, ok := resolved("dependencies", key); ok {
+				accept("dependencies", key, l.Coordinate()+" licence", joinNote(n.Status, n.Note, ""))
+				continue
+			}
+			if c == LicenceUnknown {
+				unknown = append(unknown, l.Coordinate())
+				continue
+			}
+			risk("dependencies", key, fmt.Sprintf("%s is %s (%s): review how the app is distributed and hosted", l.Coordinate(), strings.Join(l.Licences, " or "), c))
+		}
+		if len(unknown) > 0 {
+			risk("dependencies", "licences-unknown", fmt.Sprintf("%d Java librar(ies) declare no licence mxcli recognises: %s", len(unknown), strings.Join(unknown, ", ")))
 		}
 	}
 
@@ -494,7 +528,7 @@ func readinessUIWcag(p UIPage, page string, resolved func(key, text string) bool
 var ReadinessMethod = []string{
 	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance, UI and architecture. Each item names the report it came from; open that report for the evidence.",
 	"Blocking: consistency errors; a release change that destroys production data; a high or critical vulnerability; a location fixed to localhost, a private address or a test host, or a literal credential; an open high security finding; a failing microflow test or journey; a requirement of the milestone being released (`--milestone`) that is not built in full.",
-	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll), WCAG failures beyond contrast (no accessible name, no page language, a link told apart by colour only, focus not visible or covered) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours, visual consistency score and its WCAG warnings (headings, a faint focus ring) never reach readiness.",
+	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; Java libraries under a strong-copyleft licence (one each) or none recognised (together); medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll), WCAG failures beyond contrast (no accessible name, no page language, a link told apart by colour only, focus not visible or covered) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours, visual consistency score and its WCAG warnings (headings, a faint focus ring) never reach readiness.",
 	"Accepted: findings a project-brain decision accepts, verdicts recorded on the other reports (fixed, accepted, intended), and blocking items signed off on this page.",
 }
 

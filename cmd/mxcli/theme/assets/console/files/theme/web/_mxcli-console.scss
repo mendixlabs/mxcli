@@ -96,8 +96,8 @@ $mxcli-console-scoped: {{SCOPED}} !default;
 //   dark   — Console's default palette, no switching
 //   light  — the light palette, no switching
 //
-// `dark` emits nothing beyond the base: it IS the base. And an explicit
-// .theme-dark needs no block either, because the media query below excludes
+// `dark` emits no palette beyond the base: it IS the base. And an explicit
+// .theme-dark needs no palette block either, because the media query below excludes
 // it — which is the whole reason for the :not().
 // ---------------------------------------------------------------------------
 #{$mxcli-console-scope} {
@@ -138,6 +138,19 @@ $mxcli-console-scoped: {{SCOPED}} !default;
 } @else if $mxcli-theme-variant == light {
   #{$mxcli-console-scope} {
     @include mxcli-console-light;
+    @include mxcli-atlas-map;
+  }
+}
+
+// Mendix's own _theme-dark.scss declares the Atlas variables on :root.theme-dark,
+// specificity (0,2,0). This theme's scope is a bare :root (0,1,0) when it is
+// the only one installed, so without this block a theme-dark class on <html> —
+// a switcher, or `report ui`'s dark pass — repaints the app in stock Mendix
+// blue whatever the variant (ako/mxcli#2837). Restating the Atlas map on the
+// same selector, after that import, takes it back; the --mxt-* tokens it reads
+// are whichever palette the variant made live.
+#{$mxcli-console-scope} {
+  &.theme-dark {
     @include mxcli-atlas-map;
   }
 }

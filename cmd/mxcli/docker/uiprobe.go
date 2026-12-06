@@ -61,6 +61,52 @@ var pageShotJS string
 //go:embed uiprobe/stretch.js
 var stretchJS string
 
+// columnWalkJS is the column balance walk: tables whose needy column (cut
+// or wrapping in most rows) sits next to columns using under half their
+// width, at one viewport width.
+//
+//go:embed uiprobe/columns.js
+var columnWalkJS string
+
+// ColumnResult is the column balance walk at one width: the tables and
+// columns measured, and each needy column with the idle ones beside it.
+type ColumnResult struct {
+	Width    int             `json:"width"`
+	Tables   int             `json:"tables"`
+	Columns  int             `json:"columns"`
+	Findings []ColumnFinding `json:"findings"`
+	Error    string          `json:"error,omitempty"`
+}
+
+// ColumnFinding is one needy column of a table (Widget): its values Cut in
+// Cut of Rows rows, or wrapping to 3 lines or more in Wrapped of Rows; its
+// content Width and Widest natural one-line value, px; the idle columns
+// beside it, which free Freed px cut to their widest value; and what that
+// buys: CutAfter rows still cut, or LinesAfter lines instead of Lines.
+type ColumnFinding struct {
+	Widget     string       `json:"widget"`
+	Column     string       `json:"column"`
+	Why        string       `json:"why"` // cut or wraps
+	Rows       int          `json:"rows"`
+	Width      int          `json:"width"`
+	Widest     int          `json:"widest"`
+	Idle       []ColumnIdle `json:"idle"`
+	Freed      int          `json:"freed"`
+	Cut        int          `json:"cut,omitempty"`
+	CutAfter   int          `json:"cutAfter"`
+	Wrapped    int          `json:"wrapped,omitempty"`
+	Lines      int          `json:"lines,omitempty"`
+	LinesAfter int          `json:"linesAfter,omitempty"`
+}
+
+// ColumnIdle is a column using under half its width: it needs Widest of
+// its Width px, for its widest value or its header, whichever is wider.
+type ColumnIdle struct {
+	Column string `json:"column"`
+	Width  int    `json:"width"`
+	Widest int    `json:"widest"`
+}
+
 // EvidenceShot is one crop: the finding's key without its page
 // ("contrast:<widget>", "layout:<check>:<widget>", "wcag:<check>:<widget>",
 // "contrast-dark:<widget>", "darkmode:<widget>"), the mode and width it was

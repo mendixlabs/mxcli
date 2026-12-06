@@ -79,13 +79,13 @@ func RenderMap(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 
 	// Landscape.
-	rt := Table{Caption: "User roles", Columns: []string{"Role", "Starts at", "Pages reached", "May open, no path reaches"}}
+	rt := Table{Caption: "User roles", Columns: []string{"Role", "Starts at", "Pages reached", "Opened by a flow, no page access", "May open, no path reaches"}}
 	for _, r := range d.Roles {
 		name := r.Name
 		if r.Anonymous {
 			name += " (anonymous)"
 		}
-		rt.Rows = append(rt.Rows, []string{name, strings.Join(codeList(r.Starts), ", "), fmt.Sprintf("%d of %d", len(r.Reachable), r.Allowed), fmt.Sprint(len(r.Unreached))})
+		rt.Rows = append(rt.Rows, []string{name, strings.Join(codeList(r.Starts), ", "), fmt.Sprintf("%d of %d", len(r.Reachable), r.Allowed), fmt.Sprint(len(r.ViaFlow)), fmt.Sprint(len(r.Unreached))})
 	}
 	st := Table{Caption: "Systems around the app", Columns: []string{"Kind", "Name", "Detail"}}
 	for _, s := range d.Systems {

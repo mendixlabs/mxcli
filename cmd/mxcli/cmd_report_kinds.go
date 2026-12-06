@@ -42,6 +42,10 @@ type reportKindSpec struct {
 	renderHTML func(w io.Writer, env *projectreport.Envelope, ann *projectreport.Annotations) error
 	// flags adds the kind's own flags.
 	flags func(cmd *cobra.Command)
+	// prepare, when set, adjusts the envelope from the kind's flags after it
+	// is collected or read with --from, before it is written or rendered: a
+	// render-time setting that a saved run can be re-rendered with.
+	prepare func(cmd *cobra.Command, env *projectreport.Envelope) error
 }
 
 // reportKinds is every kind newReportKindCmd made, with its command, so
@@ -129,6 +133,11 @@ func runReportKind(cmd *cobra.Command, spec reportKindSpec) error {
 	} else {
 		projectPath, _ := cmd.Flags().GetString("project")
 		if env, err = spec.collect(cmd, projectPath); err != nil {
+			return err
+		}
+	}
+	if spec.prepare != nil {
+		if err := spec.prepare(cmd, env); err != nil {
 			return err
 		}
 	}

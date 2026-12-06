@@ -230,3 +230,53 @@ func TestCheckMarketplaceIdentifiesByVersionID(t *testing.T) {
 		t.Errorf("Gallery: %+v", widgets[2])
 	}
 }
+
+// ako/mxcli#2887: a jar's licence comes from its own pom.xml, else its OSGi
+// Bundle-License (a manifest header folds onto continuation lines), else the
+// licence text it bundles. Shapes taken from iText, logback, junit and H2.
+func TestJavaLibrariesReadLicences(t *testing.T) {
+	dir := t.TempDir()
+	pom := func(g, a, lic string) map[string]string {
+		return map[string]string{
+			"META-INF/maven/" + g + "/" + a + "/pom.properties": "groupId=" + g + "\nartifactId=" + a + "\nversion=1\n",
+			"META-INF/maven/" + g + "/" + a + "/pom.xml": `<?xml version="1.0"?><project xmlns="http://maven.apache.org/POM/4.0.0"><artifactId>` + a +
+				`</artifactId>` + lic + `<dependencies><dependency><artifactId>x</artifactId></dependency></dependencies></project>`,
+		}
+	}
+	writeZip(t, filepath.Join(dir, "userlib", "itextpdf-1.jar"), pom("com.itextpdf", "itextpdf",
+		`<licenses><license><name>GNU Affero General Public License v3</name><url>http://www.fsf.org/licensing/licenses/agpl-3.0.html</url></license></licenses>`))
+	lb := pom("ch.qos.logback", "logback-classic", "")
+	lb["META-INF/MANIFEST.MF"] = "Manifest-Version: 1.0\r\nBundle-License: http://www.eclipse.org/legal/epl-v10.html, http://www.\r\n gnu.org/licenses/old-licenses/lgpl-2.1.html\r\nBundle-Name: x\r\n"
+	writeZip(t, filepath.Join(dir, "userlib", "logback-classic-1.jar"), lb)
+	writeZip(t, filepath.Join(dir, "userlib", "junit-4.13.2.jar"), map[string]string{
+		"LICENSE-junit.txt":                         "JUnit\n\nEclipse Public License - v 1.0\n",
+		"org/hamcrest/LICENSE.txt":                  "GNU GENERAL PUBLIC LICENSE Version 3",
+		"META-INF/maven/junit/junit/pom.properties": "groupId=junit\nartifactId=junit\nversion=4.13.2\n",
+	})
+	h2 := pom("com.h2database", "h2", "")
+	h2["META-INF/MANIFEST.MF"] = "Manifest-Version: 1.0\nBundle-License: https://h2database.com/html/license.html\n"
+	writeZip(t, filepath.Join(dir, "userlib", "h2-1.jar"), h2)
+	// A name the pom gives that is not recognised gives way to a manifest that is.
+	odd := pom("org.odd", "odd", `<licenses><license><name>See the website</name></license></licenses>`)
+	odd["META-INF/MANIFEST.MF"] = "Bundle-License: Apache-2.0\n"
+	writeZip(t, filepath.Join(dir, "userlib", "odd-1.jar"), odd)
+	writeZip(t, filepath.Join(dir, "userlib", "bare-1.jar"), map[string]string{"x.class": ""})
+
+	got := map[string]projectreport.DepLibrary{}
+	for _, l := range javaLibraries(dir) {
+		got[l.Name] = l
+	}
+	for name, want := range map[string]string{
+		"itextpdf":        "AGPL-3.0|pom.xml|",
+		"logback-classic": "EPL-1.0,LGPL-2.1|manifest|",
+		"junit":           "EPL-1.0|licence file LICENSE-junit.txt|",
+		"h2":              "|manifest|https://h2database.com/html/license.html",
+		"odd":             "Apache-2.0|manifest|",
+		"bare":            "||",
+	} {
+		l := got[name]
+		if g := strings.Join(l.Licences, ",") + "|" + l.LicenceFrom + "|" + l.LicenceDeclared; g != want {
+			t.Errorf("%s: licence %q, want %q", name, g, want)
+		}
+	}
+}
