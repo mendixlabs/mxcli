@@ -2040,7 +2040,8 @@ func (v *microflowValidator) checkUnknownAnnotations(s ast.MicroflowStatement) {
 			"A note is either `@annotation 'text'`, or the long form "+
 				"`@annotation(id: n1, text: 'text', position: (x, y), size: (w, h), link: start)` where every "+
 				"parameter except one of `id:`/`text:` is optional; `link:` draws a line to the start event "+
-				"or to the note declared `id: n1` (ako/mxcli#2670). `id:` names a note so a later "+
+				"or to the note declared `id: n1` (ako/mxcli#2670); `free: true` makes it a note attached to "+
+				"nothing, `free: false` attaches it (ako/mxcli#2826), and `existing:` takes neither. `id:` names a note so a later "+
 				"`@annotation(id: n1)` attaches THAT note to another activity instead of creating a "+
 				"second one (mendixlabs/mxcli#1077). In an `alter` fragment, `@annotation(existing: 'text')` "+
 				"attaches a note already stored in the flow (ako/mxcli#1695).")

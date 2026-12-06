@@ -172,15 +172,8 @@ func derivedFlowLayout(ctx *ExecContext, flowType string, mf *microflows.Microfl
 	stored := indexFlowGraph(mf.ObjectCollection)
 	successors := layoutSuccessors(stored)
 	keep := newFlowLayoutKeep()
-	// A note standing on the canvas is told apart from a note on the first
-	// statement only by an activity annotation after it (the visitor's
-	// hasLaterActivityAnnotation). Without one, a free note comes back attached
-	// — so the statement the start flows into keeps its @position.
-	if len(collectFreeAnnotations(mf.ObjectCollection)) > 0 {
-		for _, f := range stored.outgoing[stored.start] {
-			keep.position[f.DestinationID] = true
-		}
-	}
+	// A free note is described `free: true`, so the statement after it needs
+	// no @position to keep it free (ako/mxcli#2826; before, it was pinned).
 
 	// Every round that does not return pins at least one more annotation, and
 	// there are at most three per object plus @start.

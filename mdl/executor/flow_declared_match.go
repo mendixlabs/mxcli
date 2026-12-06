@@ -112,6 +112,9 @@ var spellingFields = map[reflect.Type]map[string]bool{
 	// `case X` / `else` are the legacy spellings of `when X then` /
 	// `when (empty) then`; both build the identical split.
 	reflect.TypeOf(ast.InheritanceSplitStmt{}): {"LegacyCaseKeyword": true, "LegacyElseKeyword": true},
+	// `free:` decides which list a note is put in (Notes / FreeNotes), and
+	// that is compared; the flag itself is how it was said (ako/mxcli#2826).
+	noteStructType: {"Free": true},
 }
 
 func matchValue(d, s reflect.Value, mode matchMode) bool {
