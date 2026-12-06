@@ -12,17 +12,17 @@ description: "Verify a running Mendix app in a browser: `mxcli playwright check`
 |---|---|
 | 32-42 | When to Use This Skill |
 | 43-104 | Start Here: `mxcli playwright check` (one call, text, no screenshot) |
-| 105-155 | Prerequisites |
-| 156-180 | Quick Start |
-| 181-202 | Widget Name Selectors |
-| 203-318 | Verification Patterns |
-| 319-392 | CI/CD: Test Scripts |
-| 393-436 | Session Management |
-| 437-464 | Debugging |
-| 465-497 | Selector Rules |
-| 498-514 | Known Gotchas |
-| 515-548 | Feedback Loop Workflow |
-| 549-556 | Related Skills |
+| 105-157 | Prerequisites |
+| 158-182 | Quick Start |
+| 183-204 | Widget Name Selectors |
+| 205-320 | Verification Patterns |
+| 321-394 | CI/CD: Test Scripts |
+| 395-438 | Session Management |
+| 439-466 | Debugging |
+| 467-499 | Selector Rules |
+| 500-516 | Known Gotchas |
+| 517-550 | Feedback Loop Workflow |
+| 551-558 | Related Skills |
 
 <!-- /skill-index -->
 # Test App Skill
@@ -145,10 +145,12 @@ If you are provisioning manually (outside `mxcli init`) or debugging a browser-l
     "browserName": "chromium",
     "launchOptions": {
       "headless": true,
-      "executablePath": "/usr/local/bin/mx-headless-shell"
+      "executablePath": "/usr/local/bin/mx-headless-shell",
+      "chromiumSandbox": false
     }
   }
   ```
+  The headless shell is `chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell` on x64 and `chromium_headless_shell-*/chrome-linux/headless_shell` on arm64. `chromiumSandbox: false` matters because with an `executablePath` and no channel, Playwright turns the Chromium sandbox on, and inside a container that fails with "Chromium sandboxing failed!" on hosts that restrict unprivileged user namespaces.
   `mxcli init` does all of this for you (the Dockerfile installs the headless shell and creates the `/usr/local/bin/mx-headless-shell` symlink). This path is the devcontainer symlink; if you run playwright-cli natively outside the container, point `executablePath` at your own install (or drop it and let a working default resolve).
 
 ---
