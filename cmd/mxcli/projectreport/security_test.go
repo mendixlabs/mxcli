@@ -201,7 +201,7 @@ func TestSecurityLintVerdictComesFromTheBrain(t *testing.T) {
 	doc, _ := RenderSecurity(env, nil)
 	var md bytes.Buffer
 	_ = RenderMarkdown(&md, doc)
-	mustContain(t, md.String(), "| SEC001 | warning | 2 |  | accepted (brain d1, d2) |", "1 of 2 accepted (brain d3)")
+	mustContain(t, md.String(), "| SEC001 | A01 | warning | 2 |  | accepted (brain d1, d2) |", "1 of 2 accepted (brain d3)")
 }
 
 // What a flow does through its sub-microflows counts, but only on the

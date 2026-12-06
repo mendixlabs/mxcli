@@ -139,7 +139,10 @@ read grid with each access rule's XPath classified (own rows, via user, filtered
 all), client-callable flows triaged by whether they check the caller or rely on
 access rules, unsafe defaults (secret-looking constant defaults, test switches
 defaulting to true, demo users, guest access, strict mode, password policy), and
-the lint security rules grouped with a verdict slot.
+the lint security rules grouped with a verdict slot. Each finding and lint rule
+carries its OWASP Top 10 (2025) category, and a coverage table counts the open ones
+per category and says, for the categories a model review cannot see (supply chain,
+injection, integrity, logging, error handling), where to look instead.
 
 ```bash
 mxcli report security -p app.mpr -o security.html

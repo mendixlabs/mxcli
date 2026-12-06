@@ -774,10 +774,11 @@ var SecurityMethod = []string{
 	"Client-callable flows: microflows granted to a user role that take a persistent object or list. A flow checks its caller when its body (`CATALOG.SOURCE`) uses `$currentUser` or `[%CurrentUser%]`; a sub-microflow it calls that does so on an entity the flow takes is named as a check to confirm. A flow writes when it or a sub-microflow changes, creates, deletes or commits an entity it takes. With entity access off, a write is high only when the granted roles read every object of that entity: the client can pass only what it may read.",
 	"Unsafe defaults: string constants whose default (or a committed configuration value) looks like key material — base64 of 16/24/32/64 bytes, a 128/192/256-bit hex string, a PEM block — or that are named like a secret; boolean constants named like test switches that default to `true`; the security level, demo users, guest access, strict mode and password policy.",
 	"Lint security rules are grouped per rule with a verdict slot, so the score is explained rather than alarming.",
+	"Each finding and lint security rule is put under its OWASP Top 10 (2025) category by its kind (a flow that trusts its caller under A01 Broken Access Control, a secret-looking default under A04 and A07); the rules that check access is not too narrow (a page a role cannot open) are no vulnerability and have none.",
 }
 
 var SecurityLimits = []string{
-	"This is a model review, not a penetration test. Hosting (HTTPS, headers, TLS), Marketplace module vulnerabilities, rate limiting and the deployment's own constant values are not covered.",
+	"This is a model review, not a penetration test. Hosting (HTTPS, headers, TLS), Marketplace module vulnerabilities (`mxcli report dependencies` checks those), rate limiting and the deployment's own constant values are not covered.",
 	"Object parameters versus association values: an object parameter is a plain id, so a caller can substitute any object it may read; a forged association value is rejected by the runtime (\"Hash is invalid\"), and with strict mode `mx.data.get` is refused. Only the first is flagged here — confirm a flagged flow before fixing it.",
 	"A caller check is detected by name (`$currentUser`), in the flow or a sub-microflow it calls; whether that check constrains the object the page passed in is not proven, so a flow checked through a sub names it. A check in a Java action is not seen, and such a flow is shown as trusting its caller.",
 	"Access through Java actions, OQL datasets, published services' own authentication and nanoflows is not analysed.",
@@ -815,26 +816,32 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 
 	// Findings.
-	ft := Table{Columns: []string{"Severity", "Finding", "Fix", "Status", "Key"}}
+	ft := Table{Columns: []string{"Severity", "OWASP", "Finding", "Fix", "Status", "Key"}}
 	for _, f := range d.Findings {
 		key := "finding:" + f.ID
 		status := "open"
 		if n, ok := ann.Get(key); ok {
 			status = joinNote(nonEmpty(n.Status, "open"), n.Note, "")
 		}
-		ft.Rows = append(ft.Rows, []string{f.Severity, f.Title + " — " + f.Detail, f.Fix, status, "`" + key + "`"})
+		ft.Rows = append(ft.Rows, []string{f.Severity, owaspCell(owaspOfFinding(f.ID)), f.Title + " — " + f.Detail, f.Fix, status, "`" + key + "`"})
 		stCls := statusClass(strings.SplitN(status, ":", 2)[0])
 		if strings.HasPrefix(status, "accepted") || strings.HasPrefix(status, "intended") {
 			stCls = "info"
 		}
-		ft.Classes = append(ft.Classes, []string{sevClass(f.Severity), "", "", stCls, ""})
+		ft.Classes = append(ft.Classes, []string{sevClass(f.Severity), "", "", "", stCls, ""})
 	}
 	fb := []Block{ft}
 	if len(d.Controls) > 0 {
 		fb = append(fb, Para{Text: "Controls that hold:"}, Bullets{Items: d.Controls})
 	}
 	doc.Sections = append(doc.Sections, Section{ID: "findings", Title: "Findings",
-		Intro: "Most severe first. Record a status per finding with `--annotations` (`open`, `fixed`, `accepted`, with a note); a fixed finding that comes back is shown open again.", Blocks: fb})
+		Intro: "Most severe first, each with its OWASP Top 10 (2025) category. Record a status per finding with `--annotations` (`open`, `fixed`, `accepted`, with a note); a fixed finding that comes back is shown open again.", Blocks: fb})
+
+	// OWASP Top 10: which categories this review speaks to, which it does
+	// not, and where to look for those.
+	doc.Sections = append(doc.Sections, Section{ID: "owasp", Title: "OWASP Top 10",
+		Intro:  "The findings and lint security rules by OWASP Top 10 (2025) category. A finding that falls under two categories counts in both; fixed and accepted ones do not count. A category this model review cannot see says where to look instead: an empty row is not a clean bill of health.",
+		Blocks: owaspBlocks(d, ann)})
 
 	// Grid.
 	gt := Table{Columns: append([]string{"Entity"}, d.Roles...)}
@@ -906,7 +913,7 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 
 	// Lint.
-	lt := Table{Columns: []string{"Rule", "Severity", "Findings", "Examples", "Verdict"}}
+	lt := Table{Columns: []string{"Rule", "OWASP", "Severity", "Findings", "Examples", "Verdict"}}
 	for _, r := range d.LintRules {
 		key := "rule:" + r.Rule
 		verdict := nonEmpty(r.Hint, "")
@@ -920,14 +927,14 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 		default:
 			verdict = joinNote("unreviewed", "", verdict)
 		}
-		lt.Rows = append(lt.Rows, []string{r.Rule, r.Severity, fmt.Sprint(r.Count), strings.Join(r.Examples, " · "), verdict})
+		lt.Rows = append(lt.Rows, []string{r.Rule, owaspCell(owaspOfRule(r.Rule)), r.Severity, fmt.Sprint(r.Count), strings.Join(r.Examples, " · "), verdict})
 		vc := ""
 		if strings.HasPrefix(verdict, "real") {
 			vc = "bad"
 		} else if strings.HasPrefix(verdict, "intended") || strings.HasPrefix(verdict, "accepted") {
 			vc = "ok"
 		}
-		lt.Classes = append(lt.Classes, []string{"", "", "num", "", vc})
+		lt.Classes = append(lt.Classes, []string{"", "", "", "num", "", vc})
 	}
 	doc.Sections = append(doc.Sections, Section{ID: "lint", Title: "Lint security rules",
 		Intro:  "Each security rule with a verdict: `intended` (the design wants it), `accepted` (a known risk), or `real` (to fix). Annotate `rule:<ID>`. The scored report counts these findings; this table explains them.",
