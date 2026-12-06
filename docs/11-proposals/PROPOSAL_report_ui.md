@@ -269,7 +269,9 @@ layout layer already collects, plus one screenshot for the advisory measures.
   scores 100 inside the band and falls off linearly outside it, reaching 0 at twice
   the distance.
 - **Page score:** the mean of the parts, with equal weights by default. Weights are
-  configurable, and a part can be switched off.
+  configurable, and a part can be switched off. (Written: `--score-weights
+  part=weight`, 0 off, recorded in the JSON and applied to `--from`; on GitPizza,
+  `palette=2,density=0` moved the app score from 80 to 81.)
 - **Accepting a part:** an annotation (`score:<part>:<page>`) takes a part out of a
   page's score with a reason, for example a dashboard that is dense by design.
 - **App score:** the mean over the pages checked, shown with its spread.
@@ -684,6 +686,9 @@ a non-Mendix page, measured from the pixels, not from a run.
    section and its own tile).
 10. Column balance (written: `uiprobe/columns.js`, a third table in the layout
     section, information only).
+11. Score weights (written: `--score-weights`, through a `prepare` step of the
+    report kinds so `--from` re-scores a saved run). Calibrating the defaults
+    stays open (Open Questions, 2).
 
 ## Version Compatibility
 

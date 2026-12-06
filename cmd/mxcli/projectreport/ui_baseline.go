@@ -95,7 +95,7 @@ func uiBaselineSection(d UIData, ann *Annotations) (Section, Stat) {
 		}
 		score, parts := "", ""
 		if p, ok := now[c.URL]; ok && c.Score != nil && p.Score != nil && c.Score.Error == "" && p.Score.Error == "" {
-			score, parts = uiScoreMove(p, *c.Score, *p.Score, ann)
+			score, parts = uiScoreMove(p, *c.Score, *p.Score, ann, d.ScoreWeights)
 		}
 		t.Rows = append(t.Rows, []string{label, shot, score, parts})
 		t.Classes = append(t.Classes, []string{"", cls, "", ""})
@@ -116,10 +116,10 @@ func uiBaselineSection(d UIData, ann *Annotations) (Section, Stat) {
 
 // uiScoreMove is a page's score before and after, and its parts that moved a
 // point or more.
-func uiScoreMove(p UIPage, before, after UIScoreMeasures, ann *Annotations) (string, string) {
+func uiScoreMove(p UIPage, before, after UIScoreMeasures, ann *Annotations, weights map[string]float64) (string, string) {
 	pb, pa := UIScoreParts(before), UIScoreParts(after)
-	sb, okb := uiPageScore(p, pb, ann)
-	sa, oka := uiPageScore(p, pa, ann)
+	sb, okb := uiPageScore(p, pb, ann, weights)
+	sa, oka := uiPageScore(p, pa, ann, weights)
 	score := ""
 	if okb && oka {
 		score = fmt.Sprintf("%.0f → %.0f", sb, sa)
@@ -134,7 +134,7 @@ func uiScoreMove(p UIPage, before, after UIScoreMeasures, ann *Annotations) (str
 	var moved []string
 	for _, pt := range pa {
 		w, ok := was[pt.Part]
-		if !ok || !w.Measured || !pt.Measured || math.Round(w.Score) == math.Round(pt.Score) {
+		if !ok || !w.Measured || !pt.Measured || math.Round(w.Score) == math.Round(pt.Score) || uiScoreWeight(weights, pt.Part) == 0 {
 			continue
 		}
 		moved = append(moved, fmt.Sprintf("%s %.0f → %.0f", uiScoreNames[pt.Part], w.Score, pt.Score))
