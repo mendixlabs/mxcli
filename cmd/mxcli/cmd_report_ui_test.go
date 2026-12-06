@@ -4,6 +4,7 @@ package main
 
 import (
 	"image/color"
+	"strings"
 	"testing"
 
 	"github.com/mendixlabs/mxcli/cmd/mxcli/docker"
@@ -56,5 +57,29 @@ func TestUIStretched_FromTheProbe(t *testing.T) {
 	}
 	if l := uiStretched(docker.PageSignals{StretchError: "boom"}); l == nil || l.Error != "boom" {
 		t.Errorf("a failed pass: %+v", l)
+	}
+}
+
+// The column walk becomes column balance findings, the counts of the reason
+// it was found for; a failed width says so; none run, none reported.
+func TestUIColumns_FromTheProbe(t *testing.T) {
+	if c := uiColumns(nil); c != nil {
+		t.Errorf("columns without the walk: %+v", c)
+	}
+	c := uiColumns([]docker.ColumnResult{
+		{Width: 1280, Tables: 2, Findings: []docker.ColumnFinding{
+			{Widget: "gridRows", Column: "Title", Why: "cut", Rows: 5, Cut: 4, CutAfter: 1, Width: 263, Widest: 525, Freed: 628,
+				Idle: []docker.ColumnIdle{{Column: "Code", Width: 263, Widest: 53}}},
+			{Widget: "tblTasks", Column: "Description", Why: "wraps", Rows: 3, Wrapped: 3, Lines: 9, LinesAfter: 3, CutAfter: 0, Width: 192, Widest: 518, Freed: 330}}},
+		{Width: 390, Error: "boom"},
+	})
+	if c == nil || c.Tables != 2 || len(c.Findings) != 2 || !strings.Contains(c.Error, "390 px: boom") {
+		t.Fatalf("columns: %+v", c)
+	}
+	if f := c.Findings[0]; f.Count != 4 || f.After != 1 || len(f.Idle) != 1 || f.Idle[0].Needs != 53 {
+		t.Errorf("cut: %+v", f)
+	}
+	if f := c.Findings[1]; f.Count != 3 || f.Lines != 9 || f.After != 3 {
+		t.Errorf("wraps: %+v", f)
 	}
 }

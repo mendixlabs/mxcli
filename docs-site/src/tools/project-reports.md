@@ -346,6 +346,18 @@ painted over it a window at a time, with the page scrolled to it. A finding is o
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
 
+**Column balance.** At each width every table and data grid is read column
+by column. A column whose values are cut with an ellipsis in most rows, or wrap
+to three lines or more and so set the row height, next to columns that use
+under half their width, is listed with what rebalancing buys: the idle columns
+cut to their widest value or header, the width that frees given to the needy
+column, and the rows still cut or the lines it would then take. Nothing
+overflows in such a table, so no other check sees it. It is information, keyed
+`columns:<page>:<widget>:<column>`; `--columns=false` skips it. On a Data Grid 2
+with long task titles beside short codes, cities and statuses, at 1280 px the
+title was cut in 4 of 5 rows while the other three columns used under a
+quarter of their 263 px: giving it their 628 px left no row cut.
+
 **Longer text.** Test data is short and English captions are shorter than their
 German or Dutch translations. `--stretch-text` makes every text on the page 40%
 longer in the browser, word by word, each word repeating its own letters so it
