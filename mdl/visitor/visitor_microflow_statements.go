@@ -353,7 +353,13 @@ func extractMicroflowAnnotations(annotations []parser.IAnnotationContext) *ast.A
 				// named by `existing:` is on the canvas already, so the only
 				// thing the mention can mean is "attach it to this statement"
 				// (ako/mxcli#1695).
-				if note.Existing == "" && !seenActivityMetadata && hasLaterActivityAnnotation(annotations, i+1) {
+				//
+				// `free:` states it outright, whatever follows (ako/mxcli#2826).
+				free := note.Existing == "" && !seenActivityMetadata && hasLaterActivityAnnotation(annotations, i+1)
+				if note.Free != nil {
+					free = *note.Free
+				}
+				if free {
 					result.FreeNotes = append(result.FreeNotes, note)
 				} else {
 					result.Notes = append(result.Notes, note)
@@ -528,6 +534,20 @@ func parseNoteAnnotation(ann *parser.AnnotationContext, result *ast.ActivityAnno
 				continue
 			}
 			note.Links = append(note.Links, target)
+		case "free":
+			// `free: true` — a note on the canvas, attached to nothing;
+			// `free: false` — attached to this statement (ako/mxcli#2826).
+			var v string
+			if val := pCtx.AnnotationValue(); val != nil {
+				v = strings.ToLower(extractAnnotationValueIdentifier(val))
+			}
+			switch v {
+			case "true", "false":
+				b := v == "true"
+				note.Free = &b
+			default:
+				result.InvalidNotes = append(result.InvalidNotes, strings.TrimSpace(pCtx.GetText()))
+			}
 		case "position":
 			pt, ok := annotationPointValue(pCtx)
 			if !ok {
@@ -550,6 +570,12 @@ func parseNoteAnnotation(ann *parser.AnnotationContext, result *ast.ActivityAnno
 	// A note needs text (a declaration), a label (a reference to one declared
 	// in the script) or a stored note's text (a reference to one in the flow).
 	if note.Text == "" && note.Label == "" && note.Existing == "" {
+		result.InvalidNotes = append(result.InvalidNotes, strings.TrimSpace(ann.GetText()))
+		return note, false
+	}
+	// A stored note named by `existing:` can only be attached here; it is on
+	// the canvas already, so `free: true` beside it means nothing.
+	if note.Existing != "" && note.Free != nil && *note.Free {
 		result.InvalidNotes = append(result.InvalidNotes, strings.TrimSpace(ann.GetText()))
 		return note, false
 	}

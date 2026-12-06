@@ -358,7 +358,9 @@ func prependFreeAnnotationLines(ctx *ExecContext, oc *microflows.MicroflowObject
 		if note.Size != (model.Size{}) {
 			line += fmt.Sprintf(", size: (%d, %d)", note.Size.Width, note.Size.Height)
 		}
-		prefix = append(prefix, line+links.params(note.ID)+")")
+		// `free: true` says what the note is; without it, whether it comes
+		// back free hangs on a layout line following it (ako/mxcli#2826).
+		prefix = append(prefix, line+links.params(note.ID)+", free: true)")
 	}
 	return append(prefix, activityLines...)
 }

@@ -315,6 +315,21 @@ COMMIT $Invoice;
 The id is scoped to the statement being written and is not stored in the model:
 `DESCRIBE` numbers shared notes afresh every time.
 
+### A Note Attached to Nothing
+
+A note on the canvas that documents the flow rather than one activity is written
+on the first statement with `free: true`; `DESCRIBE` writes every such note that
+way:
+
+```sql
+@annotation(text: 'Purpose: route incoming orders', position: (500, 0), free: true)
+log info node 'Order' 'start';
+```
+
+Without `free:`, a note written before the statement's `@position`, `@caption`,
+`@color` or `@anchor` is free and one written after them (or with none) is
+attached. `free: false` attaches it whatever follows (ako/mxcli#2826).
+
 ### Linking a Note to the Start Event or to Another Note
 
 Studio Pro also draws a line from a note to the **start event**, or from one note to
