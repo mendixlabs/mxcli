@@ -384,6 +384,14 @@ target and what pulls it down.
 | Line height | paragraphs are set at 1.4 × their size or more |
 | Density | text, images, controls and boxes that draw cover 30–60% of the first screen |
 
+The parts weigh the same. `--score-weights palette=2,density=0` weights them
+otherwise: a part not named weighs 1, and 0 turns it off (it is still shown,
+marked *off*, and not listed to change). The page states the weights, the JSON
+records them, and they apply to `--from` too, so a saved run can be re-scored
+without measuring again; a baseline is scored with this run's weights on both
+sides. The default weights and bands come from typography practice and
+published studies, not from designers' ratings of Mendix apps.
+
 Beside the score, and not part of it, are the **advisory measures** of each
 page's first screen (1280×720, light mode): colourfulness (Hasler & Süsstrunk's
 M, with their word for it: *not*, *slightly*, *moderately*… *extremely
@@ -449,8 +457,8 @@ A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why; text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
-playwright check`: `--role`, `--user`/`--password`, or a demo user. Column balance
-and score weights are later steps of the
+playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and
+its measurements are in the
 [proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_report_ui.md).
 Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does

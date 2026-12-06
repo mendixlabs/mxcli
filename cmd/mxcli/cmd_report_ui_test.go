@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/mendixlabs/mxcli/cmd/mxcli/projectreport"
 	"image/color"
 	"strings"
 	"testing"
@@ -81,5 +82,33 @@ func TestUIColumns_FromTheProbe(t *testing.T) {
 	}
 	if f := c.Findings[1]; f.Count != 3 || f.Lines != 9 || f.After != 3 {
 		t.Errorf("wraps: %+v", f)
+	}
+}
+
+// --score-weights is recorded in the data, so the page and its JSON agree
+// and a saved run is re-scored; the rest of the data is kept; an empty list
+// is equal weights again; a bad weight is refused.
+func TestUISetScoreWeights(t *testing.T) {
+	env, err := projectreport.NewEnvelope("ui", "Shop", "2026-12-06T10:00:00Z", "test",
+		projectreport.UIData{BaseURL: "http://localhost:8080", Pages: []projectreport.UIPage{{Name: "Shop.Home"}}}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := uiSetScoreWeights(env, []string{"palette=2", "density=0"}); err != nil {
+		t.Fatal(err)
+	}
+	var d projectreport.UIData
+	if err := env.Decode(&d); err != nil {
+		t.Fatal(err)
+	}
+	if d.ScoreWeights["palette"] != 2 || d.ScoreWeights["density"] != 0 || len(d.ScoreWeights) != 2 ||
+		d.BaseURL != "http://localhost:8080" || len(d.Pages) != 1 {
+		t.Errorf("data: %+v", d)
+	}
+	if err := uiSetScoreWeights(env, nil); err != nil || strings.Contains(string(env.Data), "scoreWeights") {
+		t.Errorf("equal weights again: %v, %s", err, env.Data)
+	}
+	if err := uiSetScoreWeights(env, []string{"colour=2"}); err == nil {
+		t.Errorf("an unknown part is accepted")
 	}
 }

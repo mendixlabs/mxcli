@@ -30,6 +30,9 @@ type UIData struct {
 	Mask []string `json:"mask,omitempty"`
 	// Baseline is this run against an earlier one (--baseline).
 	Baseline *UIBaseline `json:"baseline,omitempty"`
+	// ScoreWeights is each score part's weight (--score-weights): a part not
+	// named weighs 1, and 0 is off. Nil is equal weights.
+	ScoreWeights map[string]float64 `json:"scoreWeights,omitempty"`
 }
 
 // Page statuses.
@@ -236,7 +239,7 @@ var UIMethod = []string{
 
 var UILimits = []string{
 	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached.",
-	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights. Dark mode and other widths are not scored; its trend is against a baseline (`--baseline`) only. The advisory measures read the first screen only, at one size, and their complexity is this report's quadtree rule: compare its counts between pages of one app, not with published figures.",
+	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights unless `--score-weights` sets them; the defaults and the bands are from typography practice and published studies, not calibrated against designers' ratings of Mendix apps. Dark mode and other widths are not scored; its trend is against a baseline (`--baseline`) only. The advisory measures read the first screen only, at one size, and their complexity is this report's quadtree rule: compare its counts between pages of one app, not with published figures.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data. `--stretch-text` lengthens the text uniformly, which a translation does not: a word that grows more than 40% can still break where nothing was found, and a finding is keyed by check and widget, so a second text breaking in a widget that already broke is not listed again. Column balance reads HTML tables and ARIA grids (Data Grid 2), the first 50 rows of each; rows of cards in a list view or gallery are not tables to it. Its estimate of the lines saved divides each value's one-line width by the new width, which ignores where words break.",
 	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
