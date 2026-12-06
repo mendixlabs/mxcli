@@ -123,6 +123,7 @@ func javaLibraries(projectDir string) []projectreport.DepLibrary {
 			} else {
 				l.Name, l.Coordinates = strings.TrimSuffix(base, ".jar"), "file name"
 			}
+			l.Licences, l.LicenceDeclared, l.LicenceFrom = jarLicence(f, l.Group, l.Name)
 			out = append(out, l)
 		}
 	}
@@ -169,6 +170,118 @@ func jarPomCoordinates(jarPath, fileName string) (group, artifact, version strin
 		return found[0].g, found[0].a, found[0].v
 	}
 	return "", "", ""
+}
+
+// licenceFile is a bundled licence text, at the root or in META-INF/.
+var licenceFile = regexp.MustCompile(`(?i)^(META-INF/)?(LICEN[CS]E|COPYING)([-._][^/]*)?$`)
+
+// jarLicence reads the licence a jar declares (ako/mxcli#2887): the licences
+// its own pom.xml names, else its OSGi Bundle-License, else the licence text
+// it bundles. What is declared but not recognised is returned as declared,
+// with where it was read, unless a later source is recognised.
+func jarLicence(jarPath, group, artifact string) (ids []string, declared, from string) {
+	zr, err := zip.OpenReader(jarPath)
+	if err != nil {
+		return nil, "", ""
+	}
+	defer zr.Close()
+	read := func(f *zip.File, limit int64) string {
+		rc, err := f.Open()
+		if err != nil {
+			return ""
+		}
+		defer rc.Close()
+		b, _ := io.ReadAll(io.LimitReader(rc, limit))
+		return string(b)
+	}
+	note := func(d, src string) {
+		if declared == "" && strings.TrimSpace(d) != "" {
+			declared, from = strings.TrimSpace(d), src
+		}
+	}
+	var manifest *zip.File
+	var texts []*zip.File
+	for _, f := range zr.File {
+		switch {
+		case f.Name == "META-INF/MANIFEST.MF":
+			manifest = f
+		case licenceFile.MatchString(f.Name):
+			texts = append(texts, f)
+		case group != "" && f.Name == "META-INF/maven/"+group+"/"+artifact+"/pom.xml":
+			var pom struct {
+				Licences []struct {
+					Name string `xml:"name"`
+					URL  string `xml:"url"`
+				} `xml:"licenses>license"`
+			}
+			if xml.Unmarshal([]byte(read(f, 1<<20)), &pom) != nil {
+				continue
+			}
+			var names []string
+			for _, l := range pom.Licences {
+				got := projectreport.ParseLicences(l.Name)
+				if len(got) == 0 {
+					got = projectreport.ParseLicences(l.URL)
+				}
+				ids = appendNew(ids, got...)
+				names = append(names, nonEmptyStr(l.Name, l.URL))
+			}
+			if len(ids) > 0 {
+				return ids, "", "pom.xml"
+			}
+			note(strings.Join(names, ", "), "pom.xml")
+		}
+	}
+	if manifest != nil {
+		if v := manifestHeader(read(manifest, 256<<10), "Bundle-License"); v != "" {
+			if ids = projectreport.ParseLicences(v); len(ids) > 0 {
+				return ids, "", "manifest"
+			}
+			note(v, "manifest")
+		}
+	}
+	for _, f := range texts {
+		if id := projectreport.RecogniseLicenceText(read(f, 16<<10)); id != "" {
+			return []string{id}, "", "licence file " + path.Base(f.Name)
+		}
+	}
+	return nil, declared, from
+}
+
+// manifestHeader is a main-section header of a jar manifest; a value goes on
+// over lines that start with one space.
+func manifestHeader(mf, name string) string {
+	var val strings.Builder
+	in := false
+	for _, line := range strings.Split(strings.ReplaceAll(mf, "\r\n", "\n"), "\n") {
+		switch {
+		case in && strings.HasPrefix(line, " "):
+			val.WriteString(line[1:])
+		case in:
+			return strings.TrimSpace(val.String())
+		case line == "":
+			return "" // the main section ends
+		default:
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(k, name) {
+				in = true
+				val.WriteString(strings.TrimPrefix(v, " "))
+			}
+		}
+	}
+	return strings.TrimSpace(val.String())
+}
+
+func appendNew(xs []string, ys ...string) []string {
+	for _, y := range ys {
+		found := false
+		for _, x := range xs {
+			found = found || x == y
+		}
+		if !found {
+			xs = append(xs, y)
+		}
+	}
+	return xs
 }
 
 // ---------------------------------------------------------------- OSV
