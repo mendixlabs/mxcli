@@ -309,7 +309,7 @@ func describeMicroflowMode(ctx *ExecContext, name ast.QualifiedName, opts descri
 		if returnType != "Void" && returnType != "" {
 			returnLine := fmt.Sprintf("returns %s", returnType)
 			// Add variable name if specified (AS $VarName)
-			if targetMf.ReturnVariableName != "" && targetMf.ReturnVariableName != "Variable" {
+			if targetMf.ReturnVariableName != "" {
 				returnLine += fmt.Sprintf(" as $%s", targetMf.ReturnVariableName)
 			}
 			lines = append(lines, returnLine)
@@ -452,7 +452,7 @@ func describeNanoflow(ctx *ExecContext, name ast.QualifiedName) error {
 			returnLine := fmt.Sprintf("returns %s", returnType)
 			// Same rule as a microflow's: without it the variable is lost on a
 			// describe -> exec round trip (ako/mxcli#705).
-			if targetNf.ReturnVariableName != "" && targetNf.ReturnVariableName != "Variable" {
+			if targetNf.ReturnVariableName != "" {
 				returnLine += fmt.Sprintf(" as $%s", targetNf.ReturnVariableName)
 			}
 			lines = append(lines, returnLine)
@@ -677,7 +677,7 @@ func renderMicroflowMDL(
 		returnType := formatMicroflowDataType(ctx, mf.ReturnType, entityNames)
 		if returnType != "Void" && returnType != "" {
 			returnLine := fmt.Sprintf("returns %s", returnType)
-			if mf.ReturnVariableName != "" && mf.ReturnVariableName != "Variable" {
+			if mf.ReturnVariableName != "" {
 				returnLine += fmt.Sprintf(" as $%s", mf.ReturnVariableName)
 			}
 			lines = append(lines, returnLine)
