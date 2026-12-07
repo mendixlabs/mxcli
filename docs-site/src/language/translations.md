@@ -20,6 +20,10 @@ mxcli exec de_DE.mdl -p app.mpr
 are the same file and the empty targets are the prompt. A whole app is typically
 a few hundred distinct source strings, so one file per language stays practical.
 
+How far each language is, per module and document, and which translations lost a
+`{n}` placeholder: `mxcli report translations -p app.mpr -o translations.html`
+([Project Reports](../tools/project-reports.md#translations)).
+
 ## Statements
 
 ```sql

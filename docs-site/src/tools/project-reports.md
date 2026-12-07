@@ -16,6 +16,7 @@ the kinds below answer specific questions instead of scoring.
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
 | `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, what is cut off, covered, overlapping or too small at desktop, tablet and phone width — and how consistent is each page? |
+| `translations` | How far is each configured language translated, what is missing, and which translations lose a placeholder? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -513,6 +514,28 @@ not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 
+## translations
+
+Per language the project settings configure, how many of the app's translatable texts
+have a translation — the app's modules and the project's own documents (navigation,
+system texts) in the headline, Marketplace and excluded modules counted apart — with a
+module × language table, the app's documents with untranslated texts per language
+(most first, with examples), translations whose `{n}` placeholders differ from the
+default text's, and languages with texts in the model that the settings do not
+configure. Page templates and building blocks are not counted.
+
+```bash
+mxcli report translations -p app.mpr -o translations.html
+```
+
+`mx check` reports no error for a missing translation, completeness checking on or
+off (measured on 11.16.1), so this is the check that finds them. To fill a language,
+`describe translations without marketplace for nl_NL` writes every text with an empty
+target where it is missing; see [Translations](../language/translations.md). Accept
+a language that ships incomplete with `language:<code>` (status `accepted`), and
+placeholder mismatches with `placeholders:<code>`. In readiness both are risks, never
+blocking.
+
 ## readiness
 
 One go/no-go page rolled up from the other reports, with its verdict rule stated:
@@ -521,7 +544,8 @@ vulnerability, a location fixed to localhost or a test host, a literal credentia
 open high security finding, a failing test or journey, an unbuilt requirement of the
 milestone being released), **risks** (among them, per page, text below WCAG AA in
 each mode, layout defects that hide or block content, Java libraries whose licence is
-strong copyleft or not recognised, WCAG failures beyond contrast,
+strong copyleft or not recognised, WCAG failures beyond contrast, a language with
+untranslated texts or placeholder mismatches,
 and a page the UI report could not measure — never the palette, the visual
 consistency score or the WCAG warnings), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
@@ -539,6 +563,6 @@ Sign a blocking item off with `readiness:<key>`, status `signed off`, and a note
 Each kind has a skill with the judgement the command cannot make and the traps found
 building the reports by hand: `report-architecture`, `report-tests`,
 `report-security`, `report-performance`, `report-traceability`, `report-map`,
-`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-readiness`.
+`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-translations`, `report-readiness`.
 The scored report has `report-quality`, and `assess-quality` combines all of them
 with the manual review no rule can do.
