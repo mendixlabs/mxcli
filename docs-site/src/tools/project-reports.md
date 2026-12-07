@@ -103,7 +103,10 @@ health with the role of low-cohesion modules (shell, admin UI, adapter), the
 coupling matrix in layer order, bounded contexts (clusters × modules), god nodes,
 bridges, entity hotspots, cycles with the edges that close them, and unused
 documents — marked `verify` when the graph cannot see how they might be used (named
-in a constant, placed in a layout, named in text).
+in a constant, placed in a layout, named in text) — and duplicated microflows:
+families of flows with the same body, or sharing at least 80% of their statements,
+compared without layout and variable names (`--no-source` skips the check;
+annotate `duplicate:<first flow>`).
 
 ```bash
 mxcli report architecture -p app.mpr -o architecture.html
