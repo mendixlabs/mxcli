@@ -71,6 +71,9 @@ type ArchitectureData struct {
 	Bridges                       []Asset     `json:"bridges"`
 	Hotspots                      []Hotspot   `json:"hotspots"`
 	Unused                        []UnusedDoc `json:"unused"`
+	// SourceIndexed: the source table had rows, so Duplicates was checked.
+	SourceIndexed bool        `json:"sourceIndexed"`
+	Duplicates    []Duplicate `json:"duplicates"`
 	// ExcludeDocs are the patterns given, and ExcludedDocs how many app
 	// documents they matched.
 	ExcludeDocs  []string `json:"excludeDocs,omitempty"`
@@ -459,6 +462,10 @@ func CollectArchitecture(q Querier, opt ArchitectureOptions) (*ArchitectureData,
 		}
 		d.Unused = kept
 	}
+	inApp := func(m string) bool { return app[m] }
+	if d.Duplicates, d.SourceIndexed, err = collectDuplicates(q, inApp, excl); err != nil {
+		return nil, err
+	}
 	return d, nil
 }
 
@@ -738,6 +745,7 @@ var ArchitectureMethod = []string{
 	"A module's layer is the longest path from it down the condensed domain graph to a module with no dependencies; modules in a cycle share a layer.",
 	"Cohesion is internal references divided by internal plus outbound references, over every kind.",
 	"Clusters are Leiden communities over the structural kinds (`CATALOG.GRAPH_ANALYSIS_SCOPE`), restricted to app modules; clusters smaller than three documents are counted, not shown.",
+	"Duplicated microflows compare the MDL of each app microflow and nanoflow (`refresh catalog source`): the statements between `begin` and `end`, without layout annotations and comments, with variables renamed in order of first use. Same: identical. Similar: the statements the two share (counted with repeats) make up at least 80% of the larger flow; a group of same flows is compared once, through its first member.",
 }
 
 var ArchitectureLimits = []string{
@@ -746,6 +754,7 @@ var ArchitectureLimits = []string{
 	"Some references have no row in the graph (a menu document's items, a template grid's content, a mapping's microflow, a disallow-concurrency error microflow — ako/mxcli#2799). Before a document is listed as unused, every other unit is searched for its qualified name; one that occurs is marked \"verify\" and names the document it occurs in.",
 	"Layers and cycles are about module dependencies, not runtime behaviour: a cycle closed by one reference is as much a cycle as one closed by a hundred.",
 	"Cluster labels are derived (dominant module, then most central member); they are not names. Name them with `--annotations`.",
+	"Duplicated microflows: statements are compared as text, so a copy whose statements were reordered or rewritten into another form is not found, and flows under five statements are not compared. Two flows meet only through a statement that is in no more than 5% of the flows (or 20, whichever is more); flows made entirely of statements found everywhere are not paired. Pages, snippets and Java code are not compared.",
 }
 
 // RenderArchitecture builds the page from collected data.
@@ -775,6 +784,10 @@ func RenderArchitecture(env *Envelope, ann *Annotations) (Doc, error) {
 		{Label: "domain cycles", Value: fmt.Sprint(len(d.Cycles)), Status: statusIf(len(d.Cycles) > 0, false), Note: fmt.Sprintf("%d modules; %d with navigation counted", modsInCycles, d.ModulesInCyclesWithNavigation)},
 		{Label: "clusters", Value: fmt.Sprint(len(d.Communities))},
 		{Label: "unused documents", Value: fmt.Sprint(len(d.Unused)), Note: fmt.Sprintf("%d to verify", verify), Status: statusIf(false, verify > 0)},
+	}
+	if d.SourceIndexed {
+		n := duplicatedFlows(d.Duplicates)
+		doc.Stats = append(doc.Stats, Stat{Label: "duplicated flows", Value: fmt.Sprint(n), Note: "in a family of copies: the same body, or most of it", Status: statusIf(false, n > 0)})
 	}
 
 	// 1. Map.
@@ -941,6 +954,7 @@ func RenderArchitecture(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	doc.Sections = append(doc.Sections, Section{ID: "unused", Title: "Unused documents",
 		Intro: "Documents of a kind that should be referenced if used, with no inbound reference. \"verify\" means the graph cannot see the way it may be used; check before deleting. Annotate `unused:<Module.Name>` (the module may be left out when the name is unique).", Blocks: []Block{ut}})
+	doc.Sections = append(doc.Sections, duplicatesSection(d, ann))
 
 	return Frame(env, ann, doc), nil
 }

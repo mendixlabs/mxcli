@@ -271,7 +271,11 @@ links put every screen module in one cycle, so layers and cycles are computed
 from domain edges only. Marketplace modules are outside the app unless
 --include-marketplace.
 
-Annotation keys: module:<Name>, cluster:<key member>, cycle:<A+B>, unused:<Name>.`,
+Duplicated microflows: flows in the app's modules with the same body, or
+sharing most of their statements, compared without layout and variable names.
+
+Annotation keys: module:<Name>, cluster:<key member>, cycle:<A+B>, unused:<Name>,
+duplicate:<A+B>.`,
 	example: `  mxcli report architecture -p app.mpr -o architecture.html
   mxcli report architecture -p app.mpr --format json -o arch.json
   mxcli report architecture -p app.mpr --exclude-docs 'Shop.FaultProbe*,RestClient.*' -o architecture.html
@@ -281,11 +285,15 @@ Annotation keys: module:<Name>, cluster:<key member>, cycle:<A+B>, unused:<Name>
 		cmd.Flags().Int("top", 15, "Rows in the god node, bridge and hotspot tables")
 		cmd.Flags().Bool("no-communities", false, "Skip the clustering pass (no bounded-context section)")
 		cmd.Flags().StringSlice("exclude-docs", nil, "Name globs of documents to leave out, e.g. 'Shop.FaultProbe*,RestClient.*' (generated code, probes, fixtures)")
+		cmd.Flags().Bool("no-source", false, "Do not index microflow bodies (faster; duplicated microflows are then not checked)")
 	},
 	collect: func(cmd *cobra.Command, projectPath string) (*projectreport.Envelope, error) {
 		modes := []string{"full"}
 		if skip, _ := cmd.Flags().GetBool("no-communities"); !skip {
 			modes = []string{"communities"}
+		}
+		if noSrc, _ := cmd.Flags().GetBool("no-source"); !noSrc {
+			modes = append(modes, "source")
 		}
 		exec, cleanup, err := openReportCatalog(projectPath, modes...)
 		if err != nil {
