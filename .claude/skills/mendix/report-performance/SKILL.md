@@ -12,11 +12,11 @@ description: "Measure an app's main journeys at production volume and produce th
 |---|---|
 | 32-54 | 1. Seed (backup first) |
 | 55-69 | 2. Instrument (and write down what you change) |
-| 70-87 | 3. Measure |
-| 88-116 | 4. Before and after — fairly |
-| 117-122 | 5. Restore |
-| 123-145 | Reading it |
-| 146-149 | Related |
+| 70-89 | 3. Measure |
+| 90-118 | 4. Before and after — fairly |
+| 119-124 | 5. Restore |
+| 125-147 | Reading it |
+| 148-151 | Related |
 
 <!-- /skill-index -->
 # Performance Report
@@ -83,7 +83,9 @@ mxcli report performance -p app.mpr --journeys-cmd "node perf/journeys.mjs" \
 ```
 
 Restart the app before measuring, keep run 0 as warm-up (it is not counted), and use
-five runs.
+five runs. A step logger that also calls the UI probe
+(`$MXCLI_UI_PROBE`, see report-ui) is left alone here: only `report ui` sets it, so
+a performance run is never measured by it.
 
 ## 4. Before and after — fairly
 

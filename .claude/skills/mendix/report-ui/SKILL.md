@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-178 | Reading it |
-| 179-210 | What it does not see |
-| 211-215 | Related |
+| 48-182 | Reading it |
+| 183-214 | What it does not see |
+| 215-219 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -163,8 +163,12 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   The coverage table names the criteria it decides; the focus order, keyboard
   operation beyond Tab and whether a name means anything are for a person.
 - **Pages: not checked** — a page needing a parameter, or with no URL, cannot be
-  opened on its own. Give a page a URL to bring it in; for a parameter page, measure
-  it through a journey (`mxcli playwright check`) instead.
+  opened on its own. Give a page a URL to bring it in, or pass `--journeys-cmd` with
+  the journeys `report tests` runs: a step whose logger calls
+  `require(process.env.MXCLI_UI_PROBE).probe(page, pages, {journey, step})` gets its
+  last page measured where it stands ("reached by journey X, step Y"). Such a page is
+  not tabbed through, and a pop-up is measured with the page behind it — a finding on
+  a widget of the page behind belongs to that page.
 - **Pages: failed** — the sign-in form, access denied, a 4xx/5xx, the wrong page, or
   still loading at `--wait`. The reason says which.
 - Accept a finding, status `accepted` and why — a brand colour approved by design,

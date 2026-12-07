@@ -464,7 +464,30 @@ often the fix you made. `--mask <selector>` paints over what changes every run
 pages, and the eighth showed the error reference it generates each time.
 
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
-why; text over an image, a filter or a blend mode as **not decided** — neither is
+why — unless a journey opens it. `--journeys-cmd "<command>"` runs the same journey
+script `report tests` and `report performance` run, with `$MXCLI_UI_PROBE` set to a
+module mxcli writes; the step logger hands it the Playwright page after logging the
+step:
+
+```js
+if (process.env.MXCLI_UI_PROBE)
+  await require(process.env.MXCLI_UI_PROBE).probe(page, pages, { journey, step });
+```
+
+The last name in `pages` is the page on screen. Once it has settled, it is measured
+where it stands, once per run, by the same walks — except the focus walk (a control
+that loses focus can run an on-leave microflow), `--stretch-text` and the baseline
+screenshot — and the window size, colour scheme, `theme-dark` and scroll position are
+put back before the journey goes on. The Pages table says which journey and step
+reached it; a page the probe also opened by URL keeps that result. A page in a pop-up
+is measured with the page behind it. Without `$MXCLI_UI_PROBE` the line does nothing,
+so the journey keeps it for the other reports.
+
+```bash
+mxcli report ui -p app.mpr --journeys-cmd "npx playwright test journeys/" -o ui.html
+```
+
+Text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and

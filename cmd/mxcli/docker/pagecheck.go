@@ -237,139 +237,7 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       out.unsettled = !settled;
       out.waitedMs = Date.now() - mounted;
       out.pendingRequests = [...inflight.values()].slice(0, 3);
-      out.finalUrl = p.url();
-      out.title = await p.title();
-      out.loginForm = (await p.locator('#usernameInput').count()) > 0;
-      // The demo-user switcher (development mode) has its own "Select user"
-      // heading, which is not the page's.
-      out.headings = await p.$$eval('h1,h2', ns => ns.filter(n => !n.closest('.mx-demouserswitcher'))
-        .map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
-      // An information dialog is how the client explains a redirect it made
-      // itself — "The page you requested was not found" for an unknown /p/ URL
-      // (ako/mxcli#998) — so it is shown, though it fails nothing.
-      out.alerts = await p.$$eval('.alert-danger,.alert-warning,.mx-validation-message,.mx-dialog-info .mx-dialog-body',
-        ns => ns.map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
-      out.errorAlerts = await p.$$eval('.alert-danger,.mx-dialog-error .mx-dialog-body',
-        ns => ns.map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
-      const body = (await p.$eval('body', n => n.innerText || '')).trim();
-      out.textLen = body.length;
-      // Data rows only: a list view's "No items found" placeholder is an <li>
-      // too, and a data grid 2 header row is a role=row without grid cells.
-      out.rows = await p.$$eval('.mx-datagrid tbody tr, .mx-listview > ul > li:not(.mx-listview-empty), [role="row"]:has([role="gridcell"])', ns => ns.length);
-      out.dataWidgets = await p.$$eval('.mx-listview, .mx-datagrid, .widget-datagrid, .widget-gallery', ns => ns.length);
-      out.textFound = (req.texts || []).map(t => body.includes(t));
-      for (const sel of (req.countSelectors || [])) {
-        out.counts.push(await p.locator(sel).count().catch(() => -1));
-      }
-      if (req.contrast) {
-        // remember: the dark walk compares each text run with itself here.
-        out.contrast = await p.evaluate(contrastWalk, { remember: !!req.dark }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-      }
-      if (target.screenshot) {
-        await p.screenshot({ path: target.screenshot, fullPage: true });
-        out.screenshot = target.screenshot;
-      }
-      if (req.palette) {
-        out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-        await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
-      }
-      if (req.score) {
-        out.score = await p.evaluate(scoreWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-      }
-      if (req.wcag) {
-        out.wcag = await p.evaluate(wcagWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-      }
-      if (req.layout && req.layout.length) {
-        // Each width on the loaded page, then back: a resize is a reflow, not
-        // a reload, so every width sees the same data in the same session.
-        const vp = p.viewportSize();
-        out.layout = [];
-        for (const w of req.layout) {
-          await p.setViewportSize({ width: w, height: vp ? vp.height : 720 });
-          await p.waitForTimeout(300);
-          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-          out.layout.push(await p.evaluate(layoutWalk, {}).catch(e => ({ width: w, error: String(e && e.message || e).split('\n')[0] })));
-          if (req.columns) {
-            out.columns = out.columns || [];
-            const c = await p.evaluate(columnWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-            c.width = w;
-            out.columns.push(c);
-          }
-        }
-        if (vp) {
-          await p.setViewportSize(vp);
-          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        }
-      }
-      if (req.stretchText) {
-        // The layout walk again with the page's text 40% longer, at each
-        // layout width or the window's: only what breaks that did not before.
-        // The text is put back before anything else runs.
-        const vp = p.viewportSize() || { width: 1280, height: 720 };
-        out.layoutStretched = await stretchLayout(p, req.layout && req.layout.length ? req.layout : [vp.width])
-          .catch(e => { out.stretchError = String(e && e.message || e).split('\n')[0]; return undefined; });
-      }
-      if (req.wcag && out.wcag && !out.wcag.error) {
-        // WCAG's layout criteria on the loaded page, after the layout walk.
-        // Reflow (1.4.10): the page must not scroll sideways at 320 px.
-        // Text spacing (1.4.12): with WCAG's overrides set, no text may be cut
-        // off or painted over that was not already; at each layout width, or
-        // the window's. The overrides come off again before anything else runs.
-        await wcagLayout(p, out.wcag, req.layout).catch(e => { out.wcag.layoutError = String(e && e.message || e).split('\n')[0]; });
-      }
-      if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
-        // The keyboard walk, after every walk that reads the page at rest:
-        // it moves focus and scrolls, and puts both back when it is done.
-        const f = await focusWalk(p, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-        if (f.error) out.wcag.focusError = f.error;
-        else {
-          out.wcag.findings = (out.wcag.findings || []).concat(f.findings);
-          out.wcag.checked.focusable = f.focusable;
-          out.wcag.focusWalked = true;
-          if (f.stopped) out.wcag.focusStopped = f.stopped;
-        }
-      }
-      if ((req.contrast || req.palette) && req.dark) {
-        // Dark mode on the loaded page: the same data in both modes, and no
-        // new runtime session. Transitions are switched off first, or a theme
-        // that fades its colours is measured half-way.
-        await p.evaluate(() => {
-          const s = document.createElement('style');
-          s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
-          document.head.appendChild(s);
-          document.documentElement.classList.add('theme-dark');
-        });
-        await p.emulateMedia({ colorScheme: 'dark' });
-        await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        if (req.contrast) {
-          out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-        }
-        if (req.palette) {
-          out.paletteDark = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-          await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
-        }
-      }
-      if (req.evidence > 0) {
-        // Last: it scrolls, resizes and switches the page back to light mode.
-        const ev = await evidence(p, out, { max: req.evidence, dark: !!((req.contrast || req.palette) && req.dark) })
-          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-        if (ev.error) out.evidenceError = ev.error;
-        else {
-          if (ev.shots.length) out.evidence = ev.shots;
-          if (ev.skipped) out.evidenceSkipped = ev.skipped;
-        }
-      }
-      if (req.pageShot || req.firstScreen) {
-        // The very last: light mode, the window's width, scrolled to the start.
-        const dark = !!((req.contrast || req.palette) && req.dark) && !(req.evidence > 0);
-        const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720, first: !!req.firstScreen, tall: !!req.pageShot })
-          .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
-        if (ps.error) out.pageShotError = ps.error;
-        else {
-          if (ps.first) out.firstScreen = ps.first;
-          if (ps.png) out.pageShot = { png: ps.png, width: ps.width, height: ps.height, cut: ps.cut };
-        }
-      }
+      await measurePage(p, req, out, target);
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
     }
@@ -381,9 +249,158 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 })().catch(e => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
 `
 
-// probeScript is the probe with the contrast walk defined in front of it, as
-// contrastWalk, for page.evaluate.
+// measurePageJS measures the page that is open, once it has settled: the
+// same walks whether the probe loaded it by URL or a journey script clicked
+// its way there (ako/mxcli#2894). target is the URL entry, or {} for a
+// journey's page.
+const measurePageJS = `
+async function measurePage(p, req, out, target) {
+  out.finalUrl = p.url();
+  out.title = await p.title();
+  out.loginForm = (await p.locator('#usernameInput').count()) > 0;
+  // The demo-user switcher (development mode) has its own "Select user"
+  // heading, which is not the page's.
+  out.headings = await p.$$eval('h1,h2', ns => ns.filter(n => !n.closest('.mx-demouserswitcher'))
+    .map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
+  // An information dialog is how the client explains a redirect it made
+  // itself — "The page you requested was not found" for an unknown /p/ URL
+  // (ako/mxcli#998) — so it is shown, though it fails nothing.
+  out.alerts = await p.$$eval('.alert-danger,.alert-warning,.mx-validation-message,.mx-dialog-info .mx-dialog-body',
+    ns => ns.map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
+  out.errorAlerts = await p.$$eval('.alert-danger,.mx-dialog-error .mx-dialog-body',
+    ns => ns.map(n => (n.innerText||'').trim()).filter(Boolean).slice(0, 3));
+  const body = (await p.$eval('body', n => n.innerText || '')).trim();
+  out.textLen = body.length;
+  // Data rows only: a list view's "No items found" placeholder is an <li>
+  // too, and a data grid 2 header row is a role=row without grid cells.
+  out.rows = await p.$$eval('.mx-datagrid tbody tr, .mx-listview > ul > li:not(.mx-listview-empty), [role="row"]:has([role="gridcell"])', ns => ns.length);
+  out.dataWidgets = await p.$$eval('.mx-listview, .mx-datagrid, .widget-datagrid, .widget-gallery', ns => ns.length);
+  out.textFound = (req.texts || []).map(t => body.includes(t));
+  for (const sel of (req.countSelectors || [])) {
+    out.counts.push(await p.locator(sel).count().catch(() => -1));
+  }
+  if (req.contrast) {
+    // remember: the dark walk compares each text run with itself here.
+    out.contrast = await p.evaluate(contrastWalk, { remember: !!req.dark }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+  }
+  if (target.screenshot) {
+    await p.screenshot({ path: target.screenshot, fullPage: true });
+    out.screenshot = target.screenshot;
+  }
+  if (req.palette) {
+    out.palette = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+    await paletteSources(p, out.palette).catch(e => { out.palette.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+  }
+  if (req.score) {
+    out.score = await p.evaluate(scoreWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+  }
+  if (req.wcag) {
+    out.wcag = await p.evaluate(wcagWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+  }
+  if (req.layout && req.layout.length) {
+    // Each width on the loaded page, then back: a resize is a reflow, not
+    // a reload, so every width sees the same data in the same session.
+    const vp = p.viewportSize();
+    out.layout = [];
+    for (const w of req.layout) {
+      await p.setViewportSize({ width: w, height: vp ? vp.height : 720 });
+      await p.waitForTimeout(300);
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      out.layout.push(await p.evaluate(layoutWalk, {}).catch(e => ({ width: w, error: String(e && e.message || e).split('\n')[0] })));
+      if (req.columns) {
+        out.columns = out.columns || [];
+        const c = await p.evaluate(columnWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        c.width = w;
+        out.columns.push(c);
+      }
+    }
+    if (vp) {
+      await p.setViewportSize(vp);
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }
+  }
+  if (req.stretchText) {
+    // The layout walk again with the page's text 40% longer, at each
+    // layout width or the window's: only what breaks that did not before.
+    // The text is put back before anything else runs.
+    const vp = p.viewportSize() || { width: 1280, height: 720 };
+    out.layoutStretched = await stretchLayout(p, req.layout && req.layout.length ? req.layout : [vp.width])
+      .catch(e => { out.stretchError = String(e && e.message || e).split('\n')[0]; return undefined; });
+  }
+  if (req.wcag && out.wcag && !out.wcag.error) {
+    // WCAG's layout criteria on the loaded page, after the layout walk.
+    // Reflow (1.4.10): the page must not scroll sideways at 320 px.
+    // Text spacing (1.4.12): with WCAG's overrides set, no text may be cut
+    // off or painted over that was not already; at each layout width, or
+    // the window's. The overrides come off again before anything else runs.
+    await wcagLayout(p, out.wcag, req.layout).catch(e => { out.wcag.layoutError = String(e && e.message || e).split('\n')[0]; });
+  }
+  if (req.wcag && req.focus && out.wcag && !out.wcag.error) {
+    // The keyboard walk, after every walk that reads the page at rest:
+    // it moves focus and scrolls, and puts both back when it is done.
+    const f = await focusWalk(p, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+    if (f.error) out.wcag.focusError = f.error;
+    else {
+      out.wcag.findings = (out.wcag.findings || []).concat(f.findings);
+      out.wcag.checked.focusable = f.focusable;
+      out.wcag.focusWalked = true;
+      if (f.stopped) out.wcag.focusStopped = f.stopped;
+    }
+  }
+  if ((req.contrast || req.palette) && req.dark) {
+    // Dark mode on the loaded page: the same data in both modes, and no
+    // new runtime session. Transitions are switched off first, or a theme
+    // that fades its colours is measured half-way.
+    await p.evaluate(() => {
+      const s = document.createElement('style');
+      s.id = 'mxcli-no-transitions';
+      s.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
+      document.head.appendChild(s);
+      document.documentElement.classList.add('theme-dark');
+    });
+    await p.emulateMedia({ colorScheme: 'dark' });
+    await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (req.contrast) {
+      out.contrastDark = await p.evaluate(contrastWalk, { compare: true }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+    }
+    if (req.palette) {
+      out.paletteDark = await p.evaluate(paletteWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      await paletteSources(p, out.paletteDark).catch(e => { out.paletteDark.error = 'attributing colours: ' + String(e && e.message || e).split('\n')[0]; });
+    }
+  }
+  if (req.evidence > 0) {
+    // Last: it scrolls, resizes and switches the page back to light mode.
+    const ev = await evidence(p, out, { max: req.evidence, dark: !!((req.contrast || req.palette) && req.dark) })
+      .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+    if (ev.error) out.evidenceError = ev.error;
+    else {
+      if (ev.shots.length) out.evidence = ev.shots;
+      if (ev.skipped) out.evidenceSkipped = ev.skipped;
+    }
+  }
+  if (req.pageShot || req.firstScreen) {
+    // The very last: light mode, the window's width, scrolled to the start.
+    const dark = !!((req.contrast || req.palette) && req.dark) && !(req.evidence > 0);
+    const ps = await pageShot(p, { mask: req.pageShotMask || [], dark, width: 1280, height: 720, first: !!req.firstScreen, tall: !!req.pageShot })
+      .catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+    if (ps.error) out.pageShotError = ps.error;
+    else {
+      if (ps.first) out.firstScreen = ps.first;
+      if (ps.png) out.pageShot = { png: ps.png, width: ps.width, height: ps.height, cut: ps.cut };
+    }
+  }
+}
+`
+
+// probeScript is the probe with the walks defined in front of it, as
+// contrastWalk and so on, for page.evaluate.
 func probeScript() string {
+	return walksScript() + pageProbeJS
+}
+
+// walksScript defines the walks and measurePage: everything the probe runs
+// on a page, without the loop that loads pages (the journey probe has none).
+func walksScript() string {
 	return "const contrastWalk = " + strings.TrimSpace(contrastWalkJS) + ";\n" +
 		"const paletteWalk = " + strings.TrimSpace(paletteWalkJS) + ";\n" +
 		"const layoutWalk = " + strings.TrimSpace(layoutWalkJS) + ";\n" +
@@ -394,7 +411,7 @@ func probeScript() string {
 		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
 		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
 		"const columnWalk = " + strings.TrimSpace(columnWalkJS) + ";\n" +
-		paletteSourcesJS + wcagLayoutJS + pageProbeJS
+		paletteSourcesJS + wcagLayoutJS + measurePageJS
 }
 
 // wcagLayoutJS runs the layout walk for WCAG's layout criteria and adds what

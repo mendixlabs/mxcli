@@ -51,6 +51,9 @@ type UIPage struct {
 	URL    string `json:"url,omitempty"`  // path relative to the app root
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	// Via is where a page with no URL to load was measured: the journey and
+	// step that had it open (`--journeys-cmd`).
+	Via string `json:"via,omitempty"`
 
 	// The light-mode result, inline in the JSON.
 	UIModeResult
@@ -221,6 +224,7 @@ func UIPagePlan(q Querier) ([]UIPage, error) {
 // UIMethod and UILimits are the page's method and limits sections.
 var UIMethod = []string{
 	"Each page that can be opened by URL is loaded in the running app, in one browser session, and measured once it has settled: no request to the app open for half a second, no progress indicator, and its text unchanged (the same wait as `mxcli playwright check`).",
+	"A page that needs a parameter, or has no URL, is measured where a journey opens it (`--journeys-cmd`): the journey's step logger hands the probe the Playwright page it holds, and once that page has settled the same walks run on it as it stands, with the data the journey put there. Each page is measured once, where it is first opened; a page the probe also opened by URL keeps that result. The walks that act on a page are left out for these pages — the focus walk (a control that loses focus can run an on-leave microflow) and `--stretch-text` — and so is the baseline screenshot; the window size, colour scheme, `theme-dark` and scroll position are put back before the journey goes on.",
 	"Each page is measured in light mode, then switched to dark mode where it stands — `prefers-color-scheme: dark` and `theme-dark` on `<html>`, with transitions stopped — and measured again: the same data in both modes, and no second sign-in. Each text run is compared with itself across the two modes. When no colour changes on any page, the theme has no dark mode, and the report says so instead of counting dark mode as passed.",
 	"Every visible text run is measured against WCAG 2.x AA: 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px bold). A glyph of an icon font (Material Icons or Symbols, Glyphicons, Font Awesome, Atlas) is non-text and needs 3:1 (WCAG 1.4.11).",
 	"The whole page is measured, not only what fits the window: text below the fold of a scrolling area counts.",
@@ -241,7 +245,7 @@ var UILimits = []string{
 	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached.",
 	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights unless `--score-weights` sets them; the defaults and the bands are from typography practice and published studies, not calibrated against designers' ratings of Mendix apps. Dark mode and other widths are not scored; its trend is against a baseline (`--baseline`) only. The advisory measures read the first screen only, at one size, and their complexity is this report's quadtree rule: compare its counts between pages of one app, not with published figures.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data. `--stretch-text` lengthens the text uniformly, which a translation does not: a word that grows more than 40% can still break where nothing was found, and a finding is keyed by check and widget, so a second text breaking in a widget that already broke is not listed again. Column balance reads HTML tables and ARIA grids (Data Grid 2), the first 50 rows of each; rows of cards in a list view or gallery are not tables to it. Its estimate of the lines saved divides each value's one-line width by the new width, which ignores where words break.",
-	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
+	"Pages that need a parameter, or have no URL, are listed as not checked unless a journey opens them: they are opened from other pages, and this report does not click through the app itself. A page reached by a journey is measured with what that journey did before it and is not tabbed through. A page in a pop-up is measured as the whole document, the page behind it included, and requests still open from the journey's step when the probe starts are not waited for.",
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
 	"A finding whose widget is not on the page by name, or has no size, has no screenshot; a page has the first `--evidence` of its findings, failures first. Screenshots are only in the HTML report (and the JSON, base64); Markdown says how many there are.",
 	"A baseline comparison says what changed, never whether it is right. Data that differs between the runs (a counter, today's date, a generated id) reads as changed unless it is masked; the comparison is as stable as the database it ran on. The screenshot is one width in light mode, and content past 6000 px is cut off.",
@@ -671,7 +675,7 @@ func uiUndecidedSection(d UIData, darkOn bool) Section {
 
 func uiPagesSection(d UIData, darkOn bool) Section {
 	s := Section{ID: "pages", Title: "Pages",
-		Intro: "Every page in the app. Not checked is not passed: a page that needs a parameter, or has no URL, is reached from another page, and its text has not been measured."}
+		Intro: "Every page in the app. Not checked is not passed: a page that needs a parameter, or has no URL, is reached from another page, and its text has not been measured unless a journey opened it (`--journeys-cmd`)."}
 	cols := []string{"Page", "URL", "Status", "Text runs", "Below AA", "Not decided"}
 	if darkOn {
 		cols = []string{"Page", "URL", "Status", "Text runs", "Below AA, light", "Below AA, dark", "Not following dark", "Not decided"}
@@ -704,6 +708,8 @@ func uiPagesSection(d UIData, darkOn bool) Section {
 		cells[0], cells[2] = uiPageLabel(p), status
 		if p.URL != "" {
 			cells[1] = "`" + p.URL + "`"
+		} else if p.Via != "" {
+			cells[1] = "reached by " + p.Via
 		}
 		if p.Status == UIPageChecked {
 			cells[3], cells[4] = fmt.Sprint(p.Checked), fmt.Sprint(p.Failed)
