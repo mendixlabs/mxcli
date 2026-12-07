@@ -213,7 +213,7 @@ func describedWidgets(ctx *ExecContext, describe func() error) (map[string]*ast.
 // package, same subtree as describe prints for the stored widget, and nothing
 // named that the stored widget does not name. It reports whether it did.
 //
-// A stored widget holding a template in a property the editorConfig hides
+// A stored widget holding a template with text in a property the editorConfig hides
 // (hidden, from pb.hiddenTemplates) is not passed through either: it is
 // CE0463, and keeping it whole made the error one no script could repair
 // (ako/mxcli#2767). The patch writes those properties from the rebuild.
@@ -250,8 +250,34 @@ func holdsHiddenTemplate(typ, obj bson.D, hidden map[string]bool) bool {
 	keys := propertyKeysByTypeID(bson.D{{Key: "ObjectType", Value: bsonDocField(typ, "ObjectType")}})
 	for _, prop := range bsonDocs(bsonValue(obj, "Properties")) {
 		if hidden[keys[bsonIDKey(bsonValue(prop, "TypePointer"))]] &&
-			bsonValue(bsonDocField(prop, "Value"), "TextTemplate") != nil {
+			templateHasText(bsonValue(bsonDocField(prop, "Value"), "TextTemplate")) {
 			return true
+		}
+	}
+	return false
+}
+
+// templateHasText reports whether a stored Forms$ClientTemplate holds any
+// text. Only that is wrong in a hidden property: Studio Pro itself stores an
+// EMPTY template there (ako/TestApp's Image widgets keep one in `imageUrl`,
+// hidden while the data source is a static image, and mx accepts it), so an
+// empty one is kept like any other stored value.
+func templateHasText(v any) bool {
+	switch t := v.(type) {
+	case bson.D:
+		for _, e := range t {
+			if s, ok := e.Value.(string); ok && e.Key == "Text" && s != "" {
+				return true
+			}
+			if templateHasText(e.Value) {
+				return true
+			}
+		}
+	case bson.A:
+		for _, e := range t {
+			if templateHasText(e) {
+				return true
+			}
 		}
 	}
 	return false

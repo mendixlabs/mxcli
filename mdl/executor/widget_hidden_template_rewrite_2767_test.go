@@ -165,3 +165,28 @@ func mustMarshal2767(t *testing.T, d bson.D) []byte {
 	}
 	return b
 }
+
+// Studio Pro stores an EMPTY template in a hidden property (ako/TestApp's
+// Image widgets, `imageUrl` while the data source is a static image), and mx
+// accepts it: only a template with text is the CE0463 to repair. Treating the
+// empty one as such rewrote three unchanged TestApp pages.
+func TestTemplateHasText(t *testing.T) {
+	text := func(s string) bson.D {
+		return bson.D{{Key: "$Type", Value: "Texts$Text"}, {Key: "Items", Value: bson.A{int32(3),
+			bson.D{{Key: "$Type", Value: "Texts$Translation"}, {Key: "LanguageCode", Value: "en_US"}, {Key: "Text", Value: s}}}}}
+	}
+	empty := bson.D{{Key: "$Type", Value: "Forms$ClientTemplate"},
+		{Key: "Fallback", Value: bson.D{{Key: "$Type", Value: "Texts$Text"}, {Key: "Items", Value: bson.A{int32(3)}}}},
+		{Key: "Parameters", Value: bson.A{int32(2)}},
+		{Key: "Template", Value: bson.D{{Key: "$Type", Value: "Texts$Text"}, {Key: "Items", Value: bson.A{int32(3)}}}}}
+	withText := bson.D{{Key: "$Type", Value: "Forms$ClientTemplate"}, {Key: "Template", Value: text("Days left")}}
+	blank := bson.D{{Key: "$Type", Value: "Forms$ClientTemplate"}, {Key: "Template", Value: text("")}}
+	for name, tc := range map[string]struct {
+		v    any
+		want bool
+	}{"null": {nil, false}, "empty": {empty, false}, "empty translation": {blank, false}, "text": {withText, true}} {
+		if got := templateHasText(tc.v); got != tc.want {
+			t.Errorf("%s: templateHasText = %v, want %v", name, got, tc.want)
+		}
+	}
+}

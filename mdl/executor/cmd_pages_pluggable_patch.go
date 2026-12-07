@@ -71,8 +71,9 @@ import (
 // reports whether it did.
 //
 // hidden names the top-level text templates the editorConfig hides for the
-// statement's values (pb.hiddenTemplates): those are written from the
-// statement's build, its null, even where both builds agree. Both builds null
+// statement's values (pb.hiddenTemplates): a stored one holding text is
+// written from the statement's build, its null, even where both builds agree
+// (an empty stored one is Studio Pro's own and is kept). Both builds null
 // a hidden template, so "agree" kept a stored one, and a template the package
 // came to hide stayed CE0463 through every rewrite (ako/mxcli#2767).
 func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.WidgetV3, cw *pages.CustomWidget, hidden map[string]bool) bool {
@@ -220,7 +221,7 @@ func (m *pluggableMerge) object(sOT, aOT, bOT, s, a, b bson.D, parentChanged map
 				continue
 			}
 			nv = merged
-		case parentChanged == nil && m.hidden[key]:
+		case parentChanged == nil && m.hidden[key] && templateHasText(bsonValue(sVal, "TextTemplate")):
 			nv = aVal
 		case !changed[key] && !linkedChanged(vt, changed, parentChanged) && m.boundToSameEntity(vt, bVal, sVal):
 			if bsonString(vt, "DataSourceProperty") == "" && !sameModelRefs(bVal, sVal) {
