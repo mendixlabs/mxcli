@@ -212,3 +212,23 @@ func (g *watchHoldGate) tick(last time.Time) (holdVerdict, *WatchHold) {
 	}
 	return holdAbsorbed, h
 }
+
+// applyAfterResync is how a holdResync build is applied: as a reload, whatever
+// mxbuild says.
+//
+// That build only puts the app's own deployment back over the one a test run
+// wrote: the hold ended over the model it started from, with no edit pending,
+// so the runtime already runs exactly this model. mxbuild still answers it with
+// restartRequired, because the deployment it builds over is not the one it last
+// wrote, and taking that at its word restarted the runtime — 21-26 s and every
+// browser session — after every test run (ako/mxcli#2724). A reload re-reads
+// the restored deployment, which is all there is to do.
+func applyAfterResync(build *BuildResult) *BuildResult {
+	if build == nil || !build.RestartRequired {
+		return build
+	}
+	b := *build
+	b.RestartRequired = false
+	b.ColdRestart = false
+	return &b
+}
