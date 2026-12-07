@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-184 | Reading it |
-| 185-216 | What it does not see |
-| 217-221 | Related |
+| 48-188 | Reading it |
+| 189-220 | What it does not see |
+| 221-225 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -171,6 +171,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   last page measured where it stands ("reached by journey X, step Y"). Such a page is
   not tabbed through, and a pop-up is measured with the page behind it — a finding on
   a widget of the page behind belongs to that page.
+- **Page load** — read the timings as a ranking of pages on this machine, not as
+  production figures. CLS and the widgets that moved are the actionable part (reserve
+  the space a late widget takes); the first page's transfer is the cold client, not
+  that page. A journey page's row is its step: no paint timings.
 - **Pages: failed** — the sign-in form, access denied, a 4xx/5xx, the wrong page, or
   still loading at `--wait`. The reason says which.
 - Accept a finding, status `accepted` and why — a brand colour approved by design,

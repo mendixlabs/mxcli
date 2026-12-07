@@ -46,6 +46,13 @@ the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
 Text over an image, a filter or a blend mode is listed as not decided, never as
 passed.
 
+Before any of that, each page's load is read from the browser (--load=false
+skips it): TTFB, first and largest contentful paint, when it was ready, layout
+shift (CLS) and the widgets that moved, requests and runtime calls, bytes
+transferred and the page's weight — banded as Core Web Vitals. The app runs on
+this machine, so the timings rank pages rather than predict production. A page
+a journey reached counts the step that opened it.
+
 Sign-in is as 'mxcli playwright check': --role R for the project's demo user
 with that user role, --user/--password, or with only -p a demo user (an
 administrator first). One browser session measures every page.
@@ -135,6 +142,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
+		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
@@ -190,6 +198,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	wcag, _ := cmd.Flags().GetBool("wcag")
 	focus, _ := cmd.Flags().GetBool("focus")
 	evidence, _ := cmd.Flags().GetInt("evidence")
+	load, _ := cmd.Flags().GetBool("load")
 	snapshot, _ := cmd.Flags().GetString("snapshot")
 	baseline, _ := cmd.Flags().GetString("baseline")
 	mask, _ := cmd.Flags().GetStringSlice("mask")
@@ -255,7 +264,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
-			StretchText: stretch, Columns: columns,
+			StretchText: stretch, Columns: columns, Load: load,
 			WaitMs: int(wait.Milliseconds()),
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
@@ -278,7 +287,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	if journeys != "" {
 		probes, err := runUIJourneys(journeys, docker.ProbeOptions{
 			Contrast: true, Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag,
-			Evidence: evidence, FirstScreen: score, Columns: columns, WaitMs: int(wait.Milliseconds()),
+			Evidence: evidence, FirstScreen: score, Columns: columns, Load: load, WaitMs: int(wait.Milliseconds()),
 		})
 		if err != nil {
 			return nil, err
@@ -333,6 +342,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	p.Score = uiScore(s.Score)
 	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
+	p.Load = uiLoad(s.Load)
 	p.Evidence, p.EvidenceSkipped, p.EvidenceError = uiEvidence(p.Name, s)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
@@ -583,4 +593,18 @@ func uiScore(raw json.RawMessage) *projectreport.UIScoreMeasures {
 		return &projectreport.UIScoreMeasures{Error: "unreadable measures: " + err.Error()}
 	}
 	return &m
+}
+
+// uiLoad is the page's load reading as the report keeps it.
+func uiLoad(l *docker.PageLoad) *projectreport.UILoad {
+	if l == nil {
+		return nil
+	}
+	out := &projectreport.UILoad{Since: l.Since, TTFBMs: l.TTFBMs, FCPMs: l.FCPMs, LCPMs: l.LCPMs, LCPWidget: l.LCPWidget,
+		ReadyMs: l.ReadyMs, CLS: l.CLS, Requests: l.Requests, Xas: l.Xas, TransferBytes: l.TransferBytes,
+		WeightBytes: l.WeightBytes, Cold: l.Cold, Error: l.Error}
+	for _, w := range l.ShiftWidgets {
+		out.ShiftWidgets = append(out.ShiftWidgets, projectreport.UIShift{Widget: w.Widget, Value: w.Value})
+	}
+	return out
 }

@@ -58,3 +58,15 @@ func TestUIApplyJourneyProbes(t *testing.T) {
 		t.Errorf("reason = %q", plan[0].Reason)
 	}
 }
+
+// The load reading goes onto the page with the rest of its signals.
+func TestUIApplySignals_Load(t *testing.T) {
+	p := projectreport.UIPage{Name: "Shop.Menu", Status: projectreport.UIPageChecked}
+	uiApplySignals(&p, docker.PageSignals{Contrast: &docker.ContrastResult{Checked: 3}, Load: &docker.PageLoad{
+		Since: "load", LCPMs: 900, LCPWidget: "hero", CLS: 0.2, Xas: 3,
+		ShiftWidgets: []docker.ShiftWidget{{Widget: "tab3", Value: 0.15}}}}, nil, nil)
+	if l := p.Load; l == nil || l.LCPMs != 900 || l.LCPWidget != "hero" || l.CLS != 0.2 || l.Xas != 3 ||
+		len(l.ShiftWidgets) != 1 || l.ShiftWidgets[0].Widget != "tab3" {
+		t.Errorf("load = %+v", p.Load)
+	}
+}
