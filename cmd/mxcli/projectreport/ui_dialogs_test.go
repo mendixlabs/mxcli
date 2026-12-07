@@ -84,10 +84,11 @@ func TestUIDialogPlan(t *testing.T) {
 		}
 	}
 	// Only pop-ups opened without logic: not the microflow button, not the
-	// full page, not the create of an entity with event handlers. A snippet
+	// full page. A create runs, event handlers and all. A snippet
 	// in the layout's snippet counts. Each pop-up once.
 	want := []string{
 		"Obs.Overview: btnNew -> Obs.Waarneming_New",
+		"Obs.Overview: btnAudit -> Obs.Audit_New",
 		"Obs.Overview: btnEdit -> Obs.Waarneming_Edit",
 		"Obs.Overview: lnkNotice -> Obs.Notice",
 	}

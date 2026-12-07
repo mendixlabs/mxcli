@@ -24,15 +24,15 @@ var (
 	// A widget declaration in a page's MDL: `actionbutton btnNew (`.
 	widgetDecl = regexp.MustCompile(`^\s*([a-z]+)\s+([A-Za-z_]\w*)\s*\(`)
 	// Its action: `Action: show page X` or `Action: create object E then show page X`.
-	showPageAction = regexp.MustCompile(`(?i)\baction:\s*(?:create object\s+([\w.]+)\s+then\s+)?show page\s+([\w.]+)`)
+	showPageAction = regexp.MustCompile(`(?i)\baction:\s*(?:create object\s+[\w.]+\s+then\s+)?show page\s+([\w.]+)`)
 )
 
 // UIDialogPlan says, for each page in the plan that is loaded by URL, the
 // pop-ups it can open without running logic: the buttons and links in the
 // page, in the snippets it uses and in the snippets its layout uses, whose
 // action shows a page with a pop-up layout — directly, or after creating an
-// object of an entity with no event handlers (a create runs them on the
-// server). Each pop-up is planned once, from the first page that can open
+// object. A create runs the entity's event handlers, which a dev or test
+// app can take, as the tests and performance reports do. Each pop-up is planned once, from the first page that can open
 // it. Needs the catalog's source table; without it nothing is planned.
 func UIDialogPlan(q Querier, plan []UIPage) (map[string][]UIDialogTarget, error) {
 	popups := map[string]bool{}
@@ -43,14 +43,6 @@ func UIDialogPlan(q Querier, plan []UIPage) (map[string][]UIDialogTarget, error)
 	}
 	for _, r := range ps {
 		popups[r["Q"]] = true
-	}
-	handlers := map[string]bool{}
-	es, err := rows(q, `SELECT QualifiedName FROM entities_data WHERE COALESCE(HasEventHandlers, 0) <> 0`)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range es {
-		handlers[r["QualifiedName"]] = true
 	}
 	srcRows, err := rows(q, `SELECT QualifiedName, SourceText FROM source WHERE ObjectType IN ('PAGE', 'SNIPPET')`)
 	if err != nil {
@@ -92,7 +84,7 @@ func UIDialogPlan(q Querier, plan []UIPage) (map[string][]UIDialogTarget, error)
 		}
 		for _, d := range docs {
 			for _, t := range dialogsIn(src[d]) {
-				if !popups[t.page] || planned[t.page] || (t.entity != "" && handlers[t.entity]) {
+				if !popups[t.page] || planned[t.page] {
 					continue
 				}
 				planned[t.page] = true
@@ -103,7 +95,7 @@ func UIDialogPlan(q Querier, plan []UIPage) (map[string][]UIDialogTarget, error)
 	return out, nil
 }
 
-type dialogAction struct{ widget, entity, page string }
+type dialogAction struct{ widget, page string }
 
 // dialogsIn reads the show-page actions in a page's or snippet's MDL, each
 // with the widget it belongs to: the nearest declaration before it, since a
@@ -116,7 +108,7 @@ func dialogsIn(mdl string) []dialogAction {
 			widget = m[2]
 		}
 		if m := showPageAction.FindStringSubmatch(line); m != nil && widget != "" {
-			out = append(out, dialogAction{widget: widget, entity: m[1], page: m[2]})
+			out = append(out, dialogAction{widget: widget, page: m[1]})
 		}
 	}
 	return out

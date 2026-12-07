@@ -474,7 +474,9 @@ pages' MDL (the page, its snippets and its layout's snippets), clicks the button
 and measures the dialog alone — everything behind it is hidden — in both modes, then
 closes it with Escape; an object the button created is never saved. The Pages table
 says "reached by `btnNew` on `Obs.Overview`". A button that calls a microflow or
-nanoflow is never clicked, nor a create of an entity with event handlers.
+nanoflow is never clicked. A create runs the entity's event handlers, as the
+journeys of `report tests` and `report performance` write data: point it at a dev or
+test app.
 `--dialogs=false` skips this.
 
 A page that needs a parameter, or has no URL, is listed as **not checked**, with

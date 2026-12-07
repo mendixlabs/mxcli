@@ -44,7 +44,7 @@ needs a parameter or has no URL is listed as not checked, with why — unless
 --journeys-cmd runs journeys that open it: each step that logs its pages calls
 the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
 A pop-up page is opened from a measured page whose button or link only shows
-it, or creates an object (of an entity with no event handlers) and shows it:
+it, or creates an object and shows it (running the entity's event handlers):
 the button is clicked and the dialog measured alone, then closed with nothing
 saved (--dialogs=false skips it).
 Text over an image, a filter or a blend mode is listed as not decided, never as
@@ -146,7 +146,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
-		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object of an entity with no event handlers and shows it), and measure the dialog alone")
+		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object and shows it), and measure the dialog alone")
 		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
