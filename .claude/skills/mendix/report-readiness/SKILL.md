@@ -10,11 +10,11 @@ description: "Produce and read the readiness report (mxcli report readiness): on
 
 | lines | section |
 |---|---|
-| 27-55 | Run it |
-| 56-65 | The verdict |
-| 66-75 | Accepting and signing off |
-| 76-81 | Never skip |
-| 82-85 | Related |
+| 27-59 | Run it |
+| 60-69 | The verdict |
+| 70-79 | Accepting and signing off |
+| 80-85 | Never skip |
+| 86-89 | Related |
 
 <!-- /skill-index -->
 # Readiness Report
@@ -43,6 +43,10 @@ layout defects that hide or block content, WCAG failures beyond contrast (names,
 language, colour-only links, focus not visible or covered — not the heading and
 faint-ring warnings), and a page it could not measure. Without
 it the verdict can still be "ready" — it decides no blocking question.
+
+The translations report is a risk source only: per configured language, untranslated
+texts in the app's modules and placeholder mismatches; `language:<code>` or
+`placeholders:<code>` accepted on that report moves it to Accepted.
 
 Java library licences are risks, never blocking: one per strong-copyleft library
 (GPL, AGPL), one for all the libraries with no recognised licence. A licence reviewed

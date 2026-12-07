@@ -27,6 +27,7 @@ type ReadinessInput struct {
 	Performance   *PerformanceData
 	Release       *ReleaseData
 	UI            *UIData
+	Translations  *TranslationsData
 	// Annotations per kind: the verdicts recorded on each report (a fixed
 	// security finding, an accepted vulnerability or release change).
 	Annotations map[string]*Annotations
@@ -404,6 +405,14 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		readinessUI(u, ann("ui"), risk, accept)
 	}
 
+	// Translations: a risk, never blocking — a language may ship incomplete.
+	if t := in.Translations; t == nil {
+		source("translations", false, false, "not given: untranslated texts not assessed")
+	} else {
+		source("translations", true, false, "")
+		readinessTranslations(t, ann("translations"), risk, accept)
+	}
+
 	// Architecture: a risk.
 	if a := in.Architecture; a == nil {
 		source("architecture", false, false, "not given")
@@ -526,7 +535,7 @@ func readinessUIWcag(p UIPage, page string, resolved func(key, text string) bool
 // ---------------------------------------------------------------- render
 
 var ReadinessMethod = []string{
-	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance, UI and architecture. Each item names the report it came from; open that report for the evidence.",
+	"Rolled up from the other reports' JSON, as `mxcli report all` writes them (or run for this page): quality (with Mendix's consistency check), release, dependencies, configuration, security, tests, traceability, performance, UI, translations and architecture. Each item names the report it came from; open that report for the evidence.",
 	"Blocking: consistency errors; a release change that destroys production data; a high or critical vulnerability; a location fixed to localhost, a private address or a test host, or a literal credential; an open high security finding; a failing microflow test or journey; a requirement of the milestone being released (`--milestone`) that is not built in full.",
 	"Risks: lint warnings and errors by category; release changes to verify; a monthly or unknown Mendix release line; Marketplace modules behind; Java libraries under a strong-copyleft licence (one each) or none recognised (together); medium security findings and flows without a verdict; callable microflows no test reaches; requirements not built or not proven; journey steps over the server-time budget (`--budget-ms`); per page, text below WCAG AA contrast in each mode measured, layout defects that hide or block content (cut off, painted over, overlapping controls, small targets, horizontal scroll), WCAG failures beyond contrast (no accessible name, no page language, a link told apart by colour only, focus not visible or covered) and a page that could not be measured; domain cycles. The UI report's palette, dark-mode colours, visual consistency score and its WCAG warnings (headings, a faint focus ring) never reach readiness.",
 	"Accepted: findings a project-brain decision accepts, verdicts recorded on the other reports (fixed, accepted, intended), and blocking items signed off on this page.",
@@ -621,7 +630,7 @@ func RenderReadiness(env *Envelope, ann *Annotations) (Doc, error) {
 
 // ReadinessKinds are the reports readiness reads, as `report all` names their
 // files (<kind>.json; the scored report is quality.json).
-var ReadinessKinds = []string{"quality", "release", "dependencies", "configuration", "security", "tests", "traceability", "performance", "ui", "architecture"}
+var ReadinessKinds = []string{"quality", "release", "dependencies", "configuration", "security", "tests", "traceability", "performance", "ui", "translations", "architecture"}
 
 // ReadinessInputFrom decodes the other reports' envelopes. A kind missing
 // from envs stays nil: not given.
@@ -656,6 +665,8 @@ func ReadinessInputFrom(envs map[string]*Envelope, quality *linter.JSONReport, a
 	in.Release, err = decodeKind[ReleaseData](envs, "release")
 	note(err)
 	in.UI, err = decodeKind[UIData](envs, "ui")
+	note(err)
+	in.Translations, err = decodeKind[TranslationsData](envs, "translations")
 	note(err)
 	if len(errs) > 0 {
 		return in, fmt.Errorf("%s", strings.Join(errs, "; "))
