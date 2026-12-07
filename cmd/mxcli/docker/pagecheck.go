@@ -125,6 +125,9 @@ type PageSignals struct {
 	Columns []ColumnResult `json:"columns,omitempty"`
 	// Load is how the page loaded (Load in ProbeOptions).
 	Load *PageLoad `json:"load,omitempty"`
+	// Dialogs are the pop-ups the page opened, one per DialogTarget, in
+	// order (ako/mxcli#2918).
+	Dialogs []DialogProbe `json:"dialogs,omitempty"`
 }
 
 // PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
@@ -251,6 +254,7 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         if (results.length === 0) out.load.cold = true;
       }
       await measurePage(p, req, out, target);
+      if (settled && (target.dialogs || []).length) out.dialogs = await probeDialogs(p, req, target);
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
     }
@@ -425,7 +429,7 @@ func walksScript() string {
 		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
 		"const columnWalk = " + strings.TrimSpace(columnWalkJS) + ";\n" +
 		"const loadWalk = " + strings.TrimSpace(loadWalkJS) + ";\n" +
-		paletteSourcesJS + wcagLayoutJS + measurePageJS
+		paletteSourcesJS + wcagLayoutJS + measurePageJS + settleOpenPageJS + dialogProbeJS
 }
 
 // wcagLayoutJS runs the layout walk for WCAG's layout criteria and adds what
@@ -574,6 +578,26 @@ async function paletteSources(p, res) {
 type PageTarget struct {
 	URL        string `json:"url"`
 	Screenshot string `json:"screenshot,omitempty"` // PNG path; empty = none
+	// Dialogs are pop-ups to open from the page once it is measured: each
+	// is opened from a fresh load, measured, and closed.
+	Dialogs []DialogTarget `json:"dialogs,omitempty"`
+}
+
+// DialogTarget is a widget that opens a pop-up page: the probe clicks the
+// first visible .mx-name-<Widget>.
+type DialogTarget struct {
+	Widget string `json:"widget"`
+	Page   string `json:"page"`
+}
+
+// DialogProbe is what the probe measured in a pop-up: only the dialog, the
+// page behind it hidden. The walks that act on a page (focus, stretched
+// text) and the baseline screenshot are left out, as for a journey's page.
+type DialogProbe struct {
+	Widget  string       `json:"widget"`
+	Page    string       `json:"page"`
+	Signals *PageSignals `json:"signals,omitempty"`
+	Error   string       `json:"error,omitempty"`
 }
 
 // ProbeOptions configures ProbePages.

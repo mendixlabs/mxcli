@@ -43,6 +43,10 @@ home page, then each page with a URL and no parameter at /p/<url>. A page that
 needs a parameter or has no URL is listed as not checked, with why — unless
 --journeys-cmd runs journeys that open it: each step that logs its pages calls
 the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
+A pop-up page is opened from a measured page whose button or link only shows
+it, or creates an object and shows it (running the entity's event handlers):
+the button is clicked and the dialog measured alone, then closed with nothing
+saved (--dialogs=false skips it).
 Text over an image, a filter or a blend mode is listed as not decided, never as
 passed.
 
@@ -142,6 +146,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
+		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object and shows it), and measure the dialog alone")
 		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
@@ -218,7 +223,9 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		return nil, fmt.Errorf("--journeys-cmd measures the pages the model has; --pages lists paths instead")
 	}
 
+	dialogs, _ := cmd.Flags().GetBool("dialogs")
 	var plan []projectreport.UIPage
+	var dialogPlan map[string][]projectreport.UIDialogTarget
 	if len(only) > 0 {
 		for _, p := range only {
 			pg := projectreport.UIPage{Name: p, URL: p, Status: projectreport.UIPageChecked}
@@ -228,11 +235,19 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			plan = append(plan, pg)
 		}
 	} else {
-		exec, cleanup, err := openReportCatalog(projectPath, "full")
+		modes := []string{"full"}
+		if dialogs {
+			// The pop-ups' buttons are read from the pages' MDL.
+			modes = append(modes, "source")
+		}
+		exec, cleanup, err := openReportCatalog(projectPath, modes...)
 		if err != nil {
 			return nil, err
 		}
 		plan, err = projectreport.UIPagePlan(exec.Catalog())
+		if err == nil && dialogs {
+			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan)
+		}
 		cleanup()
 		if err != nil {
 			return nil, err
@@ -243,10 +258,16 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	shotWhy := map[int]string{}
 	var targets []string
 	var idx []int // plan index of each target
+	var targetDialogs [][]docker.DialogTarget
 	for i, p := range plan {
 		if p.Status == projectreport.UIPageChecked {
 			targets = append(targets, p.URL)
 			idx = append(idx, i)
+			var ds []docker.DialogTarget
+			for _, d := range dialogPlan[p.Name] {
+				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page})
+			}
+			targetDialogs = append(targetDialogs, ds)
 		}
 	}
 	base := checkBaseURL(cmd, projectPath)
@@ -265,7 +286,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
 			StretchText: stretch, Columns: columns, Load: load,
-			WaitMs: int(wait.Milliseconds()),
+			WaitMs: int(wait.Milliseconds()), TargetDialogs: targetDialogs,
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
@@ -281,6 +302,11 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			}
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
+			}
+		}
+		for j, s := range res.Signals {
+			for _, w := range uiApplyDialogProbes(plan, plan[idx[j]].Name, s.Dialogs, scss) {
+				fmt.Fprintln(os.Stderr, "Warning: "+w)
 			}
 		}
 	}
