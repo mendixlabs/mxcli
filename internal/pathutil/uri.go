@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -19,10 +20,44 @@ func URIToPath(rawURI string) string {
 		return ""
 	}
 	if u.Scheme == "file" {
-		return filepath.FromSlash(u.Path)
+		return fileURLPath(u, runtime.GOOS == "windows")
 	}
 	// If no scheme, treat as a raw path
 	return rawURI
+}
+
+// fileURLPath is the filesystem path a file URL names, on Windows when windows
+// is set and on a POSIX system otherwise.
+//
+// A Windows drive path's URL path is "/D:/dir/x" (RFC 8089), so the slash in
+// front of the drive letter is dropped: kept, it made "\D:\dir\x", which
+// Windows refuses and which is not absolute either, so NormalizeURL joined the
+// project directory in front of it a second time (ako/mxcli#2702). The forms
+// "file://D:/x" (drive in the authority) and "file://server/share/x" (UNC) are
+// read as Windows reads them.
+func fileURLPath(u *url.URL, windows bool) string {
+	if !windows {
+		return u.Path
+	}
+	p := u.Path
+	host := u.Host
+	if strings.EqualFold(host, "localhost") {
+		host = ""
+	}
+	switch {
+	case isDrive(host):
+		p = host + p
+	case host != "":
+		return `\\` + host + strings.ReplaceAll(p, "/", `\`)
+	case len(p) >= 3 && p[0] == '/' && isDrive(p[1:3]):
+		p = p[1:]
+	}
+	return strings.ReplaceAll(p, "/", `\`)
+}
+
+// isDrive reports whether s is a drive designator such as "D:".
+func isDrive(s string) bool {
+	return len(s) == 2 && s[1] == ':' && ('a' <= s[0] && s[0] <= 'z' || 'A' <= s[0] && s[0] <= 'Z')
 }
 
 // NormalizeURL converts relative paths to absolute file:// URLs, while preserving HTTP(S) URLs.
