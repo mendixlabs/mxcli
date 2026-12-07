@@ -40,8 +40,11 @@ for that source and the nearest token.
 
 The app must be running (mxcli run --local). Pages are found in the model: the
 home page, then each page with a URL and no parameter at /p/<url>. A page that
-needs a parameter or has no URL is listed as not checked, with why. Text over an
-image, a filter or a blend mode is listed as not decided, never as passed.
+needs a parameter or has no URL is listed as not checked, with why — unless
+--journeys-cmd runs journeys that open it: each step that logs its pages calls
+the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
+Text over an image, a filter or a blend mode is listed as not decided, never as
+passed.
 
 Sign-in is as 'mxcli playwright check': --role R for the project's demo user
 with that user role, --user/--password, or with only -p a demo user (an
@@ -118,7 +121,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   mxcli report ui --from ui.json --annotations ui-notes.yaml -o ui.html
   mxcli report ui -p app.mpr --mask .mx-name-clock --snapshot docs/reports/ui-v1.4 -o ui.html
   mxcli report ui -p app.mpr --mask .mx-name-clock --baseline docs/reports/ui-v1.4 -o ui.html
-  mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md`,
+  mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md
+  mxcli report ui -p app.mpr --journeys-cmd "npx playwright test journeys/" -o ui.html`,
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
@@ -139,6 +143,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("user", "", "Sign in as this user")
 		cmd.Flags().String("password", "", "Password for --user")
 		cmd.Flags().Duration("wait", time.Duration(docker.DefaultPageWaitMs)*time.Millisecond, "Longest a page may keep loading after it mounts before it is measured")
+		cmd.Flags().String("journeys-cmd", "", "Also run these journeys (via sh -c) and measure each page with no URL where a step opens it; the step logger calls require($MXCLI_UI_PROBE).probe(page, pages, {journey, step})")
 	},
 	collect: collectUIReport,
 	prepare: func(cmd *cobra.Command, env *projectreport.Envelope) error {
@@ -198,6 +203,10 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	}
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
+	}
+	journeys, _ := cmd.Flags().GetString("journeys-cmd")
+	if journeys != "" && len(only) > 0 {
+		return nil, fmt.Errorf("--journeys-cmd measures the pages the model has; --pages lists paths instead")
 	}
 
 	var plan []projectreport.UIPage
@@ -264,6 +273,18 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
 			}
+		}
+	}
+	if journeys != "" {
+		probes, err := runUIJourneys(journeys, docker.ProbeOptions{
+			Contrast: true, Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag,
+			Evidence: evidence, FirstScreen: score, Columns: columns, WaitMs: int(wait.Milliseconds()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range uiApplyJourneyProbes(plan, probes, projectreport.NewSCSSIndex(filepath.Dir(projectPath))) {
+			fmt.Fprintln(os.Stderr, "Warning: "+w)
 		}
 	}
 	d.Pages = plan

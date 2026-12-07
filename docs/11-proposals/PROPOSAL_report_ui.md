@@ -12,7 +12,7 @@ related:
 
 # Proposal: `report ui` — a deterministic UI quality report
 
-**Tracking:** ako/mxcli#2808
+**Tracking:** ako/mxcli#2894
 
 ## Problem Statement
 
@@ -743,9 +743,17 @@ a non-Mendix page, measured from the pixels, not from a run.
 
 - **Contrast is our own check, not axe-core.** It is smaller, has no MPL-2.0
   dependency to embed, and its edge cases are the ones listed as not checked.
-- **Pages that need a parameter are not checked.** A page opened with an object
-  cannot be reached by URL. It is listed under *not checked* with the parameter it
-  needs, never counted as passed.
+- **Pages that need a parameter are not checked by URL.** A page opened with an
+  object cannot be reached by URL. It is listed under *not checked* with the
+  parameter it needs, never counted as passed — unless a journey opens it
+  (ako/mxcli#2894): `--journeys-cmd` runs the journeys `report tests` and
+  `report performance` already have, and a step logger that calls the module at
+  `$MXCLI_UI_PROBE` gets the page on screen measured where it stands. The probe
+  does not click through the app itself: which object to open, and how, is the
+  journey's knowledge. The walks that act on the page (focus, longer text) are off
+  there, and what the walks change is put back, because the journey continues on
+  the same page. Measured on GitPizza: two drawer pages that take a product reached
+  by a two-step journey, 408 and 394 text runs each, every walk but focus.
 - **Colours from widget modules are findings.** Users see them, so the theme has to
   override them. Each is attributed to its module, with the selector to override.
 

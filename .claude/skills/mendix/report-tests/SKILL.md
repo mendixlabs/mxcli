@@ -11,10 +11,10 @@ description: "Produce and read the tests report (mxcli report tests): microflow 
 | lines | section |
 |---|---|
 | 31-43 | Preconditions (check every one) |
-| 44-78 | Run it |
-| 79-95 | Reading it |
-| 96-112 | Which gaps deserve a test |
-| 113-116 | Related |
+| 44-85 | Run it |
+| 86-102 | Reading it |
+| 103-119 | Which gaps deserve a test |
+| 120-123 | Related |
 
 <!-- /skill-index -->
 # Tests Report
@@ -71,6 +71,13 @@ The journey log is JSONL, one line per journey (or step):
 
 A line `{"meta":true,"database":"fresh seed 2026-11-12","notes":["…"]}` records the
 database state the run used.
+
+The same journeys bring pages with a parameter into `report ui`: after appending a
+step's line, the logger calls the UI probe when one is set, and does nothing otherwise.
+
+```js
+if (process.env.MXCLI_UI_PROBE) await require(process.env.MXCLI_UI_PROBE).probe(page, pages, { journey, step });
+```
 
 Write `checks` from the script's own assertion messages. Prose written from a
 journey's name drifted from what it checks on the prototype; the page shows the
