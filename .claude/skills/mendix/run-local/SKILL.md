@@ -14,25 +14,25 @@ description: "The warm Docker-free dev loop, `mxcli run --local` — model chang
 | 48-60 | When to Use This Skill |
 | 61-127 | Usage |
 | 128-140 | How apply is chosen |
-| 141-231 | Prerequisites |
-| 232-249 | The intended loop |
-| 250-277 | Editing themes (SCSS) — rebuild, never clear caches |
-| 278-304 | `--watch` waits for a write to finish before it builds |
-| 305-333 | "My edit didn't show up" — stale process, not stale cache |
-| 334-364 | Flags |
-| 365-418 | Metrics and OpenTelemetry |
-| 419-476 | Pages render in the browser |
-| 477-494 | Pixel-perfect page loop |
-| 495-515 | Debugging a server-side error |
-| 516-539 | "Sign in failed" that is not about the password |
-| 540-572 | The same licence also stops the app after a few hours |
-| 573-652 | External browser preview (`--hub`) |
-| 653-661 | Validation checklist |
-| 662-718 | Constant values come from a configuration |
-| 719-722 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
-| 723-726 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
-| 727-730 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
-| 731-733 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
+| 141-238 | Prerequisites |
+| 239-256 | The intended loop |
+| 257-284 | Editing themes (SCSS) — rebuild, never clear caches |
+| 285-311 | `--watch` waits for a write to finish before it builds |
+| 312-340 | "My edit didn't show up" — stale process, not stale cache |
+| 341-371 | Flags |
+| 372-425 | Metrics and OpenTelemetry |
+| 426-483 | Pages render in the browser |
+| 484-501 | Pixel-perfect page loop |
+| 502-522 | Debugging a server-side error |
+| 523-546 | "Sign in failed" that is not about the password |
+| 547-579 | The same licence also stops the app after a few hours |
+| 580-659 | External browser preview (`--hub`) |
+| 660-668 | Validation checklist |
+| 669-725 | Constant values come from a configuration |
+| 726-729 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
+| 730-733 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
+| 734-737 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
+| 738-740 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
 
 <!-- /skill-index -->
 # Warm Local Dev Loop — `mxcli run --local`
