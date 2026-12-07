@@ -72,7 +72,7 @@ Sign off a blocking item with --annotations: readiness:<key> with status
 			}
 		case projectPath != "":
 			envs = map[string]*projectreport.Envelope{}
-			for _, k := range []string{"architecture", "security", "configuration", "dependencies", "tests", "traceability"} {
+			for _, k := range []string{"architecture", "security", "configuration", "dependencies", "tests", "traceability", "translations"} {
 				rk, ok := reportKinds[k]
 				if !ok {
 					continue

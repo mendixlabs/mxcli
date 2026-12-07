@@ -21,7 +21,7 @@ import (
 // Performance, release and ui need inputs (journeys, a deployed revision, a
 // running app) and run only when they are given; an earlier run's JSON in the
 // folder is linked instead.
-var reportAllKinds = []string{"quality", "architecture", "security", "configuration", "dependencies", "tests", "traceability", "performance", "release", "ui", "map"}
+var reportAllKinds = []string{"quality", "architecture", "security", "configuration", "dependencies", "tests", "traceability", "performance", "release", "ui", "translations", "map"}
 
 var reportAllCmd = &cobra.Command{
 	Use:   "all",
