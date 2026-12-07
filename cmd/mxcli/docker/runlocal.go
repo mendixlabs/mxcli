@@ -1621,6 +1621,7 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 	holds := &watchHoldGate{projectPath: opts.ProjectPath}
 	holdAnnounced := false
 	resync := false
+	resyncDigest := "" // the model a resync puts back (holdResync)
 	// The loop wakes at the writer-signal interval and looks at the source only
 	// every PollInterval, unless a writer has just said it is done
 	// (watchwriter.go).
@@ -1687,12 +1688,14 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 				opts.State.Held(0)
 				holdAnnounced = false
 				resync = true
+				resyncDigest = hold.Digest
 			}
 			settled := writerDone
 			writerDone = false
 			if !now.After(last) && !resync {
 				continue
 			}
+			resyncing := resync
 			resync = false
 			// Wait for the writer to finish before reading the model.
 			//
@@ -1715,6 +1718,16 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 				// Interrupted while settling.
 				fmt.Fprintln(w, "\nShutting down...")
 				return nil
+			}
+			// Only a build that puts the app's own deployment back is applied
+			// as a reload whatever mxbuild says; one that also carries a change,
+			// made while settling, is not (applyAfterResync). The model is
+			// compared by content: the test run rewrote its files on the way in
+			// and out, so their times have moved although nothing changed.
+			resyncOnly := false
+			if resyncing {
+				d, err := ModelDigest(opts.ProjectPath)
+				resyncOnly = err == nil && d == resyncDigest
 			}
 			last = now
 			gen++
@@ -1818,6 +1831,9 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 				bundled = bundled || restarted
 			}
 
+			if resyncOnly {
+				build = applyAfterResync(build)
+			}
 			action, err := rt.Controller().ApplyBuild(build, rt.Restart)
 			if err != nil {
 				fmt.Fprintf(opts.Stderr, "  apply (%s) failed: %v\n", action, err)

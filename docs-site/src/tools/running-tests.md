@@ -193,8 +193,11 @@ the run ends. A hold whose run died is ignored.
 A run that builds (`--local`, or a built test under `--attach`) writes the
 `deployment/` folder the dev loop serves from too — mxbuild cannot put it
 elsewhere. When it did, the dev loop builds its own back once the run ends, so a
-later `--attach` finds the app's build; that one build can be a restart (measured:
-after `--local`, a restart; after a mixed `--attach`, a reload). A `--test-endpoint`
+later `--attach` finds the app's build. That build is applied as a reload, never a
+restart: the app already runs that model, so browser sessions survive. (mxbuild asks
+for a restart there because the deployment is not the one it last wrote; before
+ako/mxcli#2724 that cost 17-26 s and a fresh login after every `--local` run.) A
+change made while the run was going is built as usual. A `--test-endpoint`
 dev loop's endpoint is left in place by `--local`, which chains to the project's
 own after-startup microflow rather than to the endpoint (ako/mxcli#2119). For a
 gate in the middle of such a loop, `--attach` costs nothing to the running app.
