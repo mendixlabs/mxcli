@@ -50,7 +50,7 @@ func TestRunLocal_HSQLDBNeedsNoDatabaseServer(t *testing.T) {
 	version := reader.ProjectVersion().ProductVersion
 	reader.Disconnect()
 
-	installPath, err := resolveRuntimeInstall(version, io.Discard)
+	installPath, err := resolveRuntimeInstall(version, "", io.Discard)
 	if err != nil {
 		t.Skipf("no runtime for %s: %v", version, err)
 	}

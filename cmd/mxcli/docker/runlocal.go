@@ -843,7 +843,7 @@ func RunLocal(opts LocalRunOptions) error {
 	if err != nil {
 		return fmt.Errorf("setting up mxbuild: %w", err)
 	}
-	installPath, err := resolveRuntimeInstall(version, w)
+	installPath, err := resolveRuntimeInstall(version, mxbuildPath, w)
 	if err != nil {
 		return fmt.Errorf("setting up runtime: %w", err)
 	}
@@ -856,7 +856,9 @@ func RunLocal(opts LocalRunOptions) error {
 	if missing := UnvendoredJarDependencies(filepath.Dir(opts.ProjectPath), declaredJars); len(missing) > 0 {
 		fmt.Fprintf(w, "Resolving %d managed Java dependency/dependencies (%s)...\n",
 			len(missing), strings.Join(missing, ", "))
-		if err := SyncJavaDependencies(opts.ProjectPath, "", version, w); err != nil {
+		// The mx beside the mxbuild this run builds with: resolving it from the
+		// cache instead ran a Linux mx on Windows (ako/mxcli#2800).
+		if err := SyncJavaDependencies(opts.ProjectPath, mxBeside(mxbuildPath), version, w); err != nil {
 			fmt.Fprintf(stderr, "  Warning: could not resolve Java dependencies: %v\n", err)
 			fmt.Fprintln(stderr, "  The app will build, but code needing those jars fails at runtime.")
 			fmt.Fprintf(stderr, "  Retry with: mxcli sync-java-deps -p %s\n", opts.ProjectPath)
@@ -1356,10 +1358,22 @@ func slugifyPage(urlOrPath string) string {
 // to mxbuild's serve javac step as a runtime/ sibling of modeler/.
 //
 // Preference order:
+//  0. the install the chosen mxbuild belongs to, when that is not mxcli's cache
+//     and carries a runtime/ (Studio Pro, or a --mxbuild-path install);
 //  1. the dedicated runtime cache (~/.mxcli/runtime/{v}), if it has the launcher;
 //  2. a runtime/ already inside the mxbuild cache (bundled or previously linked);
 //  3. download the runtime, then link it into the mxbuild cache.
-func resolveRuntimeInstall(version string, w io.Writer) (string, error) {
+//
+// Step 0 is ako/mxcli#2800: on Windows with Studio Pro's mxbuild the runtime
+// still came from the cache, an incomplete CDN copy there failed to start
+// (NoClassDefFoundError), and with any cached runtime UnitTesting's remote API
+// stayed off, because it looks for a modeler/ beside the runtime and the cache
+// has none. Studio Pro's own runtime is the one it runs its apps on.
+func resolveRuntimeInstall(version, mxbuildPath string, w io.Writer) (string, error) {
+	if install := runtimeInstallOf(mxbuildPath); install != "" {
+		fmt.Fprintf(w, "  Using the Mendix runtime of %s\n", install)
+		return install, nil
+	}
 	if p := CachedRuntimePath(version); p != "" {
 		if err := ensureMxBuildRuntimeSibling(version, w); err != nil {
 			return "", err
@@ -1382,6 +1396,31 @@ func resolveRuntimeInstall(version string, w io.Writer) (string, error) {
 		return "", err
 	}
 	return CachedRuntimePath(version), nil
+}
+
+// runtimeInstallOf returns the install directory of an mxbuild at
+// <install>/modeler/mxbuild when that install carries a runtime and is not in
+// mxcli's own cache, or "". The cache keeps its own order in
+// resolveRuntimeInstall.
+func runtimeInstallOf(mxbuildPath string) string {
+	if mxbuildPath == "" {
+		return ""
+	}
+	modeler := filepath.Dir(mxbuildPath)
+	if !strings.EqualFold(filepath.Base(modeler), "modeler") {
+		return ""
+	}
+	install := filepath.Dir(modeler)
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(filepath.Join(home, ".mxcli"), install); err == nil && filepath.IsLocal(rel) {
+			return ""
+		}
+	}
+	launcher := filepath.Join(install, "runtime", "launcher", "runtimelauncher.jar")
+	if fi, err := os.Stat(launcher); err != nil || fi.IsDir() {
+		return ""
+	}
+	return install
 }
 
 // waitForInterruptOrExit blocks until the process receives SIGINT or SIGTERM, or
