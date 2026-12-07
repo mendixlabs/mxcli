@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-182 | Reading it |
-| 183-214 | What it does not see |
-| 215-219 | Related |
+| 48-184 | Reading it |
+| 185-216 | What it does not see |
+| 217-221 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -49,7 +49,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
 
 - **Text below WCAG AA** — one row per text run, named by the nearest `mx-name-*`
   widget, with both colours as painted. The *Background* column is the composite of
-  every layer behind the text, so it may be a colour no stylesheet names. Fix the
+  every layer behind the text, so it may be a colour no stylesheet names. For text
+  in a fixed or absolutely positioned element that is what is painted under it on
+  screen (a title fixed over the top bar), not the box it was written in. Fix the
   colour in the theme (a design token), not on the widget: an inline colour stays
   wrong in the other colour mode — lint rule DESIGN002 finds those.
 - **Icons** — a row reading ``icon `delete` `` with *3.0:1 (icon)* is a glyph of an
