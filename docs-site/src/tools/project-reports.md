@@ -487,6 +487,17 @@ so the journey keeps it for the other reports.
 mxcli report ui -p app.mpr --journeys-cmd "npx playwright test journeys/" -o ui.html
 ```
 
+**Page load.** Before any walk touches a page, the browser's own timing is read:
+time to first byte, first and largest contentful paint (and the widget that painted
+it), when the page was ready, layout shift (CLS) with the widgets that moved most,
+requests and runtime calls (`/xas/`), bytes transferred and the page's weight — in
+the *Page load* section, banded as Core Web Vitals (LCP 2.5 s / 4 s, CLS 0.1 / 0.25,
+TTFB 0.8 s / 1.8 s). The app runs on your machine, so the timings rank pages rather
+than predict production; layout shift and weight carry over. The first page loads
+the client into an empty cache (on GitPizza 7.3 MB; every later page transfers a few
+hundred KB of its 6 MB weight). A page a journey reached counts the step that opened
+it, without paint timings. `--load=false` skips it.
+
 Text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli

@@ -92,6 +92,13 @@ function claim(log, page) {
   catch (e) { if (e.code === 'EEXIST') return false; throw e; }
 }
 
+// markStep ends a step for the load walk: what happens after it is the next
+// step's. It is set on every call, a page measured already included.
+const markStep = p => p.evaluate(() => {
+  try { performance.setResourceTimingBufferSize(2000); } catch (e) {}
+  performance.mark('mxcli-ui-step');
+}).catch(() => {});
+
 async function probe(p, pages, meta) {
   const log = process.env.MXCLI_UI_LOG;
   if (!log || !p) return;
@@ -102,7 +109,7 @@ async function probe(p, pages, meta) {
   const line = { page, pages: list, journey: String(meta.journey || ''), step: String(meta.step || ''), url: '' };
   const started = Date.now();
   try {
-    if (!claim(log, page)) return;
+    if (!claim(log, page)) { await markStep(p); return; }
     line.url = p.url();
     const consoleErrors = [];
     const httpErrors = [];
@@ -125,6 +132,10 @@ async function probe(p, pages, meta) {
       out.unsettled = !st.settled;
       out.waitedMs = st.waitedMs;
       out.pendingRequests = st.pending;
+      if (req.load) {
+        // The step that opened the page: since the previous call's mark.
+        out.load = await p.evaluate(loadWalk, { mark: 'mxcli-ui-step' }).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+      }
       // The walks start in light mode, as the URL probe's do. Transitions go
       // off first, or a theme that fades its colours is measured half-way.
       if (was.dark || was.themeDark) {
@@ -148,6 +159,8 @@ async function probe(p, pages, meta) {
         document.documentElement.classList.toggle('theme-dark', w.themeDark);
         window.scrollTo(w.x, w.y);
       }, was).catch(() => {});
+      // After the walks: what they loaded is nobody's step.
+      await markStep(p);
     }
     line.signals = out;
   } catch (e) {
@@ -172,7 +185,7 @@ func WriteJourneyProbe(path string, opts ProbeOptions) error {
 		WaitMs: waitMs, Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		Contrast: opts.Contrast, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Evidence: opts.Evidence,
-		FirstScreen: opts.FirstScreen, Columns: opts.Columns,
+		FirstScreen: opts.FirstScreen, Columns: opts.Columns, Load: opts.Load,
 	}
 	reqJSON, err := json.Marshal(req)
 	if err != nil {

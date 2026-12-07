@@ -79,6 +79,8 @@ type UIPage struct {
 	Evidence        []UIShot `json:"evidence,omitempty"`
 	EvidenceSkipped int      `json:"evidenceSkipped,omitempty"`
 	EvidenceError   string   `json:"evidenceError,omitempty"`
+	// Load is how the page loaded, read before the walks.
+	Load *UILoad `json:"load,omitempty"`
 	// Shot is the page's screenshot file, relative to the folder --snapshot
 	// wrote; set only in that folder's ui.json.
 	Shot string `json:"shot,omitempty"`
@@ -225,6 +227,7 @@ func UIPagePlan(q Querier) ([]UIPage, error) {
 var UIMethod = []string{
 	"Each page that can be opened by URL is loaded in the running app, in one browser session, and measured once it has settled: no request to the app open for half a second, no progress indicator, and its text unchanged (the same wait as `mxcli playwright check`).",
 	"A page that needs a parameter, or has no URL, is measured where a journey opens it (`--journeys-cmd`): the journey's step logger hands the probe the Playwright page it holds, and once that page has settled the same walks run on it as it stands, with the data the journey put there. Each page is measured once, where it is first opened; a page the probe also opened by URL keeps that result. The walks that act on a page are left out for these pages — the focus walk (a control that loses focus can run an on-leave microflow) and `--stretch-text` — and so is the baseline screenshot; the window size, colour scheme, `theme-dark` and scroll position are put back before the journey goes on.",
+	"Page load (`--load`): once a page has settled, before any walk touches it, the browser's own timing is read: time to first byte, first and largest contentful paint (with the widget that painted it), from the navigation entry and a buffered `PerformanceObserver`; when it was ready, the later of its last request and its last change of text; layout shift by the Core Web Vitals rule (the largest window of shifts under 1 s apart and at most 5 s long, shifts just after input left out), shared among the widgets that moved by their area; and its requests, runtime calls (`/xas/`), bytes transferred with the cache as the run left it, and weight (every response's encoded size). A page a journey reached counts only what happened since the journey probe's previous call, which every step makes, measured page or not: the step that opened it. A journey's first call has no previous one and counts from the document load.",
 	"Each page is measured in light mode, then switched to dark mode where it stands — `prefers-color-scheme: dark` and `theme-dark` on `<html>`, with transitions stopped — and measured again: the same data in both modes, and no second sign-in. Each text run is compared with itself across the two modes. When no colour changes on any page, the theme has no dark mode, and the report says so instead of counting dark mode as passed.",
 	"Every visible text run is measured against WCAG 2.x AA: 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px bold). A glyph of an icon font (Material Icons or Symbols, Glyphicons, Font Awesome, Atlas) is non-text and needs 3:1 (WCAG 1.4.11).",
 	"The whole page is measured, not only what fits the window: text below the fold of a scrolling area counts.",
@@ -249,6 +252,7 @@ var UILimits = []string{
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
 	"A finding whose widget is not on the page by name, or has no size, has no screenshot; a page has the first `--evidence` of its findings, failures first. Screenshots are only in the HTML report (and the JSON, base64); Markdown says how many there are.",
 	"A baseline comparison says what changed, never whether it is right. Data that differs between the runs (a counter, today's date, a generated id) reads as changed unless it is masked; the comparison is as stable as the database it ran on. The screenshot is one width in light mode, and content past 6000 px is cut off.",
+	"Page load is measured on the machine the report runs on, one page after another in one browser: the timings rank pages, they do not predict production, where latency and bandwidth are not localhost's. The first page loads the client into an empty cache and is marked so; every later page is served the client from the cache, so its transfer is far below its weight. Paint timings are not read for a page a journey reached: a drawer or pop-up keeps the URL of the document under it, and LCP stops being reported at the first input. Interaction to Next Paint needs input this report does not give. A journey page counts its step's requests only while the browser keeps their timings: the probe raises the buffer to 2000 at its first call, and what a long journey dropped before that is not counted.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
 	"Placeholder text and the text inside input fields are not text runs and are not measured yet. Borders are measured for text fields (their boundary) and focus rings (by the focus walk); the boundary of any other control, a button, a checkbox, a chart, is not.",
@@ -458,6 +462,10 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if scoreOn {
 		doc.Sections = append(doc.Sections, scoreSec)
+	}
+	if sec, st, ran := uiLoadSection(d); ran {
+		doc.Sections = append(doc.Sections, sec)
+		doc.Stats = append(doc.Stats, st)
 	}
 	if d.Baseline != nil {
 		sec, st := uiBaselineSection(d, ann)
