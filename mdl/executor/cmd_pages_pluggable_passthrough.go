@@ -212,7 +212,12 @@ func describedWidgets(ctx *ExecContext, describe func() error) (map[string]*ast.
 // the stored ones when the statement did not change the widget: same widget
 // package, same subtree as describe prints for the stored widget, and nothing
 // named that the stored widget does not name. It reports whether it did.
-func (pt *pluggablePassthrough) passStoredThrough(def *WidgetDefinition, w *ast.WidgetV3, cw *pages.CustomWidget) bool {
+//
+// A stored widget holding a template in a property the editorConfig hides
+// (hidden, from pb.hiddenTemplates) is not passed through either: it is
+// CE0463, and keeping it whole made the error one no script could repair
+// (ako/mxcli#2767). The patch writes those properties from the rebuild.
+func (pt *pluggablePassthrough) passStoredThrough(def *WidgetDefinition, w *ast.WidgetV3, cw *pages.CustomWidget, hidden map[string]bool) bool {
 	if pt == nil || def == nil || w == nil || cw == nil {
 		return false
 	}
@@ -220,7 +225,7 @@ func (pt *pluggablePassthrough) passStoredThrough(def *WidgetDefinition, w *ast.
 	if !ok || sp.declared == nil || sp.widgetID != def.WidgetID {
 		return false
 	}
-	if !declaredMatches(w, sp.declared) {
+	if !declaredMatches(w, sp.declared) || holdsHiddenTemplate(sp.typ, sp.obj, hidden) {
 		return false
 	}
 	for ref := range modelRefs(cw.RawObject) {
@@ -234,6 +239,22 @@ func (pt *pluggablePassthrough) passStoredThrough(def *WidgetDefinition, w *ast.
 	cw.PropertyTypeIDMap = nil
 	cw.ObjectTypeID = ""
 	return true
+}
+
+// holdsHiddenTemplate reports whether a stored widget holds a template in one
+// of the hidden properties.
+func holdsHiddenTemplate(typ, obj bson.D, hidden map[string]bool) bool {
+	if len(hidden) == 0 {
+		return false
+	}
+	keys := propertyKeysByTypeID(bson.D{{Key: "ObjectType", Value: bsonDocField(typ, "ObjectType")}})
+	for _, prop := range bsonDocs(bsonValue(obj, "Properties")) {
+		if hidden[keys[bsonIDKey(bsonValue(prop, "TypePointer"))]] &&
+			bsonValue(bsonDocField(prop, "Value"), "TextTemplate") != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // modelRefKeys are the keys under which a widget Object names a model element

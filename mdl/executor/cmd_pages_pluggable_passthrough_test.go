@@ -63,7 +63,7 @@ func TestPassStoredThrough(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rebuiltObj := attrObject(c.rebuilt)
 			cw := &pages.CustomWidget{RawType: bson.D{{Key: "WidgetId", Value: "template"}}, RawObject: rebuiltObj}
-			got := pt.passStoredThrough(c.def, c.w, cw)
+			got := pt.passStoredThrough(c.def, c.w, cw, nil)
 			if got != c.keep {
 				t.Fatalf("passStoredThrough = %v, want %v", got, c.keep)
 			}
