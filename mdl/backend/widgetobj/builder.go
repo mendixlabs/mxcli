@@ -872,6 +872,11 @@ func (ob *Builder) PrimitiveValues() map[string]string {
 	return primitiveValuesOf(ob.object, ob.propertyTypeIDs)
 }
 
+// PrimitiveValuesOf is PrimitiveValues for an object built elsewhere.
+func PrimitiveValuesOf(object bson.D, propertyTypeIDs map[string]pages.PropertyTypeIDEntry) map[string]string {
+	return primitiveValuesOf(object, propertyTypeIDs)
+}
+
 // ---------------------------------------------------------------------------
 // Object list defaults
 // ---------------------------------------------------------------------------
@@ -956,32 +961,10 @@ func ApplyVisibilityRules(object bson.D, propertyTypeIDs map[string]pages.Proper
 	// `exportValue` — so filling every unset template would trade this bug for
 	// its mirror image. Those per-column conventions live in
 	// emptyClientTemplateRules and are reached by a different path.
-	hidden := make(map[string]bool, len(rules))
-	conditional := make([]string, 0, len(rules))
-	for _, rule := range rules {
-		if rule.Nested() {
-			// Its PropertyKey names a sub-property of a list ITEM, not of the
-			// widget — applied per item below.
-			continue
-		}
-		entry, ok := propertyTypeIDs[rule.PropertyKey]
-		if !ok || entry.ValueType != "TextTemplate" {
-			continue
-		}
-		if _, seen := hidden[rule.PropertyKey]; !seen {
-			conditional = append(conditional, rule.PropertyKey)
-			hidden[rule.PropertyKey] = false
-		}
-		// Several rules may govern one property; any one of them hiding it wins.
-		// Within a rule, every term of its conjunction must hold — reading only
-		// HiddenWhen would hide a template in configurations the editor shows.
-		fires, determinable := rule.Fires(func(c types.WidgetVisibilityCondition) (string, bool) {
-			v, ok := values[c.PropertyKey]
-			return v, ok
-		})
-		if determinable && fires {
-			hidden[rule.PropertyKey] = true
-		}
+	hidden := textTemplateVisibility(propertyTypeIDs, rules, values)
+	conditional := make([]string, 0, len(hidden))
+	for key := range hidden {
+		conditional = append(conditional, key)
 	}
 	// Sorted, because the object is serialized and map order is not stable.
 	sort.Strings(conditional)
@@ -1008,6 +991,64 @@ func ApplyVisibilityRules(object bson.D, propertyTypeIDs map[string]pages.Proper
 		})
 	}
 	return applyItemVisibilityRules(object, propertyTypeIDs, rules, values)
+}
+
+// textTemplateVisibility is, for every top-level TextTemplate property the
+// rules govern, whether they hide it under values: true hidden, false shown.
+// A property no rule governs is absent.
+func textTemplateVisibility(propertyTypeIDs map[string]pages.PropertyTypeIDEntry, rules []types.WidgetVisibilityRule, values map[string]string) map[string]bool {
+	hidden := make(map[string]bool, len(rules))
+	for _, rule := range rules {
+		if rule.Nested() {
+			// Its PropertyKey names a sub-property of a list ITEM, not of the
+			// widget — applied per item, in applyItemVisibilityRules.
+			continue
+		}
+		entry, ok := propertyTypeIDs[rule.PropertyKey]
+		if !ok || entry.ValueType != "TextTemplate" {
+			continue
+		}
+		if _, seen := hidden[rule.PropertyKey]; !seen {
+			hidden[rule.PropertyKey] = false
+		}
+		// Several rules may govern one property; any one of them hiding it wins.
+		// Within a rule, every term of its conjunction must hold — reading only
+		// HiddenWhen would hide a template in configurations the editor shows.
+		fires, determinable := rule.Fires(func(c types.WidgetVisibilityCondition) (string, bool) {
+			v, ok := values[c.PropertyKey]
+			return v, ok
+		})
+		if determinable && fires {
+			hidden[rule.PropertyKey] = true
+		}
+	}
+	return hidden
+}
+
+// HiddenTextTemplates names the top-level TextTemplate properties the rules
+// hide under the object's own configuration, and whose template the object
+// holds as null — the ones ApplyVisibilityRules nulled. A rewrite that keeps a
+// stored widget must not keep a stored template in one of them: that is CE0463
+// (ako/mxcli#2767).
+func HiddenTextTemplates(object bson.D, propertyTypeIDs map[string]pages.PropertyTypeIDEntry, rules []types.WidgetVisibilityRule) map[string]bool {
+	if len(rules) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for key, isHidden := range textTemplateVisibility(propertyTypeIDs, rules, primitiveValuesOf(object, propertyTypeIDs)) {
+		if !isHidden {
+			continue
+		}
+		nulled := false
+		updateWidgetPropertyValue(object, propertyTypeIDs, key, func(val bson.D) bson.D {
+			nulled = bsonFieldIsNil(val, "TextTemplate")
+			return val
+		})
+		if nulled {
+			out[key] = true
+		}
+	}
+	return out
 }
 
 // applyItemVisibilityRules is the #574 nulling one level down: a TextTemplate
