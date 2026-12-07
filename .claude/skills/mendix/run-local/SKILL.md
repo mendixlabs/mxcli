@@ -198,6 +198,13 @@ association catalog only at startup; behavioural changes are hot-reloaded.
   exist on the platform that needed it. `test --local` takes the same flag
   (#1086), and `MXCLI_MXBUILD_PATH` sets the override for both from the
   environment; the flag wins when both are set.
+- **The rest follows the mxbuild.** The `mx` that resolves managed Java
+  dependencies is the one beside the chosen mxbuild, and when that mxbuild sits in
+  an install with a `runtime/` (Studio Pro, or a `--mxbuild-path` install outside
+  `~/.mxcli`) the app runs on that runtime, not on a cached one. Before #2800 a
+  Windows run built with Studio Pro but ran a cached Linux `mx` and a cached CDN
+  runtime, which failed to start or left the UnitTesting API off. A cached binary
+  built for another OS, or a cache folder not named as a version, is never used.
 
 If nothing runnable is found, the command says so up front instead of failing with
 `fork/exec …: exec format error`:
