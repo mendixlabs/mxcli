@@ -754,6 +754,12 @@ a non-Mendix page, measured from the pixels, not from a run.
   there, and what the walks change is put back, because the journey continues on
   the same page. Measured on GitPizza: two drawer pages that take a product reached
   by a two-step journey, 408 and 394 text runs each, every walk but focus.
+- **Page load is information, not a finding** (ako/mxcli#2903). Each page's
+  TTFB, FCP, LCP, readiness, CLS, requests and weight are read when it settles,
+  before the walks, and banded as Core Web Vitals; nothing reaches readiness,
+  since the app runs on localhost. A journey page counts its step: the journey
+  probe marks every call. Paint timings are left out there — on GitPizza a
+  drawer was first credited with the menu's LCP, the document under it.
 - **Colours from widget modules are findings.** Users see them, so the theme has to
   override them. Each is attributed to its module, with the selector to override.
 

@@ -123,6 +123,8 @@ type PageSignals struct {
 	// Columns is the column balance walk at each Layout width, when
 	// ProbeOptions.Columns asked for it.
 	Columns []ColumnResult `json:"columns,omitempty"`
+	// Load is how the page loaded (Load in ProbeOptions).
+	Load *PageLoad `json:"load,omitempty"`
 }
 
 // PageShot is a page's screenshot, PNG base64, and its size in CSS px; Cut is
@@ -150,6 +152,8 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   const b = await chromium.launch(launch);
   const ctxOpts = req.storage ? { storageState: req.storage } : {};
   const ctx = await b.newContext(ctxOpts);
+  // Room for every request a page makes: the browser keeps 250 by default.
+  await ctx.addInitScript(() => { try { performance.setResourceTimingBufferSize(2000); } catch (e) {} });
   const results = [];
   for (const target of req.pages) {
     const p = await ctx.newPage();
@@ -205,6 +209,7 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       textFound: [], counts: [], screenshot: '',
       unsettled: false, pendingRequests: [], waitedMs: 0, dataWidgets: 0 };
     try {
+      const started = Date.now();
       const resp = await p.goto(target.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
       out.status = resp ? resp.status() : 0;
       // Wait for the Mendix client to mount a page (or the login form), then
@@ -220,7 +225,7 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
       await p.waitForSelector('.mx-page, #usernameInput', { timeout: 20000 }).catch(() => {});
       const mounted = Date.now();
       const deadline = mounted + (req.waitMs || 15000);
-      let last = -1, stable = 0, settled = false;
+      let last = -1, stable = 0, settled = false, changed = Date.now();
       while (Date.now() < deadline) {
         const st = await p.evaluate(() => ({
           len: (document.body && document.body.innerText || '').length,
@@ -231,12 +236,20 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
         if (st.len === last && st.busy === 0 && quiet) {
           if (++stable >= 3) { settled = true; break; }
         } else { stable = 0; }
+        if (st.len !== last || st.busy > 0) changed = Date.now();
         last = st.len;
         await p.waitForTimeout(250);
       }
       out.unsettled = !settled;
       out.waitedMs = Date.now() - mounted;
       out.pendingRequests = [...inflight.values()].slice(0, 3);
+      if (req.load && settled) {
+        // Before any walk resizes, recolours or scrolls the page. Ready is
+        // the later of its last request and its last change of text.
+        out.load = await p.evaluate(loadWalk, {}).catch(e => ({ error: String(e && e.message || e).split('\n')[0] }));
+        out.load.readyMs = Math.max(lastNet, changed) - started;
+        if (results.length === 0) out.load.cold = true;
+      }
       await measurePage(p, req, out, target);
     } catch (e) {
       out.consoleErrors.push('probe: ' + String(e && e.message || e).split('\n')[0]);
@@ -411,6 +424,7 @@ func walksScript() string {
 		"const pageShot = " + strings.TrimSpace(pageShotJS) + ";\n" +
 		"const stretchLayout = " + strings.TrimSpace(stretchJS) + ";\n" +
 		"const columnWalk = " + strings.TrimSpace(columnWalkJS) + ";\n" +
+		"const loadWalk = " + strings.TrimSpace(loadWalkJS) + ";\n" +
 		paletteSourcesJS + wcagLayoutJS + measurePageJS
 }
 
@@ -610,7 +624,10 @@ type ProbeOptions struct {
 	// then (PageSignals.LayoutStretched).
 	StretchText bool
 	// Columns runs the column balance walk at each Layout width.
-	Columns     bool
+	Columns bool
+	// Load reads how each page loaded, once it has settled and before the
+	// walks: timings, layout shift, requests and bytes (PageSignals.Load).
+	Load        bool
 	Timeout     time.Duration // whole run; default 60s + (30s + WaitMs) per page
 	MxBuildPath string        // node fallback when none is on PATH
 }
@@ -645,6 +662,7 @@ type probeRequest struct {
 	FirstScreen    bool         `json:"firstScreen,omitempty"`
 	StretchText    bool         `json:"stretchText,omitempty"`
 	Columns        bool         `json:"columns,omitempty"`
+	Load           bool         `json:"load,omitempty"`
 }
 
 // CheckPage loads url and returns its signals. storage is an optional Playwright
@@ -685,7 +703,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,
 		Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence,
 		PageShot: opts.PageShot, PageShotMask: opts.PageShotMask, FirstScreen: opts.FirstScreen,
-		StretchText: opts.StretchText, Columns: opts.Columns,
+		StretchText: opts.StretchText, Columns: opts.Columns, Load: opts.Load,
 	}
 	reqJSON, _ := json.Marshal(req)
 	reqPath := filepath.Join(dir, "request.json")

@@ -28,6 +28,9 @@
 //     link by class (.mx-link.disabled), with no disabled or aria-disabled
 //     attribute.
 //   - A glyph of an icon font is non-text (WCAG 1.4.11) and needs 3:1.
+//   - Fixed and absolutely positioned text is measured over what is painted
+//     under it on screen (elementsFromPoint at the text's centre), not over the
+//     DOM ancestors it was written in (ako/mxcli#2836). Off screen, not decided.
 (function contrastWalk(opts) {
   opts = opts || {};
   const T = { r: 0, g: 0, b: 0, a: 0 };
@@ -177,6 +180,43 @@
   const iconFont = /material (icons|symbols)|glyphicons|font ?awesome|^"?atlas|icomoon|fontello/i;
   const sample = (el, txt) => ({ widget: widgetOf(el), tag: el.tagName.toLowerCase(), text: txt.slice(0, 80) });
 
+  const layerOf = (e) => {
+    const s = getComputedStyle(e);
+    return { bg: parse(s.backgroundColor), op: parseFloat(s.opacity), image: s.backgroundImage, filter: s.filter, blend: s.mixBlendMode };
+  };
+  // layersUnder is the stack of boxes painted under the point (x, y) of el's
+  // text, root first. In normal flow that is el's ancestor chain. A fixed or
+  // absolutely positioned element is painted over whatever lies under it on
+  // screen, not over the box it was written in (ako/mxcli#2836: a title fixed
+  // over Atlas's dark top bar, written inside a white panel, measured 1.56:1
+  // where it reads at 11:1). So when nothing opaque inside the positioned
+  // element hides what is below, the layers below it are those of the topmost
+  // other element at that point, found the same way. null when the point is
+  // off screen, where the browser cannot say what is under it.
+  function layersUnder(el, x, y, depth) {
+    const chain = [];
+    for (let e = el; e; e = e.parentElement) chain.unshift(e);
+    const layers = chain.map(layerOf);
+    // Below the body's box only <html> is hit, and the canvas there is painted
+    // with the body's background when <html> has none (CSS backgrounds §3.11.2).
+    if (chain.length === 1 && document.body && layers[0].bg && layers[0].bg.a === 0 && layers[0].image === 'none') {
+      layers[0] = Object.assign(layerOf(document.body), { op: layers[0].op });
+    }
+    let p = -1;
+    for (let i = chain.length - 1; i > 0; i--) {
+      const pos = getComputedStyle(chain[i]).position;
+      if (pos === 'fixed' || pos === 'absolute') { p = i; break; }
+    }
+    if (p < 0 || depth > 4) return layers;
+    if (layers.slice(p).some((l) => l.bg && l.bg.a === 1)) return layers;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
+    const P = chain[p];
+    const under = document.elementsFromPoint(x, y).find((e) => e !== P && !P.contains(e));
+    if (!under) return layers;
+    const below = layersUnder(under, x, y, depth + 1);
+    return below && below.concat(layers.slice(p));
+  }
+
   const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = tw.nextNode())) {
@@ -210,12 +250,13 @@
     if (el.closest('[disabled], [aria-disabled="true"], .disabled')) { out.skipped.inactive++; continue; }
 
     const cs = getComputedStyle(el);
-    const chain = [];
-    for (let e = el; e; e = e.parentElement) chain.unshift(e);
-    const layers = chain.map((e) => {
-      const s = getComputedStyle(e);
-      return { bg: parse(s.backgroundColor), op: parseFloat(s.opacity), image: s.backgroundImage, filter: s.filter, blend: s.mixBlendMode };
-    });
+    const layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    if (!layers) {
+      out.checked++;
+      out.uncheckedCount++;
+      if (out.unchecked.length < maxFailures) out.unchecked.push(Object.assign(sample(el, txt), { why: ['positioned outside the viewport'] }));
+      continue;
+    }
     const icon = iconFont.test(cs.fontFamily.split(',')[0].trim());
     const d = decide(layers, parse(cs.color), parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
     if (cs.textShadow && cs.textShadow !== 'none' && d.verdict !== 'unchecked') {
