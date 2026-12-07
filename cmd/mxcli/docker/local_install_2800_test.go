@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mendixlabs/mxcli/internal/testutil"
 )
 
 // ako/mxcli#2800 (upstream mendixlabs/mxcli#2049): on Windows, with
@@ -41,8 +43,7 @@ func studioProInstall(t *testing.T) (install, mxbuild string) {
 
 func TestResolveRuntimeInstall_TakesTheMxBuildInstallsRuntime(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testutil.SetHome(t, home)
 	// A cached runtime of the same version: the one the reporter's run used.
 	place2800(t, filepath.Join(home, ".mxcli", "runtime", v2800, "runtime", "launcher", "runtimelauncher.jar"), nil)
 	install, mxbuild := studioProInstall(t)
@@ -59,8 +60,7 @@ func TestResolveRuntimeInstall_TakesTheMxBuildInstallsRuntime(t *testing.T) {
 // Control: an mxbuild in mxcli's own cache keeps the cache's runtime, as before.
 func TestResolveRuntimeInstall_CachedMxBuildKeepsTheRuntimeCache(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testutil.SetHome(t, home)
 	runtimeCache := filepath.Join(home, ".mxcli", "runtime", v2800)
 	place2800(t, filepath.Join(runtimeCache, "runtime", "launcher", "runtimelauncher.jar"), nil)
 	mxbuildCache := filepath.Join(home, ".mxcli", "mxbuild", v2800)
@@ -79,8 +79,7 @@ func TestResolveRuntimeInstall_CachedMxBuildKeepsTheRuntimeCache(t *testing.T) {
 
 func TestJavaDepsMx_IsTheMxBesideTheMxBuild(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testutil.SetHome(t, home)
 	place2800(t, filepath.Join(home, ".mxcli", "mxbuild", v2800, "modeler", mxBinaryName()), nil)
 	install, mxbuild := studioProInstall(t)
 
@@ -92,8 +91,7 @@ func TestJavaDepsMx_IsTheMxBesideTheMxBuild(t *testing.T) {
 
 func TestCachedMx_SkipsForeignBinariesAndUnversionedFolders(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testutil.SetHome(t, home)
 	cache := filepath.Join(home, ".mxcli", "mxbuild")
 
 	// The reporter's cache: a Linux `mx` in the version folder, and the same
