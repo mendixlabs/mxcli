@@ -47,41 +47,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// The page is settled as the URL probe settles one, from now: the journey's
-// own requests that are still open are not seen, but its step ends when they
-// have answered.
-async function settleOpenPage(p, waitMs) {
-  let origin = '';
-  try { origin = new URL(p.url()).origin; } catch (e) {}
-  const sameOrigin = u => { try { return new URL(u).origin === origin; } catch (e) { return false; } };
-  const pathOf = u => { try { return new URL(u).pathname; } catch (e) { return u; } };
-  const inflight = new Map();
-  let lastNet = Date.now();
-  const onReq = r => { if (sameOrigin(r.url())) { inflight.set(r, r.method() + ' ' + pathOf(r.url())); lastNet = Date.now(); } };
-  const onDone = r => { if (inflight.delete(r)) lastNet = Date.now(); };
-  p.on('request', onReq); p.on('requestfinished', onDone); p.on('requestfailed', onDone);
-  const started = Date.now();
-  const deadline = started + (waitMs || 15000);
-  let last = -1, stable = 0, settled = false;
-  try {
-    while (Date.now() < deadline) {
-      const st = await p.evaluate(() => ({
-        len: (document.body && document.body.innerText || '').length,
-        busy: document.querySelectorAll('.mx-progress, .mx-underlay-loading, [aria-busy="true"]').length,
-      })).catch(() => ({ len: -2, busy: 0 }));
-      const quiet = inflight.size === 0 && Date.now() - lastNet >= 500;
-      if (st.len === last && st.busy === 0 && quiet) {
-        if (++stable >= 3) { settled = true; break; }
-      } else { stable = 0; }
-      last = st.len;
-      await p.waitForTimeout(250);
-    }
-  } finally {
-    p.off('request', onReq); p.off('requestfinished', onDone); p.off('requestfailed', onDone);
-  }
-  return { settled, waitedMs: Date.now() - started, pending: [...inflight.values()].slice(0, 3) };
-}
-
 // claim marks the page measured; false when a step, a repeat or another
 // worker already did.
 function claim(log, page) {

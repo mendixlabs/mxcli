@@ -74,6 +74,9 @@ type PageCheckOptions struct {
 	Load        bool     // read how each page loaded, before the walks
 	Screenshot  string   // PNG path; per-page suffix when there are several pages
 	WaitMs      int
+	// TargetDialogs, per target, are the pop-ups to open from it and measure
+	// (ako/mxcli#2918); nil or shorter than Targets: none.
+	TargetDialogs [][]DialogTarget
 
 	Stdout io.Writer
 	Stderr io.Writer
@@ -145,6 +148,9 @@ func RunPageCheck(opts PageCheckOptions) (PageCheckResult, error) {
 	pages := make([]PageTarget, len(targets))
 	for i, t := range targets {
 		pages[i] = PageTarget{URL: resolveScreenshotURL(opts.BaseURL, t)}
+		if i < len(opts.TargetDialogs) {
+			pages[i].Dialogs = opts.TargetDialogs[i]
+		}
 		if opts.Screenshot != "" {
 			pages[i].Screenshot = opts.Screenshot
 			if len(targets) > 1 {

@@ -467,8 +467,18 @@ often the fix you made. `--mask <selector>` paints over what changes every run
 8-page app with its live counters masked, an unchanged app compared clean on 7
 pages, and the eighth showed the error reference it generates each time.
 
+**Pop-ups.** A page with a pop-up layout usually has no URL, but a measured page
+often has a button or link that opens it without running logic: its action only
+shows the page, or creates an object and shows it. `report ui` finds those in the
+pages' MDL (the page, its snippets and its layout's snippets), clicks the button,
+and measures the dialog alone — everything behind it is hidden — in both modes, then
+closes it with Escape; an object the button created is never saved. The Pages table
+says "reached by `btnNew` on `Obs.Overview`". A button that calls a microflow or
+nanoflow is never clicked, nor a create of an entity with event handlers.
+`--dialogs=false` skips this.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
-why — unless a journey opens it. `--journeys-cmd "<command>"` runs the same journey
+why — unless a pop-up button or a journey opens it. `--journeys-cmd "<command>"` runs the same journey
 script `report tests` and `report performance` run, with `$MXCLI_UI_PROBE` set to a
 module mxcli writes; the step logger hands it the Playwright page after logging the
 step:
@@ -483,8 +493,8 @@ where it stands, once per run, by the same walks — except the focus walk (a co
 that loses focus can run an on-leave microflow), `--stretch-text` and the baseline
 screenshot — and the window size, colour scheme, `theme-dark` and scroll position are
 put back before the journey goes on. The Pages table says which journey and step
-reached it; a page the probe also opened by URL keeps that result. A page in a pop-up
-is measured with the page behind it. Without `$MXCLI_UI_PROBE` the line does nothing,
+reached it; a page the probe also opened by URL keeps that result. A pop-up a journey
+reached is measured with the page behind it. Without `$MXCLI_UI_PROBE` the line does nothing,
 so the journey keeps it for the other reports.
 
 ```bash

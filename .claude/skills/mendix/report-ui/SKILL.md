@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-188 | Reading it |
-| 189-220 | What it does not see |
-| 221-225 | Related |
+| 48-191 | Reading it |
+| 192-223 | What it does not see |
+| 224-228 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -169,8 +169,11 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   the journeys `report tests` runs: a step whose logger calls
   `require(process.env.MXCLI_UI_PROBE).probe(page, pages, {journey, step})` gets its
   last page measured where it stands ("reached by journey X, step Y"). Such a page is
-  not tabbed through, and a pop-up is measured with the page behind it — a finding on
-  a widget of the page behind belongs to that page.
+  not tabbed through, and a pop-up a journey reached is measured with the page behind
+  it — a finding on a widget of the page behind belongs to that page. A pop-up a
+  measured page's button opens without logic (show page, or create object then show
+  page) is measured by itself, "reached by `btnX` on `Page`"; one opened only by a
+  microflow button stays not checked — use a journey for it.
 - **Page load** — read the timings as a ranking of pages on this machine, not as
   production figures. CLS and the widgets that moved are the actionable part (reserve
   the space a late widget takes); the first page's transfer is the cold client, not
