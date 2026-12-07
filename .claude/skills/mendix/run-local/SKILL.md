@@ -14,25 +14,25 @@ description: "The warm Docker-free dev loop, `mxcli run --local` — model chang
 | 48-60 | When to Use This Skill |
 | 61-127 | Usage |
 | 128-140 | How apply is chosen |
-| 141-231 | Prerequisites |
-| 232-249 | The intended loop |
-| 250-277 | Editing themes (SCSS) — rebuild, never clear caches |
-| 278-304 | `--watch` waits for a write to finish before it builds |
-| 305-333 | "My edit didn't show up" — stale process, not stale cache |
-| 334-364 | Flags |
-| 365-418 | Metrics and OpenTelemetry |
-| 419-476 | Pages render in the browser |
-| 477-494 | Pixel-perfect page loop |
-| 495-515 | Debugging a server-side error |
-| 516-539 | "Sign in failed" that is not about the password |
-| 540-572 | The same licence also stops the app after a few hours |
-| 573-652 | External browser preview (`--hub`) |
-| 653-661 | Validation checklist |
-| 662-718 | Constant values come from a configuration |
-| 719-722 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
-| 723-726 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
-| 727-730 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
-| 731-733 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
+| 141-230 | Prerequisites |
+| 231-248 | The intended loop |
+| 249-276 | Editing themes (SCSS) — rebuild, never clear caches |
+| 277-303 | `--watch` waits for a write to finish before it builds |
+| 304-332 | "My edit didn't show up" — stale process, not stale cache |
+| 333-363 | Flags |
+| 364-417 | Metrics and OpenTelemetry |
+| 418-475 | Pages render in the browser |
+| 476-493 | Pixel-perfect page loop |
+| 494-514 | Debugging a server-side error |
+| 515-538 | "Sign in failed" that is not about the password |
+| 539-571 | The same licence also stops the app after a few hours |
+| 572-651 | External browser preview (`--hub`) |
+| 652-660 | Validation checklist |
+| 661-717 | Constant values come from a configuration |
+| 718-721 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
+| 722-725 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
+| 726-729 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
+| 730-732 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
 
 <!-- /skill-index -->
 # Warm Local Dev Loop — `mxcli run --local`
@@ -192,12 +192,11 @@ association catalog only at startup; behavioural changes are hot-reloaded.
   The Mendix CDN publishes **Linux archives only** (the URL varies by architecture,
   not by OS), so a cached download on a Mac is a Linux `aarch64` ELF — the arch
   matches, which is why it looks fine until exec.
-- `--mxbuild-path` overrides both. It is honoured by the local loop (#916) *and*
-  accepted by `run --local` (#1125) — between those two fixes the skill said the
-  first and the command rejected the flag, so the advertised workaround did not
-  exist on the platform that needed it. `test --local` takes the same flag
-  (#1086), and `MXCLI_MXBUILD_PATH` sets the override for both from the
-  environment; the flag wins when both are set.
+- `--mxbuild-path` (or `MXCLI_MXBUILD_PATH`; the flag wins) overrides both, for
+  `run --local` and `test --local`. The `mx` beside the chosen mxbuild resolves Java
+  dependencies, and an install outside `~/.mxcli` with a `runtime/` (Studio Pro's)
+  supplies the runtime (#2800). A cached binary built for another OS, or a cache
+  folder not named as a version, is never used.
 
 If nothing runnable is found, the command says so up front instead of failing with
 `fork/exec …: exec format error`:
