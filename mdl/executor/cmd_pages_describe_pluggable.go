@@ -1442,6 +1442,21 @@ func extractExplicitProperties(ctx *ExecContext, w map[string]any, enclosingEnti
 			continue
 		}
 
+		// An image property: the collection entry in the value's Image. It is
+		// never in PrimitiveValue, where an earlier exec stored the native
+		// Image's `imageObject` — mx reads that as no image, so printing it
+		// described an image the page does not show (ako/mxcli#2921).
+		if valueTypes[typePointerID] == "Image" {
+			if img := extractString(value["Image"]); img != "" {
+				result = append(result, rawExplicitProp{
+					Key:       propKey,
+					Value:     img,
+					ValueType: "Image",
+				})
+			}
+			continue
+		}
+
 		// Check for a PrimitiveValue.
 		//
 		// Booleans used to be dropped here as "common defaults". They are not:
