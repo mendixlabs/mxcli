@@ -101,7 +101,7 @@ The `.devcontainer/` provides a sandboxed environment with:
 |-----------|---------|
 | **mxcli** | Mendix CLI binary |
 | **MxBuild / mx** | Project validation and building (auto-downloaded on first use) |
-| **JDK 21** (Adoptium) | Required by MxBuild |
+| **JDK 21 and 25** (Adoptium) | MxBuild and the runtime, on the one the project's JavaVersion names (25 for a blank app from Mendix 11.14) |
 | **Docker-in-Docker** | Running Mendix apps locally with `mxcli docker` |
 | **Node.js** | Playwright testing support |
 | **PostgreSQL client** | Database connectivity |

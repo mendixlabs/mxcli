@@ -79,7 +79,7 @@ When using `mxcli init`, a `.devcontainer/` configuration is also created. Openi
 |-----------|---------|
 | **mxcli** | Mendix CLI binary (copied into the project) |
 | **MxBuild / mx** | Project validation and building |
-| **JDK 21** | Required by MxBuild |
+| **JDK 21 and 25** | MxBuild and the runtime, on the one the project's JavaVersion names (25 for a blank app from Mendix 11.14) |
 | **Docker-in-Docker** | Running Mendix apps locally |
 | **Node.js** | Playwright testing support |
 | **PostgreSQL client** | Database connectivity |

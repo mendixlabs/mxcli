@@ -190,7 +190,7 @@ func TestReplacePluggableRefusesStaleContent(t *testing.T) {
 		baseline:    contentCombo("B", "M.Booking", "yes", "", linkedDS),
 	}}
 	m := New(makeRawPage(contentCombo("S", "M.Booking", "yes", "", linkedDS, "txtOptionName")), model.ID("u"), deps)
-	err := m.CheckPluggableReplace("cbBooking", replacement, baseline)
+	err := m.CheckPluggableReplace("cbBooking", replacement, baseline, nil)
 	var stale *backend.StaleWidgetContentError
 	if !errors.As(err, &stale) {
 		t.Fatalf("CheckPluggableReplace = %v, want a StaleWidgetContentError", err)
@@ -199,7 +199,7 @@ func TestReplacePluggableRefusesStaleContent(t *testing.T) {
 		t.Errorf("refusal should name the widget and the drop that clears it: %v", err)
 	}
 
-	handled, err := m.ReplacePluggableKeepingUnstated("cbBooking", replacement, baseline)
+	handled, err := m.ReplacePluggableKeepingUnstated("cbBooking", replacement, baseline, nil)
 	if !handled || !errors.As(err, &stale) {
 		t.Fatalf("ReplacePluggableKeepingUnstated = (%v, %v), want (true, StaleWidgetContentError)", handled, err)
 	}
@@ -209,10 +209,10 @@ func TestReplacePluggableRefusesStaleContent(t *testing.T) {
 
 	// Control: the same replace once the content is dropped goes through.
 	clean := New(makeRawPage(contentCombo("S", "M.Booking", "yes", "", linkedDS)), model.ID("u"), deps)
-	if err := clean.CheckPluggableReplace("cbBooking", replacement, baseline); err != nil {
+	if err := clean.CheckPluggableReplace("cbBooking", replacement, baseline, nil); err != nil {
 		t.Errorf("no content to carry, yet refused: %v", err)
 	}
-	if handled, err := clean.ReplacePluggableKeepingUnstated("cbBooking", replacement, baseline); !handled || err != nil {
+	if handled, err := clean.ReplacePluggableKeepingUnstated("cbBooking", replacement, baseline, nil); !handled || err != nil {
 		t.Errorf("ReplacePluggableKeepingUnstated = (%v, %v), want (true, nil)", handled, err)
 	}
 	if findBsonWidget(clean.rawData, "cbSale") == nil {
