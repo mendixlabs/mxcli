@@ -166,6 +166,13 @@ mxcli report performance -p app.mpr --journeys steps.jsonl --spans spans.jsonl \
 The command does not change the database. Seeding, instrumenting Postgres and
 restoring are a protocol, described in the `report-performance` skill.
 
+`--plans` lists only plans logged while the journeys ran: the seed's and a warm-up's
+are counted and left out, so the whole Postgres log can be passed. Log in UTC
+(`log_timezone = 'UTC'`, a `log_line_prefix` starting with `%m`); a plan whose time
+cannot be read is kept, without a step. A log with no plan in it says so — nothing
+reached `auto_explain.log_min_duration`, or auto_explain was not loaded — rather than
+reading as no log.
+
 ## traceability
 
 Every requirement in the [project brain](project-brain.md), per milestone, with a

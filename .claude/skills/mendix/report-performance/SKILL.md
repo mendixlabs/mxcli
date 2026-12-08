@@ -15,8 +15,8 @@ description: "Measure an app's main journeys at production volume and produce th
 | 70-89 | 3. Measure |
 | 90-118 | 4. Before and after — fairly |
 | 119-124 | 5. Restore |
-| 125-147 | Reading it |
-| 148-151 | Related |
+| 125-152 | Reading it |
+| 153-156 | Related |
 
 <!-- /skill-index -->
 # Performance Report
@@ -144,6 +144,11 @@ cannot check that you restored it.
   an association. Name that in the finding instead of suggesting another index.
 - **auto_explain logs parameterised SQL** with "Query Parameters" apart; bind them
   before re-running `EXPLAIN (ANALYZE, BUFFERS)` by hand.
+- **Plans are the journeys' only.** Pass the whole Postgres log: plans logged before
+  or after the journeys (the seed) are counted and left out. "None in the log" means
+  nothing reached `log_min_duration` — or auto_explain was not loaded; check before
+  calling it a clean result. A plan with no readable time is kept without a step: log
+  in UTC with a `%m` prefix.
 
 ## Related
 
