@@ -1498,28 +1498,24 @@ func conditionChanged(declared, stored ast.MicroflowStatement) bool {
 }
 
 // sameLoopShell reports whether two statements are the same loop — the same
-// kind and iteration — differing at most in its body and its geometry. (A loop
-// moved as well as edited inside is still a change inside the loop.)
+// kind and iteration — differing at most in its body, its geometry and its
+// notes. (A loop moved as well as edited inside is still a change inside the
+// loop; one with a reworded note is still the loop, whose notes are set in
+// place like a decision's — ako/mxcli#2907.)
 func sameLoopShell(declared, stored ast.MicroflowStatement) bool {
-	switch d := declared.(type) {
+	switch declared.(type) {
 	case *ast.LoopStmt:
-		s, ok := stored.(*ast.LoopStmt)
-		if !ok {
+		if _, ok := stored.(*ast.LoopStmt); !ok {
 			return false
 		}
-		dShell, sShell := *d, *s
-		dShell.Body, sShell.Body = nil, nil
-		return sameIgnoringLayout(&dShell, &sShell)
 	case *ast.WhileStmt:
-		s, ok := stored.(*ast.WhileStmt)
-		if !ok {
+		if _, ok := stored.(*ast.WhileStmt); !ok {
 			return false
 		}
-		dShell, sShell := *d, *s
-		dShell.Body, sShell.Body = nil, nil
-		return sameIgnoringLayout(&dShell, &sShell)
+	default:
+		return false
 	}
-	return false
+	return sameIgnoringLayout(loopShell(declared), loopShell(stored))
 }
 
 // loopBody diffs a stored loop declared again with a change inside its body
@@ -1541,19 +1537,25 @@ func (pd *patchDiff) loopBody(declared, stored ast.MicroflowStatement) error {
 	if err := pd.movedNode(declared, stored); err != nil {
 		return err
 	}
+	// Its notes are set in place: the loop, its body and their flows keep
+	// their $IDs (ako/mxcli#2907).
+	if err := pd.nodeNotes(c, declared, stored); err != nil {
+		return err
+	}
 	return pd.inLoopBody(c, loop, declared, stored, loopStatements(declared), loopStatements(stored))
 }
 
-// loopShell is a copy of a loop or while statement without its body.
+// loopShell is a copy of a loop or while statement without its body or its
+// notes (which loopBody sets in place).
 func loopShell(st ast.MicroflowStatement) ast.MicroflowStatement {
 	switch l := st.(type) {
 	case *ast.LoopStmt:
 		c := *l
-		c.Body = nil
+		c.Body, c.Annotations = nil, withoutNotes(l.Annotations)
 		return &c
 	case *ast.WhileStmt:
 		c := *l
-		c.Body = nil
+		c.Body, c.Annotations = nil, withoutNotes(l.Annotations)
 		return &c
 	}
 	return st
@@ -1664,6 +1666,13 @@ func (pd *patchDiff) bodyGap(lc mfmutator.Candidate, at ast.MicroflowStatement, 
 			if !declaredMatches(loopShell(ins[0]), loopShell(del[0])) {
 				return bodyRefusal(lc, at, fmt.Sprintf("the %s in it is drawn elsewhere or its connectors are redrawn, and "+
 					"the splice moves no node inside a loop body", describeAt(del[0])))
+			}
+			// Its shell is compared without its notes (sameLoopShell), and a
+			// node inside a body has none set in place: a reworded note there
+			// would otherwise be dropped unsaid (ako/mxcli#2907).
+			if nodeNotesChanged(ins[0], del[0]) {
+				return bodyRefusal(lc, at, fmt.Sprintf("the notes on the %s in it change, and the splice sets the notes "+
+					"of a node in place outside a loop body only", describeAt(del[0])))
 			}
 			return pd.inLoopBody(c, inner, ins[0], del[0], loopStatements(ins[0]), loopStatements(del[0]))
 		}
