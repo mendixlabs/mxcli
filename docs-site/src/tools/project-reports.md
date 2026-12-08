@@ -359,10 +359,17 @@ and 390 CSS px) and its element boxes read:
 | small target | a problem | under 24×24 px with another target within reach (WCAG 2.5.8) |
 | spills out of its box | a warning | text running past the box it sits in, still readable |
 | buttons touch | a warning | two buttons less than 4 px apart, outside a button group, pager or toolbar |
+| mismatched control group | a warning | the parts of one input group, joined edge to edge with a text field among them (a filter's operator button and its field, a date picker's calendar button), differ in height or top or bottom edge by more than 1 px |
+| unequal siblings | information | repeated siblings of one kind in one row (KPI tiles, cards, buttons), at least one drawing a box, whose heights differ by more than 2 px — or widths, for tiles and cards |
 
 A box that scrolls hides nothing, so text below its fold or past its edge is not
 cut off; an ellipsis is a choice, not a defect; text clipped away entirely is hidden
-on purpose; an icon-font glyph is a picture, not text. Text is sampled for what is
+on purpose; an icon-font glyph is a picture, not text. A layout-grid column holding
+one card stands for the card, so cards in their own columns are siblings; a button,
+chip or cell is as wide as its text, so only tiles and cards are compared by width.
+A control group's part is the outermost box it draws (a borderless input in a framed
+wrapper is the frame), and a field a gap away from a button is a toolbar, not a
+group. Text is sampled for what is
 painted over it a window at a time, with the page scrolled to it. A finding is one
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
@@ -541,7 +548,7 @@ Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-`spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
+`spill`, `touching`, `mismatched`, `unequal`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
 `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).

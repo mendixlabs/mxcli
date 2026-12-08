@@ -100,3 +100,44 @@ func TestRenderUI_WithoutLayoutSaysNothingAboutIt(t *testing.T) {
 		}
 	}
 }
+
+// ako/mxcli#2901: a mismatched control group is a warning, unequal siblings
+// information; neither makes the layout tile bad, and both list after the
+// checks that lose content.
+func TestRenderUI_AlignmentChecksAreWarningAndInformation(t *testing.T) {
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{{Name: "Shop.Dashboard", URL: "/p/dash", Status: UIPageChecked,
+		UIModeResult: UIModeResult{Checked: 1, Passed: 1},
+		Layout: &UILayout{Widths: []int{1280}, Findings: UILayoutMerge([]int{1280}, map[int][]UILayoutFinding{1280: {
+			{Check: UILayoutUnequal, Widget: "kpiRow", Detail: "4 × `div.card` in one row, 88–149 px tall"},
+			{Check: UILayoutMismatched, Widget: "dgOrders › div.filter-container", Detail: "38, 32 px tall"},
+			{Check: UILayoutTouching, Widget: "a + b", Detail: "0 px apart"},
+		}})}}}}
+	doc, out := renderUIMarkdown(t, d, nil)
+	var stat Stat
+	for _, s := range doc.Stats {
+		if s.Label == "layout findings, open" {
+			stat = s
+		}
+	}
+	if stat.Value != "3" || stat.Status != "warn" {
+		t.Errorf("layout stat: %+v, want 3 open, warn", stat)
+	}
+	for _, want := range []string{"mismatched control group", "unequal siblings", "`layout:Shop.Dashboard:unequal:kpiRow`", "min-height", "align-items: stretch"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+	var tbl Table
+	for _, s := range doc.Sections {
+		if s.ID == "layout" {
+			tbl, _ = s.Blocks[0].(Table)
+		}
+	}
+	if len(tbl.Rows) != 3 {
+		t.Fatalf("layout table: %+v", tbl)
+	}
+	got := []string{tbl.Rows[0][0] + "=" + tbl.Classes[0][5], tbl.Rows[1][0] + "=" + tbl.Classes[1][5], tbl.Rows[2][0] + "=" + tbl.Classes[2][5]}
+	if strings.Join(got, ", ") != "buttons touch=warn, mismatched control group=warn, unequal siblings=info" {
+		t.Errorf("rows = %v", got)
+	}
+}

@@ -32,6 +32,23 @@
 //   - Small targets follow WCAG 2.5.8: under 24×24 CSS px, unless a 24 px
 //     circle on its centre keeps clear of every other target (spacing), it is
 //     a link inside a sentence, or a control the browser draws unstyled.
+//   - Unequal siblings (ako/mxcli#2901) are repeated siblings of one kind in
+//     one row, at least one drawing a box, whose heights differ by more than
+//     2 px: KPI cards of 90 to 151 px because some have a subtitle. Atlas
+//     puts each card alone in a layout-grid column, and the columns stretch
+//     to one height while the cards in them do not, so a column holding one
+//     element and drawing nothing stands for that element. Widths count only
+//     between boxes of boxes (a tile, a card), never controls or leaves: a
+//     chip, a button or a cell is as wide as its text by design. Table rows
+//     are column balance's business.
+//   - A mismatched control group is an .input-group, or a flex row, whose
+//     parts — each one control, the field itself or a button nested in a
+//     selector, seen as the outermost box it draws — are joined edge to edge
+//     with a text field among them, and differ in height or in top or bottom
+//     edge by more than 1 px: Data Grid 2's 38 px operator button beside its
+//     32 px filter field. A label or a checkbox beside a field, a row of
+//     buttons with no field, and a field a gap away from a button (a
+//     toolbar: GitPizza's search and cart) are not groups.
 (function layoutWalk(opts) {
   opts = opts || {};
   const max = opts.max || 40;
@@ -79,8 +96,8 @@
     return null;
   };
   const out = { width: innerWidth, texts: 0, controls: 0, hscroll: null,
-    cut: [], spill: [], covered: [], overlap: [], small: [], touching: [],
-    counts: { cut: 0, spill: 0, covered: 0, overlap: 0, small: 0, touching: 0 } };
+    cut: [], spill: [], covered: [], overlap: [], small: [], touching: [], unequal: [], mismatched: [],
+    counts: { cut: 0, spill: 0, covered: 0, overlap: 0, small: 0, touching: 0, unequal: 0, mismatched: 0 } };
   const push = (k, v) => { out.counts[k]++; if (out[k].length < max) out[k].push(v); };
 
   // Horizontal scroll: the page is wider than the window.
@@ -323,6 +340,88 @@
       Math.hypot(Math.max(o.r.left - cx, 0, cx - o.r.right), Math.max(o.r.top - cy, 0, cy - o.r.bottom)) < 12 ||
       (small(o.r) && Math.hypot((o.r.left + o.r.right) / 2 - cx, (o.r.top + o.r.bottom) / 2 - cy) < 24)));
     if (crowded) push('small', { widget: widgetOf(e), tag: e.tagName.toLowerCase(), text: (e.getAttribute('aria-label') || e.textContent || e.value || '').trim().slice(0, 40), w: px(r.width), h: px(r.height) });
+  }
+
+  // Unequal siblings: repeated children of one kind in one row.
+  const kids = (el) => [...el.children].filter((c) => !skip(c) && vis(c) && c.getBoundingClientRect().width > 0);
+  // A wrapper that draws nothing and holds one element stands for it (a
+  // layout-grid column round its card).
+  const stand = (c) => {
+    for (let k; !draws(getComputedStyle(c)) && (k = kids(c)).length === 1;) c = k[0];
+    return c;
+  };
+  // One kind: one tag (and an input's type: a field and a checkbox are not
+  // alike) with the same classes, bar the widget's own name.
+  const kind = (e) => e.tagName.toLowerCase() + (e.tagName === 'INPUT' ? '[' + e.type + ']' : '') + '.' + [...e.classList].filter((x) => !x.startsWith('mx-name-')).sort().join('.');
+  for (const par of document.body.querySelectorAll('*')) {
+    if (skip(par) || par.closest('table, [role=grid], [role=treegrid], [role=row]')) continue;
+    const cs = kids(par);
+    if (cs.length < 2) continue;
+    const by = new Map();
+    for (const c of cs) {
+      const e = stand(c);
+      const k = kind(c) + '>' + kind(e);
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push({ e, r: e.getBoundingClientRect() });
+    }
+    for (const [, g] of by) {
+      if (g.length < 2 || !g.some((x) => draws(getComputedStyle(x.e)))) continue;
+      // Rows: what meets the first of the row vertically, left to right.
+      g.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+      const rows = [];
+      for (const x of g) {
+        const row = rows.find((rw) => x.r.top < rw[0].r.bottom && x.r.bottom > rw[0].r.top);
+        if (row) row.push(x); else rows.push([x]);
+      }
+      for (const row of rows) {
+        if (row.length < 2) continue;
+        const hs = row.map((x) => x.r.height);
+        const wide = row.every((x) => kids(x.e).length >= 2 && !x.e.matches(ctrlSel));
+        const ws = row.map((x) => x.r.width);
+        const dh = Math.max(...hs) - Math.min(...hs), dw = wide ? Math.max(...ws) - Math.min(...ws) : 0;
+        if (dh > 2 || dw > 2) {
+          push('unequal', { widget: label(par), kind: kind(row[0].e).replace(/\.$/, ''), n: row.length,
+            minH: px(Math.min(...hs)), maxH: px(Math.max(...hs)), ...(wide ? { minW: px(Math.min(...ws)), maxW: px(Math.max(...ws)) } : {}) });
+        }
+      }
+    }
+  }
+
+  // Mismatched control groups: the parts of an input group out of line.
+  const field = (e) => e.matches('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=hidden])');
+  const ctrlIn = (c) => {
+    const own = c.matches(ctrlSel) ? [c] : [];
+    const all = [...own, ...c.querySelectorAll(ctrlSel)].filter((e) => vis(e) && !skip(e) &&
+      !(e.tagName === 'INPUT' && /^(checkbox|radio)$/.test(e.type)) && e.getBoundingClientRect().height > 0);
+    return all.length === 1 ? all[0] : null;
+  };
+  for (const g of document.body.querySelectorAll('*')) {
+    if (skip(g) || !vis(g)) continue;
+    const s = getComputedStyle(g);
+    if (!g.classList.contains('input-group') && !(/flex$/.test(s.display) && !s.flexDirection.startsWith('column'))) continue;
+    // Each part is seen as the outermost box it draws round its control (a
+    // borderless input in a bordered wrapper is the wrapper), else the
+    // control itself.
+    const parts = kids(g).map((c) => {
+      const e = ctrlIn(c);
+      if (!e) return null;
+      let frame = e;
+      for (let a = e; a && a !== g; a = a.parentElement) if (draws(getComputedStyle(a))) frame = a;
+      return { e, r: frame.getBoundingClientRect() };
+    }).filter(Boolean);
+    if (parts.length < 2 || !parts.some((x) => field(x.e))) continue;
+    const rs = parts.map((x) => x.r);
+    // Parts on one line only: a group that wraps has nothing to line up. And
+    // joined into one control, each against the next: a field and a button
+    // apart are a toolbar (GitPizza's search beside its cart button).
+    if (rs.some((r) => r.top >= rs[0].bottom || r.bottom <= rs[0].top)) continue;
+    if (rs.some((r, i) => i > 0 && Math.abs(r.left - rs[i - 1].right) > 2)) continue;
+    const hs = rs.map((r) => px(r.height));
+    const edge = Math.max(Math.max(...rs.map((r) => r.top)) - Math.min(...rs.map((r) => r.top)),
+      Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.bottom)));
+    if (Math.max(...hs) - Math.min(...hs) > 1 || edge > 1) {
+      push('mismatched', { widget: label(g), parts: parts.map((x) => label(x.e)), heights: hs, edge: px(edge) });
+    }
   }
   return out;
 })

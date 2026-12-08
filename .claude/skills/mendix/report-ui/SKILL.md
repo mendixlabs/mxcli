@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-192 | Reading it |
-| 193-224 | What it does not see |
-| 225-229 | Related |
+| 48-199 | Reading it |
+| 200-231 | What it does not see |
+| 232-236 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -101,7 +101,14 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
     around it is the other fix.
   Warnings: *spills out of its box* (readable, looks broken) and *buttons touch*
   (under 4 px apart, outside a `btn-group`, pager or toolbar — Atlas stacks
-  full-width buttons with no gap at narrow widths).
+  full-width buttons with no gap at narrow widths), and *mismatched control group*
+  (the joined parts of one input group out of line by more than 1 px — Data Grid 2's
+  38 px operator button beside its 32 px filter field; one size class on both, or
+  `align-items: stretch` rather than a fixed height on one part). Information:
+  *unequal siblings* (KPI tiles, cards or buttons in one row more than 2 px apart in
+  height, or tiles and cards in width — usually one has a subtitle; stretch them, or
+  a shared `min-height`). Tiles of a deliberately mixed size, or cards that grow with
+  their content by design, are accepted, not fixed.
   Most layout defects need longer data than the test database has; seed long names,
   or run with `--stretch-text`: every text 40% longer, no new break points, and what
   breaks only then listed apart as *would break with longer text* (warnings, key
@@ -185,7 +192,7 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   say — with `contrast:<page>:<widget>` (light), `contrast-dark:<page>:<widget>`
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-  `spill`, `touching`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
+  `spill`, `touching`, `mismatched`, `unequal`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
   checks, with longer text), `columns:<page>:<widget>:<column>`, `wcag:<page>:<check>:<widget>` (`name`,
   `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.
