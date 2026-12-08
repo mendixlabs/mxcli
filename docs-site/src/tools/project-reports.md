@@ -538,8 +538,11 @@ the client into an empty cache (on GitPizza 7.3 MB; every later page transfers a
 hundred KB of its 6 MB weight). A page a journey reached counts the step that opened
 it, without paint timings. `--load=false` skips it.
 
-Text over an image, a filter or a blend mode as **not decided** — neither is
-ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
+SVG text (a chart's labels) is measured as it is painted: by its `fill`, or its
+`stroke` when it has none, over the shapes drawn before it in its `svg` (a chart's
+white plot area) as well as the boxes it sits in, not by the CSS `color` it
+inherits. Text over an image, a filter or a blend mode, or SVG text with a gradient
+or pattern fill, is **not decided** — neither is ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and
 its measurements are in the

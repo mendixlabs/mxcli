@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-201 | Reading it |
-| 202-233 | What it does not see |
-| 234-238 | Related |
+| 48-204 | Reading it |
+| 205-236 | What it does not see |
+| 237-241 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -81,8 +81,11 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   possible.
 - **Dark mode: none** — no colour changed on any page, so the theme defines no dark
   mode. Nothing about dark mode is measured then; it is not a pass.
-- **Not decided** — text over a `url()` image, a filter or a blend mode. Check by
-  eye, or give the text a solid background; it is never counted as passed.
+- **Not decided** — text over a `url()` image, a filter or a blend mode, or SVG text
+  with a gradient fill. Check by eye, or give the text a solid background; it is
+  never counted as passed. SVG text (a chart's labels) is measured by its `fill` over
+  the chart's own shapes, so a chart's colours are the chart's settings (Plotly's
+  `font.color`, `plot_bgcolor`), not the card's CSS `color`.
 - **Layout** — one row per check and widget, with the widths it was seen at and
   `(n×)` when a list repeats it. Read the *Widths* column first: a row at 390 only
   is a phone problem, one at every width is the design. Problems:
