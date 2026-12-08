@@ -10,14 +10,15 @@ description: "Validation microflows for new/edit pages — attribute checks, fee
 
 | lines | section |
 |---|---|
-| 27-36 | When to Use This Skill |
-| 37-51 | The Validation Pattern |
-| 52-75 | MDL Syntax |
-| 76-163 | Complete Example |
-| 164-273 | Validation Patterns |
-| 274-298 | Implementation Checklist |
-| 299-309 | Files Modified |
-| 310-312 | Validation rules (CREATE VALIDATION RULE) |
+| 28-37 | When to Use This Skill |
+| 38-46 | Two Layers: Entity Rules and VAL_ Microflows |
+| 47-61 | The Validation Pattern |
+| 62-85 | MDL Syntax |
+| 86-173 | Complete Example |
+| 174-283 | Validation Patterns |
+| 284-308 | Implementation Checklist |
+| 309-319 | Files Modified |
+| 320-322 | Validation rules (CREATE VALIDATION RULE) |
 
 <!-- /skill-index -->
 # Validation Microflows Skill
@@ -33,6 +34,15 @@ Use this skill when:
 - Creating action microflows that call validation microflows
 
 > **Nanoflow validation:** The same patterns apply to nanoflows (`create nanoflow` instead of `create microflow`). Use nanoflows for client-side validation when server roundtrips are unnecessary — validation feedback renders instantly without a network call.
+
+## Two Layers: Entity Rules and VAL_ Microflows
+
+Validation belongs in **both** places, for different reasons:
+
+- **Entity `unique` and `not null` rules protect the data.** They run on every commit, through every path: pages, other microflows, REST/OData, import mappings, Java actions. `unique` is also the only check that holds when two sessions save at the same time. A VAL_ microflow that retrieves "is there one already?" and then commits races. Keep these on the entity; they are ARCH003's business key.
+- **VAL_ microflows serve the user**: feedback next to the field, messages that explain the context, checks across fields and objects. For a unique attribute on a form, check it here too, so the user sees a friendly message instead of the commit error.
+
+CONV015 leaves unique and required rules alone and notes the other rule kinds (regex, range, max length) at info level.
 
 ## The Validation Pattern
 
