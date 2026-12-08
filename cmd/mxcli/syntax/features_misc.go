@@ -830,6 +830,7 @@ create or modify translations in Administration for nl_NL (
 			"optimistic locking", "concurrency", "lost update",
 			"workflow group", "workflow groups", "add group", "task assignment",
 			"web ui", "webui", "react client", "optimized client", "classic client", "theme module order", "theme order", "jvm parameters", "proxy",
+			"string behavior", "new string behavior", "cw0700",
 		},
 		Syntax: `ALTER SETTINGS RUNTIME (<key>: <value>, ...);
 ALTER SETTINGS CONFIGURATION '<name>' (<key>: <value>, ...);
@@ -846,6 +847,7 @@ ALTER SETTINGS WORKFLOWS MODIFY GROUP '<name>' (Description: '<text>');
 ALTER SETTINGS WORKFLOWS DROP GROUP '<name>';
 ALTER SETTINGS WEBUI (OptimizedClient: 'Yes' | 'No' | 'MigrationMode');
 ALTER SETTINGS WEBUI (ThemeModuleOrder: ('<module>', ...));
+ALTER SETTINGS WEBUI (EnableNewStringBehavior: true | false);
 CREATE [OR MODIFY] CONFIGURATION '<name>' [(<key>: <value>, ...)];
 DROP CONFIGURATION '<name>';
 
@@ -881,6 +883,11 @@ ALTER SETTINGS WEBUI (OptimizedClient: 'Yes');
 -- default place. An empty order (the default) has no statement.
 ALTER MODULE BrandTheme SET (UIResources: true);
 ALTER SETTINGS WEBUI (ThemeModuleOrder: ('Atlas_Core', 'DataWidgets', 'BrandTheme'));
+
+-- EnableNewStringBehavior is Runtime > "Use new string behavior" (Mendix 11.6+).
+-- A project converted from 10.x stores it off, and mx check -d then reports
+-- CW0700 (a blocker in Mendix 12). A version that does not store it is refused.
+ALTER SETTINGS WEBUI (EnableNewStringBehavior: true);
 
 -- LANGUAGE ADD/REMOVE change the ENABLED languages — the list under App
 -- Settings > Languages, and the only languages a build emits anything for. A

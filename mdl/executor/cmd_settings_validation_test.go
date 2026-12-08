@@ -40,7 +40,7 @@ func settingsBackend(wrote *bool) *mock.MockBackend {
 			}
 			ps.RawParts = []map[string]any{
 				{"$Type": "Settings$ConfigurationSettings"},
-				{"$Type": "Forms$WebUIProjectSettingsPart", "UseOptimizedClient": "Yes"},
+				{"$Type": "Forms$WebUIProjectSettingsPart", "UseOptimizedClient": "Yes", "EnableNewStringBehavior": false},
 			}
 			return ps, nil
 		},

@@ -1071,6 +1071,10 @@ type WebUISettings struct {
 	// whose themesource the theme compiles, in that order (a module listed
 	// later wins). Empty means Mendix's default order (ako/mxcli#1286).
 	ThemeModuleOrder []string `json:"themeModuleOrder,omitempty"`
+	// EnableNewStringBehavior is Runtime > "Use new string behavior" (Mendix
+	// 11.6+). Off, `mx check -d` reports CW0700, which Mendix 12 makes a
+	// blocker; a project converted from 10.x stores it off (ako/mxcli#2942).
+	EnableNewStringBehavior bool `json:"enableNewStringBehavior"`
 }
 
 // IntegrationSettings represents Settings$IntegrationProjectSettingsPart.

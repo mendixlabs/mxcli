@@ -373,12 +373,13 @@ func IsWebUIPart(typeName string) bool {
 }
 
 // SetWebUISettings overlays the Web UI settings MDL can change onto the part they
-// were read from. That is UseOptimizedClient alone — which client the app runs
+// were read from: UseOptimizedClient — which client the app runs
 // on — so every other property of the part passes through as stored. Presence-
 // gated like SetModelSettings: the property was introduced in Mendix 9.10, and
 // the executor refuses an ALTER on a part that does not carry it.
 func SetWebUISettings(ws *model.WebUISettings, raw map[string]any) map[string]any {
 	setIfPresent(raw, "UseOptimizedClient", ws.UseOptimizedClient)
+	setIfPresent(raw, "EnableNewStringBehavior", ws.EnableNewStringBehavior)
 	if Has(raw, "ThemeModuleOrder") {
 		raw["ThemeModuleOrder"] = ThemeModuleOrder(ws.ThemeModuleOrder, raw["ThemeModuleOrder"])
 	}
