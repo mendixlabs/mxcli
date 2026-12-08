@@ -680,6 +680,19 @@ func GenerateDefJSON(mpkDef *mpk.WidgetDefinition, mdlName string) *WidgetDefini
 				Description: p.Description,
 				MdlAliases:  aliases,
 			})
+		case "image":
+			// A top-level image property, by its own key — the native Image's
+			// `imageObject` and `defaultImageDynamic`. It had no mapping, so it
+			// drew MDL-WIDGET06 and the generic pass stored the collection entry's
+			// name in PrimitiveValue, where mx reads no image ("No image
+			// selected.") and describe printed it back as if it were set
+			// (ako/mxcli#2921).
+			def.PropertyMappings = append(def.PropertyMappings, PropertyMapping{
+				PropertyKey: p.Key,
+				Operation:   "image",
+				Description: p.Description,
+				MdlAliases:  propertyAliases[mpkDef.ID][p.Key],
+			})
 		case "boolean", "integer", "decimal", "string", "enumeration":
 			m := PropertyMapping{
 				PropertyKey: p.Key,
@@ -848,6 +861,12 @@ var propertyAliases = map[string]map[string][]string{
 	},
 	"com.mendix.widget.web.heatmap.HeatMap": {
 		"seriesValueAttribute": {"ValueAttribute"},
+	},
+	// `Image:` is the web Image widget's spelling for the same property
+	// (ako/mxcli#2921); the package's second image property,
+	// `defaultImageDynamic`, keeps its own key only.
+	"com.mendix.widget.native.image.Image": {
+		"imageObject": {"Image"},
 	},
 }
 

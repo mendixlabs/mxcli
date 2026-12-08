@@ -111,3 +111,26 @@ func TestDescribeImageWidget_OmitsAnAbsentReference(t *testing.T) {
 		}
 	}
 }
+
+// ako/mxcli#2921: a generated-definition widget's image property is described
+// from the value's Image. Before the native Image's `imageObject` had a mapping,
+// exec stored the entry's name in PrimitiveValue, which mx reads as no image —
+// and describe printed it back as though it were set.
+func TestExtractExplicitProperties_ImageFromImageNotPrimitive(t *testing.T) {
+	ctx, _ := newMockCtx(t)
+	typed := func(image, primitive string) map[string]any {
+		w := imagePropWidget("imageObject", image)
+		pt := w["Type"].(map[string]any)["ObjectType"].(map[string]any)["PropertyTypes"].([]any)[0].(map[string]any)
+		pt["ValueType"] = map[string]any{"$Type": "CustomWidgets$WidgetValueType", "Type": "Image"}
+		value := w["Object"].(map[string]any)["Properties"].([]any)[0].(map[string]any)["Value"].(map[string]any)
+		value["PrimitiveValue"] = primitive
+		return w
+	}
+	got := extractExplicitProperties(ctx, typed("MyFirstModule.Images._2", ""))
+	if len(got) != 1 || got[0].Key != "imageObject" || got[0].Value != "MyFirstModule.Images._2" {
+		t.Errorf("stored Image: got %+v, want imageObject: MyFirstModule.Images._2", got)
+	}
+	if got := extractExplicitProperties(ctx, typed("", "MyFirstModule.Images._2")); len(got) != 0 {
+		t.Errorf("an entry in PrimitiveValue is no image to mx, but describe printed %+v", got)
+	}
+}
