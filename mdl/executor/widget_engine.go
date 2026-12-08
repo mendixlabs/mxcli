@@ -328,6 +328,11 @@ type PluggableWidgetEngine struct {
 	// ours. nil outside a build.
 	currentPropertyTypeIDs map[string]pages.PropertyTypeIDEntry
 
+	// currentActionVariables names the action variables a top-level action
+	// property of the build in progress offers, read from the loaded template
+	// (ako/mxcli#2923). nil outside a build, or when the backend cannot say.
+	currentActionVariables func(propertyKey string) []string
+
 	// dataSourceEntities maps a datasource property's KEY to the entity that
 	// property's value resolved to, for the build in progress.
 	//
@@ -418,13 +423,19 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 	oldPropertyTypeIDs := e.currentPropertyTypeIDs
 	oldDataSourceEntities := e.dataSourceEntities
 	oldDataSourceKeys := e.currentDataSourceKeys
+	oldActionVariables := e.currentActionVariables
 	e.currentPropertyTypeIDs = propertyTypeIDs
 	e.dataSourceEntities = nil
 	e.currentDataSourceKeys = nil
+	e.currentActionVariables = nil
+	if d, ok := builder.(backend.WidgetActionVariableDeclarer); ok {
+		e.currentActionVariables = d.ActionVariableKeys
+	}
 	defer func() {
 		e.currentPropertyTypeIDs = oldPropertyTypeIDs
 		e.dataSourceEntities = oldDataSourceEntities
 		e.currentDataSourceKeys = oldDataSourceKeys
+		e.currentActionVariables = oldActionVariables
 	}()
 
 	// 2. Select mode and get mappings/slots
@@ -1886,7 +1897,7 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 				return nil, err
 			}
 			if act != nil {
-				built, err := e.pageBuilder.buildClientActionV3(act)
+				built, err := e.buildAction(act, w.Name, mapping.PropertyKey)
 				if err != nil {
 					return nil, mdlerrors.NewBackend("build action for "+mapping.PropertyKey, err)
 				}
@@ -2134,7 +2145,7 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 
 	case "OnClick":
 		if action := w.GetAction(); action != nil {
-			act, err := e.pageBuilder.buildClientActionV3(action)
+			act, err := e.buildAction(action, w.Name, mapping.PropertyKey)
 			if err != nil {
 				return nil, mdlerrors.NewBackend("build action", err)
 			}
@@ -2143,7 +2154,7 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 
 	case "OnChange":
 		if action := w.GetOnChange(); action != nil {
-			act, err := e.pageBuilder.buildClientActionV3(action)
+			act, err := e.buildAction(action, w.Name, mapping.PropertyKey)
 			if err != nil {
 				return nil, mdlerrors.NewBackend("build action", err)
 			}
@@ -3084,4 +3095,14 @@ func refuseUnroutedActionKeywords(ctx *ExecContext, def *WidgetDefinition, mappi
 		}
 	}
 	return nil
+}
+
+// buildAction builds the action of the widget's top-level property
+// propertyKey, with the action variables it offers in scope (ako/mxcli#2923).
+func (e *PluggableWidgetEngine) buildAction(action *ast.ActionV3, widget, propertyKey string) (pages.ClientAction, error) {
+	var keys []string
+	if e.currentActionVariables != nil {
+		keys = e.currentActionVariables(propertyKey)
+	}
+	return e.pageBuilder.buildWidgetAction(action, widget, keys)
 }

@@ -2017,7 +2017,11 @@ func (pb *pageBuilder) buildClientActionV3Base(action *ast.ActionV3) (pages.Clie
 			// Expression. See classifyFlowArgValue — writing a $-reference
 			// as an Expression leaves the parameter unbound (CE1571, #1140).
 			if strVal, ok := arg.Value.(string); ok {
-				if v, kind := pb.classifyFlowArgValue(strVal); kind != "" {
+				if w, key, isVar, err := pb.actionVariableArg(strVal); err != nil {
+					return nil, err
+				} else if isVar {
+					mapping.Variable, mapping.VariableKind, mapping.ActionVariable = w, "widget", key
+				} else if v, kind := pb.classifyFlowArgValue(strVal); kind != "" {
 					mapping.Variable, mapping.VariableKind = v, kind
 					mapping.WidgetParameter, mapping.WidgetParameterKind = pb.flowArgWidgetParameter(v, kind)
 				} else if strings.HasPrefix(strVal, "$") {
@@ -2062,7 +2066,11 @@ func (pb *pageBuilder) buildClientActionV3Base(action *ast.ActionV3) (pages.Clie
 			// Expression. See classifyFlowArgValue — writing a $-reference
 			// as an Expression leaves the parameter unbound (CE1571, #1140).
 			if strVal, ok := arg.Value.(string); ok {
-				if v, kind := pb.classifyFlowArgValue(strVal); kind != "" {
+				if w, key, isVar, err := pb.actionVariableArg(strVal); err != nil {
+					return nil, err
+				} else if isVar {
+					mapping.Variable, mapping.VariableKind, mapping.ActionVariable = w, "widget", key
+				} else if v, kind := pb.classifyFlowArgValue(strVal); kind != "" {
 					mapping.Variable, mapping.VariableKind = v, kind
 					mapping.WidgetParameter, mapping.WidgetParameterKind = pb.flowArgWidgetParameter(v, kind)
 				} else if strings.HasPrefix(strVal, "$") {
