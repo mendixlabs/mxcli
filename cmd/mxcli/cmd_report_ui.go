@@ -67,8 +67,10 @@ Each page is then resized in place to each --widths (1280, 768 and 390 CSS px
 by default) and its boxes read: text cut off by a box that clips it without an
 ellipsis, text running out of its box (worse when a neighbour paints over it),
 a page wider than the window, controls that overlap (a fixed bar only when no
-scrolling frees what it covers), buttons that touch, and targets under 24×24
-px with no room around them (WCAG 2.5.8). --layout=false skips it.
+scrolling frees what it covers), buttons that touch, targets under 24×24
+px with no room around them (WCAG 2.5.8), the joined parts of an input group
+out of line (a warning), and repeated siblings in one row of unequal size
+(information). --layout=false skips it.
 Tables and data grids are read for column balance at each width too: a
 column cut with an ellipsis or wrapping to 3 lines in most rows next to
 columns using under half their width, and what giving it their width buys.
@@ -118,7 +120,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   darkmode:<page>:<widget>       a colour that does not follow dark mode
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
-                                 covered, overlap, small, spill or touching
+                                 covered, overlap, small, spill, touching,
+                                 mismatched or unequal
   stretch:<page>:<check>:<widget> what breaks only with longer text
   columns:<page>:<widget>:<column> a table column to rebalance
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
@@ -595,11 +598,45 @@ func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
 		for _, t := range l.Touching {
 			add(projectreport.UILayoutTouching, t.A+" + "+t.B, "", fmt.Sprintf("%.0f px apart", t.Gap))
 		}
+		for _, m := range l.Mismatched {
+			add(projectreport.UILayoutMismatched, m.Widget, "", uiMismatchedDetail(m))
+		}
+		for _, u := range l.Unequal {
+			add(projectreport.UILayoutUnequal, u.Widget, "", uiUnequalDetail(u))
+		}
 		per[l.Width] = fs
 	}
 	out.Findings = projectreport.UILayoutMerge(out.Widths, per)
 	out.Error = strings.Join(errs, "; ")
 	return out
+}
+
+// uiMismatchedDetail says how an input group's parts are out of line.
+func uiMismatchedDetail(m docker.LayoutGroup) string {
+	var parts, hs []string
+	for i, p := range m.Parts {
+		parts = append(parts, "`"+p+"`")
+		if i < len(m.Heights) {
+			hs = append(hs, fmt.Sprint(m.Heights[i]))
+		}
+	}
+	d := strings.Join(parts, ", ") + ": " + strings.Join(hs, ", ") + " px tall"
+	if m.Edge > 1 {
+		d += fmt.Sprintf(", edges up to %d px apart", m.Edge)
+	}
+	return d
+}
+
+// uiUnequalDetail says how repeated siblings differ.
+func uiUnequalDetail(u docker.LayoutUnequal) string {
+	d := fmt.Sprintf("%d × `%s` in one row", u.N, u.Kind)
+	if u.MaxH-u.MinH > 2 {
+		d += fmt.Sprintf(", %d–%d px tall", u.MinH, u.MaxH)
+	}
+	if u.MaxW-u.MinW > 2 {
+		d += fmt.Sprintf(", %d–%d px wide", u.MinW, u.MaxW)
+	}
+	return d
 }
 
 // uiScore reads the score walk's measures; nil when the walk was not run. A
