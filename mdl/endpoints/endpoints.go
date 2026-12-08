@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -41,6 +42,9 @@ type Endpoint struct {
 	Fixed bool
 	// Host classifies a fixed location's host.
 	Host string
+	// PerCall: a REST client's base URL is Dynamic, so each Send REST request
+	// activity sets it and Value is only the design-time value.
+	PerCall bool
 }
 
 // Classify classifies a REST call's location template and the expressions of
@@ -70,15 +74,56 @@ func Classify(template string, params []string) Endpoint {
 		}
 		return e
 	}
+	if h, ok := hostPart(t); ok && strings.Contains(h, "{") {
+		// The host is a parameter ('http://{1}/post'): the template fixes only
+		// the scheme and the path, so the parameters decide. A string literal
+		// is as fixed as the template; anything else is not.
+		host, fixed := h, true
+		for i, p := range params {
+			ph := "{" + strconv.Itoa(i+1) + "}"
+			if !strings.Contains(host, ph) {
+				continue
+			}
+			m := stringLit.FindStringSubmatch(strings.TrimSpace(p))
+			if m == nil {
+				fixed = false
+				break
+			}
+			host = strings.ReplaceAll(host, ph, strings.ReplaceAll(m[1], "''", "'"))
+		}
+		if fixed && !strings.Contains(host, "{") {
+			e.Fixed, e.Host = true, HostClass("//"+host)
+		}
+		return e
+	}
 	if strings.Contains(t, "://") || HostClass(t) != "" {
 		e.Fixed, e.Host = true, HostClass(t)
 	}
 	return e
 }
 
+// hostPart returns the authority of a location written as scheme://host/...,
+// placeholders included.
+func hostPart(loc string) (string, bool) {
+	i := strings.Index(loc, "://")
+	if i < 0 {
+		return "", false
+	}
+	rest := loc[i+3:]
+	if j := strings.IndexAny(rest, "/?#"); j >= 0 {
+		rest = rest[:j]
+	}
+	return rest, true
+}
+
 // ClassifyBaseURL classifies a REST client's base URL: fixed unless it is
-// taken from a constant.
-func ClassifyBaseURL(baseURL, constant string) Endpoint {
+// taken from a constant or is Dynamic — Studio Pro's Base URL dialog option
+// that has each Send REST request activity set it (the service's
+// BaseUrlParameter), the literal then being only the design-time value.
+func ClassifyBaseURL(baseURL, constant string, dynamic bool) Endpoint {
+	if dynamic {
+		return Endpoint{Value: baseURL, PerCall: true}
+	}
 	if constant != "" {
 		return Endpoint{Constant: constant}
 	}

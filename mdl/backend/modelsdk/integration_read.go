@@ -155,6 +155,7 @@ func (b *Backend) ListConsumedRestServices() ([]*model.ConsumedRestService, erro
 		svc.ID = model.ID(g.ID())
 		svc.TypeName = "Rest$ConsumedRestService"
 		svc.BaseUrl, svc.BaseUrlConstant = restBaseURL(g.BaseUrl())
+		svc.BaseUrlDynamic = restBaseURLDynamic(g.BaseUrlParameter())
 		if auth, ok := g.AuthenticationScheme().(*genRest.BasicAuthenticationScheme); ok && auth != nil {
 			a := &model.RestAuthentication{Scheme: "Basic"}
 			a.Username = restValueOf(auth.Username())
@@ -369,6 +370,16 @@ func restBaseURL(el element.Element) (literal, constant string) {
 		}
 	}
 	return "", ""
+}
+
+// restBaseURLDynamic reports a service whose base URL is Dynamic in Studio
+// Pro's Base URL dialog: it then has a BaseUrlParameter, and each Send REST
+// request activity maps that parameter, so BaseUrl holds only the
+// design-time value (ako/mxcli#2971). Studio Pro does not store a constant
+// in BaseUrl itself; Mendix 11.17 rejects a Rest$ConstantValue there.
+func restBaseURLDynamic(el element.Element) bool {
+	p, ok := el.(*genRest.RestParameter)
+	return ok && p != nil
 }
 
 func restValueOf(el element.Element) string {

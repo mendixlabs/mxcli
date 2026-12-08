@@ -939,10 +939,14 @@ type ConsumedRestService struct {
 	// BaseUrlConstant is the constant the base URL is read from, when the
 	// service takes it from one instead of a literal (Rest$ConstantValue);
 	// BaseUrl is then empty.
-	BaseUrlConstant string                 `json:"baseUrlConstant,omitempty"`
-	Authentication  *RestAuthentication    `json:"authentication,omitempty"`
-	Operations      []*RestClientOperation `json:"operations,omitempty"`
-	OpenApiContent  string                 `json:"openApiContent,omitempty"` // raw spec text (stored in OpenApiFile.Content BSON field)
+	BaseUrlConstant string `json:"baseUrlConstant,omitempty"`
+	// BaseUrlDynamic: Studio Pro's Base URL dialog has Dynamic on, so the
+	// service has a BaseUrlParameter and each Send REST request activity sets
+	// the base URL; BaseUrl is then only the design-time value.
+	BaseUrlDynamic bool                   `json:"baseUrlDynamic,omitempty"`
+	Authentication *RestAuthentication    `json:"authentication,omitempty"`
+	Operations     []*RestClientOperation `json:"operations,omitempty"`
+	OpenApiContent string                 `json:"openApiContent,omitempty"` // raw spec text (stored in OpenApiFile.Content BSON field)
 }
 
 // GetName returns the service's name.

@@ -7,6 +7,11 @@ package catalog
 //
 // History:
 //
+//	58 (ako/mxcli#2971): consumed_rest_services gains BaseUrlDynamic, set
+//	    when Studio Pro's Base URL dialog has Dynamic on (the service's
+//	    BaseUrlParameter): each Send REST request activity sets the base URL
+//	    and BaseUrl is only its design-time value. Without the bump a cached
+//	    catalog lacks the column and `report configuration` fails.
 //	57 (ako/mxcli#2782): activities_data.EntityRef names a Change and a Commit
 //	    object activity's entity (its variable's), as it already did a
 //	    delete's. No column changes, but a cached activities table keeps
@@ -305,7 +310,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "57"
+const CatalogSchemaVersion = "58"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1400,6 +1405,7 @@ func (c *Catalog) createTables() error {
 			Folder TEXT,
 			BaseUrl TEXT,
 			BaseUrlConstant TEXT,
+			BaseUrlDynamic INTEGER DEFAULT 0,
 			AuthScheme TEXT,
 			OperationCount INTEGER DEFAULT 0,
 			Documentation TEXT,

@@ -77,4 +77,9 @@ func TestLiteralEndpoint_RestClients(t *testing.T) {
 	if got := r.client(linter.RestClient{QualifiedName: "Sales.PartnerApi", BaseUrl: "https://api.partner.com", BaseUrlConstant: "Sales.ApiBaseUrl"}); got != nil {
 		t.Errorf("base URL from a constant was reported: %q", got.Message)
 	}
+	// Dynamic in Studio Pro's Base URL dialog: each call sets the base URL,
+	// so the literal is not what runs (ako/mxcli#2971).
+	if got := r.client(linter.RestClient{QualifiedName: "Sales.PartnerApi", BaseUrl: "https://api.partner.com", BaseUrlDynamic: true}); got != nil {
+		t.Errorf("a dynamic base URL is configurable per call, got %+v", got)
+	}
 }
