@@ -2133,12 +2133,22 @@ type parameterMappingTarget interface {
 // (widgetParam, widgetParamKind "" or "snippet"): Widget alone is CE0115 there
 // (ako/mxcli#2095), while a data view with no parameter behind it keeps Widget
 // alone, which passes.
-func bindParameterMappingValue(m parameterMappingTarget, variable, kind, expression, widgetParam, widgetParamKind string) {
+//
+// actionVariable is the key of one of the action variables the widget's action
+// offers (a Combo box's filterInput): Studio Pro stores it in SubKey beside the
+// widget, and the widget alone there is CE0115 (ako/mxcli#2923).
+func bindParameterMappingValue(m parameterMappingTarget, variable, kind, expression, widgetParam, widgetParamKind, actionVariable string) {
 	if variable != "" && kind != "" {
 		name := strings.TrimPrefix(variable, "$")
 		switch kind {
 		case "widget":
-			m.SetVariable(pageVariableToGen(name, widgetParam, widgetParamKind))
+			pv := pageVariableToGen(name, widgetParam, widgetParamKind)
+			if actionVariable != "" {
+				if gpv, ok := pv.(*genPg.PageVariable); ok {
+					gpv.SetSubKey(actionVariable)
+				}
+			}
+			m.SetVariable(pv)
 		case "parameter":
 			// sourceVariableToGen spells the page-parameter slot as the empty kind.
 			m.SetVariable(sourceVariableToGen(name, ""))
@@ -2187,7 +2197,7 @@ func microflowSettingsToGen(microflowName string, mappings []*pages.MicroflowPar
 		assignID(gm)
 		// Parameter is a BY_NAME reference: <MicroflowQName>.<ParameterName>.
 		gm.SetParameterQualifiedName(microflowName + "." + pm.ParameterName)
-		bindParameterMappingValue(gm, pm.Variable, pm.VariableKind, pm.Expression, pm.WidgetParameter, pm.WidgetParameterKind)
+		bindParameterMappingValue(gm, pm.Variable, pm.VariableKind, pm.Expression, pm.WidgetParameter, pm.WidgetParameterKind, pm.ActionVariable)
 		s.AddParameterMappings(gm)
 	}
 	for _, om := range outputs {
@@ -2538,7 +2548,7 @@ func clientActionToGen(a pages.ClientAction) (element.Element, error) {
 			assignID(m)
 			// Parameter is a BY_NAME reference: Nanoflow.ParamName.
 			m.SetParameterQualifiedName(x.NanoflowName + "." + pm.ParameterName)
-			bindParameterMappingValue(m, pm.Variable, pm.VariableKind, pm.Expression, pm.WidgetParameter, pm.WidgetParameterKind)
+			bindParameterMappingValue(m, pm.Variable, pm.VariableKind, pm.Expression, pm.WidgetParameter, pm.WidgetParameterKind, pm.ActionVariable)
 			g.AddParameterMappings(m)
 		}
 		for _, om := range x.OutputMappings {

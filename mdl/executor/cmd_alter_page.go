@@ -558,7 +558,7 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 			// `onClick:` is its alias, as in CREATE PAGE; on a pluggable widget
 			// both reach the slot its definition reads `onClick:` from
 			// (ako/mxcli#854).
-			action, err := convertASTAction(ctx, mutator, value, moduleName, moduleID, op.Target.Widget)
+			action, err := convertASTAction(ctx, mutator, value, moduleName, moduleID, op.Target.Widget, "")
 			if err != nil {
 				return err
 			}
@@ -572,7 +572,7 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 			// Same builder as `Action`; the mutator checks the key is an
 			// action-typed property of the stored widget. Through
 			// SetWidgetProperty it would be stringified into a PrimitiveValue.
-			action, err := convertASTAction(ctx, mutator, value, moduleName, moduleID, op.Target.Widget)
+			action, err := convertASTAction(ctx, mutator, value, moduleName, moduleID, op.Target.Widget, propName)
 			if err != nil {
 				return err
 			}
@@ -700,7 +700,11 @@ func convertASTDataSource(value interface{}, pb *pageBuilder) (pages.DataSource,
 //
 // widgetRef is the widget the action is set on: a `returns ( … )` attribute
 // target belongs to the object of the data container around it.
-func convertASTAction(ctx *ExecContext, mutator backend.PageMutator, value any, moduleName string, moduleID model.ID, widgetRef string) (pages.ClientAction, error) {
+//
+// propertyKey is the pluggable action slot being set, "" for a click action:
+// the action variables that slot of the stored widget offers are in scope for
+// the action's arguments (ako/mxcli#2923).
+func convertASTAction(ctx *ExecContext, mutator backend.PageMutator, value any, moduleName string, moduleID model.ID, widgetRef, propertyKey string) (pages.ClientAction, error) {
 	action, ok := value.(*ast.ActionV3)
 	if !ok {
 		return nil, mdlerrors.NewValidation("Action value must be an action expression, " +
@@ -726,7 +730,11 @@ func convertASTAction(ctx *ExecContext, mutator backend.PageMutator, value any, 
 	if len(action.Returns) > 0 {
 		pb.entityContext, _ = alterEntityContext(ctx, mutator, widgetRef, false, moduleName, moduleID)
 	}
-	return pb.buildClientActionV3(action)
+	var keys []string
+	if d, ok := mutator.(backend.StoredActionVariableDeclarer); ok && propertyKey != "" {
+		keys = d.ActionVariableKeys(widgetRef, propertyKey)
+	}
+	return pb.buildWidgetAction(action, widgetRef, keys)
 }
 
 // ============================================================================
