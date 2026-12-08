@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
@@ -1034,7 +1036,7 @@ func applyReplaceWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op
 // pluggableKeepingReplacer is the PageMutator half of
 // replacePluggableKeepingUnstated; mutators without it replace as before.
 type pluggableKeepingReplacer interface {
-	ReplacePluggableKeepingUnstated(widgetRef string, replacement, baseline pages.Widget) (bool, error)
+	ReplacePluggableKeepingUnstated(widgetRef string, replacement, baseline pages.Widget, reconcile func(bson.D) (bson.D, bool)) (bool, error)
 }
 
 // replacePluggableKeepingUnstated handles `replace <pluggable> with { <same
@@ -1052,7 +1054,7 @@ func replacePluggableKeepingUnstated(ctx *ExecContext, mutator backend.PageMutat
 	if !ok {
 		return false, nil
 	}
-	return keeper.ReplacePluggableKeepingUnstated(op.Target.Widget, widgets[0], baseline)
+	return keeper.ReplacePluggableKeepingUnstated(op.Target.Widget, widgets[0], baseline, newStaleWidgetReconciler(ctx.MprPath).widget)
 }
 
 // pluggableReplaceBaseline builds the stored widget as describe prints it, the
@@ -1083,7 +1085,7 @@ func pluggableReplaceBaseline(ctx *ExecContext, mutator backend.PageMutator, op 
 // pluggableReplaceChecker is the check-time half of pluggableKeepingReplacer:
 // the refusal ReplacePluggableKeepingUnstated would give, without the write.
 type pluggableReplaceChecker interface {
-	CheckPluggableReplace(widgetRef string, replacement, baseline pages.Widget) error
+	CheckPluggableReplace(widgetRef string, replacement, baseline pages.Widget, reconcile func(bson.D) (bson.D, bool)) error
 }
 
 // refuseStaleContentReplace is the check -p half of the refusal a pluggable
@@ -1118,7 +1120,7 @@ func refuseStaleContentReplace(ctx *ExecContext, mutator backend.PageMutator, op
 	if !ok {
 		return nil
 	}
-	return checker.CheckPluggableReplace(op.Target.Widget, widgets[0], baseline)
+	return checker.CheckPluggableReplace(op.Target.Widget, widgets[0], baseline, newStaleWidgetReconciler(ctx.MprPath).widget)
 }
 
 // replaceBaselineSystemProps are the widget-level settings describe prints for

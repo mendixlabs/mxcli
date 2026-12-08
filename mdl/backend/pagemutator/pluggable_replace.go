@@ -38,6 +38,12 @@ import (
 // Anything that cannot be matched up — a different widget package, a stated
 // property the stored schema does not declare, a type pointer with no
 // counterpart — leaves the plain replacement, which is what REPLACE did before.
+//
+// Kept whole, a stored Type older than the installed package wrote its CE0463
+// back on every change (ako/mxcli#2759). When the statement changes the widget,
+// reconcile (the executor's, which knows the installed packages) first brings
+// the stored widget up to its package and the merge runs on that. A statement
+// that changes nothing keeps the stored widget as it is.
 
 // ReplacePluggableKeepingUnstated replaces the pluggable widget widgetRef names
 // with replacement, keeping every stored property on which replacement and
@@ -47,8 +53,11 @@ import (
 // A merge that would keep content describe cannot show, bound to an entity the
 // replacement no longer uses, is refused instead (StaleWidgetContentError,
 // ako/mxcli#1563): handled is then true and nothing is written.
-func (m *Mutator) ReplacePluggableKeepingUnstated(widgetRef string, replacement, baseline pages.Widget) (handled bool, err error) {
-	result, merged, ok := m.mergePluggableReplace(widgetRef, replacement, baseline)
+//
+// reconcile, when not nil, brings a stale stored widget up to its installed
+// package; it reports false when there is nothing to do.
+func (m *Mutator) ReplacePluggableKeepingUnstated(widgetRef string, replacement, baseline pages.Widget, reconcile func(bson.D) (bson.D, bool)) (handled bool, err error) {
+	result, merged, ok := m.mergePluggableReplace(widgetRef, replacement, baseline, reconcile)
 	if !ok {
 		return false, nil
 	}
@@ -63,8 +72,8 @@ func (m *Mutator) ReplacePluggableKeepingUnstated(widgetRef string, replacement,
 
 // CheckPluggableReplace is ReplacePluggableKeepingUnstated without the write:
 // the refusal it would give, for `check` to report before exec runs.
-func (m *Mutator) CheckPluggableReplace(widgetRef string, replacement, baseline pages.Widget) error {
-	result, merged, ok := m.mergePluggableReplace(widgetRef, replacement, baseline)
+func (m *Mutator) CheckPluggableReplace(widgetRef string, replacement, baseline pages.Widget, reconcile func(bson.D) (bson.D, bool)) error {
+	result, merged, ok := m.mergePluggableReplace(widgetRef, replacement, baseline, reconcile)
 	if !ok {
 		return nil
 	}
@@ -77,7 +86,7 @@ func (m *Mutator) CheckPluggableReplace(widgetRef string, replacement, baseline 
 
 // mergePluggableReplace finds the stored pluggable widget and merges the
 // replacement into it; ok is false when the merge does not apply.
-func (m *Mutator) mergePluggableReplace(widgetRef string, replacement, baseline pages.Widget) (*bsonWidgetResult, bson.D, bool) {
+func (m *Mutator) mergePluggableReplace(widgetRef string, replacement, baseline pages.Widget, reconcile func(bson.D) (bson.D, bool)) (*bsonWidgetResult, bson.D, bool) {
 	if replacement == nil || baseline == nil {
 		return nil, nil, false
 	}
@@ -88,9 +97,18 @@ func (m *Mutator) mergePluggableReplace(widgetRef string, replacement, baseline 
 	if bsonnav.DGetString(result.widget, "$Type") != "CustomWidgets$CustomWidget" {
 		return nil, nil, false
 	}
-	merged, ok := mergeUnstatedPluggable(result.widget, m.deps.SerializeWidget(replacement), m.deps.SerializeWidget(baseline))
+	newDoc, baseDoc := m.deps.SerializeWidget(replacement), m.deps.SerializeWidget(baseline)
+	merged, ok := mergeUnstatedPluggable(result.widget, newDoc, baseDoc)
 	if !ok {
 		return nil, nil, false
+	}
+	// Only a widget the statement changes is brought up to its package.
+	if reconcile != nil && !sameIgnoringIdentity(merged, result.widget) {
+		if current, ok := reconcile(result.widget); ok {
+			if again, ok := mergeUnstatedPluggable(current, newDoc, baseDoc); ok {
+				merged = again
+			}
+		}
 	}
 	return result, merged, true
 }
