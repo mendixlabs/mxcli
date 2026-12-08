@@ -10,20 +10,21 @@ description: "The full lifecycle of Mendix Marketplace modules and widgets from 
 
 | lines | section |
 |---|---|
-| 35-44 | When to Use This Skill |
-| 45-61 | Prerequisites: Authenticate |
-| 62-95 | Step 1 — Discover |
-| 96-105 | Step 2 — Download a `.mpk` to disk (optional) |
-| 106-227 | Step 3 — Install into a project |
-| 228-292 | Step 4 — Repair the model after the install (required, headless) |
-| 293-349 | Step 5 — Before updating: has the module been edited? |
-| 350-408 | Step 6 — Update an installed module |
-| 409-462 | Worked example: the agent-editor stack on a vanilla app |
-| 463-484 | Package a module of the project (`marketplace package`) |
-| 485-492 | Notes |
-| 493-496 | Platform authentication (`mxcli auth login/logout/status/list`) with PAT scheme for marketplace-api |
-| 497-500 | Marketplace download/install (`mxcli marketplace download/install`) — the content API now exposes a per-version downloadUrl (303→public CDN); install is type-aware (widget→widgets/, new module→`mx module-import`); existing-module updates are reported, not applied (entity-ID/local-edit safety — see PROPOSAL_marketplace_modules |
-| 501-505 | Marketplace drift detection (`mxcli marketplace diff <content-id> -p app.mpr [--to VERSION] [--json]`) |
+| 36-45 | When to Use This Skill |
+| 46-62 | Prerequisites: Authenticate |
+| 63-96 | Step 1 — Discover |
+| 97-106 | Step 2 — Download a `.mpk` to disk (optional) |
+| 107-228 | Step 3 — Install into a project |
+| 229-293 | Step 4 — Repair the model after the install (required, headless) |
+| 294-334 | Step 4b — Learn the module before building on it |
+| 335-391 | Step 5 — Before updating: has the module been edited? |
+| 392-450 | Step 6 — Update an installed module |
+| 451-504 | Worked example: the agent-editor stack on a vanilla app |
+| 505-526 | Package a module of the project (`marketplace package`) |
+| 527-534 | Notes |
+| 535-538 | Platform authentication (`mxcli auth login/logout/status/list`) with PAT scheme for marketplace-api |
+| 539-542 | Marketplace download/install (`mxcli marketplace download/install`) — the content API now exposes a per-version downloadUrl (303→public CDN); install is type-aware (widget→widgets/, new module→`mx module-import`); existing-module updates are reported, not applied (entity-ID/local-edit safety — see PROPOSAL_marketplace_modules |
+| 543-547 | Marketplace drift detection (`mxcli marketplace diff <content-id> -p app.mpr [--to VERSION] [--json]`) |
 
 <!-- /skill-index -->
 # Download, Install and Update Marketplace Content
@@ -289,6 +290,47 @@ An MPR v1 project is passed straight through, since these tools write v1 nativel
 | `mxcli fix design-properties` | **yes** | the fix — after any headless install |
 | `mxcli docker check` | no | checks the stored project, so it reports the CE0463 a headless install leaves, and labels each one the resync clears as a stale widget definition (the resync runs on a temporary copy only) |
 | `mxcli widget sync` | yes, partial | reconciles widget schemas in mxcli's own code; clears 7 of 40 on the reference fixture |
+
+## Step 4b — Learn the module before building on it
+
+A module is installed to be **used through what it publishes**. Generated apps get this
+wrong in two directions: a module installed and never called, and a module whose
+behaviour is rebuilt by hand or reached through its internals. Both pass every gate.
+The cost comes at the next update, which changes the internals you called and never
+reaches the copy you made.
+
+Before writing anything that touches the module's job, read what it offers:
+
+```bash
+./mxcli -p app.mpr -c "show folders in <Module>"      # USE_ME, Examples, Private ...
+./mxcli -p app.mpr -c "show microflows in <Module>"   # the Folder column says which are public
+./mxcli -p app.mpr -c "show nanoflows in <Module>"
+./mxcli -p app.mpr -c "show snippets in <Module>"
+```
+
+- **`USE_ME` (or `_USE ME`, `Public`) is the API.** Call the microflows, nanoflows,
+  Java actions and snippets in it. `Private` (or `Internal`) is not: its names and
+  parameters change between versions without notice.
+- **`Examples` shows the intended wiring.** If an example page or microflow does what
+  you need, copy its *wiring* into your own module (which snippet goes on which page,
+  which flow it calls, which constants it reads). Do not copy the module's flows
+  themselves.
+- **Its constants are its configuration.** Set them per environment (skill
+  `project-settings`). Do not hardcode their values in your own flows.
+- **Read its documentation first.** Many modules ship it in the model: a `_Docs`
+  folder or a `_ReadMe` snippet (FeedbackModule has both), opened with
+  `describe snippet <Module>._ReadMe`. The Marketplace page adds the setup steps no
+  model shows: an
+  after-startup microflow to register, a module role to map, a scheduled event to
+  switch on.
+- **Never edit the module to make it fit.** An edited module cannot be updated without
+  discarding the edit (Step 5). Extend it from your own module instead: call its
+  public flows, and listen through its documented hooks.
+
+Then check that the app uses it. `./mxcli refs <Module>.<PublicFlow> -p app.mpr`
+lists what points at it, navigation and pages included. If none of the module's
+public documents has a caller, the module is installed for nothing: either wire it
+in or uninstall it.
 
 ## Step 5 — Before updating: has the module been edited?
 
