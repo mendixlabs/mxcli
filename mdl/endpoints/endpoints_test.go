@@ -41,6 +41,14 @@ func TestClassify(t *testing.T) {
 		{"variable in the placeholder", "{1}", []string{"$Url"},
 			Endpoint{Value: "$Url"}},
 		{"relative path", "/orders", nil, Endpoint{Value: "/orders"}},
+		// The host itself is a parameter: the template fixes only the scheme
+		// and path, so the parameter decides (ako/mxcli#2971).
+		{"host from a variable", "http://{1}/post", []string{"$Host"},
+			Endpoint{Value: "http://{1}/post"}},
+		{"host from a constant", "https://{1}/v1/orders", []string{"@Sales.PartnerHost"},
+			Endpoint{Value: "https://{1}/v1/orders", Constant: "Sales.PartnerHost"}},
+		{"host from a literal", "http://{1}/post", []string{"'localhost:8080'"},
+			Endpoint{Value: "http://{1}/post", Fixed: true, Host: Localhost}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Classify(tc.template, tc.params); got != tc.want {
@@ -51,10 +59,16 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassifyBaseURL(t *testing.T) {
-	if got := ClassifyBaseURL("https://api.partner.com", ""); !got.Fixed || got.Host != External {
+	if got := ClassifyBaseURL("https://api.partner.com", "", false); !got.Fixed || got.Host != External {
 		t.Errorf("literal base URL: %+v", got)
 	}
-	if got := ClassifyBaseURL("https://api.partner.com", "Sales.ApiBaseUrl"); got.Fixed || got.Constant != "Sales.ApiBaseUrl" {
+	if got := ClassifyBaseURL("https://api.partner.com", "Sales.ApiBaseUrl", false); got.Fixed || got.Constant != "Sales.ApiBaseUrl" {
 		t.Errorf("constant base URL: %+v", got)
+	}
+	// Studio Pro's "Dynamic" base URL: the literal is only the design-time
+	// value, and each Send REST request activity sets the real one
+	// (BaseUrlParameter on the service, ako/mxcli#2971).
+	if got := ClassifyBaseURL("https://api.petstoreapi.com/v1", "", true); got.Fixed || !got.PerCall {
+		t.Errorf("dynamic base URL: %+v", got)
 	}
 }

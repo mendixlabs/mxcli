@@ -11,9 +11,9 @@ description: "Produce and read the configuration report (mxcli report configurat
 | lines | section |
 |---|---|
 | 26-37 | Run it |
-| 38-62 | Reading it |
-| 63-69 | What it does not see |
-| 70-74 | Related |
+| 38-64 | Reading it |
+| 65-71 | What it does not see |
+| 72-76 | Related |
 
 <!-- /skill-index -->
 # Configuration Report
@@ -51,7 +51,9 @@ mxcli report configuration --from docs/reports/configuration.json \
 - **Fixed in the model** is what no environment can change: a REST client base URL
   or REST call location written as a literal URL to localhost, a private address or
   a test host, and a credential written as a literal. Fix these in the model — move
-  the value to a constant — not in the portal.
+  the value to a constant — not in the portal. A REST client whose base URL is
+  **Dynamic** in Studio Pro (set by each Send REST request activity) is listed as
+  configured by those calls, not as fixed; its URL is only the design-time value.
 - **"No use found in the model"** on a constant is not "unused": Java actions,
   JavaScript actions and widgets read constants the model does not show. Search the
   Java and JavaScript source before removing one.

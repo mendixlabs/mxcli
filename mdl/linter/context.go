@@ -1484,9 +1484,11 @@ type RestClient struct {
 	BaseUrl       string
 	// BaseUrlConstant is the constant the base URL is read from, if any.
 	BaseUrlConstant string
-	AuthScheme      string
-	OperationCount  int
-	Documentation   string
+	// BaseUrlDynamic: each Send REST request activity sets the base URL.
+	BaseUrlDynamic bool
+	AuthScheme     string
+	OperationCount int
+	Documentation  string
 }
 
 // RestClients returns an iterator over all consumed REST services
@@ -1497,7 +1499,7 @@ func (ctx *LintContext) RestClients() iter.Seq[RestClient] {
 	return func(yield func(RestClient) bool) {
 		rows, err := ctx.db.Query(fmt.Sprintf(`
 			SELECT rc.Id, rc.Name, rc.QualifiedName, rc.ModuleName, rc.Folder,
-			       rc.BaseUrl, COALESCE(rc.BaseUrlConstant, ''), rc.AuthScheme, rc.OperationCount, rc.Documentation
+			       rc.BaseUrl, COALESCE(rc.BaseUrlConstant, ''), COALESCE(rc.BaseUrlDynamic, 0), rc.AuthScheme, rc.OperationCount, rc.Documentation
 			FROM consumed_rest_services rc
 			LEFT JOIN modules m ON rc.ModuleName = m.Name
 			WHERE %s
@@ -1513,7 +1515,7 @@ func (ctx *LintContext) RestClients() iter.Seq[RestClient] {
 			var rc RestClient
 			var folder, baseURL, authScheme, documentation sql.NullString
 			err := rows.Scan(&rc.ID, &rc.Name, &rc.QualifiedName, &rc.ModuleName, &folder,
-				&baseURL, &rc.BaseUrlConstant, &authScheme, &rc.OperationCount, &documentation)
+				&baseURL, &rc.BaseUrlConstant, &rc.BaseUrlDynamic, &authScheme, &rc.OperationCount, &documentation)
 			if err != nil {
 				ctx.recordQueryError("RestClients (row scan)", err)
 				continue

@@ -68,6 +68,9 @@ type ConfigEndpoint struct {
 	Fixed bool `json:"fixed"`
 	// Host classifies a fixed location: localhost, private, test or external.
 	Host string `json:"host,omitempty"`
+	// PerCall: a REST client's Dynamic base URL, set by each Send REST
+	// request activity; Value is then only the design-time value.
+	PerCall bool `json:"perCall,omitempty"`
 }
 
 // ConfigCredential is a credential written into the model as a literal.
@@ -150,7 +153,8 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 		use(r["TargetName"], r["SourceName"])
 	}
 	clients, err := rows(q, `SELECT QualifiedName, ModuleName, COALESCE(BaseUrl, '') AS BaseUrl,
-		COALESCE(BaseUrlConstant, '') AS BaseUrlConstant FROM consumed_rest_services ORDER BY QualifiedName`)
+		COALESCE(BaseUrlConstant, '') AS BaseUrlConstant, COALESCE(BaseUrlDynamic, 0) AS BaseUrlDynamic
+		FROM consumed_rest_services ORDER BY QualifiedName`)
 	if err != nil {
 		return nil, err
 	}
@@ -204,12 +208,12 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 		if !app[c["ModuleName"]] {
 			continue
 		}
-		ep := endpoints.ClassifyBaseURL(c["BaseUrl"], c["BaseUrlConstant"])
+		ep := endpoints.ClassifyBaseURL(c["BaseUrl"], c["BaseUrlConstant"], c["BaseUrlDynamic"] == "1")
 		if ep.Constant == "" && ep.Value == "" {
 			continue
 		}
 		d.Endpoints = append(d.Endpoints, ConfigEndpoint{Where: c["QualifiedName"], Kind: "REST client base URL",
-			Value: ep.Value, Constant: ep.Constant, Fixed: ep.Fixed, Host: ep.Host})
+			Value: ep.Value, Constant: ep.Constant, Fixed: ep.Fixed, Host: ep.Host, PerCall: ep.PerCall})
 	}
 	callsOut := map[string][]string{}
 	for _, s := range src {
@@ -473,6 +477,8 @@ func RenderConfiguration(env *Envelope, ann *Annotations) (Doc, error) {
 			cls := "ok"
 			switch {
 			case e.Constant != "":
+			case e.PerCall:
+				by = "each Send REST request (dynamic base URL)"
 			case e.Fixed:
 				by, cls = "fixed in the model ("+endpoints.Phrase(e.Host)+")", "warn"
 				if e.Host != "external" {

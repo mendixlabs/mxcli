@@ -27,3 +27,18 @@ func TestRestBaseURLReadsTheConstant(t *testing.T) {
 		t.Errorf("no base URL: literal %q, constant %q", lit, con)
 	}
 }
+
+// Studio Pro's Dynamic base URL is a BaseUrlParameter on the service, not a
+// constant in BaseUrl; without reading it the client looked fixed to its
+// design-time URL (ako/mxcli#2971).
+func TestRestBaseURLDynamic(t *testing.T) {
+	p := genRest.NewRestParameter()
+	p.SetName("baseUrl")
+	if !restBaseURLDynamic(p) {
+		t.Error("a service with a BaseUrlParameter has a dynamic base URL")
+	}
+	// Control: no parameter (BSON null) and a typed nil are not dynamic.
+	if restBaseURLDynamic(nil) || restBaseURLDynamic((*genRest.RestParameter)(nil)) {
+		t.Error("no BaseUrlParameter is not dynamic")
+	}
+}

@@ -69,7 +69,7 @@ func (r *LiteralEndpointRule) severity(host string) linter.Severity {
 
 // client reports a consumed REST service whose base URL is a literal.
 func (r *LiteralEndpointRule) client(rc linter.RestClient) *linter.Violation {
-	ep := endpoints.ClassifyBaseURL(rc.BaseUrl, rc.BaseUrlConstant)
+	ep := endpoints.ClassifyBaseURL(rc.BaseUrl, rc.BaseUrlConstant, rc.BaseUrlDynamic)
 	if !ep.Fixed {
 		return nil
 	}
@@ -84,10 +84,11 @@ func (r *LiteralEndpointRule) client(rc linter.RestClient) *linter.Violation {
 			DocumentName: rc.Name,
 			DocumentID:   rc.ID,
 		},
-		// MDL writes a client's base URL only as a literal, and Mendix 11.17
-		// rejects a Rest$ConstantValue there (ako/mxcli#2971).
-		Suggestion: "Make the base URL configurable per environment in Studio Pro; " +
-			"MDL writes a consumed REST service's base URL only as a literal (ako/mxcli#2971)",
+		// Studio Pro's way is the Dynamic base URL: the service gets a
+		// BaseUrlParameter and each call maps it, usually to a constant. MDL
+		// cannot write either yet (ako/mxcli#2971).
+		Suggestion: "In Studio Pro, set the base URL to Dynamic (Base URL dialog) and give each Send REST request " +
+			"activity the base URL from a constant; MDL cannot write a dynamic base URL yet (ako/mxcli#2971)",
 	}
 }
 

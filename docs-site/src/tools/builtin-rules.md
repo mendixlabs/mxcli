@@ -218,7 +218,11 @@ production. The rule reports a REST call action whose location is a literal
 URL, including a literal passed as the `{1}` parameter, and a consumed REST
 service whose base URL is a literal. A location built from a constant
 (`'{1}'` with `{1} = @Sales.ApiBaseUrl + '/orders'`) or a variable is not
-reported.
+reported, nor is one whose host is a parameter that is not a literal
+(`'https://{1}/orders'` with `{1} = @Sales.PartnerHost`). A consumed REST service
+whose base URL is **Dynamic** in Studio Pro's Base URL dialog is not reported
+either: each Send REST request activity sets the base URL, usually from a
+constant, and the literal is only the design-time value.
 
 The severity follows the host: a localhost, private-address or test host
 (`test`, `staging`, `acc`, `example.com` and the like) is a warning, because it
@@ -227,8 +231,9 @@ production address but still cannot be pointed at a test double.
 `mxcli report configuration` lists the same locations, classified by the same
 code, as the administrator's checklist.
 
-MDL writes a consumed REST service's base URL only as a literal, so that half of
-the finding is fixed in Studio Pro for now (ako/mxcli#2971). The rule covers
+MDL cannot yet write a Dynamic base URL or a call's base-URL value, so that half
+of the finding is fixed in Studio Pro for now: set the base URL to Dynamic and
+give each Send REST request activity a constant (ako/mxcli#2971). The rule covers
 microflows; nanoflows cannot call REST.
 
 ## Running Built-in Rules
