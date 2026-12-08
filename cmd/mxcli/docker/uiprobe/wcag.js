@@ -107,15 +107,27 @@
   const criterionOf = (role) => role === 'img' ? '1.1.1'
     : /^(textbox|combobox|checkbox|radio|slider|switch|searchbox|spinbutton)$/.test(role) ? '4.1.2, 3.3.2' : '4.1.2';
 
+  // rgba reads a computed colour with its alpha. Chromium serialises one as
+  // rgb()/rgba(), except a color-mix() result, which it keeps in the mixing
+  // space: color(srgb r g b / a), channels 0..1 (ako/mxcli#2899: a mixed
+  // border read as none, and every such field as 1.00:1). Any other space
+  // (oklch, lab, display-p3) is null: not decided, never guessed.
+  function rgba(s) {
+    s = String(s || '').trim();
+    let m = /^rgba?\(([^)]+)\)$/.exec(s), k = 1;
+    if (!m) { m = /^color\(srgb\s+([^)]+)\)$/.exec(s); k = 255; }
+    if (!m) return null;
+    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some((x) => Number.isNaN(x))) return null;
+    return { r: p[0] * k, g: p[1] * k, b: p[2] * k, a: p.length > 3 ? p[3] : 1 };
+  }
   // Colour maths for 1.4.1: the link's and the surrounding text's computed
   // colours, opaque enough to compare (a translucent text colour is compared
   // as painted on white, which is close enough for a 3:1 test).
   function parse(s) {
-    const m = /^rgba?\(([^)]+)\)$/.exec(String(s || '').trim());
-    if (!m) return null;
-    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
-    const a = p.length > 3 ? p[3] : 1;
-    return { r: p[0] * a + 255 * (1 - a), g: p[1] * a + 255 * (1 - a), b: p[2] * a + 255 * (1 - a) };
+    const c = rgba(s);
+    if (!c) return null;
+    return { r: c.r * c.a + 255 * (1 - c.a), g: c.g * c.a + 255 * (1 - c.a), b: c.b * c.a + 255 * (1 - c.a) };
   }
   function lum(c) {
     const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
@@ -123,23 +135,19 @@
   }
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   if (opts.mathOnly) return { ratio, parse };
-  // rgba reads a colour with its alpha; over composites it on an opaque one.
-  function rgba(s) {
-    const m = /^rgba?\(([^)]+)\)$/.exec(String(s || '').trim());
-    if (!m) return null;
-    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
-  }
+  // over composites a colour on an opaque one.
   const over = (c, under) => ({ r: c.r * c.a + under.r * (1 - c.a), g: c.g * c.a + under.g * (1 - c.a), b: c.b * c.a + under.b * (1 - c.a) });
   // behind is the opaque colour behind el: its ancestors' backgrounds
-  // composited onto white, or null over a background image.
+  // composited onto white, or null over a background image or a colour
+  // rgba cannot read.
   function behind(el) {
     const layers = [];
     for (let n = el.parentElement; n; n = n.parentElement) {
       const cs = getComputedStyle(n);
       if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
       const c = rgba(cs.backgroundColor);
-      if (c && c.a > 0) layers.push(c);
+      if (!c) return null;
+      if (c.a > 0) layers.push(c);
       if (c && c.a >= 1) break;
     }
     let base = { r: 255, g: 255, b: 255 };
@@ -219,12 +227,14 @@
     const back = behind(el);
     if (!back) return null;
     const own = rgba(cs.backgroundColor);
+    if (!own) return null;
     const fill = own ? over(own, back) : back;
     let best = ratio(fill, back), drawn = !!(own && own.a > 0);
     for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
       if (cs['border' + side + 'Style'] === 'none' || cs['border' + side + 'Style'] === 'hidden' || !(parseFloat(cs['border' + side + 'Width']) > 0)) continue;
       const c = rgba(cs['border' + side + 'Color']);
-      if (!c || c.a === 0) continue;
+      if (!c) return null; // a colour it cannot read: not decided
+      if (c.a === 0) continue;
       drawn = true;
       best = Math.max(best, ratio(over(c, fill), back));
     }
