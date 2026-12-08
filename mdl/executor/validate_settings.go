@@ -52,7 +52,8 @@ var typedSettingsKeys = map[string]map[string]settingsValueKind{
 		"DatabaseType":     settingsKindDatabaseType,
 	},
 	"webui": {
-		"OptimizedClient": settingsKindEnum,
+		"OptimizedClient":         settingsKindEnum,
+		"EnableNewStringBehavior": settingsKindBool,
 	},
 }
 
