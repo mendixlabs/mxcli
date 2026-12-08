@@ -14,8 +14,8 @@ description: "Provision a Mendix project in a repo that has none — interview, 
 | 44-134 | Step 0 — interview, and WAIT for the answers |
 | 135-273 | Provision |
 | 274-344 | If this is a solution (several apps in one repo) |
-| 345-404 | Then propose the model — do not build it yet |
-| 405-472 | After bootstrap — the inner loop |
+| 345-434 | Then propose the model — do not build it yet |
+| 435-502 | After bootstrap — the inner loop |
 
 <!-- /skill-index -->
 # Bootstrap a Mendix App in an Empty Repo
@@ -183,7 +183,7 @@ drop the `./` if it came pre-installed on `PATH`.
    ```bash
    ./mxcli brain init -p <AppName>.mpr
    ./mxcli brain capture "<one requirement, in the user's words>" \
-     --slice 01-<first-slice> -a @<AppName>Module.<WhatWillImplementIt> \
+     --slice 01-<first-slice> -a @<Module>.<WhatWillImplementIt> \
      -p <AppName>.mpr
    ./mxcli brain staged -p <AppName>.mpr    # then promote each
    ```
@@ -344,14 +344,44 @@ should be asynchronous.
 
 ## Then propose the model — do not build it yet
 
-The blank template ships a `MyFirstModule`; the app's own work belongs in a module
-named after it. From the brief, propose in chat:
+The blank template ships a `MyFirstModule`; the app's own work belongs in modules
+named after what they do (below). From the brief, propose in chat:
 
-- a module name, and the entities from Q4 with their attributes and associations
+- the modules, and for each one the entities from Q4 it owns, with their attributes
+  and associations
 - the user roles from Q5 and what each may read/write
 - the handful of pages that make it usable
 - for a solution: which app owns each entity, and what crosses the boundary — publish
   only what the other app actually needs
+
+### Modules: one per business area, not one for the app
+
+The easy default is a single module that receives every entity, microflow and page.
+It works and passes every gate. It also mixes contexts that change for different
+reasons, and splitting it later means moving entities between modules. A moved
+entity is the expensive case: its rows survive only if the move keeps its identity,
+and its pages, security rules and tests all move with it. Decide this in the
+proposal, not after the first slice.
+
+- **One module per business area** the brief names: the things that are owned,
+  changed and talked about together (`Orders`, `Invoicing`, `Customers`). The test is
+  ownership: each entity has exactly one module that creates and changes it.
+- **References point one way.** A module that uses another's entities depends on it;
+  if two modules each need the other's, the line is drawn in the wrong place, or one
+  shared piece belongs in a third module.
+- **Do not split for its own sake.** An app that really is one business area is one
+  module; a module per slice, per page, or per entity is the opposite mistake. Two
+  modules sharing every entity are one module.
+- **Shared reference data** (countries, statuses used everywhere) and **integrations**
+  (a consumed service with its mappings and constants) are each a module of their
+  own when more than one area uses them.
+
+Name the modules in the proposal, with one line on what each owns. Organise
+documents into folders inside each module as it grows (CONV018). Once the app has
+grown, `./mxcli report architecture` lists "modules that may hold more than one
+context" from the reference graph. The `report-architecture` skill says how to read
+it. That is the check that the split still fits; it is not a substitute for drawing
+the split now, because an early app has too few documents for it to say anything.
 
 ### Two choices to make deliberately — the lazy answer is wrong both times
 
@@ -395,7 +425,7 @@ a headerless file, the `choose-edit-mode` skill says how to upgrade it first). U
 `create or modify` so it can be re-run. Run `check`, `exec`, then `exec` the same script
 again: the second run must write nothing (everything reported unchanged).
 Name the elements the same way the plan's anchors do — if a requirement is anchored
-`@<AppName>Module.ACT_Approve`, propose that name — so `./mxcli brain plan` starts
+`@Approvals.ACT_Approve`, propose that name — so `./mxcli brain plan` starts
 counting the moment the work lands, without anyone editing the plan.
 If a design was handed to you, it is the source of truth for the model and the pages —
 see `migrate-design-prototype`.

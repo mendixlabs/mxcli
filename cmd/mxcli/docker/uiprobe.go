@@ -249,7 +249,10 @@ type LayoutResult struct {
 	Overlap  []LayoutPair   `json:"overlap"`
 	Small    []LayoutTarget `json:"small"`
 	Touching []LayoutPair   `json:"touching"`
-	Counts   map[string]int `json:"counts"`
+	// Unequal and Mismatched are ako/mxcli#2901's alignment checks.
+	Unequal    []LayoutUnequal `json:"unequal"`
+	Mismatched []LayoutGroup   `json:"mismatched"`
+	Counts     map[string]int  `json:"counts"`
 	// Stretched is how many text runs the lengthened-text pass made longer.
 	Stretched int    `json:"stretched,omitempty"`
 	Error     string `json:"error,omitempty"`
@@ -287,6 +290,28 @@ type LayoutPair struct {
 	W   int     `json:"w,omitempty"`
 	H   int     `json:"h,omitempty"`
 	Gap float64 `json:"gap,omitempty"`
+}
+
+// LayoutUnequal is N repeated siblings of one Kind in one row of the
+// container Widget, MinH–MaxH px tall and, when they are boxes of boxes whose
+// widths are compared, MinW–MaxW px wide (else both 0).
+type LayoutUnequal struct {
+	Widget string `json:"widget"`
+	Kind   string `json:"kind"`
+	N      int    `json:"n"`
+	MinH   int    `json:"minH"`
+	MaxH   int    `json:"maxH"`
+	MinW   int    `json:"minW,omitempty"`
+	MaxW   int    `json:"maxW,omitempty"`
+}
+
+// LayoutGroup is an input group, Widget, whose Parts are Heights px tall and
+// whose top or bottom edges lie up to Edge px apart.
+type LayoutGroup struct {
+	Widget  string   `json:"widget"`
+	Parts   []string `json:"parts"`
+	Heights []int    `json:"heights"`
+	Edge    int      `json:"edge"`
 }
 
 // LayoutTarget is a control under 24×24 CSS px with no room around it.
