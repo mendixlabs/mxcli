@@ -11,12 +11,12 @@ description: "Measure an app's main journeys at production volume and produce th
 | lines | section |
 |---|---|
 | 32-54 | 1. Seed (backup first) |
-| 55-69 | 2. Instrument (and write down what you change) |
-| 70-89 | 3. Measure |
-| 90-118 | 4. Before and after — fairly |
-| 119-124 | 5. Restore |
-| 125-152 | Reading it |
-| 153-156 | Related |
+| 55-91 | 2. Instrument (and write down what you change) |
+| 92-111 | 3. Measure |
+| 112-140 | 4. Before and after — fairly |
+| 141-158 | 5. Restore |
+| 159-186 | Reading it |
+| 187-190 | Related |
 
 <!-- /skill-index -->
 # Performance Report
@@ -58,12 +58,34 @@ with what production would show.
 mxcli run --local -p app.mpr --trace-otlp http://127.0.0.1:4318
 ```
 
-Postgres: `pg_stat_statements` and `auto_explain` (`log_format = json`,
-`log_analyze = on`, `log_buffers = on`, `log_min_duration = 20ms`).
+Postgres: `auto_explain`, logging JSON plans of statements over 20 ms, in UTC. **In
+this order** — the `auto_explain.*` settings do not exist until the library is loaded,
+which takes a restart; set before it, they fail with `unrecognized configuration
+parameter`, and the run then logs no plans (or text ones) without saying so
+(ako/mxcli#2941):
+
+```text
+-- 1. load the library, then restart Postgres
+ALTER SYSTEM SET shared_preload_libraries = auto_explain;
+-- 2. after the restart
+ALTER SYSTEM SET auto_explain.log_format = 'json';
+ALTER SYSTEM SET auto_explain.log_analyze = on;
+ALTER SYSTEM SET auto_explain.log_buffers = on;
+ALTER SYSTEM SET auto_explain.log_min_duration = '20ms';
+ALTER SYSTEM SET log_timezone = 'UTC';
+SELECT pg_reload_conf();
+-- 3. check: each must answer, not error
+SHOW auto_explain.log_format;            -- json
+SHOW auto_explain.log_min_duration;      -- 20ms
+```
 
 - `ALTER SYSTEM SET shared_preload_libraries = 'a,b'` stores **one** quoted name and
-  Postgres then refuses to start. Write it unquoted per name:
-  `ALTER SYSTEM SET shared_preload_libraries = pg_stat_statements, auto_explain;`
+  Postgres then refuses to start. Write it unquoted per name, and keep what was there
+  (`SHOW shared_preload_libraries` first): `… = pg_stat_statements, auto_explain;`
+- `log_timezone = 'UTC'` and a `log_line_prefix` starting with `%m` let the report
+  place each plan in its step; a plan whose time it cannot read is kept without one.
+- `pg_stat_statements` is not read by `report performance`. Load it only to query it
+  yourself — then also `CREATE EXTENSION pg_stat_statements;` in the app's database.
 - Record each change in the journey log so the page lists it:
   `{"meta":true,"database":"1.2M orders, seeded 2026-11-12","notes":["auto_explain on (restored)"]}`
 
@@ -118,9 +140,21 @@ scheduled job, a traffic generator).
 
 ## 5. Restore
 
-Drop the seeded rows (or restore `before-seed.dump`), reset `shared_preload_libraries`
-and the auto_explain settings, restart Postgres. The page lists what was changed; it
-cannot check that you restored it.
+Drop the seeded rows (or restore `before-seed.dump`), then undo step 2 in reverse —
+the settings while the library is still loaded, the library last:
+
+```text
+ALTER SYSTEM RESET auto_explain.log_format;
+ALTER SYSTEM RESET auto_explain.log_analyze;
+ALTER SYSTEM RESET auto_explain.log_buffers;
+ALTER SYSTEM RESET auto_explain.log_min_duration;
+ALTER SYSTEM RESET log_timezone;
+ALTER SYSTEM RESET shared_preload_libraries;  -- or SET it back to what SHOW gave
+-- DROP EXTENSION pg_stat_statements;          -- only if you created it
+-- then restart Postgres
+```
+
+The page lists what was changed; it cannot check that you restored it.
 
 ## Reading it
 
