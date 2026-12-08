@@ -14,11 +14,11 @@ description: "Validation microflows for new/edit pages — attribute checks, fee
 | 38-46 | Two Layers: Entity Rules and VAL_ Microflows |
 | 47-61 | The Validation Pattern |
 | 62-85 | MDL Syntax |
-| 86-173 | Complete Example |
-| 174-283 | Validation Patterns |
-| 284-308 | Implementation Checklist |
-| 309-319 | Files Modified |
-| 320-322 | Validation rules (CREATE VALIDATION RULE) |
+| 86-179 | Complete Example |
+| 180-289 | Validation Patterns |
+| 290-314 | Implementation Checklist |
+| 315-325 | Files Modified |
+| 326-328 | Validation rules (CREATE VALIDATION RULE) |
 
 <!-- /skill-index -->
 # Validation Microflows Skill
@@ -139,6 +139,12 @@ begin
   return $IsValid;
 end;
 ```
+
+**Check every field, then return.** Do not write `return false;` right after a
+validation feedback while later checks remain: the user then learns about one
+invalid field per submit. `mxcli lint` reports that shape as CONV026. Stop early
+only for a guard the later checks depend on, such as `if $Car/Owner = empty`
+before checks that read `$Car/Owner/Name`.
 
 ### Action Microflow (ACT_Car_NewEdit)
 

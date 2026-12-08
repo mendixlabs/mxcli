@@ -48,6 +48,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV023** | Partial commit on error -- A step that stores data (a commit, a create/change with commit, a delete, a call to a microflow that commits) with error handling that keeps earlier changes (custom without rollback, or continue), placed after a commit on the same path; if it fails the objects are stored partly ([details](#conv023-details)) |
 | **CONV024** | Commit before validation -- A call to a validation microflow (`VAL_`) or a Validation feedback activity reached from a commit on the same path: the object is stored before it is validated ([details](#conv024-details)) |
 | **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
+| **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -189,6 +190,24 @@ rules:
 ```
 
 or for one run, `mxcli lint -p app.mpr --rules CONV025`.
+
+### CONV026 details {#conv026-details}
+
+A validation microflow that shows one feedback and returns makes the user fix
+one field, submit again, and only then hear about the next. The rule reports a
+microflow where a decision branch shows validation feedback and reaches an end
+event, while the decision's other branch still reaches another decision followed
+by validation feedback. The collect-all form is not reported: set `$IsValid` to
+false, continue to the next check, and return `$IsValid` at the end (skill
+`validation-microflows`).
+
+A guard the later checks depend on is allowed to stop early. When the failed
+check compares an object or association to `empty` and a later decision reads
+through it (`$Order/Customer = empty`, then `$Order/Customer/Name`), the decision
+is not counted. Comparing an attribute to `empty` is an ordinary check and still
+counts. Mutually exclusive cases of one decision (an enumeration) that each end
+with their own feedback are not later checks either. The rule covers
+microflows; nanoflows are not inspected yet.
 
 ## Running Built-in Rules
 
