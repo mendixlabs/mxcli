@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/backend/widgetobj"
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/pages"
@@ -68,7 +69,14 @@ import (
 // patchStoredPluggable replaces a rebuilt pluggable widget's Type and Object
 // with the stored ones, carrying over the properties the statement changes. It
 // reports whether it did.
-func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.WidgetV3, cw *pages.CustomWidget) bool {
+//
+// hidden names the top-level text templates the editorConfig hides for the
+// statement's values (pb.hiddenTemplates): a stored one holding text is
+// written from the statement's build, its null, even where both builds agree
+// (an empty stored one is Studio Pro's own and is kept). Both builds null
+// a hidden template, so "agree" kept a stored one, and a template the package
+// came to hide stayed CE0463 through every rewrite (ako/mxcli#2767).
+func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.WidgetV3, cw *pages.CustomWidget, hidden map[string]bool) bool {
 	pt := pb.storedPluggables
 	if pt == nil || pb.pluggableEngine == nil || def == nil || w == nil || cw == nil || cw.RawType == nil || cw.RawObject == nil {
 		return false
@@ -81,7 +89,7 @@ func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.Widget
 	if err != nil || shadow == nil || shadow.RawType == nil || shadow.RawObject == nil {
 		return false
 	}
-	m := &pluggableMerge{ids: map[string]any{}, related: pb.entitiesRelated}
+	m := &pluggableMerge{ids: map[string]any{}, related: pb.entitiesRelated, hidden: hidden}
 	sOT, aOT, bOT := bsonDocField(sp.typ, "ObjectType"), bsonDocField(cw.RawType, "ObjectType"), bsonDocField(shadow.RawType, "ObjectType")
 	m.mapTypes(sOT, aOT)
 	obj, ok := m.object(sOT, aOT, bOT, sp.obj, cw.RawObject, shadow.RawObject, nil)
@@ -94,6 +102,18 @@ func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.Widget
 	cw.PropertyTypeIDMap = nil
 	cw.ObjectTypeID = ""
 	return true
+}
+
+// hiddenTemplates names the top-level text templates of a built pluggable
+// widget that its editorConfig hides for the widget's values, and that the
+// build therefore wrote as null — read against the build's own template IDs,
+// before a passthrough or patch replaces them.
+func (pb *pageBuilder) hiddenTemplates(def *WidgetDefinition, cw *pages.CustomWidget) map[string]bool {
+	if pb.storedPluggables == nil || pb.pluggableEngine == nil || def == nil || cw == nil || cw.RawObject == nil {
+		return nil
+	}
+	rules := pb.pluggableEngine.evaluatedRules(def, configurationValues(widgetobj.PrimitiveValuesOf(cw.RawObject, cw.PropertyTypeIDMap), nil))
+	return widgetobj.HiddenTextTemplates(cw.RawObject, cw.PropertyTypeIDMap, rules)
 }
 
 // buildShadowPluggable builds the widget describe prints for the stored one,
@@ -130,6 +150,9 @@ type pluggableMerge struct {
 	// related reports whether two entities are one, or one generalizes the
 	// other; nil treats only equal names as related.
 	related func(a, b string) bool
+	// hidden are the top-level text templates the editorConfig hides for the
+	// statement: always written from its build.
+	hidden map[string]bool
 }
 
 // mapTypes pairs the built object type's IDs with the stored one's.
@@ -198,6 +221,8 @@ func (m *pluggableMerge) object(sOT, aOT, bOT, s, a, b bson.D, parentChanged map
 				continue
 			}
 			nv = merged
+		case parentChanged == nil && m.hidden[key] && templateHasText(bsonValue(sVal, "TextTemplate")):
+			nv = aVal
 		case !changed[key] && !linkedChanged(vt, changed, parentChanged) && m.boundToSameEntity(vt, bVal, sVal):
 			if bsonString(vt, "DataSourceProperty") == "" && !sameModelRefs(bVal, sVal) {
 				return nil, false // bound differently than the statement reads it: the context changed

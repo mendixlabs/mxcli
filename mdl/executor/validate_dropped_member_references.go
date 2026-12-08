@@ -11,8 +11,8 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/linter"
 )
 
-// droppedMemberRefRule is the rule ID for "this script drops an attribute, entity
-// or association that a microflow, nanoflow, page or snippet still uses".
+// droppedMemberRefRule is the rule ID for "this script drops an attribute, entity,
+// association, microflow, nanoflow, page or enumeration that something still uses".
 const droppedMemberRefRule = "MDL108"
 
 // Dropping an attribute, an entity or an association that a document still uses
@@ -27,6 +27,14 @@ const droppedMemberRefRule = "MDL108"
 //	drop association used by a retrieve or a page    CE1613
 //	drop entity that only an association points at   clean (the association goes with it)
 //	drop the attribute, then add it again            clean
+//
+// Dropping a DOCUMENT is the same failure (ako/mxcli#2915), measured on MxBuild
+// 11.12.6 the same way — CE1613 at every user, nothing else:
+//
+//	drop microflow a flow calls / an entity's event handler names
+//	drop nanoflow behind a page's action button
+//	drop page a microflow shows / only the navigation shows
+//	drop enumeration typing an attribute, or whose value a flow uses
 //
 // `check` passed every rejected case and `exec` applied it, with at most a "may
 // still reference" warning — `drop entity` said nothing at all — so the project
@@ -58,10 +66,16 @@ func (e *Executor) CheckDroppedMemberReferences(prog *ast.Program) []linter.Viol
 // (CE1613, or CE0161 for an XPath) when something they use is gone.
 var measuredReferenceSources = "'MICROFLOW','NANOFLOW','PAGE','SNIPPET'"
 
+// measuredDocumentReferenceSources adds, for a dropped document, the two users
+// measured beyond those: an entity (an enumeration attribute's type, an event
+// handler) and a navigation profile (home page, menu item).
+var measuredDocumentReferenceSources = measuredReferenceSources + ",'ENTITY','NAVIGATION'"
+
 func scriptDropsReferencedKind(prog *ast.Program) bool {
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
-		case *ast.DropEntityStmt, *ast.DropAssociationStmt:
+		case *ast.DropEntityStmt, *ast.DropAssociationStmt,
+			*ast.DropMicroflowStmt, *ast.DropNanoflowStmt, *ast.DropPageStmt, *ast.DropEnumerationStmt:
 			return true
 		case *ast.AlterEntityStmt:
 			if s.Operation == ast.AlterEntityDropAttribute {
@@ -85,8 +99,25 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			target, what string
 			prefix       bool
 			module, doc  string
+			docType      = "entity"
+			sources      = measuredReferenceSources
+			ce           = "CE1613 \"The selected … no longer exists\" on each (CE0117 where it is in an expression, CE0161 in an XPath)"
 			restored     func(ast.Statement) bool
 		)
+		// dropped is the case shared by the four document drops: an exact name
+		// (an enumeration's values are named under it, hence its prefix), put
+		// back only by a create of the same kind.
+		dropped := func(kind string, name ast.QualifiedName, values bool) {
+			target, prefix = name.String(), values
+			what = "drop " + kind + " " + name.String()
+			module, doc, docType = name.Module, name.Name, kind
+			sources = measuredDocumentReferenceSources
+			ce = "CE1613 \"The selected … no longer exists\" on each"
+			restored = func(later ast.Statement) bool {
+				n, ok := createdDocument(later, kind)
+				return ok && strings.EqualFold(n.String(), name.String())
+			}
+		}
 		switch s := stmt.(type) {
 		case *ast.AlterEntityStmt:
 			if s.Operation != ast.AlterEntityDropAttribute {
@@ -112,6 +143,14 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 				c, ok := later.(*ast.CreateAssociationStmt)
 				return ok && strings.EqualFold(c.Name.String(), s.Name.String())
 			}
+		case *ast.DropMicroflowStmt:
+			dropped("microflow", s.Name, false)
+		case *ast.DropNanoflowStmt:
+			dropped("nanoflow", s.Name, false)
+		case *ast.DropPageStmt:
+			dropped("page", s.Name, false)
+		case *ast.DropEnumerationStmt:
+			dropped("enumeration", s.Name, true)
 		default:
 			continue
 		}
@@ -125,7 +164,7 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 		if put {
 			continue
 		}
-		users := referencingDocuments(ctx, target, prefix, rewritten)
+		users := referencingDocuments(ctx, target, prefix, sources, rewritten)
 		if len(users) == 0 {
 			continue
 		}
@@ -133,14 +172,28 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			RuleID:   droppedMemberRefRule,
 			Severity: linter.SeverityError,
 			Message: fmt.Sprintf(
-				"`%s` leaves %s still using it — mxbuild reports CE1613 \"The selected … no longer exists\" on each "+
-					"(CE0117 where it is in an expression, CE0161 in an XPath), and exec applies the drop and only warns",
-				what, describeUsers(users)),
-			Location:   linter.Location{Module: module, DocumentType: "entity", DocumentName: doc},
-			Suggestion: "Change those documents first (an `alter` of each, or drop them in this script), or keep the member. `show references to " + target + "` lists them.",
+				"`%s` leaves %s still using it — mxbuild reports %s, and exec applies the drop",
+				what, describeUsers(users), ce),
+			Location:   linter.Location{Module: module, DocumentType: docType, DocumentName: doc},
+			Suggestion: "Change those first (an `alter` of each, or drop them in this script), or keep what is dropped. `show references to " + target + "` lists them.",
 		})
 	}
 	return out
+}
+
+// createdDocument is the name a statement creates a document of kind under.
+func createdDocument(stmt ast.Statement, kind string) (ast.QualifiedName, bool) {
+	switch s := stmt.(type) {
+	case *ast.CreateMicroflowStmt:
+		return s.Name, kind == "microflow"
+	case *ast.CreateNanoflowStmt:
+		return s.Name, kind == "nanoflow"
+	case *ast.CreatePageStmtV3:
+		return s.Name, kind == "page"
+	case *ast.CreateEnumerationStmt:
+		return s.Name, kind == "enumeration"
+	}
+	return ast.QualifiedName{}, false
 }
 
 // restoresAttribute reports whether a later statement puts the attribute back.
@@ -164,16 +217,17 @@ func restoresAttribute(stmt ast.Statement, entity ast.QualifiedName, attr string
 
 type referenceUser struct{ kind, name string }
 
-// referencingDocuments is every measured document that refers to target (or, for
-// an entity, to one of its members) and that the script does not touch.
-func referencingDocuments(ctx *ExecContext, target string, prefix bool, rewritten map[string]bool) []referenceUser {
+// referencingDocuments is every source of a measured kind that refers to target
+// (or, for an entity or enumeration, to one of its members) and that the script
+// does not touch.
+func referencingDocuments(ctx *ExecContext, target string, prefix bool, sources string, rewritten map[string]bool) []referenceUser {
 	esc := escapeSQLString(target)
 	where := fmt.Sprintf("lower(TargetName) = lower('%s')", esc)
 	if prefix {
 		where = fmt.Sprintf(`(%s or lower(TargetName) like lower('%s.%%') escape '\')`, where, escapeSQLString(escapeSQLLike(target)))
 	}
 	res, err := ctx.Catalog.Query(`select distinct SourceType, SourceName from refs where ` + where +
-		` and SourceType in (` + measuredReferenceSources + `) order by SourceType, SourceName`)
+		` and SourceType in (` + sources + `) order by SourceType, SourceName`)
 	if err != nil || res == nil {
 		return nil
 	}
@@ -183,7 +237,7 @@ func referencingDocuments(ctx *ExecContext, target string, prefix bool, rewritte
 			continue
 		}
 		kind, name := strings.ToLower(fmt.Sprint(row[0])), fmt.Sprint(row[1])
-		if rewritten[strings.ToLower(name)] {
+		if rewritten[kind+":"+strings.ToLower(name)] {
 			continue
 		}
 		out = append(out, referenceUser{kind: kind, name: name})
@@ -207,33 +261,49 @@ func describeUsers(users []referenceUser) string {
 	return s
 }
 
-// rewrittenDocuments is the lower-cased qualified names of the documents the
-// script drops, creates, replaces or alters.
+// rewrittenDocuments is the sources the script drops, creates, replaces or
+// alters, keyed "<kind>:<lower-cased qualified name>" with kind as the catalog's
+// SourceType lower-cased — a page and a microflow may share a name.
 func rewrittenDocuments(prog *ast.Program) map[string]bool {
 	out := map[string]bool{}
-	add := func(q ast.QualifiedName) { out[strings.ToLower(q.String())] = true }
+	add := func(kind string, q ast.QualifiedName) { out[kind+":"+strings.ToLower(q.String())] = true }
+	nav := func(profile string) { out["navigation:navigation."+strings.ToLower(profile)] = true }
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.DropMicroflowStmt:
-			add(s.Name)
+			add("microflow", s.Name)
 		case *ast.DropNanoflowStmt:
-			add(s.Name)
+			add("nanoflow", s.Name)
 		case *ast.DropPageStmt:
-			add(s.Name)
+			add("page", s.Name)
 		case *ast.DropSnippetStmt:
-			add(s.Name)
+			add("snippet", s.Name)
 		case *ast.CreateMicroflowStmt:
-			add(s.Name)
+			add("microflow", s.Name)
 		case *ast.CreateNanoflowStmt:
-			add(s.Name)
+			add("nanoflow", s.Name)
 		case *ast.CreatePageStmtV3:
-			add(s.Name)
+			add("page", s.Name)
 		case *ast.CreateSnippetStmtV3:
-			add(s.Name)
+			add("snippet", s.Name)
 		case *ast.AlterFlowStmt:
-			add(s.Name)
+			if s.Nanoflow {
+				add("nanoflow", s.Name)
+			} else {
+				add("microflow", s.Name)
+			}
 		case *ast.AlterPageStmt:
-			add(s.PageName)
+			add(strings.ToLower(s.ContainerType), s.PageName)
+		case *ast.DropEntityStmt:
+			add("entity", s.Name)
+		case *ast.CreateEntityStmt:
+			add("entity", s.Name)
+		case *ast.AlterEntityStmt:
+			add("entity", s.Name)
+		case *ast.CreateNavigationStmt:
+			nav(s.ProfileName)
+		case *ast.AlterNavigationStmt:
+			nav(s.ProfileName)
 		}
 	}
 	return out

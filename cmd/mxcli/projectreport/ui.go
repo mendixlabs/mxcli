@@ -51,6 +51,10 @@ type UIPage struct {
 	URL    string `json:"url,omitempty"`  // path relative to the app root
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	// Via is where a page with no URL to load was measured: the journey and
+	// step that had it open (`--journeys-cmd`), or the widget and page that
+	// opened it as a pop-up (`--dialogs`).
+	Via string `json:"via,omitempty"`
 
 	// The light-mode result, inline in the JSON.
 	UIModeResult
@@ -76,6 +80,8 @@ type UIPage struct {
 	Evidence        []UIShot `json:"evidence,omitempty"`
 	EvidenceSkipped int      `json:"evidenceSkipped,omitempty"`
 	EvidenceError   string   `json:"evidenceError,omitempty"`
+	// Load is how the page loaded, read before the walks.
+	Load *UILoad `json:"load,omitempty"`
 	// Shot is the page's screenshot file, relative to the folder --snapshot
 	// wrote; set only in that folder's ui.json.
 	Shot string `json:"shot,omitempty"`
@@ -221,10 +227,12 @@ func UIPagePlan(q Querier) ([]UIPage, error) {
 // UIMethod and UILimits are the page's method and limits sections.
 var UIMethod = []string{
 	"Each page that can be opened by URL is loaded in the running app, in one browser session, and measured once it has settled: no request to the app open for half a second, no progress indicator, and its text unchanged (the same wait as `mxcli playwright check`).",
+	"A page that needs a parameter, or has no URL, is measured where a journey opens it (`--journeys-cmd`): the journey's step logger hands the probe the Playwright page it holds, and once that page has settled the same walks run on it as it stands, with the data the journey put there. Each page is measured once, where it is first opened; a page the probe also opened by URL keeps that result. The walks that act on a page are left out for these pages — the focus walk (a control that loses focus can run an on-leave microflow) and `--stretch-text` — and so is the baseline screenshot; the window size, colour scheme, `theme-dark` and scroll position are put back before the journey goes on.",
+	"Page load (`--load`): once a page has settled, before any walk touches it, the browser's own timing is read: time to first byte, first and largest contentful paint (with the widget that painted it), from the navigation entry and a buffered `PerformanceObserver`; when it was ready, the later of its last request and its last change of text; layout shift by the Core Web Vitals rule (the largest window of shifts under 1 s apart and at most 5 s long, shifts just after input left out), shared among the widgets that moved by their area; and its requests, runtime calls (`/xas/`), bytes transferred with the cache as the run left it, and weight (every response's encoded size). A page a journey reached counts only what happened since the journey probe's previous call, which every step makes, measured page or not: the step that opened it. A journey's first call has no previous one and counts from the document load.",
 	"Each page is measured in light mode, then switched to dark mode where it stands — `prefers-color-scheme: dark` and `theme-dark` on `<html>`, with transitions stopped — and measured again: the same data in both modes, and no second sign-in. Each text run is compared with itself across the two modes. When no colour changes on any page, the theme has no dark mode, and the report says so instead of counting dark mode as passed.",
 	"Every visible text run is measured against WCAG 2.x AA: 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px bold). A glyph of an icon font (Material Icons or Symbols, Glyphicons, Font Awesome, Atlas) is non-text and needs 3:1 (WCAG 1.4.11).",
 	"The whole page is measured, not only what fits the window: text below the fold of a scrolling area counts.",
-	"The text colour and the background are taken as the browser paints them: the element's ancestors are composited in order, including partly transparent backgrounds and `opacity`, which is applied to the whole group as the browser does. Backgrounds hidden under an opaque one do not count.",
+	"The text colour and the background are taken as the browser paints them: the element's ancestors are composited in order, including partly transparent backgrounds and `opacity`, which is applied to the whole group as the browser does. Backgrounds hidden under an opaque one do not count. Text in a fixed or absolutely positioned element is measured over what is painted under it on screen, not over the box it was written in; off screen, it is not decided.",
 	"A gradient behind text is decided from its colour stops: every combination of stops and the midpoints between them is tried, and the worst ratio is reported.",
 	"Layout: each page is resized in place to each width (a reflow, not a reload: the same data at every width) and its element boxes read. Text is cut off when part of it lies outside an ancestor that clips without scrolling and without an ellipsis; text entirely outside is hidden on purpose (a collapsed menu) and skipped. Vertically, text is measured by its font size, not its taller line box. Text spills when it runs past the nearest ancestor that draws a background or border; the page itself is not such a box. A bar fixed to the bottom overlaps a control only if it still covers it with the page scrolled to its end; one at the top, at the start. A target under 24×24 px is reported only when a 24 px circle on its centre meets another target (WCAG 2.5.8's spacing exception); links inside a sentence and controls the browser draws unstyled are exempt.",
 	"Visual consistency: each page is scored in light mode, at the probe's window, from eight parts, each 0–100 and shown with what it measured: palette (the share of the painted area, on an 8 px grid, in a theme colour token), type scale (the share of text, by characters, on the theme's `--font-size-*` scale; without one, 6 sizes or fewer), typefaces (2 families, 3 weights or fewer), spacing (the share of margins, paddings and gaps on the `--spacing-*` scale; equal side margins are centring and not counted), alignment (per container of two or more blocks, the columns its children form over the lines their content starts, centres or ends on, edges within 1 px merged and a line 1–3 px from another counted again; a child spanning the container aligns with any line), line length (paragraphs — text that wraps, of 90 characters or more — at 45–75 characters a line), line height (paragraphs at 1.4 × their size or more) and density (text, images, controls and boxes that draw covering 30–60% of the first screen). A banded part scores 100 inside its band and falls linearly to 0 at twice its upper bound, or at zero. A part with nothing to measure is left out, not given full marks; the page score is the mean of the rest. Icon-font glyphs count as content, not text.",
@@ -234,6 +242,7 @@ var UIMethod = []string{
 	"Screenshots (`--evidence`, 8 per page by default, 0 for none): after every walk, each finding's widget is found on the page by its name (and within it, the text the finding quotes), scrolled into view, boxed in magenta and captured with 24 px around it, at most 720×400, in the mode and at the width the finding was made in. Failures come before warnings; the rest are counted. Text that fails in both modes and looks the same in both gets one crop. A screenshot is evidence for its finding and decides nothing.",
 	"Advisory measures, beside the score and not part of it: each page's first screen (1280×720, light mode, unmasked) is screenshotted last. Colourfulness is Hasler & Süsstrunk's M = √(σrg² + σyb²) + 0.3·√(μrg² + μyb²) over every pixel (rg = R − G, yb = (R + G)/2 − B), named by their nearest band. Visual complexity is the leaf count of a quadtree: a block splits in four while its luminance's standard deviation is over 4 (of 255) and it is larger than 8 px. Content is every pixel that differs visibly (pixelmatch's threshold) from the commonest colour; balance is Ngo, Teo & Byrne's 1 − (|BMv| + |BMh|)/2, each axis's weights (pixels × distance from the centre line) differing over the larger, and symmetry the share of content whose mirror across the vertical centre line is content too.",
 	"Baseline (`--snapshot`, `--baseline`): each page is screenshotted last, in light mode, 1280 px wide, every scrolling box at its start and the window made as tall as the tallest one's content (at most 6000 px), with `--mask` selectors painted grey. Pages are matched by URL. Two screenshots are compared as pixelmatch does: a pixel is changed when its colour moves more than 0.1 of the YIQ range, which antialiasing by the same browser does not reach; area one page has and the other not is changed. Changed pixels in touching 16 px cells are one region; the three largest per page are cropped before and after. The scores are recomputed from both runs' measures, so an annotation counts on both sides.",
+	"Pop-ups (`--dialogs`): each pop-up page a measured page can open without running logic is opened from that page: the page is loaded afresh in light mode, settles, the button is clicked, and the dialog (`.mx-window.mx-window-active`) settles too. Every child of the body that does not hold the dialog or its underlay is hidden, so only the dialog is measured, in both modes, by the same walks except the focus walk and `--stretch-text`; its load is the click's. Each pop-up is opened once, from the first page in this list that can open it.",
 	"The calculation matches axe-core's colour-contrast rule to two decimals on every text run axe decides (measured on two Mendix 11.16 apps before this report was built); unlike axe, it also decides text over gradients.",
 }
 
@@ -241,10 +250,12 @@ var UILimits = []string{
 	"Dark mode is the theme's: `prefers-color-scheme: dark` and the `theme-dark` class, set on the loaded page. A dark mode switched by the app itself (a toggle that loads another stylesheet) is not reached.",
 	"The visual consistency score is not a measure of beauty, and a number from one app says little about another. Parts have equal weights unless `--score-weights` sets them; the defaults and the bands are from typography practice and published studies, not calibrated against designers' ratings of Mendix apps. Dark mode and other widths are not scored; its trend is against a baseline (`--baseline`) only. The advisory measures read the first screen only, at one size, and their complexity is this report's quadtree rule: compare its counts between pages of one app, not with published figures.",
 	"Layout is checked in light mode, at the widths given, with the data the database has now. Text that fits today breaks with longer data; a page measured with short test data has not been shown to fit production data. `--stretch-text` lengthens the text uniformly, which a translation does not: a word that grows more than 40% can still break where nothing was found, and a finding is keyed by check and widget, so a second text breaking in a widget that already broke is not listed again. Column balance reads HTML tables and ARIA grids (Data Grid 2), the first 50 rows of each; rows of cards in a list view or gallery are not tables to it. Its estimate of the lines saved divides each value's one-line width by the new width, which ignores where words break.",
-	"Pages that need a parameter, or have no URL, are listed as not checked: they are opened from other pages, and this report does not click through the app.",
+	"Pop-ups (`--dialogs`) are found in the model's MDL: a button or link on a measured page, in a snippet it uses or in its layout's snippets, whose action only shows the page or creates an object and shows it. A create runs the entity's event handlers, as the tests and performance reports' journeys write data: run it against a dev or test app. A button that calls a microflow or nanoflow is never clicked; a pop-up opened only that way stays not checked, as does one whose button sits in the layout itself or appears only once data is there (a button in a data grid row with no rows). An object a create button makes is never committed: the dialog is closed with Escape or its close button.",
+	"Pages that need a parameter, or have no URL, are listed as not checked unless a journey opens them: they are opened from other pages, and this report does not click through the app itself. A page reached by a journey is measured with what that journey did before it and is not tabbed through. A page in a pop-up that a journey reached is measured as the whole document, the page behind it included, and requests still open from the journey's step when the probe starts are not waited for.",
 	"WCAG beyond contrast covers eleven criteria in part, by what the page shows unprompted and as it is tabbed through. A name the algorithm subset cannot compute (CSS-generated content, a shadow root) reads as missing. Whether a name is meaningful, the focus order, keyboard use beyond Tab and anything in a dialog an action opens are not checked: a page with no finding has passed these checks, not WCAG. Text resized to 200 % (1.4.4) is not checked: the browser zooms the page, which is reflow at 640 px, and has no text-only zoom.",
 	"A finding whose widget is not on the page by name, or has no size, has no screenshot; a page has the first `--evidence` of its findings, failures first. Screenshots are only in the HTML report (and the JSON, base64); Markdown says how many there are.",
 	"A baseline comparison says what changed, never whether it is right. Data that differs between the runs (a counter, today's date, a generated id) reads as changed unless it is masked; the comparison is as stable as the database it ran on. The screenshot is one width in light mode, and content past 6000 px is cut off.",
+	"Page load is measured on the machine the report runs on, one page after another in one browser: the timings rank pages, they do not predict production, where latency and bandwidth are not localhost's. The first page loads the client into an empty cache and is marked so; every later page is served the client from the cache, so its transfer is far below its weight. Paint timings are not read for a page a journey reached: a drawer or pop-up keeps the URL of the document under it, and LCP stops being reported at the first input. Interaction to Next Paint needs input this report does not give. A journey page counts its step's requests only while the browser keeps their timings: the probe raises the buffer to 2000 at its first call, and what a long journey dropped before that is not counted.",
 	"Text over an image (`url()`), a conic gradient, a CSS filter or a blend mode is listed as not decided, never as passed.",
 	"Not measured: hidden text, text clipped entirely out of view by a box that does not scroll (a collapsed menu, a carousel's other slides), and inactive controls, which WCAG exempts. Mendix marks an inactive link with the `disabled` class, which counts.",
 	"Placeholder text and the text inside input fields are not text runs and are not measured yet. Borders are measured for text fields (their boundary) and focus rings (by the focus walk); the boundary of any other control, a button, a checkbox, a chart, is not.",
@@ -454,6 +465,10 @@ func RenderUI(env *Envelope, ann *Annotations) (Doc, error) {
 	}
 	if scoreOn {
 		doc.Sections = append(doc.Sections, scoreSec)
+	}
+	if sec, st, ran := uiLoadSection(d); ran {
+		doc.Sections = append(doc.Sections, sec)
+		doc.Stats = append(doc.Stats, st)
 	}
 	if d.Baseline != nil {
 		sec, st := uiBaselineSection(d, ann)
@@ -671,7 +686,7 @@ func uiUndecidedSection(d UIData, darkOn bool) Section {
 
 func uiPagesSection(d UIData, darkOn bool) Section {
 	s := Section{ID: "pages", Title: "Pages",
-		Intro: "Every page in the app. Not checked is not passed: a page that needs a parameter, or has no URL, is reached from another page, and its text has not been measured."}
+		Intro: "Every page in the app. Not checked is not passed: a page that needs a parameter, or has no URL, is reached from another page, and its text has not been measured unless a journey opened it (`--journeys-cmd`)."}
 	cols := []string{"Page", "URL", "Status", "Text runs", "Below AA", "Not decided"}
 	if darkOn {
 		cols = []string{"Page", "URL", "Status", "Text runs", "Below AA, light", "Below AA, dark", "Not following dark", "Not decided"}
@@ -704,6 +719,8 @@ func uiPagesSection(d UIData, darkOn bool) Section {
 		cells[0], cells[2] = uiPageLabel(p), status
 		if p.URL != "" {
 			cells[1] = "`" + p.URL + "`"
+		} else if p.Via != "" {
+			cells[1] = "reached by " + p.Via
 		}
 		if p.Status == UIPageChecked {
 			cells[3], cells[4] = fmt.Sprint(p.Checked), fmt.Sprint(p.Failed)

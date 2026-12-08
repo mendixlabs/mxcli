@@ -121,15 +121,19 @@ func (c *RuntimeController) ReloadModel() error {
 }
 
 // Start runs the runtime start sequence, handling an empty or out-of-date
-// database: start -> if the runtime reports the schema must change ->
-// execute_ddl_commands -> start. Returns the final start response.
+// database: start -> while the runtime reports the schema must change ->
+// execute_ddl_commands -> start, up to maxSchemaRounds rounds. Returns the
+// final start response.
 func (c *RuntimeController) Start() (*M2EEResponse, error) {
 	resp, err := c.callStartPhase("start")
 	if err != nil {
 		return nil, err
 	}
-	schemaAttempted := false
-	if needsDBUpdate(resp) {
+	// A database last opened by an older Mendix version needs more than one
+	// round: the platform's own migration first, then the model's schema. Each
+	// start after a round says whether another is needed (ako/mxcli#2706).
+	rounds := 0
+	for needsDBUpdate(resp) && rounds < maxSchemaRounds {
 		ddl, err := c.callStartPhase("execute_ddl_commands")
 		if err != nil {
 			return nil, err
@@ -137,14 +141,17 @@ func (c *RuntimeController) Start() (*M2EEResponse, error) {
 		if msg := ddl.M2EEError(); msg != "" {
 			return nil, fmt.Errorf("execute_ddl_commands failed: %s", msg)
 		}
-		schemaAttempted = true
+		rounds++
 		resp, err = c.callStartPhase("start")
 		if err != nil {
 			return nil, err
 		}
 	}
 	if msg := resp.M2EEError(); msg != "" {
-		if schemaAttempted {
+		switch {
+		case rounds == maxSchemaRounds && needsDBUpdate(resp):
+			return resp, fmt.Errorf("start failed: %s (still, after %d rounds of database schema updates)", msg, rounds)
+		case rounds > 0:
 			return resp, fmt.Errorf("start failed after creating or updating the database schema: %s", msg)
 		}
 		return resp, fmt.Errorf("start failed: %s", msg)
@@ -277,3 +284,7 @@ func needsDBUpdate(resp *M2EEResponse) bool {
 	}
 	return false
 }
+
+// maxSchemaRounds bounds how many execute_ddl_commands rounds Start runs before
+// it gives up on a runtime that keeps reporting the database out of date.
+const maxSchemaRounds = 5

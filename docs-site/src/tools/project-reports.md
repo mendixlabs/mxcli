@@ -16,6 +16,7 @@ the kinds below answer specific questions instead of scoring.
 | `dependencies` | What does the app stand on, and is it current and safe? |
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
 | `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, what is cut off, covered, overlapping or too small at desktop, tablet and phone width — and how consistent is each page? |
+| `translations` | How far is each configured language translated, what is missing, and which translations lose a placeholder? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -102,7 +103,10 @@ health with the role of low-cohesion modules (shell, admin UI, adapter), the
 coupling matrix in layer order, bounded contexts (clusters × modules), god nodes,
 bridges, entity hotspots, cycles with the edges that close them, and unused
 documents — marked `verify` when the graph cannot see how they might be used (named
-in a constant, placed in a layout, named in text).
+in a constant, placed in a layout, named in text) — and duplicated microflows:
+families of flows with the same body, or sharing at least 80% of their statements,
+compared without layout and variable names (`--no-source` skips the check;
+annotate `duplicate:<first flow>`).
 
 ```bash
 mxcli report architecture -p app.mpr -o architecture.html
@@ -463,8 +467,54 @@ often the fix you made. `--mask <selector>` paints over what changes every run
 8-page app with its live counters masked, an unchanged app compared clean on 7
 pages, and the eighth showed the error reference it generates each time.
 
+**Pop-ups.** A page with a pop-up layout usually has no URL, but a measured page
+often has a button or link that opens it without running logic: its action only
+shows the page, or creates an object and shows it. `report ui` finds those in the
+pages' MDL (the page, its snippets and its layout's snippets), clicks the button,
+and measures the dialog alone — everything behind it is hidden — in both modes, then
+closes it with Escape; an object the button created is never saved. The Pages table
+says "reached by `btnNew` on `Obs.Overview`". A button that calls a microflow or
+nanoflow is never clicked. A create runs the entity's event handlers, as the
+journeys of `report tests` and `report performance` write data: point it at a dev or
+test app.
+`--dialogs=false` skips this.
+
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
-why; text over an image, a filter or a blend mode as **not decided** — neither is
+why — unless a pop-up button or a journey opens it. `--journeys-cmd "<command>"` runs the same journey
+script `report tests` and `report performance` run, with `$MXCLI_UI_PROBE` set to a
+module mxcli writes; the step logger hands it the Playwright page after logging the
+step:
+
+```js
+if (process.env.MXCLI_UI_PROBE)
+  await require(process.env.MXCLI_UI_PROBE).probe(page, pages, { journey, step });
+```
+
+The last name in `pages` is the page on screen. Once it has settled, it is measured
+where it stands, once per run, by the same walks — except the focus walk (a control
+that loses focus can run an on-leave microflow), `--stretch-text` and the baseline
+screenshot — and the window size, colour scheme, `theme-dark` and scroll position are
+put back before the journey goes on. The Pages table says which journey and step
+reached it; a page the probe also opened by URL keeps that result. A pop-up a journey
+reached is measured with the page behind it. Without `$MXCLI_UI_PROBE` the line does nothing,
+so the journey keeps it for the other reports.
+
+```bash
+mxcli report ui -p app.mpr --journeys-cmd "npx playwright test journeys/" -o ui.html
+```
+
+**Page load.** Before any walk touches a page, the browser's own timing is read:
+time to first byte, first and largest contentful paint (and the widget that painted
+it), when the page was ready, layout shift (CLS) with the widgets that moved most,
+requests and runtime calls (`/xas/`), bytes transferred and the page's weight — in
+the *Page load* section, banded as Core Web Vitals (LCP 2.5 s / 4 s, CLS 0.1 / 0.25,
+TTFB 0.8 s / 1.8 s). The app runs on your machine, so the timings rank pages rather
+than predict production; layout shift and weight carry over. The first page loads
+the client into an empty cache (on GitPizza 7.3 MB; every later page transfers a few
+hundred KB of its 6 MB weight). A page a journey reached counts the step that opened
+it, without paint timings. `--load=false` skips it.
+
+Text over an image, a filter or a blend mode as **not decided** — neither is
 ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and
@@ -479,6 +529,28 @@ not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).
 
+## translations
+
+Per language the project settings configure, how many of the app's translatable texts
+have a translation — the app's modules and the project's own documents (navigation,
+system texts) in the headline, Marketplace and excluded modules counted apart — with a
+module × language table, the app's documents with untranslated texts per language
+(most first, with examples), translations whose `{n}` placeholders differ from the
+default text's, and languages with texts in the model that the settings do not
+configure. Page templates and building blocks are not counted.
+
+```bash
+mxcli report translations -p app.mpr -o translations.html
+```
+
+`mx check` reports no error for a missing translation, completeness checking on or
+off (measured on 11.16.1), so this is the check that finds them. To fill a language,
+`describe translations without marketplace for nl_NL` writes every text with an empty
+target where it is missing; see [Translations](../language/translations.md). Accept
+a language that ships incomplete with `language:<code>` (status `accepted`), and
+placeholder mismatches with `placeholders:<code>`. In readiness both are risks, never
+blocking.
+
 ## readiness
 
 One go/no-go page rolled up from the other reports, with its verdict rule stated:
@@ -487,7 +559,8 @@ vulnerability, a location fixed to localhost or a test host, a literal credentia
 open high security finding, a failing test or journey, an unbuilt requirement of the
 milestone being released), **risks** (among them, per page, text below WCAG AA in
 each mode, layout defects that hide or block content, Java libraries whose licence is
-strong copyleft or not recognised, WCAG failures beyond contrast,
+strong copyleft or not recognised, WCAG failures beyond contrast, a language with
+untranslated texts or placeholder mismatches,
 and a page the UI report could not measure — never the palette, the visual
 consistency score or the WCAG warnings), **accepted** (with what accepts each), the
 administrator's checklist, which reports were assessed, and what no model report
@@ -505,6 +578,6 @@ Sign a blocking item off with `readiness:<key>`, status `signed off`, and a note
 Each kind has a skill with the judgement the command cannot make and the traps found
 building the reports by hand: `report-architecture`, `report-tests`,
 `report-security`, `report-performance`, `report-traceability`, `report-map`,
-`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-readiness`.
+`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-translations`, `report-readiness`.
 The scored report has `report-quality`, and `assess-quality` combines all of them
 with the manual review no rule can do.

@@ -619,11 +619,12 @@ func (pb *pageBuilder) buildPluggable(def *WidgetDefinition, w *ast.WidgetV3) (p
 	if err != nil {
 		return nil, err
 	}
-	if !pb.storedPluggables.passStoredThrough(def, w, widget) {
+	hidden := pb.hiddenTemplates(def, widget)
+	if !pb.storedPluggables.passStoredThrough(def, w, widget, hidden) {
 		if err := pb.storedPluggables.refuseLostHiddenContent(def, w); err != nil {
 			return nil, err
 		}
-		pb.patchStoredPluggable(def, w, widget)
+		pb.patchStoredPluggable(def, w, widget, hidden)
 		pb.storedPluggables.carryNoActionExecution(def, w, widget)
 	}
 	if err := applyWidgetAppearance(widget, w, pb.themeRegistry); err != nil {

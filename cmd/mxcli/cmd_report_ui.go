@@ -40,8 +40,22 @@ for that source and the nearest token.
 
 The app must be running (mxcli run --local). Pages are found in the model: the
 home page, then each page with a URL and no parameter at /p/<url>. A page that
-needs a parameter or has no URL is listed as not checked, with why. Text over an
-image, a filter or a blend mode is listed as not decided, never as passed.
+needs a parameter or has no URL is listed as not checked, with why — unless
+--journeys-cmd runs journeys that open it: each step that logs its pages calls
+the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
+A pop-up page is opened from a measured page whose button or link only shows
+it, or creates an object and shows it (running the entity's event handlers):
+the button is clicked and the dialog measured alone, then closed with nothing
+saved (--dialogs=false skips it).
+Text over an image, a filter or a blend mode is listed as not decided, never as
+passed.
+
+Before any of that, each page's load is read from the browser (--load=false
+skips it): TTFB, first and largest contentful paint, when it was ready, layout
+shift (CLS) and the widgets that moved, requests and runtime calls, bytes
+transferred and the page's weight — banded as Core Web Vitals. The app runs on
+this machine, so the timings rank pages rather than predict production. A page
+a journey reached counts the step that opened it.
 
 Sign-in is as 'mxcli playwright check': --role R for the project's demo user
 with that user role, --user/--password, or with only -p a demo user (an
@@ -118,7 +132,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   mxcli report ui --from ui.json --annotations ui-notes.yaml -o ui.html
   mxcli report ui -p app.mpr --mask .mx-name-clock --snapshot docs/reports/ui-v1.4 -o ui.html
   mxcli report ui -p app.mpr --mask .mx-name-clock --baseline docs/reports/ui-v1.4 -o ui.html
-  mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md`,
+  mxcli report ui -p app.mpr --pages /p/menu,/p/checkout -o ui.md
+  mxcli report ui -p app.mpr --journeys-cmd "npx playwright test journeys/" -o ui.html`,
 	flags: func(cmd *cobra.Command) {
 		cmd.Flags().String("base-url", "http://localhost:8080", "App URL (default: the port of a live 'mxcli run --local' for -p, else APP_PORT in .docker/.env)")
 		cmd.Flags().String("mode", "both", "Colour modes to measure: both (light, then dark on the same page) or light")
@@ -131,6 +146,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("baseline", "", "Compare with a run saved by --snapshot in this folder: each page's screenshot and score")
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
+		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object and shows it), and measure the dialog alone")
+		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
 		cmd.Flags().IntSlice("widths", []int{1280, 768, 390}, "Viewport widths (CSS px) for the layout checks: desktop, tablet and phone by default")
@@ -139,6 +156,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().String("user", "", "Sign in as this user")
 		cmd.Flags().String("password", "", "Password for --user")
 		cmd.Flags().Duration("wait", time.Duration(docker.DefaultPageWaitMs)*time.Millisecond, "Longest a page may keep loading after it mounts before it is measured")
+		cmd.Flags().String("journeys-cmd", "", "Also run these journeys (via sh -c) and measure each page with no URL where a step opens it; the step logger calls require($MXCLI_UI_PROBE).probe(page, pages, {journey, step})")
 	},
 	collect: collectUIReport,
 	prepare: func(cmd *cobra.Command, env *projectreport.Envelope) error {
@@ -185,6 +203,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	wcag, _ := cmd.Flags().GetBool("wcag")
 	focus, _ := cmd.Flags().GetBool("focus")
 	evidence, _ := cmd.Flags().GetInt("evidence")
+	load, _ := cmd.Flags().GetBool("load")
 	snapshot, _ := cmd.Flags().GetString("snapshot")
 	baseline, _ := cmd.Flags().GetString("baseline")
 	mask, _ := cmd.Flags().GetStringSlice("mask")
@@ -199,8 +218,14 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	if user != "" && role != "" {
 		return nil, fmt.Errorf("--user and --role are alternatives; pass one")
 	}
+	journeys, _ := cmd.Flags().GetString("journeys-cmd")
+	if journeys != "" && len(only) > 0 {
+		return nil, fmt.Errorf("--journeys-cmd measures the pages the model has; --pages lists paths instead")
+	}
 
+	dialogs, _ := cmd.Flags().GetBool("dialogs")
 	var plan []projectreport.UIPage
+	var dialogPlan map[string][]projectreport.UIDialogTarget
 	if len(only) > 0 {
 		for _, p := range only {
 			pg := projectreport.UIPage{Name: p, URL: p, Status: projectreport.UIPageChecked}
@@ -210,11 +235,19 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			plan = append(plan, pg)
 		}
 	} else {
-		exec, cleanup, err := openReportCatalog(projectPath, "full")
+		modes := []string{"full"}
+		if dialogs {
+			// The pop-ups' buttons are read from the pages' MDL.
+			modes = append(modes, "source")
+		}
+		exec, cleanup, err := openReportCatalog(projectPath, modes...)
 		if err != nil {
 			return nil, err
 		}
 		plan, err = projectreport.UIPagePlan(exec.Catalog())
+		if err == nil && dialogs {
+			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan)
+		}
 		cleanup()
 		if err != nil {
 			return nil, err
@@ -225,10 +258,16 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	shotWhy := map[int]string{}
 	var targets []string
 	var idx []int // plan index of each target
+	var targetDialogs [][]docker.DialogTarget
 	for i, p := range plan {
 		if p.Status == projectreport.UIPageChecked {
 			targets = append(targets, p.URL)
 			idx = append(idx, i)
+			var ds []docker.DialogTarget
+			for _, d := range dialogPlan[p.Name] {
+				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page})
+			}
+			targetDialogs = append(targetDialogs, ds)
 		}
 	}
 	base := checkBaseURL(cmd, projectPath)
@@ -246,8 +285,8 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			Spec:     docker.CheckSpec{AllowConsoleErrors: true},
 			Contrast: true, ColorScheme: "light", Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag, Focus: focus, Evidence: evidence,
 			PageShot: snapshot != "" || baseline != "", PageMask: mask, FirstScreen: score,
-			StretchText: stretch, Columns: columns,
-			WaitMs: int(wait.Milliseconds()),
+			StretchText: stretch, Columns: columns, Load: load,
+			WaitMs: int(wait.Milliseconds()), TargetDialogs: targetDialogs,
 			Stdout: os.Stderr, Stderr: os.Stderr,
 		})
 		if err != nil {
@@ -264,6 +303,23 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			if s.SignedInAs != "" {
 				d.SignedInAs = s.SignedInAs
 			}
+		}
+		for j, s := range res.Signals {
+			for _, w := range uiApplyDialogProbes(plan, plan[idx[j]].Name, s.Dialogs, scss) {
+				fmt.Fprintln(os.Stderr, "Warning: "+w)
+			}
+		}
+	}
+	if journeys != "" {
+		probes, err := runUIJourneys(journeys, docker.ProbeOptions{
+			Contrast: true, Dark: dark, Palette: true, Layout: widths, Score: score, Wcag: wcag,
+			Evidence: evidence, FirstScreen: score, Columns: columns, Load: load, WaitMs: int(wait.Milliseconds()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range uiApplyJourneyProbes(plan, probes, projectreport.NewSCSSIndex(filepath.Dir(projectPath))) {
+			fmt.Fprintln(os.Stderr, "Warning: "+w)
 		}
 	}
 	d.Pages = plan
@@ -312,6 +368,7 @@ func uiApplySignals(p *projectreport.UIPage, s docker.PageSignals, fails []strin
 	p.Score = uiScore(s.Score)
 	p.Advisory = uiAdvisory(s)
 	p.Wcag = uiWcag(s.Wcag)
+	p.Load = uiLoad(s.Load)
 	p.Evidence, p.EvidenceSkipped, p.EvidenceError = uiEvidence(p.Name, s)
 	p.Palette, p.PaletteError = uiPalette(s.Palette, scss)
 	if s.ContrastDark != nil {
@@ -562,4 +619,18 @@ func uiScore(raw json.RawMessage) *projectreport.UIScoreMeasures {
 		return &projectreport.UIScoreMeasures{Error: "unreadable measures: " + err.Error()}
 	}
 	return &m
+}
+
+// uiLoad is the page's load reading as the report keeps it.
+func uiLoad(l *docker.PageLoad) *projectreport.UILoad {
+	if l == nil {
+		return nil
+	}
+	out := &projectreport.UILoad{Since: l.Since, TTFBMs: l.TTFBMs, FCPMs: l.FCPMs, LCPMs: l.LCPMs, LCPWidget: l.LCPWidget,
+		ReadyMs: l.ReadyMs, CLS: l.CLS, Requests: l.Requests, Xas: l.Xas, TransferBytes: l.TransferBytes,
+		WeightBytes: l.WeightBytes, Cold: l.Cold, Error: l.Error}
+	for _, w := range l.ShiftWidgets {
+		out.ShiftWidgets = append(out.ShiftWidgets, projectreport.UIShift{Widget: w.Widget, Value: w.Value})
+	}
+	return out
 }

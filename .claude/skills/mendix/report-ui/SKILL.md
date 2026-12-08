@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-178 | Reading it |
-| 179-210 | What it does not see |
-| 211-215 | Related |
+| 48-191 | Reading it |
+| 192-223 | What it does not see |
+| 224-228 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -49,7 +49,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
 
 - **Text below WCAG AA** — one row per text run, named by the nearest `mx-name-*`
   widget, with both colours as painted. The *Background* column is the composite of
-  every layer behind the text, so it may be a colour no stylesheet names. Fix the
+  every layer behind the text, so it may be a colour no stylesheet names. For text
+  in a fixed or absolutely positioned element that is what is painted under it on
+  screen (a title fixed over the top bar), not the box it was written in. Fix the
   colour in the theme (a design token), not on the widget: an inline colour stays
   wrong in the other colour mode — lint rule DESIGN002 finds those.
 - **Icons** — a row reading ``icon `delete` `` with *3.0:1 (icon)* is a glyph of an
@@ -163,8 +165,19 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   The coverage table names the criteria it decides; the focus order, keyboard
   operation beyond Tab and whether a name means anything are for a person.
 - **Pages: not checked** — a page needing a parameter, or with no URL, cannot be
-  opened on its own. Give a page a URL to bring it in; for a parameter page, measure
-  it through a journey (`mxcli playwright check`) instead.
+  opened on its own. Give a page a URL to bring it in, or pass `--journeys-cmd` with
+  the journeys `report tests` runs: a step whose logger calls
+  `require(process.env.MXCLI_UI_PROBE).probe(page, pages, {journey, step})` gets its
+  last page measured where it stands ("reached by journey X, step Y"). Such a page is
+  not tabbed through, and a pop-up a journey reached is measured with the page behind
+  it — a finding on a widget of the page behind belongs to that page. A pop-up a
+  measured page's button opens without logic (show page, or create object then show
+  page) is measured by itself, "reached by `btnX` on `Page`"; one opened only by a
+  microflow button stays not checked — use a journey for it.
+- **Page load** — read the timings as a ranking of pages on this machine, not as
+  production figures. CLS and the widgets that moved are the actionable part (reserve
+  the space a late widget takes); the first page's transfer is the cold client, not
+  that page. A journey page's row is its step: no paint timings.
 - **Pages: failed** — the sign-in form, access denied, a 4xx/5xx, the wrong page, or
   still loading at `--wait`. The reason says which.
 - Accept a finding, status `accepted` and why — a brand colour approved by design,

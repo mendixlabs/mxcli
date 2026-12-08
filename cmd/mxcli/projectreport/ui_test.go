@@ -224,3 +224,13 @@ func TestRenderUI_ThemeWithoutDarkModeIsNotDarkModePasses(t *testing.T) {
 		t.Errorf("no dark results are shown for a theme without dark mode")
 	}
 }
+
+// ako/mxcli#2894: a page measured where a journey opened it says which.
+func TestRenderUI_PageReachedByAJourney(t *testing.T) {
+	d := UIData{BaseURL: "http://localhost:8080", Modes: []string{"light"}, Pages: []UIPage{
+		{Name: "Shop.Order_Edit", Status: UIPageChecked, Via: "journey Order, step edit", UIModeResult: UIModeResult{Checked: 4}},
+		{Name: "Shop.Lonely", Status: UIPageNotChecked, Reason: "needs a page parameter, so it cannot be opened on its own; no journey opened it"},
+	}}
+	_, md := renderUIMarkdown(t, d, nil)
+	mustContain(t, md, "| reached by journey Order, step edit | checked |", "no journey opened it")
+}
