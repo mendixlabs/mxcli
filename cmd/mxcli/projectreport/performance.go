@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -19,6 +20,8 @@ type PerformanceInput struct {
 	Journeys *JourneyLog
 	Spans    []Span
 	Plans    []Plan
+	// PlanLog, when given, is the `--plans` log; its plans replace Plans.
+	PlanLog  *PlanLog
 	Baseline *Envelope // an earlier performance report: the "before"
 	// Candidates are static N+1 shapes from the catalog; nil without a project.
 	Candidates []Candidate
@@ -33,6 +36,8 @@ type PerformanceData struct {
 	BaselineGenerated string      `json:"baselineGenerated,omitempty"`
 	Baseline          []StepStats `json:"baseline,omitempty"`
 	Plans             []Plan      `json:"plans,omitempty"`
+	// PlanLog says what the `--plans` log held; nil when none was given.
+	PlanLog           *PlanLog    `json:"planLog,omitempty"`
 	Candidates        []Candidate `json:"candidates,omitempty"`
 	CandidatesChecked bool        `json:"candidatesChecked"`
 	// Attribution is how spans were given to steps: AttributionRequests, or
@@ -120,6 +125,11 @@ func CollectPerformance(in PerformanceInput) (*PerformanceData, error) {
 	}
 	d := &PerformanceData{Database: in.Journeys.Database, Notes: in.Journeys.Notes, Plans: in.Plans,
 		Candidates: in.Candidates, CandidatesChecked: in.Candidates != nil}
+	if in.PlanLog != nil {
+		l := *in.PlanLog
+		l.Outside, l.UnknownTime = 0, 0
+		d.PlanLog, d.Plans = &l, append([]Plan(nil), l.Plans...)
+	}
 	idx := indexSpans(in.Spans)
 	d.Attribution = AttributionRequests
 	if !idx.hasRequestsCached() {
@@ -201,20 +211,48 @@ func CollectPerformance(in PerformanceInput) (*PerformanceData, error) {
 		}
 		d.Steps = append(d.Steps, st)
 	}
-	// Plans belong to the step whose window holds their log time.
-	for i := range d.Plans {
-		t, err := time.Parse("2006-01-02 15:04:05.000 MST", d.Plans[i].Time)
-		if err != nil {
+	// Plans belong to the step whose window holds their log time; one
+	// logged before or after the journeys (the seed, a warm-up) is not the
+	// measurement's (ako/mxcli#2939). auto_explain logs a statement when it
+	// ends, so a window is held open a second longer.
+	const flush = int64(time.Second)
+	var runStart, runEnd int64
+	for i, r := range in.Journeys.Records {
+		s, e := r.window()
+		if i == 0 || s < runStart {
+			runStart = s
+		}
+		if e > runEnd {
+			runEnd = e
+		}
+	}
+	kept := d.Plans[:0:0]
+	for _, p := range d.Plans {
+		t, ok := planTime(p.Time)
+		if !ok {
+			if d.PlanLog != nil {
+				d.PlanLog.UnknownTime++
+			}
+			kept = append(kept, p)
+			continue
+		}
+		at := t.UnixNano()
+		if at < runStart || at > runEnd+flush {
+			if d.PlanLog != nil {
+				d.PlanLog.Outside++
+			}
 			continue
 		}
 		for _, r := range in.Journeys.Records {
 			s, e := r.window()
-			if t.UnixNano() >= s && t.UnixNano() <= e+int64(time.Second) {
-				d.Plans[i].Step = r.Journey + " / " + nonEmpty(r.Step, r.Journey)
+			if at >= s && at <= e+flush {
+				p.Step = r.Journey + " / " + nonEmpty(r.Step, r.Journey)
 				break
 			}
 		}
+		kept = append(kept, p)
 	}
+	d.Plans = kept
 	sort.SliceStable(d.Plans, func(i, j int) bool { return d.Plans[i].DurationMs > d.Plans[j].DurationMs })
 	if in.Baseline != nil {
 		var b PerformanceData
@@ -585,21 +623,56 @@ func abs(f float64) float64 {
 
 // ---------------------------------------------------------------- auto_explain
 
-var explainHead = regexp.MustCompile(`^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? \w+).*duration: ([\d.]+) ms\s+plan:\s*(.*)$`)
+// An auto_explain entry: `duration: 197.300 ms  plan:`, wherever the log line
+// prefix puts it; the log time is read from the line's start when it is there.
+var (
+	explainHead = regexp.MustCompile(`duration: ([\d.]+) ms\s+plan:\s*(.*)$`)
+	logTime     = regexp.MustCompile(`^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)(?: ([A-Za-z][\w+-]*|[+-]\d\d(?::?\d\d)?))?`)
+)
 
-// ReadAutoExplain reads plans from a Postgres log written with auto_explain in
+// PlanLog is what was read from a Postgres log (`--plans`): the plans, and
+// enough about the log to tell "nothing was slow" from "no log"
+// (ako/mxcli#2940).
+type PlanLog struct {
+	File    string `json:"file"`
+	Lines   int    `json:"lines"`
+	Entries int    `json:"entries"` // auto_explain entries, JSON or not
+	// NotJSON counts entries in another format than JSON
+	// (auto_explain.log_format), which are not read.
+	NotJSON int `json:"notJson,omitempty"`
+	// Outside counts plans logged before or after the journeys: the seed, a
+	// warm-up (ako/mxcli#2939). They are left out.
+	Outside int `json:"outside,omitempty"`
+	// UnknownTime counts plans whose log time could not be read, or is in a
+	// zone this machine does not know: kept, with no step.
+	UnknownTime int    `json:"unknownTime,omitempty"`
+	Plans       []Plan `json:"-"`
+}
+
+// ReadAutoExplain reads the plans from a Postgres log written with
+// auto_explain in JSON format; ReadPlanLog says more about the log.
+func ReadAutoExplain(path string) ([]Plan, error) {
+	l, err := ReadPlanLog(path)
+	if err != nil {
+		return nil, err
+	}
+	return l.Plans, nil
+}
+
+// ReadPlanLog reads plans from a Postgres log written with auto_explain in
 // JSON format (auto_explain.log_format = json). The JIT block is kept: on the
 // prototype, 171 of a "slow query's" 197 ms was JIT compiling a plan whose scan
-// took 28 ms (ako/mxcli#2225).
-func ReadAutoExplain(path string) ([]Plan, error) {
+// took 28 ms (ako/mxcli#2225). An entry in text format is counted, not read:
+// it has no braces to end it, and read as JSON it took in the rest of the log.
+func ReadPlanLog(path string) (*PlanLog, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	out := &PlanLog{File: filepath.Base(path)}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	var out []Plan
 	var cur *Plan
 	var buf strings.Builder
 	depth := 0
@@ -608,17 +681,38 @@ func ReadAutoExplain(path string) ([]Plan, error) {
 			return
 		}
 		parsePlanJSON(cur, buf.String())
-		out = append(out, *cur)
+		out.Plans = append(out.Plans, *cur)
 		cur = nil
 		buf.Reset()
 		depth = 0
 	}
+	// pending is an entry whose format the next content decides.
+	var pending *Plan
 	for sc.Scan() {
+		out.Lines++
 		line := sc.Text()
 		if m := explainHead.FindStringSubmatch(line); m != nil {
 			finish()
-			cur = &Plan{Time: m[1], DurationMs: atof(m[2])}
-			line = m[3]
+			pending = nil
+			out.Entries++
+			p := &Plan{DurationMs: atof(m[1])}
+			if t := logTime.FindStringSubmatch(line); t != nil {
+				p.Time = strings.TrimSpace(t[1] + " " + t[2])
+			}
+			pending, line = p, m[2]
+		}
+		if pending != nil {
+			// The entry's first content says its format.
+			c := strings.TrimSpace(line)
+			if c == "" {
+				continue
+			}
+			if !strings.HasPrefix(c, "{") {
+				out.NotJSON++
+				pending = nil
+				continue
+			}
+			cur, pending = pending, nil
 		} else if cur == nil {
 			continue
 		}
@@ -631,6 +725,23 @@ func ReadAutoExplain(path string) ([]Plan, error) {
 	}
 	finish()
 	return out, sc.Err()
+}
+
+// planTime reads a plan's log time. ok is false when it cannot be read or its
+// zone is one this machine does not know: Go then reads it as UTC, which
+// would move it by the zone's offset.
+func planTime(s string) (time.Time, bool) {
+	for _, layout := range []string{"2006-01-02 15:04:05.999999999 MST", "2006-01-02 15:04:05.999999999 -0700", "2006-01-02 15:04:05.999999999 -07:00", "2006-01-02 15:04:05.999999999 -07"} {
+		t, err := time.Parse(layout, s)
+		if err != nil {
+			continue
+		}
+		if name, off := t.Zone(); off == 0 && layout == "2006-01-02 15:04:05.999999999 MST" && name != "UTC" && name != "GMT" && name != "Z" {
+			return t, false
+		}
+		return t, true
+	}
+	return time.Time{}, false
 }
 
 func parsePlanJSON(p *Plan, s string) {
@@ -723,7 +834,7 @@ var PerformanceMethod = []string{
 	"Each journey step is the time window its journey log record gives: from the action until its last `/xas/` request answered and nothing new started for a short quiet period (the journey script decides). A step's work is the traces rooted in an HTTP request to the app (the port most requests go to) that starts inside the window — the whole trace, also where it outlasts the window. Other work that starts inside it — queued tasks, scheduled events, the task queue's polling — is background and is shown apart, not counted.",
 	"Browser time is the record's `browserMs` (or the window length). Server time is the union of the step's request roots — concurrent requests are not counted twice. Database time and query count are the database spans (`db.system` / `db.statement`) in those traces.",
 	"Each step ran several times; the first run warms caches and the JIT and is not counted. Figures are the median of the warm runs; the flame chart and statements are from the run closest to the median.",
-	"Plans come from Postgres `auto_explain` in JSON format (`--plans <postgres log>`), with the JIT block reported next to the plan.",
+	"Plans come from Postgres `auto_explain` in JSON format (`--plans <postgres log>`), with the JIT block reported next to the plan. Only plans logged while the journeys ran (first step's start to last step's end, plus a second: auto_explain logs a statement when it ends) are listed; those before or after — the seed, a warm-up — are counted and left out. A plan whose log time cannot be read, or is in a zone this machine does not know, is kept with no step. A log with no plan is reported as such, not as no log: nothing reached `auto_explain.log_min_duration`, or auto_explain was not loaded.",
 	"Before/after compares against `--baseline`, an earlier performance report of the same journeys on the same seed.",
 }
 
@@ -763,7 +874,7 @@ func RenderPerformance(env *Envelope, ann *Annotations) (Doc, error) {
 		{Label: "steps measured", Value: fmt.Sprint(len(d.Steps))},
 		{Label: "server time, all steps", Value: fmt.Sprintf("%.0f ms", server)},
 		{Label: "database time", Value: fmt.Sprintf("%.0f ms", db), Note: fmt.Sprintf("%d queries", queries)},
-		jitStat(jit, len(d.Plans)),
+		jitStat(jit, len(d.Plans), d.PlanLog),
 	}
 	var env0 []Block
 	if d.Database != "" {
@@ -880,10 +991,17 @@ func RenderPerformance(env *Envelope, ann *Annotations) (Doc, error) {
 		pt.Classes = append(pt.Classes, []string{"num", jc, "", "", "", ""})
 	}
 	plansIntro := "Slowest statements as Postgres planned them. When JIT is a large share, the plan is cheap and compiling it is not: raise `jit_above_cost` or turn JIT off for this workload rather than add an index. auto_explain logs parameterised SQL with the parameters apart; bind them before re-running EXPLAIN."
-	if len(d.Plans) == 0 {
+	planBlocks := []Block{pt}
+	switch l := d.PlanLog; {
+	case l == nil && len(d.Plans) == 0:
 		plansIntro = "No plans were given (`--plans <postgres log>` with auto_explain in JSON format)."
+	case l != nil:
+		if len(d.Plans) == 0 {
+			plansIntro = planLogEmpty(l)
+		}
+		planBlocks = append(planLogNotes(l), planBlocks...)
 	}
-	doc.Sections = append(doc.Sections, Section{ID: "plans", Title: "Query plans", Intro: plansIntro, Blocks: []Block{pt}})
+	doc.Sections = append(doc.Sections, Section{ID: "plans", Title: "Query plans", Intro: plansIntro, Blocks: planBlocks})
 
 	// Static candidates.
 	ct := Table{Columns: []string{"Shape", "Where", "Detail", "Verdict"}}
@@ -1000,11 +1118,59 @@ func noise(before, after, bLo, bHi, aLo, aHi float64) string {
 	return ""
 }
 
-// jitStat is the JIT tile; without plans it says none were read rather than
-// "0 of 0".
-func jitStat(jit, plans int) Stat {
-	if plans == 0 {
-		return Stat{Label: "plans dominated by JIT", Value: "–", Note: "no plans read (no Postgres log given)"}
+// jitStat is the JIT tile; without plans it says why rather than "0 of 0":
+// no log given, none in the log, or none in the journeys (ako/mxcli#2940).
+func jitStat(jit, plans int, l *PlanLog) Stat {
+	st := Stat{Label: "plans dominated by JIT", Value: "–"}
+	switch {
+	case plans > 0:
+		st.Value, st.Note = fmt.Sprint(jit), fmt.Sprintf("of %d", plans)
+	case l == nil:
+		st.Note = "no plans read (no Postgres log given)"
+	case l.Entries == 0:
+		st.Note = "none in the log"
+	case l.Entries == l.NotJSON:
+		st.Note = "none in JSON in the log"
+	default:
+		st.Note = "none in the journeys"
 	}
-	return Stat{Label: "plans dominated by JIT", Value: fmt.Sprint(jit), Note: fmt.Sprintf("of %d", plans)}
+	return st
+}
+
+// planLogEmpty is the plans section's intro when a log was given and none of
+// its plans is listed.
+func planLogEmpty(l *PlanLog) string {
+	read := fmt.Sprintf("`%s`, %d lines read", l.File, l.Lines)
+	switch {
+	case l.Entries == 0:
+		return "No auto_explain plan is in the log (" + read + "): no statement reached `auto_explain.log_min_duration` during the measurement — or auto_explain was not loaded (`shared_preload_libraries`, then a restart). Nothing slow is a result; check the setting before reading it as one."
+	case l.Entries == l.NotJSON:
+		return "The log's auto_explain plans are not in JSON (" + read + "), so none was read."
+	default:
+		return "No plan in the log falls in the journeys (" + read + ")."
+	}
+}
+
+// planLogNotes say what was left out of the plans table, and why.
+func planLogNotes(l *PlanLog) []Block {
+	var out []Block
+	n := func(k int, one, many string) string {
+		if k == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", k, many)
+	}
+	if l.Outside > 0 {
+		out = append(out, Callout{Kind: "info", Text: n(l.Outside, "plan logged outside the journeys was left out", "plans logged outside the journeys were left out") +
+			": the seed, a warm-up, other work before or after the measurement."})
+	}
+	if l.NotJSON > 0 {
+		out = append(out, Callout{Kind: "warn", Text: n(l.NotJSON, "plan is", "plans are") +
+			" not in JSON and not read: set `auto_explain.log_format = json` (after `shared_preload_libraries` and a restart, or the setting does not exist yet)."})
+	}
+	if l.UnknownTime > 0 {
+		out = append(out, Callout{Kind: "warn", Text: n(l.UnknownTime, "plan has a log time that could not be read", "plans have a log time that could not be read") +
+			" (no time, or a zone this machine does not know): kept, with no step, and not checked against the journeys. Set `log_timezone = 'UTC'` and a `log_line_prefix` that starts with `%m`."})
+	}
+	return out
 }

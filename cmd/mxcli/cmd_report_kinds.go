@@ -494,7 +494,7 @@ Annotation keys: step:<journey / step>, candidate:<Microflow>.`,
 			warnings = append(warnings, "No spans were read: server and database times are empty. Run the app with `mxcli run --local --trace-otlp http://127.0.0.1:4318` while the collector listens.")
 		}
 		if p, _ := cmd.Flags().GetString("plans"); p != "" {
-			if in.Plans, err = projectreport.ReadAutoExplain(p); err != nil {
+			if in.PlanLog, err = projectreport.ReadPlanLog(p); err != nil {
 				return nil, err
 			}
 		}
