@@ -4,11 +4,11 @@ package projectreport
 
 import (
 	"fmt"
-	"net"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/mendixlabs/mxcli/mdl/endpoints"
 )
 
 // The configuration report lists what a deployment has to supply, read from
@@ -109,7 +109,7 @@ var (
 	restCall = regexp.MustCompile(`call rest service (?:get|post|put|patch|delete) '((?:[^']|'')*)'(?: with \(([^)]*)\))?`)
 	// Authentication: basic (Username: expr, Password: expr)
 	basicAuth   = regexp.MustCompile(`Authentication: basic \(Username: (.*?), Password: (.*?)\)`)
-	testHost    = regexp.MustCompile(`(?i)(^|[.-])(test|tst|staging|stage|acc|acceptance|dev|sandbox|mock|demo|qa|uat)([.-]|\d|$)|example\.(com|org|net)$`)
+	paramStart  = regexp.MustCompile(`(?:^|,\s*)\{\d+\} = `)
 	literalText = regexp.MustCompile(`^'(?:[^']|'')+'$`)
 )
 
@@ -187,8 +187,8 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 		case strings.TrimSpace(def) == "" || placeholder(def):
 			cc.Need, cc.Reason = NeedMustSet, "no usable default"
 		default:
-			if h := hostClass(def); h == "localhost" || h == "private" || h == "test" {
-				cc.Need, cc.Reason = NeedOverride, "the default points at "+hostPhrase(h)
+			if h := endpoints.HostClass(def); h == "localhost" || h == "private" || h == "test" {
+				cc.Need, cc.Reason = NeedOverride, "the default points at "+endpoints.Phrase(h)
 			} else {
 				cc.Need = NeedDefault
 			}
@@ -204,16 +204,12 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 		if !app[c["ModuleName"]] {
 			continue
 		}
-		e := ConfigEndpoint{Where: c["QualifiedName"], Kind: "REST client base URL"}
-		switch {
-		case c["BaseUrlConstant"] != "":
-			e.Constant = c["BaseUrlConstant"]
-		case c["BaseUrl"] != "":
-			e.Value, e.Fixed, e.Host = c["BaseUrl"], true, hostClass(c["BaseUrl"])
-		default:
+		ep := endpoints.ClassifyBaseURL(c["BaseUrl"], c["BaseUrlConstant"])
+		if ep.Constant == "" && ep.Value == "" {
 			continue
 		}
-		d.Endpoints = append(d.Endpoints, e)
+		d.Endpoints = append(d.Endpoints, ConfigEndpoint{Where: c["QualifiedName"], Kind: "REST client base URL",
+			Value: ep.Value, Constant: ep.Constant, Fixed: ep.Fixed, Host: ep.Host})
 	}
 	callsOut := map[string][]string{}
 	for _, s := range src {
@@ -223,20 +219,9 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 		text := s["SourceText"]
 		for _, m := range restCall.FindAllStringSubmatch(text, -1) {
 			loc := strings.ReplaceAll(m[1], "''", "'")
-			e := ConfigEndpoint{Where: s["QualifiedName"], Kind: "REST call action", Value: loc}
-			if c := constantUse.FindStringSubmatch(m[2]); c != nil {
-				e.Constant = c[1]
-			}
-			// A URL built from an expression is stored as the template '{1}'
-			// with the expression as its parameter: show the expression.
-			if loc == "{1}" && strings.HasPrefix(strings.TrimSpace(m[2]), "{1} = ") {
-				e.Value = strings.TrimPrefix(strings.TrimSpace(m[2]), "{1} = ")
-			}
-			if strings.Contains(loc, "://") || hostClass(loc) != "" {
-				if !strings.HasPrefix(loc, "{") {
-					e.Fixed, e.Host = true, hostClass(loc)
-				}
-			}
+			ep := endpoints.Classify(loc, locationParams(m[2]))
+			e := ConfigEndpoint{Where: s["QualifiedName"], Kind: "REST call action",
+				Value: ep.Value, Constant: ep.Constant, Fixed: ep.Fixed, Host: ep.Host}
 			d.Endpoints = append(d.Endpoints, e)
 			callsOut[s["QualifiedName"]] = appendUnique(callsOut[s["QualifiedName"]], nonEmpty(e.Constant, loc))
 		}
@@ -315,45 +300,6 @@ func CollectConfiguration(q Querier, in ConfigurationInput) (*ConfigurationData,
 	return d, nil
 }
 
-// hostClass says what kind of host a location names: localhost, private (an
-// RFC 1918 or link-local address), test (a test, staging or example name),
-// external, or "" when it names none.
-func hostClass(loc string) string {
-	s := strings.TrimSpace(loc)
-	if s == "" {
-		return ""
-	}
-	host := ""
-	if u, err := url.Parse(s); err == nil && u.Host != "" {
-		host = u.Hostname()
-	} else if !strings.ContainsAny(s, " /{}") && strings.Contains(s, ".") {
-		host = strings.Split(s, ":")[0]
-	}
-	if host == "" {
-		if strings.Contains(strings.ToLower(s), "localhost") {
-			return "localhost"
-		}
-		return ""
-	}
-	h := strings.ToLower(host)
-	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
-		return "localhost"
-	}
-	if ip := net.ParseIP(h); ip != nil {
-		switch {
-		case ip.IsLoopback() || ip.IsUnspecified():
-			return "localhost"
-		case ip.IsPrivate() || ip.IsLinkLocalUnicast():
-			return "private"
-		}
-		return "external"
-	}
-	if testHost.MatchString(h) {
-		return "test"
-	}
-	return "external"
-}
-
 func joinReason(a, b string) string {
 	switch {
 	case a == "":
@@ -364,17 +310,19 @@ func joinReason(a, b string) string {
 	return a + "; " + b
 }
 
-// hostPhrase names a host class in a sentence.
-func hostPhrase(h string) string {
-	switch h {
-	case "localhost":
-		return "localhost"
-	case "private":
-		return "a private address"
-	case "test":
-		return "a test host"
+// locationParams splits a REST call's parameter list as describe prints it —
+// "{1} = expr, {2} = expr" — into the expressions, in order.
+func locationParams(with string) []string {
+	idx := paramStart.FindAllStringIndex(with, -1)
+	out := make([]string, 0, len(idx))
+	for k, m := range idx {
+		end := len(with)
+		if k+1 < len(idx) {
+			end = idx[k+1][0]
+		}
+		out = append(out, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(with[m[1]:end]), ",")))
 	}
-	return "an external host"
+	return out
 }
 
 // ---------------------------------------------------------------- render
@@ -466,7 +414,7 @@ func RenderConfiguration(env *Envelope, ann *Annotations) (Doc, error) {
 	ft := Table{Columns: []string{"Where", "What", "Location", "Host"}}
 	for _, e := range d.Endpoints {
 		if e.Fixed && e.Host != "external" {
-			ft.Rows = append(ft.Rows, []string{"`" + e.Where + "`", e.Kind, "`" + e.Value + "`", hostPhrase(e.Host)})
+			ft.Rows = append(ft.Rows, []string{"`" + e.Where + "`", e.Kind, "`" + e.Value + "`", endpoints.Phrase(e.Host)})
 			ft.Classes = append(ft.Classes, []string{"", "", "", "bad"})
 		}
 	}
@@ -526,7 +474,7 @@ func RenderConfiguration(env *Envelope, ann *Annotations) (Doc, error) {
 			switch {
 			case e.Constant != "":
 			case e.Fixed:
-				by, cls = "fixed in the model ("+hostPhrase(e.Host)+")", "warn"
+				by, cls = "fixed in the model ("+endpoints.Phrase(e.Host)+")", "warn"
 				if e.Host != "external" {
 					cls = "bad"
 				}
