@@ -23,7 +23,11 @@
 //                  side). A ring under 3:1 everywhere scores 0.
 //   - focus-hidden (2.4.11 Focus not obscured): the focused control is
 //                  covered entirely — none of five points across it is the
-//                  control — by a sticky bar or another layer.
+//                  control — by a sticky bar or another layer. Only a layer
+//                  that paints counts: a transparent one hides nothing, and
+//                  widgets lay them over their own fields (Data Grid 2's date
+//                  filter read as covering itself, ako/mxcli#2902). The
+//                  finding names the element that paints over it.
 // The walk stops when focus comes back to the first control, after `max`
 // stops, or when focus leaves the page. Transitions are switched off first.
 // Findings repeat per widget in a list; each is counted once with Count.
@@ -108,6 +112,18 @@
     if (!el || el === document.body || el === document.documentElement) return null;
     if (el.closest('.mx-demouserswitcher') || el.tagName === 'IFRAME') return { skip: true };
     window.__mxcliFocused = el;
+    // paints: the element draws something of its own at its place — a
+    // background, a border, text, or it is replaced content (an image, a
+    // canvas, a field) — and is not fully transparent.
+    const paints = (e) => {
+      const s = getComputedStyle(e);
+      if (parseFloat(s.opacity) === 0 || s.visibility !== 'visible') return false;
+      const clear = (c) => c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c);
+      if (!clear(s.backgroundColor) || (s.backgroundImage && s.backgroundImage !== 'none')) return true;
+      if (['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && !clear(s['border' + k + 'Color']))) return true;
+      if (/^(IMG|SVG|CANVAS|VIDEO|INPUT|SELECT|TEXTAREA|BUTTON|IFRAME|svg)$/.test(e.tagName)) return true;
+      return [...e.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());
+    };
     // A control is known by the element, not its place: a fixed header's
     // place on the page changes as the page scrolls.
     const seenEls = window.__mxcliSeen || (window.__mxcliSeen = new Set());
@@ -125,11 +141,18 @@
     for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]) {
       const x = r.left + fx * r.width, y = r.top + fy * r.height;
       if (x < 0 || y < 0 || x >= vw || y >= vh) { if (!by.includes('the edge of the window')) by.push('the edge of the window'); continue; }
-      const t = document.elementFromPoint(x, y);
-      if (!t || el.contains(t) || t.contains(el)) { mine++; continue; }
+      // Down the stack at the point to the control, past what paints
+      // nothing; the first thing that paints, before it, covers it.
+      let t = null;
+      for (const e of document.elementsFromPoint(x, y)) {
+        if (el.contains(e) || e.contains(el)) break;
+        if (paints(e)) { t = e; break; }
+      }
+      if (!t) { mine++; continue; }
       const tw = t.closest('[class*="mx-name-"]');
       const tc = tw && [...tw.classList].find((x) => x.startsWith('mx-name-'));
-      const name = tc ? tc.slice(8) : t.tagName.toLowerCase();
+      let name = tc ? tc.slice(8) : t.tagName.toLowerCase();
+      if (tw && tw !== t) name += ' › ' + t.tagName.toLowerCase() + [...t.classList].slice(0, 2).map((x) => '.' + x).join('');
       if (!by.includes(name)) by.push(name);
     }
     // The region: the control and 16 px around it, inside the window — room

@@ -452,7 +452,7 @@ the top. Each finding names its criterion:
 | lost at wider text spacing | 1.4.12 | with WCAG's text-spacing overrides set (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph), text is cut off or painted over that was not at the default spacing — at each of `--widths` |
 | focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
 | focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
-| focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
+| focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer that paints, while it has focus; a transparent layer (a widget's own click-catcher) hides nothing. The element painting over it is named |
 
 A coverage table lists which pages fail each criterion. A clean page is "no
 automatic WCAG failure found", never "accessible": whether a name is meaningful,
