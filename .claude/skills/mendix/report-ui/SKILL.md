@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-204 | Reading it |
-| 205-236 | What it does not see |
-| 237-241 | Related |
+| 48-206 | Reading it |
+| 207-238 | What it does not see |
+| 239-243 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -172,8 +172,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *focus faint* — a warning: the ring is under 3:1 against what is around it
     (Atlas's teal ring on a dark sidebar is 2.93:1), or mostly clipped by a
     container that hides overflow.
-  - *focus hidden* — covered entirely while it has focus; give a sticky header
-    room with `scroll-padding-top`.
+  - *focus hidden* — covered entirely while it has focus by something that paints;
+    the finding names it (`widget › tag.class`). Give a sticky header room with
+    `scroll-padding-top`. A transparent layer over a field hides nothing and is
+    not reported.
   The coverage table names the criteria it decides; the focus order, keyboard
   operation beyond Tab and whether a name means anything are for a person.
 - **Pages: not checked** — a page needing a parameter, or with no URL, cannot be

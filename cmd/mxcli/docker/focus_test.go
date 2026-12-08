@@ -28,7 +28,11 @@ import (
 // faint to see, and one marked by a 1 px line down one side; a button whose ring fades
 // in over 5 s (measured at rest, not half-way); a link the pointer passes
 // through, which is not covered by what lies under it; a button held under a
-// sticky bar; a link with no size; and a
+// sticky bar; a link with no size; a date field under its widget's own
+// transparent click-catcher, which paints nothing and so hides nothing
+// (ako/mxcli#2902: Data Grid 2's date filter read as "covered entirely by
+// fDatum", itself), beside one under a white mask that does hide it, named
+// as the element that covers it; and a
 // nameless control in the demo-user switcher, which is not read. The page is
 // long enough to scroll, so the fixed control's place on the page moves: the
 // walk must still know it when focus comes back round.
@@ -63,6 +67,8 @@ button, input { display: block; margin: 12px 0; font: inherit; padding: 6px 10px
 <button class="slow mx-name-btnSlow">Slow</button>
 <a class="nopointer mx-name-lnkNoPointer" href="#p">No pointer</a>
 <a class="zero mx-name-lnkZero" href="#z"></a>
+<div class="mx-name-fDatum" style="position: relative; width: 200px"><input class="ring" aria-label="Date" type="text"><div class="catcher" style="position: absolute; inset: 0"></div></div>
+<div class="mx-name-fMasked" style="position: relative; width: 200px"><input class="ring" aria-label="Masked" type="text"><div class="mask" style="position: absolute; inset: -4px; background: #ffffff"></div></div>
 <div class="mx-demouserswitcher"><button class="none mx-name-btnSwitcher">Switch</button></div>
 <div style="height: 1600px"></div>
 <button class="ring mx-name-btnEnd">End</button>
@@ -101,9 +107,15 @@ func TestFocusWalk_FindsEachPlantedFailureAndNotItsControl(t *testing.T) {
 		detail[k] = f.Detail
 	}
 	sort.Strings(keys)
-	want := []string{"focus-faint:btnFaint", "focus-faint:btnSide", "focus-hidden:btnUnder", "focus:btnNone", "focus:lnkZero", "focus:txtBare"}
+	want := []string{"focus-faint:btnFaint", "focus-faint:btnSide", "focus-hidden:btnUnder", "focus-hidden:fMasked", "focus:btnNone", "focus:lnkZero", "focus:txtBare"}
 	if strings.Join(keys, " ") != strings.Join(want, " ") {
 		t.Errorf("focus findings:\n got %v\nwant %v\n%s", keys, want, sigs[0].Wcag)
+	}
+	if d := detail["focus-hidden:fMasked"]; !strings.Contains(d, "fMasked › div.mask") {
+		t.Errorf("the masked field names the element over it: %q", d)
+	}
+	if d := detail["focus-hidden:btnUnder"]; d != "covered entirely by headerBar when it has focus" {
+		t.Errorf("the button under the bar names the bar: %q", d)
 	}
 	if !strings.Contains(detail["focus:lnkZero"], "no size") {
 		t.Errorf("the zero-size link: %q", detail["focus:lnkZero"])
@@ -117,9 +129,9 @@ func TestFocusWalk_FindsEachPlantedFailureAndNotItsControl(t *testing.T) {
 		}
 	}
 	// Under, Ring, None ×2, Wrapped, Bare, Faint, Side, Slow, NoPointer, the
-	// zero link, End: the switcher's button is not counted.
-	if got.Checked.Focusable != 12 {
-		t.Errorf("focusable = %d, want 12", got.Checked.Focusable)
+	// zero link, Date, Masked, End: the switcher's button is not counted.
+	if got.Checked.Focusable != 14 {
+		t.Errorf("focusable = %d, want 14", got.Checked.Focusable)
 	}
 	if got.FocusStopped != "" {
 		t.Errorf("the walk stopped early: %s", got.FocusStopped)
