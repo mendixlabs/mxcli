@@ -41,13 +41,13 @@ func setInvalid(id string) *microflows.ActionActivity {
 // firstFailureReturns is two checks, each of which shows its feedback and ends.
 func firstFailureReturns(firstCheck, secondCheck string) ([]microflows.MicroflowObject, []*microflows.SequenceFlow) {
 	return []microflows.MicroflowObject{
-			decision("d1", firstCheck), feedback("fb1", "S.Order.Name"), endEvent("e1", "false"),
-			decision("d2", secondCheck), feedback("fb2", "S.Order.Total"), endEvent("e2", "false"),
-			endEvent("ok", "true"),
-		}, []*microflows.SequenceFlow{
-			flow("d1", "fb1"), flow("fb1", "e1"), flow("d1", "d2"),
-			flow("d2", "fb2"), flow("fb2", "e2"), flow("d2", "ok"),
-		}
+		decision("d1", firstCheck), feedback("fb1", "S.Order.Name"), endEvent("e1", "false"),
+		decision("d2", secondCheck), feedback("fb2", "S.Order.Total"), endEvent("e2", "false"),
+		endEvent("ok", "true"),
+	}, []*microflows.SequenceFlow{
+		flow("d1", "fb1"), flow("fb1", "e1"), flow("d1", "d2"),
+		flow("d2", "fb2"), flow("fb2", "e2"), flow("d2", "ok"),
+	}
 }
 
 func scanFirstFailure(objs []microflows.MicroflowObject, flows []*microflows.SequenceFlow) []linter.Violation {
