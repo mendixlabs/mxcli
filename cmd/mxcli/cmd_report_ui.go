@@ -46,7 +46,9 @@ the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
 A pop-up page is opened from a measured page whose button or link only shows
 it, or creates an object and shows it (running the entity's event handlers):
 the button is clicked and the dialog measured alone, then closed with nothing
-saved (--dialogs=false skips it).
+saved (--dialogs=false skips it). --dialog-flows also clicks a button that
+calls a microflow or nanoflow showing the pop-up: the flow runs, so use it on a
+dev or test app.
 Text over an image, a filter or a blend mode is listed as not decided, never as
 passed.
 
@@ -147,6 +149,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
 		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object and shows it), and measure the dialog alone")
+		cmd.Flags().Bool("dialog-flows", false, "With --dialogs, also click a button that calls a microflow or nanoflow showing a pop-up page: the flow runs, and can change data or call other systems, so use it on a dev or test app")
 		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
@@ -224,6 +227,10 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	}
 
 	dialogs, _ := cmd.Flags().GetBool("dialogs")
+	dialogFlows, _ := cmd.Flags().GetBool("dialog-flows")
+	if dialogFlows && !dialogs {
+		return nil, fmt.Errorf("--dialog-flows opens pop-ups; it needs --dialogs")
+	}
 	var plan []projectreport.UIPage
 	var dialogPlan map[string][]projectreport.UIDialogTarget
 	if len(only) > 0 {
@@ -246,7 +253,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 		plan, err = projectreport.UIPagePlan(exec.Catalog())
 		if err == nil && dialogs {
-			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan)
+			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan, dialogFlows)
 		}
 		cleanup()
 		if err != nil {
@@ -265,7 +272,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			idx = append(idx, i)
 			var ds []docker.DialogTarget
 			for _, d := range dialogPlan[p.Name] {
-				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page})
+				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page, Flow: d.Flow, Title: d.Title})
 			}
 			targetDialogs = append(targetDialogs, ds)
 		}
