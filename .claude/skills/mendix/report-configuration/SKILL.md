@@ -11,9 +11,9 @@ description: "Produce and read the configuration report (mxcli report configurat
 | lines | section |
 |---|---|
 | 26-37 | Run it |
-| 38-62 | Reading it |
-| 63-69 | What it does not see |
-| 70-74 | Related |
+| 38-64 | Reading it |
+| 65-71 | What it does not see |
+| 72-76 | Related |
 
 <!-- /skill-index -->
 # Configuration Report
