@@ -96,7 +96,7 @@ These are loaded automatically from `.claude/lint-rules/`:
 | CONV008 | security | ModuleRoleMapping - Each module role maps to one user role |
 | CONV009 | quality | MaxMicroflowObjects - Microflows should have <= 15 activities |
 | CONV010 | architecture | ACTMicroflowContent - ACT_ microflows should only have UI actions |
-| CONV015 | quality | NoEntityValidationRules - Use VAL_ microflows instead |
+| CONV015 | quality | ValidateInBothPlaces - Unique/required rules stay on the entity; other rule kinds in VAL_ microflows |
 | CONV016 | performance | NoEventHandlers - Use explicit microflow calls instead; a warning when a handler writes other entities |
 | CONV017 | performance | NoCalculatedAttributes - Use stored attributes updated by microflows |
 

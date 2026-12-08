@@ -77,7 +77,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Exclusive split caption (CONV012) - exclusive splits need captions
   - Error handling on calls (CONV013) - external calls need custom error handling
   - No continue error handling (CONV014) - avoid silently swallowing errors
-  - No validation rules (CONV015) - use microflows instead of entity validation rules
+  - Validation in both places (CONV015) - keep unique/required rules on the entity, other rule kinds in VAL_ microflows
   - No event handlers (CONV016) - avoid entity event handlers
   - Calculated attributes (CONV017) - a warning when the calculation queries the database (a query per object retrieved), info otherwise
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
