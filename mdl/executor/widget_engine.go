@@ -109,7 +109,12 @@ const defaultSlotContainer = "template"
 //	    own (List View Controls' DropDownFilter, ako/mxcli#2707). Bump forces
 //	    existing projects to regenerate, which removes the file under the
 //	    taken keyword.
-const WidgetDefGeneratorVersion = 21
+//	22 — a top-level `image` property gets a mapping, by its own key (the
+//	    native Image's `imageObject`, also `Image:`); before, it was
+//	    known-but-unmapped and its value landed in PrimitiveValue, which mx
+//	    reads as no image (ako/mxcli#2921). Bump forces existing projects to
+//	    regenerate.
+const WidgetDefGeneratorVersion = 22
 
 // WidgetDefinition describes how to construct a pluggable widget from MDL syntax.
 // Loaded from embedded JSON definition files (*.def.json).
@@ -695,8 +700,10 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 		// A selection is read by its key as well as by `Selection:`
 		// (selectionMappingValue), so this pass must not write it a second
 		// time — as a PrimitiveValue, which is where `itemSelection: Single`
-		// used to end up (mendixlabs/mxcli#1618).
-		if m.Operation == "selection" {
+		// used to end up (mendixlabs/mxcli#1618). An image read by its key is
+		// the same case: written again here, the entry's name went into
+		// PrimitiveValue beside the Image the mapping set (ako/mxcli#2921).
+		if m.Operation == "selection" || (m.Operation == "image" && m.Source == "") {
 			for _, k := range append([]string{m.PropertyKey}, m.MdlAliases...) {
 				selectionKeys[strings.ToLower(k)] = true
 			}
@@ -1902,6 +1909,27 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 					return nil, mdlerrors.NewBackend("build action for "+mapping.PropertyKey, err)
 				}
 				ctx.Action = built
+			}
+		}
+		// A top-level image property, by its own key or an alias: the native
+		// Image's `imageObject` / `Image:` (ako/mxcli#2921). The value is read
+		// as the Source-addressed web image's is — a collection entry, or the
+		// object in context.
+		if mapping.Operation == "image" {
+			if raw, key, ok := namedPropRaw(mapping, w); ok {
+				if ref, isRef := imageObjectReference(w, key, raw); isRef {
+					entity, err := e.resolveImageObject(w, mapping.PropertyKey, key, ref)
+					if err != nil {
+						return nil, err
+					}
+					ctx.ImageEntity = entity
+					return ctx, nil
+				}
+				text, err := scalarPropertyText(w, key, raw, "image")
+				if err != nil {
+					return nil, err
+				}
+				ctx.PrimitiveVal = text
 			}
 		}
 		// A top-level expression property, by its own key or an alias
