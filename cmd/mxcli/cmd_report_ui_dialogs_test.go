@@ -57,3 +57,29 @@ func TestUIApplyDialogProbes(t *testing.T) {
 		t.Errorf("warnings = %q", warn)
 	}
 }
+
+// ako/mxcli#2965: a planned pop-up whose opener page failed says so, with
+// the opener's reason; one whose opener was measured, or that was measured
+// by another route, keeps what it has.
+func TestUIDialogOpenerFailed(t *testing.T) {
+	const param = "needs a page parameter, so it cannot be opened on its own"
+	plan := []projectreport.UIPage{
+		{Name: "Obs.Admin", URL: "/p/admin", Status: projectreport.UIPageFailed, Reason: "the page did not load: 403"},
+		{Name: "Obs.Overview", URL: "/p/overview", Status: projectreport.UIPageChecked},
+		{Name: "Obs.Account_Edit", Status: projectreport.UIPageNotChecked, Reason: param},
+		{Name: "Obs.Done", Status: projectreport.UIPageChecked, Via: "journey A, step b"},
+		{Name: "Obs.Cart", Status: projectreport.UIPageNotChecked, Reason: "`ctnCart` on `Obs.Overview` calls `Obs.NF_Cart`, which did not open it: no dialog"},
+	}
+	uiDialogOpenerFailed(plan, map[string][]projectreport.UIDialogTarget{
+		"Obs.Admin":    {{Widget: "btnEditAcc", Page: "Obs.Account_Edit"}, {Widget: "btnDone", Page: "Obs.Done"}},
+		"Obs.Overview": {{Widget: "ctnCart", Page: "Obs.Cart", Flow: "Obs.NF_Cart"}},
+	})
+	want := []string{"the page did not load: 403", "",
+		"a pop-up, to be opened by `btnEditAcc` on `Obs.Admin`, which was not measured: the page did not load: 403",
+		"", "`ctnCart` on `Obs.Overview` calls `Obs.NF_Cart`, which did not open it: no dialog"}
+	for i, w := range want {
+		if plan[i].Reason != w {
+			t.Errorf("%s: got %q, want %q", plan[i].Name, plan[i].Reason, w)
+		}
+	}
+}

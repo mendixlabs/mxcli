@@ -319,6 +319,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 				fmt.Fprintln(os.Stderr, "Warning: "+w)
 			}
 		}
+		uiDialogOpenerFailed(plan, dialogPlan)
 	}
 	if journeys != "" {
 		probes, err := runUIJourneys(journeys, docker.ProbeOptions{
