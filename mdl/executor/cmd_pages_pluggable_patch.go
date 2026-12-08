@@ -58,7 +58,9 @@ import (
 //   - **The schema.** The stored Type is kept, as the passthrough keeps it; a
 //     written property is moved onto it by key. A changed property the stored
 //     schema has no slot for, or a written value that points at a type the
-//     stored schema lacks, abandons the patch.
+//     stored schema lacks, abandons the patch. A stored Type older than the
+//     installed package is first brought up to it (pluggablePassthrough.current):
+//     kept as stored, it wrote the CE0463 back on every change (ako/mxcli#2759).
 //
 // The second build runs on describe's text in the statement's context, with
 // child widgets stubbed (their values are never kept, and building them twice
@@ -89,14 +91,15 @@ func (pb *pageBuilder) patchStoredPluggable(def *WidgetDefinition, w *ast.Widget
 	if err != nil || shadow == nil || shadow.RawType == nil || shadow.RawObject == nil {
 		return false
 	}
+	sTyp, sObj := pt.current(sp)
 	m := &pluggableMerge{ids: map[string]any{}, related: pb.entitiesRelated, hidden: hidden}
-	sOT, aOT, bOT := bsonDocField(sp.typ, "ObjectType"), bsonDocField(cw.RawType, "ObjectType"), bsonDocField(shadow.RawType, "ObjectType")
+	sOT, aOT, bOT := bsonDocField(sTyp, "ObjectType"), bsonDocField(cw.RawType, "ObjectType"), bsonDocField(shadow.RawType, "ObjectType")
 	m.mapTypes(sOT, aOT)
-	obj, ok := m.object(sOT, aOT, bOT, sp.obj, cw.RawObject, shadow.RawObject, nil)
+	obj, ok := m.object(sOT, aOT, bOT, sObj, cw.RawObject, shadow.RawObject, nil)
 	if !ok {
 		return false
 	}
-	cw.RawType = cloneBsonD(sp.typ)
+	cw.RawType = cloneBsonD(sTyp)
 	cw.RawObject = obj
 	// The ID maps describe the template's Type, which is no longer written.
 	cw.PropertyTypeIDMap = nil

@@ -67,6 +67,18 @@ type storedPluggable struct {
 // pluggablePassthrough indexes a stored document's pluggable widgets by name.
 type pluggablePassthrough struct {
 	byName map[string]*storedPluggable
+	// packages brings a stored widget up to its installed package (current).
+	packages *staleWidgetReconciler
+}
+
+// current is the stored widget brought up to its installed package
+// (staleWidgetReconciler). Only a widget the statement changes is reconciled
+// (patchStoredPluggable); a restatement is passed through untouched.
+func (pt *pluggablePassthrough) current(sp *storedPluggable) (bson.D, bson.D) {
+	if typ, obj, ok := pt.packages.reconcile(sp.widgetID, sp.typ, sp.obj); ok {
+		return typ, obj
+	}
+	return sp.typ, sp.obj
 }
 
 // loadPluggablePassthrough reads the stored unit's pluggable widgets and pairs
@@ -88,7 +100,7 @@ func loadPluggablePassthrough(ctx *ExecContext, unitID model.ID, describe func()
 	if err := bson.Unmarshal(raw, &doc); err != nil {
 		return nil
 	}
-	pt := &pluggablePassthrough{byName: map[string]*storedPluggable{}}
+	pt := &pluggablePassthrough{byName: map[string]*storedPluggable{}, packages: newStaleWidgetReconciler(ctx.MprPath)}
 	ambiguous := map[string]bool{}
 	collectWidgets(doc, func(w *types.CustomWidgetInstance) {
 		typ, _ := w.RawType.(bson.D)
