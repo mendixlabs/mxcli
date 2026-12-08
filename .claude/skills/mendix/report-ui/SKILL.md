@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-199 | Reading it |
-| 200-231 | What it does not see |
-| 232-236 | Related |
+| 48-201 | Reading it |
+| 202-233 | What it does not see |
+| 234-238 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -154,7 +154,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *field boundary faint* — a warning: a text field whose border and fill are
     both under 3:1 against what is behind it. Atlas's default input border
     (`$form-input-border-color`, gray-200) is about 1.4:1, so a stock Atlas form
-    shows it on every field: darken the token once, in the theme.
+    shows it on every field: darken the token once, in the theme. A `color-mix()`
+    token is read as the browser computes it; a field in `oklch()` or `lab()` is
+    not decided, so it is neither passed nor listed.
   - *no reflow at 320 px* — the page scrolls sideways at 320 CSS px (WCAG's
     width, narrower than the 390 px layout check); a fixed or minimum width on
     the element named. A wide table belongs in a box that scrolls on its own.
