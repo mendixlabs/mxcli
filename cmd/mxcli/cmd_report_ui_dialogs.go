@@ -52,3 +52,29 @@ func uiApplyDialogProbes(plan []projectreport.UIPage, from string, probes []dock
 	}
 	return warn
 }
+
+// uiDialogOpenerFailed gives each planned pop-up whose opener page was not
+// measured — it failed to load or to be measured — the reason it was not
+// opened (ako/mxcli#2965), instead of the reason it cannot be loaded on its
+// own: the opener is what to fix first.
+func uiDialogOpenerFailed(plan []projectreport.UIPage, dialogPlan map[string][]projectreport.UIDialogTarget) {
+	byName := map[string]int{}
+	for i, p := range plan {
+		if p.Name != "" {
+			byName[p.Name] = i
+		}
+	}
+	for from, ds := range dialogPlan {
+		i, ok := byName[from]
+		if !ok || plan[i].Status == projectreport.UIPageChecked {
+			continue
+		}
+		for _, d := range ds {
+			j, ok := byName[d.Page]
+			if !ok || plan[j].Status != projectreport.UIPageNotChecked {
+				continue
+			}
+			plan[j].Reason = fmt.Sprintf("a pop-up, to be opened by `%s` on `%s`, which was not measured: %s", d.Widget, from, plan[i].Reason)
+		}
+	}
+}

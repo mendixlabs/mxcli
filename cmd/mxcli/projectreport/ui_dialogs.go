@@ -3,7 +3,9 @@
 package projectreport
 
 import (
+	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -46,6 +48,11 @@ var (
 // flow runs, whatever else it does. Each pop-up is planned once, from the
 // first page that can open it without a flow, else the first that can with
 // one. Needs the catalog's source table; without it nothing is planned.
+//
+// A pop-up page in the plan that is not planned, but has buttons that open
+// it, gets a reason naming them and what is missing (ako/mxcli#2965): the
+// page they are on is not measured, is a pop-up itself, or the button calls
+// a flow and flows are off. A pop-up nothing opens keeps its reason.
 func UIDialogPlan(q Querier, plan []UIPage, flows bool) (map[string][]UIDialogTarget, error) {
 	title := map[string]string{} // pop-up page → its title
 	ps, err := rows(q, `SELECT p.QualifiedName AS Q, COALESCE(p.Title, '') AS T FROM pages_data p JOIN layouts_data l ON l.QualifiedName = p.LayoutRef
@@ -60,17 +67,17 @@ func UIDialogPlan(q Querier, plan []UIPage, flows bool) (map[string][]UIDialogTa
 	}
 	// The page each flow shows, when it shows exactly one: with two, which
 	// one opens is the flow's logic.
+	// Read with flows off too: an opener that calls one is named in the
+	// reason a pop-up is not checked.
 	shows := map[string]string{}
-	if flows {
-		fs, err := rows(q, `SELECT SourceName, MIN(TargetName) AS T, COUNT(DISTINCT TargetName) AS N FROM refs
-			WHERE RefKind = 'show_page' AND SourceType IN ('MICROFLOW', 'NANOFLOW') GROUP BY SourceName`)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range fs {
-			if r["N"] == "1" {
-				shows[r["SourceName"]] = r["T"]
-			}
+	fs, err := rows(q, `SELECT SourceName, MIN(TargetName) AS T, COUNT(DISTINCT TargetName) AS N FROM refs
+		WHERE RefKind = 'show_page' AND SourceType IN ('MICROFLOW', 'NANOFLOW') GROUP BY SourceName`)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range fs {
+		if r["N"] == "1" {
+			shows[r["SourceName"]] = r["T"]
 		}
 	}
 	srcRows, err := rows(q, `SELECT QualifiedName, SourceText FROM source WHERE ObjectType IN ('PAGE', 'SNIPPET')`)
@@ -142,7 +149,101 @@ func UIDialogPlan(q Querier, plan []UIPage, flows bool) (map[string][]UIDialogTa
 			}
 		}
 	}
+	dialogOpenerReasons(plan, planned, isPopup, func(page string) []dialogOpener {
+		var os []dialogOpener
+		for _, d := range docsOf(page) {
+			for _, t := range dialogsIn(src[d]) {
+				shown := t.page
+				if t.flow != "" {
+					shown = shows[t.flow]
+				}
+				os = append(os, dialogOpener{dialogAction: t, shows: shown})
+			}
+		}
+		return os
+	}, flows)
 	return out, nil
+}
+
+// dialogOpener is a widget's action with the page it shows: its own, or
+// the one page its flow shows ("" when the flow shows none or several).
+type dialogOpener struct {
+	dialogAction
+	shows string
+}
+
+// dialogOpenerReasons sets the reason of each pop-up page in the plan that
+// is not planned and that a button opens: why none of its openers can be
+// clicked. The openers most likely to be fixed come first — a flow on a
+// measured page, which `--dialog-flows` clicks — then those on a page that
+// is not measured, then those on another pop-up. The first is named, and
+// the next on another page — a second button on the same page would repeat
+// its reason — with a count of the rest.
+func dialogOpenerReasons(plan []UIPage, planned, isPopup map[string]bool, openersOn func(string) []dialogOpener, flows bool) {
+	type cand struct {
+		rank               int
+		widget, page, flow string
+		why                string
+	}
+	byPopup := map[string][]cand{}
+	for _, p := range plan {
+		for _, o := range openersOn(p.Name) {
+			// A pop-up's own button cannot open it: it is not open yet.
+			if !isPopup[o.shows] || planned[o.shows] || o.shows == p.Name {
+				continue
+			}
+			c := cand{widget: o.widget, page: p.Name, flow: o.flow}
+			// Something is missing: an opener that could be clicked has
+			// planned its pop-up, which is skipped above.
+			var why []string
+			switch {
+			case isPopup[p.Name]:
+				c.rank = 2
+				why = append(why, fmt.Sprintf("`%s` is a pop-up too, and pop-ups are opened only from pages loaded by their URL", p.Name))
+			case p.Status != UIPageChecked:
+				c.rank = 1
+				why = append(why, fmt.Sprintf("`%s` is not measured: it %s", p.Name, p.Reason))
+			}
+			if o.flow != "" && !flows {
+				why = append(why, "the flow is clicked only with `--dialog-flows`")
+			}
+			c.why = strings.Join(why, ", and ")
+			byPopup[o.shows] = append(byPopup[o.shows], c)
+		}
+	}
+	for i := range plan {
+		cs := byPopup[plan[i].Name]
+		if plan[i].Status != UIPageNotChecked || len(cs) == 0 {
+			continue
+		}
+		sort.SliceStable(cs, func(a, b int) bool { return cs[a].rank < cs[b].rank })
+		named := []cand{cs[0]}
+		for _, c := range cs[1:] {
+			if c.page != cs[0].page {
+				named = append(named, c)
+				break
+			}
+		}
+		var parts []string
+		for _, c := range named {
+			s := fmt.Sprintf("`%s` on `%s`", c.widget, c.page)
+			if c.flow != "" {
+				s += fmt.Sprintf(" calling `%s`", c.flow)
+			}
+			parts = append(parts, s+": "+c.why)
+		}
+		r := "a pop-up, opened only by " + parts[0]
+		if len(cs) > 1 {
+			r = "a pop-up, opened by " + strings.Join(parts, "; and by ")
+		}
+		switch n := len(cs) - len(named); {
+		case n == 1:
+			r += "; and 1 more button"
+		case n > 1:
+			r += fmt.Sprintf("; and %d more buttons", n)
+		}
+		plan[i].Reason = r
+	}
 }
 
 // dialogAction is a widget's show-page action (page) or call-flow action

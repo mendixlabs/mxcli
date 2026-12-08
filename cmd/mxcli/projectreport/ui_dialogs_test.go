@@ -87,7 +87,87 @@ func dialogsFixture(t *testing.T) *fixture {
     dynamictext txtCart (Content: 'cart')
   }
 }`)
+	// ako/mxcli#2965: openers that cannot be clicked. Obs.Admin has no URL;
+	// its edit button shows Obs.Account_Edit, its new button calls a flow
+	// showing Obs.Account_New. Obs.Notice, a pop-up, opens Obs.Nested.
+	// Obs.Shared is opened from Obs.Admin, Obs.Detail and Obs.Notice. Two
+	// buttons on Obs.Admin open Obs.Account_Edit; Obs.Nested has a button
+	// that shows itself.
+	page("Obs.Admin", "", "Obs.Main", 0)
+	page("Obs.Account_Edit", "", "Obs.Popup", 1)
+	page("Obs.Account_New", "", "Obs.Popup", 1)
+	page("Obs.Nested", "", "Obs.Popup", 1)
+	page("Obs.Shared", "", "Obs.Popup", 1)
+	page("Obs.Banner", "banner", "Obs.Popup", 0) // a pop-up with a URL is loaded by it
+	f.ref("Obs.ACT_NewAccount", "MICROFLOW", "Obs.Account_New", "PAGE", "show_page")
+	src("Obs.Admin", "PAGE", `create or replace page Obs.Admin (Layout: Obs.Main) {
+  actionbutton btnEditAcc (Caption: 'Edit', Action: show page Obs.Account_Edit)
+  actionbutton btnEditAcc2 (Caption: 'Edit', Action: show page Obs.Account_Edit)
+  actionbutton btnNewAcc (Caption: 'New', Action: call microflow Obs.ACT_NewAccount)
+  actionbutton btnShared (Caption: 'Shared', Action: show page Obs.Shared)
+  actionbutton btnBanner (Caption: 'Banner', Action: show page Obs.Banner)
+}`)
+	src("Obs.Detail", "PAGE", `create or replace page Obs.Detail (Layout: Obs.Main) {
+  actionbutton btnShared2 (Caption: 'Shared', Action: show page Obs.Shared)
+}`)
+	src("Obs.Notice", "PAGE", `create or replace page Obs.Notice (Layout: Obs.Popup) {
+  actionbutton btnNested (Caption: 'More', Action: show page Obs.Nested)
+  actionbutton btnShared3 (Caption: 'Shared', Action: show page Obs.Shared)
+}`)
+	src("Obs.Nested", "PAGE", `create or replace page Obs.Nested (Layout: Obs.Popup) {
+  actionbutton btnAgain (Caption: 'Again', Action: show page Obs.Nested)
+}`)
 	return f
+}
+
+// ako/mxcli#2965: a pop-up that is not planned but has openers says which,
+// and what is missing; a pop-up nothing opens keeps its reason.
+func TestUIDialogPlan_OpenerReasons(t *testing.T) {
+	const param = "needs a page parameter, so it cannot be opened on its own"
+	const noURL = "has no URL; it is reached only through navigation or another page"
+	for _, flows := range []bool{false, true} {
+		f := dialogsFixture(t)
+		plan, err := UIPagePlan(f.cat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := UIDialogPlan(f.cat, plan, flows); err != nil {
+			t.Fatal(err)
+		}
+		reason := map[string]string{}
+		for _, p := range plan {
+			reason[p.Name] = p.Reason
+		}
+		want := map[string]string{
+			// The same page is not named twice; a pop-up's own button is
+			// not an opener.
+			"Obs.Account_Edit": "a pop-up, opened by `btnEditAcc` on `Obs.Admin`: `Obs.Admin` is not measured: it " + noURL + "; and 1 more button",
+			"Obs.Nested":       "a pop-up, opened only by `btnNested` on `Obs.Notice`: `Obs.Notice` is a pop-up too, and pop-ups are opened only from pages loaded by their URL",
+			"Obs.Shared": "a pop-up, opened by `btnShared` on `Obs.Admin`: `Obs.Admin` is not measured: it " + noURL +
+				"; and by `btnShared2` on `Obs.Detail`: `Obs.Detail` is not measured: it " + param + "; and 1 more button",
+			// Nothing opens these, or only a flow showing two pages, or a key press.
+			"Obs.Unreached": param, "Obs.Branchy": param, "Obs.Results": param,
+			// Planned from a measured page, though unmeasured ones open them
+			// too (the layout's snippet); loaded by its URL.
+			"Obs.Notice": noURL, "Obs.Waarneming_New": param, "Obs.Banner": "",
+		}
+		if flows {
+			want["Obs.Account_New"] = "a pop-up, opened only by `btnNewAcc` on `Obs.Admin` calling `Obs.ACT_NewAccount`: `Obs.Admin` is not measured: it " + noURL
+		} else {
+			want["Obs.Account_New"] = "a pop-up, opened only by `btnNewAcc` on `Obs.Admin` calling `Obs.ACT_NewAccount`: `Obs.Admin` is not measured: it " + noURL +
+				", and the flow is clicked only with `--dialog-flows`"
+			// On a measured page, the flag first; the snippet's page is named
+			// (the layout's snippet is on four pages).
+			want["Obs.Info"] = "a pop-up, opened only by `ctnInfo` on `Obs.Overview` calling `Obs.ACT_Info`: the flow is clicked only with `--dialog-flows`"
+			want["Obs.Cart"] = "a pop-up, opened by `ctnCart` on `Obs.Overview` calling `Obs.NF_Cart`: the flow is clicked only with `--dialog-flows`" +
+				"; and by `ctnCart` on `Obs.Second` calling `Obs.NF_Cart`: the flow is clicked only with `--dialog-flows`; and 2 more buttons"
+		}
+		for page, w := range want {
+			if reason[page] != w {
+				t.Errorf("flows=%v %s:\n got %q\nwant %q", flows, page, reason[page], w)
+			}
+		}
+	}
 }
 
 func TestUIDialogPlan(t *testing.T) {

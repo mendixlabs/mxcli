@@ -499,6 +499,14 @@ flow that opens no dialog, or another one (a message, another branch), leaves th
 page **not checked** with what it opened. The Pages table says "reached by `pInfo`
 on `Shop.Menu`, calling `Shop.ACT_Product_Info`".
 
+A pop-up that buttons open, but none that can be clicked, is **not checked** with
+which buttons and what is missing, so the reader knows what to do first: the page
+the button is on is not measured (with that page's own reason), is a pop-up itself
+(a pop-up is opened only from a page loaded by its URL), or failed; or the button
+calls a flow and `--dialog-flows` is off. Those `--dialog-flows` would click come
+first; the first opener is named, and one on another page, the rest counted. A button in a snippet is named on the page
+that uses it. A pop-up nothing opens keeps "needs a page parameter".
+
 ```bash
 mxcli report ui -p app.mpr --dialog-flows -o ui.html
 ```

@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-206 | Reading it |
-| 207-238 | What it does not see |
-| 239-243 | Related |
+| 48-209 | Reading it |
+| 210-241 | What it does not see |
+| 242-246 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -189,6 +189,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   page) is measured by itself, "reached by `btnX` on `Page`". One opened only by a
   microflow or nanoflow button needs `--dialog-flows` (dev/test app only: the flow
   runs); a flow that opened another dialog or none leaves it not checked, saying so.
+  A pop-up whose openers cannot be clicked names them and what is missing — their
+  page is not measured (fix that first: a journey, or a URL), is a pop-up itself,
+  or failed; or the flag — so read its reason before concluding it is unreachable.
 - **Page load** — read the timings as a ranking of pages on this machine, not as
   production figures. CLS and the widgets that moved are the actionable part (reserve
   the space a late widget takes); the first page's transfer is the cold client, not
