@@ -310,6 +310,22 @@ func clickActionKey(widget bson.D) string {
 	return ""
 }
 
+// ActionVariableKeys is the action variables the stored pluggable widget
+// widgetRef's action property propertyKey offers, read from its Type
+// (backend.StoredActionVariableDeclarer, ako/mxcli#2923). nil when the widget
+// is not found, not pluggable, or the property offers none.
+func (m *Mutator) ActionVariableKeys(widgetRef, propertyKey string) []string {
+	result := m.widgetFinder(m.rawData, widgetRef)
+	if result == nil {
+		return nil
+	}
+	typ := bsonnav.DGetDoc(result.widget, "Type")
+	if typ == nil {
+		return nil
+	}
+	return widgetobj.ActionVariableKeys(typ, propertyKey)
+}
+
 // SetWidgetNamedAction writes an action into a pluggable widget's action slot
 // addressed by the widget's own property key — the ALTER-level twin of CREATE
 // PAGE's `createFileAction: microflow M.F` (#956), so one mis-wired slot can be

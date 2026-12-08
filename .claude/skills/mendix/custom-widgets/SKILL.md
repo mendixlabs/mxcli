@@ -402,7 +402,7 @@ knows the slot is action-typed. Every other action form (`show page`,
 `onSelectionChange` is *hidden when `itemSelection` = None*, so it needs
 `Selection: Multiple` (or `Single`) alongside it. `mxcli check` refuses the
 statement with **MDL-WIDGET10** rather than letting the build fail. `mxcli widget
-describe <name>` lists each slot's `hidden when` condition.
+describe <name>` lists each slot's `hidden when` condition. A slot that offers action variables (the Combobox's `filterInput`) takes them as `$widget.key`: [reference/action-variables.md](reference/action-variables.md).
 
 Object-list *item* action slots (chart series `staticOnClickAction`, popupmenu
 item `action`) have mappings generated but the engine still skips them at apply

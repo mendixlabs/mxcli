@@ -128,6 +128,10 @@ type pageBuilder struct {
 	// (ako/mxcli#1560). nil where the document's widgets are not known: nothing
 	// is then a widget, and the argument binds as it always did.
 	isDocumentWidget func(name string) bool
+	// actionVariables is the action being built's offer of action variables,
+	// while a pluggable widget's action is built (buildWidgetAction): an
+	// argument naming one binds it, not the widget's selection (#2923).
+	actionVariables *actionVariableScope
 
 	// storedPluggables are the pluggable widgets of the stored document a
 	// `create or replace`/`create or modify` rewrites; nil for a new document.
