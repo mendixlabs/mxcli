@@ -217,6 +217,47 @@
     return below && below.concat(layers.slice(p));
   }
 
+  // SVG text (ako/mxcli#2900: a chart's labels) is painted with its fill —
+  // or its stroke when it has none — not with the CSS color it inherits, and
+  // over the shapes drawn before it in its svg as well as the boxes it sits
+  // in. svgPaint reads the paint: {c} a colour, or {why} not decided.
+  function svgPaint(cs) {
+    for (const [paint, op] of [[cs.fill, cs.fillOpacity], [cs.stroke, cs.strokeOpacity]]) {
+      if (!paint || paint === 'none') continue;
+      if (/url\(/.test(paint)) return { why: 'gradient fill' };
+      const c = parse(paint);
+      if (!c) return { why: 'text colour not in rgb()' };
+      return { c: Object.assign(c, { a: c.a * (parseFloat(op) || 0) }), raw: paint };
+    }
+    return { why: 'no fill' };
+  }
+  // svgShapes is the layers the shapes of el's svg paint under the point
+  // (x, y): each shape drawn before el (document order is paint order) whose
+  // fill covers the point, bottom first; null when one is filled with a
+  // gradient or pattern.
+  function svgShapes(el, x, y) {
+    let root = el.ownerSVGElement;
+    while (root.ownerSVGElement) root = root.ownerSVGElement;
+    const out = [];
+    for (const sh of root.querySelectorAll('rect, circle, ellipse, path, polygon, polyline')) {
+      if (!(sh.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) || sh.contains(el)) break;
+      if (sh.closest('defs, clipPath, mask, pattern, marker, symbol')) continue;
+      if (sh.checkVisibility && !sh.checkVisibility({ checkVisibilityCSS: true })) continue;
+      const b = sh.getBoundingClientRect();
+      if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
+      const m = sh.getScreenCTM && sh.getScreenCTM();
+      if (m && sh.isPointInFill && !sh.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse()))) continue;
+      const s = getComputedStyle(sh);
+      if (!s.fill || s.fill === 'none') continue;
+      if (/url\(/.test(s.fill)) return null;
+      const c = parse(s.fill);
+      if (!c) return null;
+      c.a *= (parseFloat(s.fillOpacity) || 0) * (parseFloat(s.opacity) || 0);
+      out.push({ bg: c, op: 1, image: 'none', filter: 'none', blend: 'normal' });
+    }
+    return { layers: out, depth: (() => { let d = 0; for (let e = el; e && e !== root; e = e.parentElement) d++; return d; })() };
+  }
+
   const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = tw.nextNode())) {
@@ -258,12 +299,23 @@
       continue;
     }
     const icon = iconFont.test(cs.fontFamily.split(',')[0].trim());
-    const d = decide(layers, parse(cs.color), parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
+    let fg = parse(cs.color), fgRaw = cs.color, svgWhy = '';
+    if (el instanceof SVGElement && el.ownerSVGElement) {
+      const pt = svgPaint(cs);
+      if (pt.why) svgWhy = pt.why; else { fg = pt.c; fgRaw = pt.raw; }
+      const sh = svgShapes(el, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      // The shapes are painted over the outer svg's box and under the
+      // groups the text is in: after the svg in the chain of layers.
+      if (!sh) svgWhy = svgWhy || 'background image';
+      else layers.splice(layers.length - sh.depth, 0, ...sh.layers);
+    }
+    const d = svgWhy ? { verdict: 'unchecked', why: [svgWhy] }
+      : decide(layers, fg, parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
     if (cs.textShadow && cs.textShadow !== 'none' && d.verdict !== 'unchecked') {
       d.verdict = 'unchecked'; d.why = ['text shadow'];
     }
     if (d.ground) {
-      const rec = { fg: cs.color, text: d.text, ground: d.ground };
+      const rec = { fg: fgRaw, text: d.text, ground: d.ground };
       if (remembered) remembered.set(el, rec);
       const l = before && before.get(el);
       if (l) {
