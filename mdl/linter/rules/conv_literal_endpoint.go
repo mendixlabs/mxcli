@@ -84,10 +84,10 @@ func (r *LiteralEndpointRule) client(rc linter.RestClient) *linter.Violation {
 			DocumentName: rc.Name,
 			DocumentID:   rc.ID,
 		},
-		// MDL writes a client's base URL only as a literal; taking it from a
-		// constant (Rest$ConstantValue) is set in Studio Pro.
-		Suggestion: "Take the base URL from a String constant (in Studio Pro: the service's Base URL, Constant) " +
-			"and override the constant per environment; MDL cannot write a constant base URL yet",
+		// MDL writes a client's base URL only as a literal, and Mendix 11.17
+		// rejects a Rest$ConstantValue there (ako/mxcli#2971).
+		Suggestion: "Make the base URL configurable per environment in Studio Pro; " +
+			"MDL writes a consumed REST service's base URL only as a literal (ako/mxcli#2971)",
 	}
 }
 

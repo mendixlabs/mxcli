@@ -227,9 +227,9 @@ production address but still cannot be pointed at a test double.
 `mxcli report configuration` lists the same locations, classified by the same
 code, as the administrator's checklist.
 
-MDL writes a consumed REST service's base URL only as a literal; taking it from
-a constant is set in Studio Pro. The rule covers microflows; nanoflows cannot
-call REST.
+MDL writes a consumed REST service's base URL only as a literal, so that half of
+the finding is fixed in Studio Pro for now (ako/mxcli#2971). The rule covers
+microflows; nanoflows cannot call REST.
 
 ## Running Built-in Rules
 
