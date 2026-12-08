@@ -94,7 +94,7 @@ The dev container setup is identical to the Claude Code workflow. Open your proj
 |-----------|---------|
 | **mxcli** | Mendix CLI (copied into project root) |
 | **MxBuild / mx** | Mendix project validation and building |
-| **JDK 21** (Adoptium) | Required by MxBuild |
+| **JDK 21 and 25** (Adoptium) | MxBuild and the runtime, on the one the project's JavaVersion names (25 for a blank app from Mendix 11.14) |
 | **Docker-in-Docker** | Running Mendix apps locally with `mxcli docker` |
 | **Node.js** | Playwright testing support |
 | **PostgreSQL client** | Database connectivity |

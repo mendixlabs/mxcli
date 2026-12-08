@@ -372,7 +372,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 	return `FROM mcr.microsoft.com/devcontainers/base:bookworm
 
-# Install Adoptium JDK 21 (required by MxBuild), Node.js 22, and utility tools.
+# Install Adoptium JDK 21 and 25, Node.js 22, and utility tools.
+#
+# mxcli builds and runs a project on the JDK its own Settings > JavaVersion names:
+# 21 up to Mendix 11.13, 25 for a blank app from 11.14 on. Both are installed,
+# because the setting can change after this image is built (an upgrade, an
+# 'alter settings'), and mxcli picks the JDK by release, never from PATH.
 #
 # The postgresql SERVER (not just -client) is required: the standalone runtime
 # 'mxcli run --local' boots needs a real database, and 'mxcli run --local
@@ -387,6 +392,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget apt-transp
     apt-get update && \
     apt-get install -y --no-install-recommends \
        temurin-21-jdk \
+       temurin-25-jdk \
        nodejs \
        postgresql \
        postgresql-client \
