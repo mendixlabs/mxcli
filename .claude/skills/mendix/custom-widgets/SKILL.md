@@ -13,13 +13,13 @@ description: "MDL syntax for pluggable widgets in CREATE PAGE / ALTER PAGE — a
 | 27-151 | Any installed widget is named by its own name |
 | 152-253 | Built-in Pluggable Widgets |
 | 254-342 | Charts (Mendix Charts.mpk) |
-| 343-504 | Adding a Third-Party Widget |
-| 505-530 | Authoring over MCP (live Studio Pro) |
-| 531-633 | .def.json Reference |
-| 634-694 | Engine Internals |
-| 695-710 | Verify & Debug |
-| 711-722 | Common Mistakes |
-| 723-734 | Key Source Files |
+| 343-490 | Adding a Third-Party Widget |
+| 491-516 | Authoring over MCP (live Studio Pro) |
+| 517-619 | .def.json Reference |
+| 620-680 | Engine Internals |
+| 681-696 | Verify & Debug |
+| 697-708 | Common Mistakes |
+| 709-720 | Key Source Files |
 
 <!-- /skill-index -->
 # Custom & Pluggable Widgets in MDL
@@ -402,21 +402,7 @@ knows the slot is action-typed. Every other action form (`show page`,
 `onSelectionChange` is *hidden when `itemSelection` = None*, so it needs
 `Selection: Multiple` (or `Single`) alongside it. `mxcli check` refuses the
 statement with **MDL-WIDGET10** rather than letting the build fail. `mxcli widget
-describe <name>` lists each slot's `hidden when` condition.
-
-**An action slot may offer action variables** — values the widget hands the flow
-it calls. The Combobox's `onChangeFilterInputEvent` offers `filterInput`;
-`mxcli widget describe <name>` prints `offers $<widget>.<key>` on such a slot.
-Pass one as `$widget.key`, or `$widget` alone when the slot offers exactly one:
-
-```sql
-set ('onChangeFilterInputEvent': call microflow M.OCH_Filter(Filter = $cbKind.filterInput)) on cbKind;
-```
-
-It is stored as the widget plus the key (`PageVariable.SubKey`). `$widget` used to
-be read as the widget's *selection* there, SubKey empty — `check` and `exec`
-clean, mx check CE0115 (ako/mxcli#2923). A key the slot does not offer is refused.
-An object-list item slot's variables are not bound yet (unmeasured).
+describe <name>` lists each slot's `hidden when` condition. A slot that offers action variables (the Combobox's `filterInput`) takes them as `$widget.key`: [reference/action-variables.md](reference/action-variables.md).
 
 Object-list *item* action slots (chart series `staticOnClickAction`, popupmenu
 item `action`) have mappings generated but the engine still skips them at apply
