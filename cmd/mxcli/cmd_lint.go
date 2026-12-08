@@ -86,6 +86,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Partial commit on error (CONV023) - a step that stores data, with error handling that keeps earlier changes, after a commit on the same path
   - Commit before validation (CONV024) - a VAL_ call or validation feedback after a commit on the same path
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
+  - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -672,6 +673,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewPartialCommitOnErrorRule(),        // CONV023 - a step that keeps earlier commits on error, after a commit
 		rules.NewCommitBeforeValidationRule(),      // CONV024 - validation after a commit on the same path
 		rules.NewScatteredCommitsRule(),            // CONV025 - an entry point committing an entity in several microflows (off by default)
+		rules.NewLiteralEndpointRule(),             // CONV027 - a REST location or base URL written as a literal
 		rules.NewIrreducibleFlowGraphRule(),        // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),    // MDL-MAP04 - First over an object-rooted mapping in the model
 	}

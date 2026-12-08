@@ -4,8 +4,11 @@ package projectreport
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/mendixlabs/mxcli/mdl/endpoints"
 )
 
 func configurationFixture(t *testing.T) *fixture {
@@ -120,21 +123,35 @@ func TestConfigurationReport(t *testing.T) {
 	}
 }
 
-func TestHostClass(t *testing.T) {
-	for loc, want := range map[string]string{
-		"http://localhost:8080/":          "localhost",
-		"https://127.0.0.1/x":             "localhost",
-		"http://192.168.1.4":              "private",
-		"https://api-test.example.org":    "test",
-		"https://staging.partner.com/api": "test",
-		"https://acc.shop.nl":             "test",
-		"https://api.partner.com/v1":      "external",
-		"https://contest.partner.com":     "external", // "test" inside a word is not a test host
-		"{1}":                             "",
-		"":                                "",
+// The report reads a REST call's location from its describe text; lint rule
+// CONV027 reads it from the model. Both classify through package endpoints,
+// so the text path must hand Classify what the model holds (ako/mxcli#2953).
+func TestRestCallLocation_AgreesWithModel(t *testing.T) {
+	for _, tc := range []struct {
+		template string
+		params   []string
+	}{
+		{"http://localhost:8080/orders", nil},
+		{"https://staging.partner.com/api/{1}/{2}", []string{"$Order/Id", "toString($Line/Nr)"}},
+		{"{1}", []string{"@Sales.ApiBaseUrl + '/orders'"}},
+		{"{1}", []string{"'http://192.168.1.4/api'"}},
+		{"{1}", []string{"$Url"}},
 	} {
-		if got := hostClass(loc); got != want {
-			t.Errorf("hostClass(%q) = %q, want %q", loc, got, want)
+		text := "call rest service get '" + strings.ReplaceAll(tc.template, "'", "''") + "'"
+		if len(tc.params) > 0 {
+			parts := make([]string, len(tc.params))
+			for i, p := range tc.params {
+				parts[i] = fmt.Sprintf("{%d} = %s", i+1, p)
+			}
+			text += " with (" + strings.Join(parts, ", ") + ")"
+		}
+		m := restCall.FindStringSubmatch(text)
+		if m == nil {
+			t.Fatalf("%q: not recognised as a REST call", text)
+		}
+		got := endpoints.Classify(strings.ReplaceAll(m[1], "''", "'"), locationParams(m[2]))
+		if want := endpoints.Classify(tc.template, tc.params); got != want {
+			t.Errorf("%q: text path %+v, model path %+v", text, got, want)
 		}
 	}
 }

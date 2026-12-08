@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mendixlabs/mxcli/mdl/endpoints"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 )
 
@@ -270,7 +271,7 @@ func ComputeReadiness(in ReadinessInput) *ReadinessData {
 		source("configuration", true, true, "")
 		for _, e := range c.Endpoints {
 			if e.Fixed && e.Host != "external" {
-				block("configuration", "endpoint:"+e.Where, fmt.Sprintf("`%s`: %s fixed to %s (`%s`)", e.Where, e.Kind, hostPhrase(e.Host), e.Value))
+				block("configuration", "endpoint:"+e.Where, fmt.Sprintf("`%s`: %s fixed to %s (`%s`)", e.Where, e.Kind, endpoints.Phrase(e.Host), e.Value))
 			}
 		}
 		for _, cr := range c.Credentials {
