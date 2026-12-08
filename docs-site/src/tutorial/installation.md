@@ -115,7 +115,7 @@ The container comes with everything you need pre-installed:
 | Component | What it's for |
 |-----------|---------------|
 | **mxcli** | The CLI itself, copied into the project |
-| **JDK 21** (Adoptium) | Required by MxBuild for project validation |
+| **JDK 21 and 25** (Adoptium) | MxBuild and the runtime, on the one the project's JavaVersion names (25 for a blank app from Mendix 11.14) |
 | **Docker-in-Docker** | Running Mendix apps locally with `mxcli docker run` |
 | **Node.js** | Playwright testing support |
 | **PostgreSQL client** | Database connectivity for demo data |

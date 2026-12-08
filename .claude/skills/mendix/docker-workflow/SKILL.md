@@ -37,7 +37,7 @@ Use this when:
 ## Prerequisites
 
 The devcontainer created by `mxcli init` includes:
-- **JDK 21** (Adoptium temurin-21-jdk) — required by MxBuild
+- **JDK 21 and 25** (Adoptium temurin-21-jdk, temurin-25-jdk) — mxcli builds and runs each project on the one its Settings > JavaVersion names (25 for a blank app from Mendix 11.14)
 - **Docker-in-Docker** (or **Podman-in-Podman**) — container runtime inside the devcontainer
 - **Port forwarding** — ports 8080 (app) and 8090 (admin) auto-forwarded
 
