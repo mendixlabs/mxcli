@@ -58,13 +58,23 @@ async function settleOpenPage(p, waitMs) {
 const dialogProbeJS = `
 const dialogSel = '.mx-window.mx-window-active, .modal-dialog';
 
+// dialogTitle is the open dialog's header text, its close button left out.
+function dialogTitle(sel) {
+  const dlg = [...document.querySelectorAll(sel)].pop();
+  const h = dlg && dlg.querySelector('.modal-header, .mx-window-header');
+  if (!h) return '';
+  const c = h.cloneNode(true);
+  c.querySelectorAll('.close, button').forEach(e => e.remove());
+  return c.textContent;
+}
+
 async function probeDialogs(p, req, target) {
   const out = [];
   const vp = p.viewportSize();
   // The walks that act on a page stay off, as for a journey's page.
   const dreq = Object.assign({}, req, { focus: false, stretchText: false, pageShot: false });
   for (const d of target.dialogs) {
-    const line = { widget: d.widget, page: d.page };
+    const line = { widget: d.widget, page: d.page, flow: d.flow || '' };
     try {
       if (vp) await p.setViewportSize(vp);
       await p.emulateMedia({ colorScheme: req.colorScheme || 'light' });
@@ -75,9 +85,22 @@ async function probeDialogs(p, req, target) {
       if (await button.count() === 0) throw new Error('no visible .mx-name-' + d.widget + ' on the page');
       await p.evaluate(() => { try { performance.setResourceTimingBufferSize(2000); } catch (e) {} performance.mark('mxcli-ui-step'); });
       await button.click({ timeout: 5000 });
-      await p.waitForSelector(dialogSel, { state: 'visible', timeout: 10000 })
-        .catch(() => { throw new Error('clicking ' + d.widget + ' opened no dialog'); });
+      const opened = await p.waitForSelector(dialogSel, { state: 'visible', timeout: 10000 }).then(() => true, () => false);
+      if (!opened) {
+        line.notOpened = true;
+        throw new Error('clicking ' + d.widget + ' opened no dialog');
+      }
       const st = await settleOpenPage(p, req.waitMs);
+      if (d.flow && d.title && !d.title.includes('{')) {
+        // A flow may show another dialog than the page's (a message, or
+        // another branch); the DOM does not name the page, its title does.
+        const got = await p.evaluate(dialogTitle, dialogSel);
+        const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+        if (norm(got) !== norm(d.title)) {
+          line.notOpened = true;
+          throw new Error('clicking ' + d.widget + ' opened a dialog titled "' + norm(got) + '", not this page ("' + norm(d.title) + '")');
+        }
+      }
       const sig = { title: '', headings: [], alerts: [], errorAlerts: [], textLen: 0, rows: 0,
         consoleErrors: [], finalUrl: '', status: 0, httpErrors: [], loginForm: false,
         textFound: [], counts: [], screenshot: '',

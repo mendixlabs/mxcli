@@ -588,16 +588,24 @@ type PageTarget struct {
 type DialogTarget struct {
 	Widget string `json:"widget"`
 	Page   string `json:"page"`
+	// Flow is the microflow or nanoflow the widget calls (ako/mxcli#2946);
+	// then the dialog must be titled Title, the page's title in the model.
+	Flow  string `json:"flow,omitempty"`
+	Title string `json:"title,omitempty"`
 }
 
 // DialogProbe is what the probe measured in a pop-up: only the dialog, the
 // page behind it hidden. The walks that act on a page (focus, stretched
 // text) and the baseline screenshot are left out, as for a journey's page.
 type DialogProbe struct {
-	Widget  string       `json:"widget"`
-	Page    string       `json:"page"`
-	Signals *PageSignals `json:"signals,omitempty"`
-	Error   string       `json:"error,omitempty"`
+	Widget string `json:"widget"`
+	Page   string `json:"page"`
+	Flow   string `json:"flow,omitempty"`
+	// NotOpened is true when the click opened no dialog, or another one
+	// than the page's: for a flow, its logic, not a defect of the page.
+	NotOpened bool         `json:"notOpened,omitempty"`
+	Signals   *PageSignals `json:"signals,omitempty"`
+	Error     string       `json:"error,omitempty"`
 }
 
 // ProbeOptions configures ProbePages.

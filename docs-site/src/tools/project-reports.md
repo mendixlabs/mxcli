@@ -473,11 +473,21 @@ shows the page, or creates an object and shows it. `report ui` finds those in th
 pages' MDL (the page, its snippets and its layout's snippets), clicks the button,
 and measures the dialog alone — everything behind it is hidden — in both modes, then
 closes it with Escape; an object the button created is never saved. The Pages table
-says "reached by `btnNew` on `Obs.Overview`". A button that calls a microflow or
-nanoflow is never clicked. A create runs the entity's event handlers, as the
-journeys of `report tests` and `report performance` write data: point it at a dev or
-test app.
-`--dialogs=false` skips this.
+says "reached by `btnNew` on `Obs.Overview`". A create runs the entity's event
+handlers, as the journeys of `report tests` and `report performance` write data:
+point it at a dev or test app. `--dialogs=false` skips this.
+
+A button that calls a microflow or nanoflow is clicked only with `--dialog-flows`,
+and only when that flow itself shows exactly one page, a pop-up. The flow runs —
+whatever it changes or calls — so this is for a dev or test app. The dialog does not
+name its page in the DOM, so its header must match the page's title in the model; a
+flow that opens no dialog, or another one (a message, another branch), leaves the
+page **not checked** with what it opened. The Pages table says "reached by `pInfo`
+on `Shop.Menu`, calling `Shop.ACT_Product_Info`".
+
+```bash
+mxcli report ui -p app.mpr --dialog-flows -o ui.html
+```
 
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why — unless a pop-up button or a journey opens it. `--journeys-cmd "<command>"` runs the same journey

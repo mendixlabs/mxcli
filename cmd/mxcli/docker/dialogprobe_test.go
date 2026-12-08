@@ -30,6 +30,7 @@ body { margin: 0; background: #f4f6f8; color: #14181f; font: 14px sans-serif; }
 <div class="mx-name-ctnBehind" style="background:#ffffff">Planted behind the dialog: literal white background</div>
 <div class="mx-name-ctnFaint" style="color:#cccccc;background:#ffffff;transition:visibility 4s">Planted behind the dialog: faint in light mode, and its theme fades visibility</div>
 <button class="mx-name-btnOpen" onclick="openDialog()">Open</button>
+<button class="mx-name-btnNothing" onclick="void 0">Nothing</button>
 </div></div><script>
 function openDialog() {
   const d = document.createElement('div');
@@ -50,6 +51,11 @@ func TestProbeDialogs(t *testing.T) {
 		Pages: []PageTarget{{URL: srv.URL + "/start", Dialogs: []DialogTarget{
 			{Widget: "btnOpen", Page: "Obs.Waarneming_NewEdit"},
 			{Widget: "btnMissing", Page: "Obs.Other"},
+			// ako/mxcli#2946: through a flow, the dialog must carry the
+			// page's title; a dialog with another, or none, is not the page.
+			{Widget: "btnOpen", Page: "Obs.Waarneming_Flow", Flow: "Obs.ACT_Open", Title: " Waarneming "},
+			{Widget: "btnOpen", Page: "Obs.Message", Flow: "Obs.ACT_Message", Title: "Something else"},
+			{Widget: "btnNothing", Page: "Obs.Nothing", Flow: "Obs.ACT_Nothing", Title: "Nothing"},
 		}}},
 		Contrast: true, Dark: true, WaitMs: 3000, Focus: true, StretchText: true, Layout: []int{1280},
 	})
@@ -61,8 +67,8 @@ func TestProbeDialogs(t *testing.T) {
 	if s.ContrastDark == nil || !hasWidget(s.ContrastDark, "ctnBehind") {
 		t.Fatalf("the page's own dark failure: %+v", s.ContrastDark)
 	}
-	if len(s.Dialogs) != 2 {
-		t.Fatalf("%d dialogs, want 2: %+v", len(s.Dialogs), s.Dialogs)
+	if len(s.Dialogs) != 5 {
+		t.Fatalf("%d dialogs, want 5: %+v", len(s.Dialogs), s.Dialogs)
 	}
 	d := s.Dialogs[0]
 	if d.Page != "Obs.Waarneming_NewEdit" || d.Widget != "btnOpen" || d.Error != "" || d.Signals == nil {
@@ -90,8 +96,17 @@ func TestProbeDialogs(t *testing.T) {
 		t.Errorf("focus walk or stretched text ran on the dialog")
 	}
 	// A widget that is not on the page is an error for that dialog alone.
-	if m := s.Dialogs[1]; m.Error == "" || m.Signals != nil || !strings.Contains(m.Error, "btnMissing") {
+	if m := s.Dialogs[1]; m.Error == "" || m.Signals != nil || !strings.Contains(m.Error, "btnMissing") || m.NotOpened {
 		t.Errorf("missing widget = %+v", m)
+	}
+	if f := s.Dialogs[2]; f.Error != "" || f.Signals == nil || f.Flow != "Obs.ACT_Open" || f.NotOpened {
+		t.Errorf("flow opening the page's dialog = %+v", f)
+	}
+	if f := s.Dialogs[3]; !f.NotOpened || f.Signals != nil || !strings.Contains(f.Error, `titled "Waarneming"`) {
+		t.Errorf("flow opening another dialog = %+v", f)
+	}
+	if f := s.Dialogs[4]; !f.NotOpened || f.Signals != nil || !strings.Contains(f.Error, "opened no dialog") {
+		t.Errorf("flow opening nothing = %+v", f)
 	}
 }
 
