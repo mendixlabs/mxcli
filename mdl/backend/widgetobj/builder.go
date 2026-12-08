@@ -53,9 +53,10 @@ type Builder struct {
 }
 
 var (
-	_ backend.WidgetObjectBuilder       = (*Builder)(nil)
-	_ backend.WidgetPropertyDeclarer    = (*Builder)(nil)
-	_ backend.WidgetEnumerationDeclarer = (*Builder)(nil)
+	_ backend.WidgetObjectBuilder          = (*Builder)(nil)
+	_ backend.WidgetPropertyDeclarer       = (*Builder)(nil)
+	_ backend.WidgetEnumerationDeclarer    = (*Builder)(nil)
+	_ backend.WidgetActionVariableDeclarer = (*Builder)(nil)
 )
 
 // DeclaresProperty reports whether the loaded template declares propertyKey —
@@ -86,6 +87,42 @@ func (ob *Builder) EnumerationKeys(propertyKey string) []string {
 		for _, ev := range evs {
 			if evDoc, ok := ev.(bson.D); ok {
 				if k := bsonStringValue(evDoc, "_Key"); k != "" {
+					keys = append(keys, k)
+				}
+			}
+		}
+		return keys
+	}
+	return nil
+}
+
+// ActionVariableKeys returns the keys of the action variables the widget's
+// schema declares for the action property propertyKey — read from the Type
+// this build writes (ako/mxcli#2923). nil when the property declares none.
+func (ob *Builder) ActionVariableKeys(propertyKey string) []string {
+	return ActionVariableKeys(ob.embeddedType, propertyKey)
+}
+
+// ActionVariableKeys returns the keys of the action variables a pluggable
+// widget Type (a CustomWidgets$CustomWidgetType) declares for its top-level
+// action property propertyKey, in declaration order; nil when it declares none.
+//
+// An argument naming one is stored as a Forms$PageVariable with the widget in
+// Widget and the key in SubKey; mx checks the key (ako/mxcli#2923). An object
+// list item's action is not read: how Studio Pro binds those is unmeasured.
+func ActionVariableKeys(widgetType bson.D, propertyKey string) []string {
+	pts, _ := bsonDocValue(bsonDocValue(widgetType, "ObjectType"), "PropertyTypes").(bson.A)
+	for _, pt := range pts {
+		ptDoc, ok := pt.(bson.D)
+		if !ok || bsonStringValue(ptDoc, "PropertyKey") != propertyKey {
+			continue
+		}
+		vt, _ := bsonDocValue(ptDoc, "ValueType").(bson.D)
+		avs, _ := bsonDocValue(vt, "ActionVariables").(bson.A)
+		var keys []string
+		for _, av := range avs {
+			if avDoc, ok := av.(bson.D); ok {
+				if k := bsonStringValue(avDoc, "Key"); k != "" {
 					keys = append(keys, k)
 				}
 			}

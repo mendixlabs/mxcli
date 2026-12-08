@@ -132,9 +132,16 @@ func pageVariableArgValue(raw any) string {
 // parameter is stored as the pair, Widget plus that parameter, and naming the
 // parameter instead would make describe -> exec drop the widget
 // (ako/mxcli#2095). The builder writes `$widget` back as the same pair.
+//
+// A SubKey beside the widget is one of the action variables the widget's
+// action offers (a Combo box's filterInput), written `$widget.key` — the
+// form the builder binds back to the same pair (ako/mxcli#2923).
 func flowArgVariableValue(raw any) string {
 	if v, ok := raw.(map[string]any); ok {
 		if w := extractString(v["Widget"]); w != "" {
+			if k := extractString(v["SubKey"]); k != "" {
+				return "$" + w + "." + k
+			}
 			return "$" + w
 		}
 	}
