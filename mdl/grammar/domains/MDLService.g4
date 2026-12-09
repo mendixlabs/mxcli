@@ -159,6 +159,10 @@ restClientOpProp
     // `Response: json` and that has to run again (mendixlabs/mxcli#1608).
     | identifierOrKeyword COLON (JSON | FILE_KW | STRING_TYPE | STATUS) ((FROM | AS) VARIABLE)?
     | identifierOrKeyword COLON TEMPLATE STRING_LITERAL              // Body: TEMPLATE '...'
+    // Body: json '{ ... }' — the JSON text a Studio Pro-authored operation
+    // stores in Rest$JsonBody; `json from $v` is mxcli's variable form
+    // (ako/mxcli#2974).
+    | identifierOrKeyword COLON JSON STRING_LITERAL
     | identifierOrKeyword COLON MAPPING qualifiedName (LBRACE restClientMappingEntry* RBRACE)?  // Body/Response: MAPPING Entity { ... }
     ;
 

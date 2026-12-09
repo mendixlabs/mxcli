@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -159,6 +160,9 @@ func outputConsumedRestServiceMDL(ctx *ExecContext, svc *model.ConsumedRestServi
 }
 
 // outputRestOperation writes a single operation, its properties in ( ) (R2).
+// restBodyVariable matches a request body that is a variable reference.
+var restBodyVariable = regexp.MustCompile(`^\$[A-Za-z_][A-Za-z0-9_]*$`)
+
 func outputRestOperation(w io.Writer, op *model.RestClientOperation) {
 	if op.Documentation != "" {
 		outputJavadocIndented(w, op.Documentation, "  ")
@@ -207,6 +211,15 @@ func outputRestOperation(w io.Writer, op *model.RestClientOperation) {
 				fmt.Fprintln(w, "    },")
 			} else if op.BodyVariable != "" {
 				fmt.Fprintf(w, "    Body: mapping %s,\n", op.BodyVariable)
+			}
+		case "json":
+			// A Studio Pro-authored JSON body holds the JSON text itself;
+			// printed after `from` unquoted it did not parse back
+			// (ako/mxcli#2974). Only a bare variable keeps the `from` form.
+			if restBodyVariable.MatchString(op.BodyVariable) {
+				fmt.Fprintf(w, "    Body: json from %s,\n", op.BodyVariable)
+			} else {
+				fmt.Fprintf(w, "    Body: json %s,\n", mdlQuoted(op.BodyVariable))
 			}
 		default:
 			fmt.Fprintf(w, "    Body: %s from %s,\n", strings.ToLower(op.BodyType), op.BodyVariable)

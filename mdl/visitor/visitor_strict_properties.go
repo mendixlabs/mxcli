@@ -62,6 +62,7 @@ const (
 	shapeTemplate    propShape = "template '…'"
 	shapeMapping     propShape = "mapping Module.Entity { … }"
 	shapeJSONFrom    propShape = "json from $var"
+	shapeJSONText    propShape = "json '…'"
 	// shapeDynamicString is a REST client's Dynamic base URL (ako/mxcli#2971).
 	shapeDynamicString propShape = "dynamic '…'"
 	shapeFileFrom      propShape = "file from $var"
@@ -189,7 +190,7 @@ var restClientOperationSchema = propSchema{on: "a REST client operation", keys: 
 	{"Parameters", []propShape{shapeParamList}},
 	{"Query", []propShape{shapeParamList}},
 	{"Headers", []propShape{shapeHeaderList}},
-	{"Body", []propShape{shapeJSONFrom, shapeFileFrom, shapeTemplate, shapeMapping}},
+	{"Body", []propShape{shapeJSONFrom, shapeJSONText, shapeFileFrom, shapeTemplate, shapeMapping}},
 	{"Timeout", []propShape{shapeNumber}},
 	{"Response", []propShape{shapeNone, shapeJSON, shapeJSONAs, shapeStringKind, shapeStringAs,
 		shapeFileKind, shapeFileAs, shapeStatusKind, shapeStatusAs, shapeMapping}},
@@ -402,6 +403,8 @@ func restClientOpPropShape(pc *parser.RestClientOpPropContext) propShape {
 		return shapeMapping
 	case pc.TEMPLATE() != nil:
 		return shapeTemplate
+	case pc.JSON() != nil && pc.STRING_LITERAL() != nil:
+		return shapeJSONText
 	case pc.VARIABLE() != nil:
 		kind := "json"
 		switch {
