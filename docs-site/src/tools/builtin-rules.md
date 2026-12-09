@@ -389,8 +389,15 @@ cannot do that work. A data view cannot take a database source, so a microflow
 is the only way it re-retrieves; a list inside a data view with
 `[Assoc = '[%CurrentObject%]']` is one query either way and is not reported.
 
-Not reported yet: the same source in two snippets placed on one page, and
-nanoflow sources, which run on the client.
+A **snippet** placed on the page is read into the data context it is placed
+in, so the same source on the page and in the snippet, in two snippets, or in
+one snippet placed twice is reported; a widget from a snippet is named
+`<Snippet>.<widget>`. A snippet given arguments gets a context of its own per
+distinct set of arguments, since its sources can name its parameters. A
+duplicate wholly inside one snippet is reported on the snippet, not again on
+every page that places it.
+
+Not reported yet: nanoflow sources, which run on the client.
 
 ### CONV029 details {#conv029-details}
 
