@@ -12,12 +12,12 @@ description: "Stand up an HTTP endpoint you control instead of a live third-part
 |---|---|
 | 34-41 | When to Use This Skill |
 | 42-54 | Two separate problems |
-| 55-117 | 1. Point the app at the mock |
-| 118-156 | 2. Prism: serve an OpenAPI contract as a mock |
-| 157-186 | 3. Forward proxy: when the model cannot change |
-| 187-199 | Verify the mock before blaming Mendix |
-| 200-211 | Failure modes, symptoms first |
-| 212-218 | Related Skills |
+| 55-120 | 1. Point the app at the mock |
+| 121-159 | 2. Prism: serve an OpenAPI contract as a mock |
+| 160-189 | 3. Forward proxy: when the model cannot change |
+| 190-202 | Verify the mock before blaming Mendix |
+| 203-214 | Failure modes, symptoms first |
+| 215-221 | Related Skills |
 
 <!-- /skill-index -->
 # Mock REST APIs Skill
@@ -97,8 +97,11 @@ run does not use the endpoint you expected.
 
 ### The call goes through a REST client document — rewrite `BaseUrl`
 
-A REST client document's `BaseUrl` is a **literal**; it cannot reference a
-constant. Point it at the mock by re-running the create, which is a one-line diff:
+A REST client document's `BaseUrl` is a **literal** unless it is **dynamic**
+(`BaseUrl: dynamic '…'`, set by each call with `send rest request … with (baseUrl =
+@Module.ApiBaseUrl)` — see the rest-client skill); a dynamic one is pointed at the
+mock with the constant, as above. A literal one is re-pointed by re-running the
+create, which is a one-line diff:
 
 ```sql
 mdl 1;

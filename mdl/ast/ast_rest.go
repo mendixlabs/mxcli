@@ -8,9 +8,13 @@ package ast
 
 // CreateRestClientStmt represents: CREATE REST CLIENT Module.Name BASE URL '...' AUTHENTICATION ... BEGIN ... END
 type CreateRestClientStmt struct {
-	CreateGuard      // `create … if not exists` (ako/mxcli#731)
-	Name             QualifiedName
-	BaseUrl          string
+	CreateGuard // `create … if not exists` (ako/mxcli#731)
+	Name        QualifiedName
+	BaseUrl     string
+	// BaseUrlDynamic: `BaseUrl: dynamic '…'` — Studio Pro's Dynamic base URL,
+	// set by each `send rest request … with (baseUrl = …)`; BaseUrl is then
+	// the design-time value (ako/mxcli#2971).
+	BaseUrlDynamic   bool
 	Authentication   *RestAuthDef // nil = AUTHENTICATION NONE
 	Operations       []*RestOperationDef
 	Documentation    string
@@ -45,6 +49,7 @@ type RestClientAlterAction interface {
 type RestClientSetAction struct {
 	BaseUrl           string
 	BaseUrlSet        bool
+	BaseUrlDynamic    bool         // `BaseUrl: dynamic '…'` (ako/mxcli#2971)
 	Authentication    *RestAuthDef // nil with AuthenticationSet = Authentication: none
 	AuthenticationSet bool
 }

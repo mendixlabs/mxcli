@@ -36,7 +36,9 @@ the first error (--continue-on-error runs every statement). A script exec
 would refuse, or a statement it would stop at, is reported as Refused.
 
 The project itself is only read. The scratch copy leaves out .git, deployment,
-releases, packages and node_modules, and is deleted afterwards.
+releases, packages, node_modules, theme-cache and any folder inside the
+project that is another project checkout (its own .git and an .mpr, such as a
+git worktree under .claude/worktrees), and is deleted afterwards.
 
 Output Formats:
   unified  - Traditional unified diff format (default)

@@ -1676,8 +1676,16 @@ func formatRestOperationCallAction(ctx *ExecContext, a *microflows.RestOperation
 	sb.WriteString("send rest request ")
 	sb.WriteString(a.Operation)
 
-	// WITH clause for parameter mappings
+	// WITH clause for parameter mappings. A Dynamic base URL's value comes
+	// first, under the name Studio Pro gives it: baseUrl (ako/mxcli#2971).
 	allParams := make([]struct{ name, value string }, 0)
+	if bm := a.BaseUrlParameterMapping; bm != nil {
+		name := bm.Parameter
+		if idx := strings.LastIndex(name, "."); idx >= 0 {
+			name = name[idx+1:]
+		}
+		allParams = append(allParams, struct{ name, value string }{name, describeExpr(ctx, bm.Value)})
+	}
 	for _, pm := range a.ParameterMappings {
 		// Strip operation prefix from parameter name
 		name := pm.Parameter

@@ -43,6 +43,13 @@ func (b *Backend) EditConsumedRestService(id model.ID, edit *backend.ConsumedRes
 			return fmt.Errorf("EditConsumedRestService: encode BaseUrl: %w", err)
 		}
 		doc = setDocKey(doc, "BaseUrl", v)
+		var param any // BSON null: a fixed base URL, as CREATE writes it
+		if edit.BaseUrlDynamic {
+			if param, err = encodeFlowElementToD(restBaseURLParameterElem(*edit.BaseUrl)); err != nil {
+				return fmt.Errorf("EditConsumedRestService: encode BaseUrlParameter: %w", err)
+			}
+		}
+		doc = setDocKey(doc, "BaseUrlParameter", param)
 	}
 	if edit.SetAuthentication {
 		var v any // BSON null: no authentication, as CREATE writes it

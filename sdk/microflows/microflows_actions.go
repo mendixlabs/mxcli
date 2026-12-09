@@ -1147,6 +1147,10 @@ type RestOperationCallAction struct {
 	BodyVariable           *RestBodyVar                 `json:"bodyVariable,omitempty"`           // null or nested object
 	ParameterMappings      []*RestParameterMapping      `json:"parameterMappings,omitempty"`      // path parameter bindings
 	QueryParameterMappings []*RestQueryParameterMapping `json:"queryParameterMappings,omitempty"` // query parameter bindings
+	// BaseUrlParameterMapping sets the base URL of a service whose base URL is
+	// Dynamic (its BaseUrlParameter): Parameter is Module.Service.baseUrl
+	// (ako/mxcli#2971). Nil is BSON null.
+	BaseUrlParameterMapping *RestParameterMapping `json:"baseUrlParameterMapping,omitempty"`
 }
 
 // RestParameterMapping maps an operation path parameter to a Mendix expression.

@@ -84,11 +84,10 @@ func (r *LiteralEndpointRule) client(rc linter.RestClient) *linter.Violation {
 			DocumentName: rc.Name,
 			DocumentID:   rc.ID,
 		},
-		// Studio Pro's way is the Dynamic base URL: the service gets a
-		// BaseUrlParameter and each call maps it, usually to a constant. MDL
-		// cannot write either yet (ako/mxcli#2971).
-		Suggestion: "In Studio Pro, set the base URL to Dynamic (Base URL dialog) and give each Send REST request " +
-			"activity the base URL from a constant; MDL cannot write a dynamic base URL yet (ako/mxcli#2971)",
+		// The fix is the Dynamic base URL: the service gets a BaseUrlParameter
+		// and each call maps it, usually to a constant (ako/mxcli#2971).
+		Suggestion: "Make the base URL dynamic — BaseUrl: dynamic '<url>' (Studio Pro: Dynamic in the Base URL dialog) — " +
+			"and set it in each call: send rest request … with (baseUrl = @Module.ApiBaseUrl)",
 	}
 }
 

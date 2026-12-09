@@ -52,6 +52,11 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Cross-module data access (ARCH001) - pages should use same-module entities
   - Data changes through microflows (ARCH002) - enforce microflow-based writes
   - Entity business key (ARCH003) - persistent entities need a unique key
+  - Multi-context module (ARCH004) - a module spread over several clusters of
+      the reference graph, as in report architecture; builds the communities
+      catalog, and says when it could not run
+  - Marketplace internal use (ARCH005) - an app document using a Marketplace
+      module's Private folder, or what lies outside its USE_ME/Public folder
   Quality:
   - McCabe complexity (QUAL001) - microflow cyclomatic complexity threshold
   - Missing documentation (QUAL002) - every document type (modules, entities,
@@ -88,6 +93,11 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
   - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
+  - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data
+  - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
+  Performance:
+  - In-memory aggregation (PERF003) - an aggregate over a database retrieve inside a loop, or a loop over a
+      database retrieve that only adds values up
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -676,6 +686,11 @@ func builtinLintRules() []linter.Rule {
 		rules.NewScatteredCommitsRule(),              // CONV025 - an entry point committing an entity in several microflows (off by default)
 		rules.NewValidationStopsAtFirstFailureRule(), // CONV026 - validation that returns after the first failed check
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
+		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
+		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
+		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
+		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
+		rules.NewMarketplaceInternalUseRule(),        // ARCH005 - an app document using a Marketplace module's internals
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),      // MDL-MAP04 - First over an object-rooted mapping in the model
 	}

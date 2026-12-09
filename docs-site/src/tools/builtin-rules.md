@@ -22,6 +22,86 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 |------|-------------|
 | **QUAL006** | Required caption without the default language -- A tab page caption (page, snippet or layout) with no text in the project's `DefaultLanguageCode`. MxBuild refuses it with CE4899 "Empty caption. [German, Germany]". Typically left behind by changing the default language after the pages were written. Error. Measured on Mendix 11.14: of the caption kinds tried (page title, group box, buttons, column header, label, dynamic text, title, enumeration value, menu item, message) only the tab page caption is required; page templates and building blocks are not checked |
 
+## Architecture Rules
+
+| Rule | Description |
+|------|-------------|
+| **ARCH004** | Multi-context module -- A module with at least a fifth of its clustered documents in each of two or more clusters of the reference graph, so it may hold more than one bounded context: the same list as `mxcli report architecture`'s "Modules that may hold more than one context", from the same code ([details](#arch004-details)) |
+| **ARCH005** | Marketplace internal use -- An app document uses a Marketplace module's internals: a document in its Private or Internal folder, or one outside the public folder (USE_ME, Public, API, Examples) of a module that has one ([details](#arch005-details)) |
+
+### ARCH004 details {#arch004-details}
+
+The rule clusters the reference graph the way `refresh catalog communities`
+does (lint builds that catalog when this rule is on) and reports a module whose
+documents fall into several clusters of at least three documents, each holding
+a fifth or more of them. Only the app's own modules count: Marketplace,
+`System` and `MxTest` are left out, as in the architecture report, and so are
+modules lint is told to skip. There is no size or document-count threshold: one
+module is right for an app that is one context. ARCH001–ARCH003 are Starlark
+rules; ARCH004 is built in because it shares its decision with the report
+(ako/mxcli#2953).
+
+A check that cannot decide says so instead of passing: with no cluster data in
+the catalog, or when every cluster has fewer than three documents (a small or
+early app), the rule reports, as info, that it did not run. Split modules by
+business area while planning (the `bootstrap-app` skill) rather than waiting
+for the clusters to show it. To act on a finding, read the report's Bounded
+contexts section for which documents form each cluster.
+
+### ARCH005 details {#arch005-details}
+
+What counts as a Marketplace module's public API is not stored in the model
+for a module shipped as source. Every document has an export level, but it
+stays at its default (`Hidden`) whatever the author meant; in a protected
+add-on or solution module the export level is real, and Studio Pro already
+refuses a call into a `Hidden` document. So the rule reads the folder
+convention module authors follow, and judges each reference from an app module,
+navigation or project settings to a document in a Marketplace module:
+
+| Where the document is | Verdict |
+|---|---|
+| Under a folder named `USE_ME`, `_USE_ME`, `UseMe`, `Public`, `API` or `Examples` | public, not reported |
+| Under a folder named `Private` or `Internal` | internal, reported |
+| Anywhere else, in a module that has a public folder | internal, reported: the author marked what is public and this is not it |
+| Anywhere else, in a module with no public folder | no verdict, not reported |
+
+Case and separators (`_`, space, `-`) in folder names are ignored, and the
+outermost folder with one of these names decides. A module with neither kind
+of folder (NanoflowCommons, Atlas_Core) is never reported. Entities and
+associations are not judged: they live in the domain model, not in a folder.
+Marketplace modules using each other are left alone. The convention is the
+author's intent, not something Mendix enforces, so the rule is info
+(ako/mxcli#2954).
+
+## Performance Rules
+
+| Rule | Description |
+|------|-------------|
+| **PERF003** | In-memory aggregation -- An aggregation the microflow does instead of the database: inside a loop, a database retrieve whose list an Aggregate list activity reads (one query per item), or a loop over a database-retrieved list whose body only updates variables declared before it from their own value (every row loaded to compute one number) ([details](#perf003-details)) |
+
+### PERF003 details {#perf003-details}
+
+The `PERF` series is the performance rules of
+[the performance and complexity proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_performance_complexity_lint.md),
+numbered as it numbers them. PERF003 is its "aggregate computed in a
+microflow" (ako/mxcli#1263).
+
+It reports two shapes. **An aggregate per loop item**: for each customer,
+retrieve their orders and count them, which is one query per customer; a VIEW
+ENTITY that groups by customer (OQL `group by` with `count`), retrieved once
+before the loop and read with `FIND` inside it, answers all of them in one
+query. **A loop that only adds up**: retrieve every order, then
+`$Total = $Total + $Order/Amount` in a loop that does nothing else, which loads
+every row to compute one number; an Aggregate list activity directly on the
+retrieve does the same in the database.
+
+Not reported: a retrieve whose list only an Aggregate list activity reads,
+outside a loop, which the runtime runs as one aggregate query; a list the
+microflow needs anyway (the loop also changes, commits or passes on the
+objects), where a running total costs nothing extra; a retrieve of the first
+object or of a fixed number of rows; association retrieves; and aggregates
+over a list retrieved once before the loop.
+
 ## Security Rules
 
 | Rule | Description |
@@ -50,6 +130,8 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
 | **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
+| **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load ([details](#conv028-details)) |
+| **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -231,10 +313,51 @@ production address but still cannot be pointed at a test double.
 `mxcli report configuration` lists the same locations, classified by the same
 code, as the administrator's checklist.
 
-MDL cannot yet write a Dynamic base URL or a call's base-URL value, so that half
-of the finding is fixed in Studio Pro for now: set the base URL to Dynamic and
-give each Send REST request activity a constant (ako/mxcli#2971). The rule covers
+A consumed REST service's base URL is fixed by making it dynamic —
+`BaseUrl: dynamic '<url>'`, Studio Pro's Dynamic option — and setting it in each
+call: `send rest request … with (baseUrl = @Module.ApiBaseUrl)` (ako/mxcli#2971). The rule covers
 microflows; nanoflows cannot call REST.
+
+### CONV028 details {#conv028-details}
+
+Every data widget with its own source loads its data when the page opens, and
+the runtime does not merge two widgets that ask for the same thing: two lists
+over `Shop.Order [Status = 'Open']` are two queries, and two data views on
+`Shop.DS_Summary($Customer)` run the microflow twice (ako/mxcli#2952). The rule
+compares database sources by entity, XPath constraint (whitespace outside
+string literals ignored) and sort, and microflow sources by microflow and
+arguments. To load it once, put one data view around the widgets with a
+microflow source that returns a non-persistent helper object associated with
+the data, and bind each widget over that association; where a widget only shows
+the selected object, keep one list and have the other listen to its selection.
+
+Only widgets in the same data context are compared: two lists inside the same
+data view are, but a list inside one data view and a list inside another are
+not, because `[%CurrentObject%]` means each one's own object. Not reported yet:
+a nested data view that re-retrieves, by XPath or microflow, an object the
+enclosing one already reaches over an association; the same source in two
+snippets placed on one page; and nanoflow sources, which run on the client. Two
+widgets that are never visible together still count, since one source can feed
+both.
+
+### CONV029 details {#conv029-details}
+
+A Marketplace module that is installed and never used is weight the app
+carries through every upgrade, and often a sign that what it does was rebuilt
+by hand next to it (ako/mxcli#2954). The rule reports one when the catalog's
+references show no use of any of its documents. A module counts as used when a
+document outside the Marketplace modules refers to it (a call, a layout, a
+snippet, a generalization, a navigation entry, an after-startup setting), when
+a Marketplace module the app uses refers to it (NanoflowCommons under
+WorkflowCommons), or when a widget in the app's own modules carries a CSS class
+the module's `themesource` styles define, which is how Atlas_Web_Content's page
+templates are used. A module with no documents is not reported.
+
+Two kinds of use are invisible to it: Java code in `javasource/` calling the
+module's Java, and styles applied through a design property rather than a class
+name. Check both before removing a module. To use a module rather than rebuild
+it, read its `USE_ME` folder and examples first (the
+`download-marketplace-content` skill).
 
 ## Running Built-in Rules
 

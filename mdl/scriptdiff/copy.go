@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -25,6 +26,31 @@ var skippedDirs = map[string]bool{
 	"node_modules":   true,
 	".mendix-cache":  true,
 	".mendix-cache2": true,
+	"theme-cache":    true, // compiled theme, written by mx check and builds, never by exec
+}
+
+// isOtherProjectCheckout reports whether dir, a folder inside the project, is
+// another checkout of a Mendix project: it has its own .git (a worktree's .git
+// file or a clone's .git folder) and an .mpr. Agents keep git worktrees under
+// .claude/worktrees, each a full copy of the project, and copying them made
+// diff not finish (ako/mxcli#2924); a script run against this project neither
+// reads nor writes another one. Both marks are required: a git submodule
+// (under javasource, say) is part of what exec writes, and a folder that
+// merely holds an .mpr is ordinary content.
+func isOtherProjectCheckout(dir string) bool {
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".mpr") {
+			return true
+		}
+	}
+	return false
 }
 
 // copyProject copies the project folder src into dst, which must not exist.
@@ -112,7 +138,7 @@ func copyProject(src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		case info.IsDir():
-			if rel != "." && (skippedDirs[info.Name()] || os.SameFile(info, dstParent)) {
+			if rel != "." && (skippedDirs[info.Name()] || os.SameFile(info, dstParent) || isOtherProjectCheckout(p)) {
 				return filepath.SkipDir
 			}
 			return os.MkdirAll(target, 0o755)

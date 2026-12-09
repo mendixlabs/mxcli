@@ -1,0 +1,32 @@
+-- ako/mxcli#2977 (mendixlabs/mxcli#2076): on an entity with an enumeration
+-- attribute, describe printed a retrieve constraint only up to the operand
+-- before the first `+`, and a rebuild from describe stored the shortened
+-- constraint. `describe microflow BugXp2977.A` must print the whole
+-- constraint; a drop + create from that output must store it unchanged. B is
+-- the control (no enumeration attribute) and C the write-path case: a
+-- constraint long enough to be laid out was truncated by exec itself.
+mdl 1;
+
+create module BugXp2977;
+create enumeration BugXp2977.Color (Red 'Red', Green 'Green');
+create persistent entity BugXp2977.WithEnum (Code: String(200), Kind: Enumeration(BugXp2977.Color), Description: String(400));
+create persistent entity BugXp2977.WithoutEnum (Code: String(200));
+
+create microflow BugXp2977.A ($Name: String) returns Boolean as $Ok
+begin
+  retrieve $Item from BugXp2977.WithEnum where Code = $Name + 'x' and Kind = BugXp2977.Color.Red first;
+  return true;
+end;
+
+create microflow BugXp2977.B ($Name: String) returns Boolean as $Ok
+begin
+  retrieve $Item from BugXp2977.WithoutEnum where Code = $Name + 'x' first;
+  return true;
+end;
+
+create microflow BugXp2977.C ($Name: String, $Prefix: String, $Suffix: String) returns Boolean as $Ok
+begin
+  retrieve $Items from BugXp2977.WithEnum
+    where Code = $Name + 'x' and Kind = BugXp2977.Color.Green and Description = $Prefix + ' and ' + $Suffix;
+  return true;
+end;

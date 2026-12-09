@@ -44,6 +44,7 @@ func (b *Builder) ExitCreateRestClientStatement(ctx *parser.CreateRestClientStat
 		case "baseurl":
 			if sl := pc.STRING_LITERAL(); sl != nil {
 				stmt.BaseUrl = unquoteStringLit(sl)
+				stmt.BaseUrlDynamic = pc.DYNAMIC() != nil
 			}
 		case "folder":
 			if sl := pc.STRING_LITERAL(); sl != nil {
@@ -203,6 +204,13 @@ func parseRestClientOpProp(ctx *parser.RestClientOpPropContext, op *ast.RestOper
 			op.ResponseType = "mapping"
 			op.ResponseMapping = md
 		}
+		return
+	}
+
+	// JSON 'text' — a JSON body's text, as Studio Pro stores it (ako/mxcli#2974)
+	if ctx.JSON() != nil && ctx.STRING_LITERAL() != nil {
+		op.BodyType = "json"
+		op.BodyVariable = unquoteStringLit(ctx.STRING_LITERAL())
 		return
 	}
 
@@ -619,6 +627,7 @@ func (b *Builder) exitAlterRestClientStatement(ctx *parser.AlterStatementContext
 				case "baseurl":
 					if sl := pc.STRING_LITERAL(); sl != nil {
 						set.BaseUrl, set.BaseUrlSet = unquoteStringLit(sl), true
+						set.BaseUrlDynamic = pc.DYNAMIC() != nil
 					}
 				case "authentication":
 					switch {

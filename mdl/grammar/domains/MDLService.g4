@@ -130,6 +130,7 @@ alterConsumedRestServiceAction
 
 restClientProperty
     : identifierOrKeyword COLON STRING_LITERAL                       // BaseUrl: '...', Username: '...'
+    | identifierOrKeyword COLON DYNAMIC STRING_LITERAL               // BaseUrl: dynamic '...' (set by each call, ako/mxcli#2971)
     | identifierOrKeyword COLON VARIABLE /* @alias MDL-DEPR083 */    // Username: $Constant (a constant of the client's own module)
     | identifierOrKeyword COLON AT qualifiedName                     // Username: @Module.Constant (the one constant reference, R5)
     | identifierOrKeyword COLON NONE                                 // Authentication: NONE
@@ -158,6 +159,10 @@ restClientOpProp
     // `Response: json` and that has to run again (mendixlabs/mxcli#1608).
     | identifierOrKeyword COLON (JSON | FILE_KW | STRING_TYPE | STATUS) ((FROM | AS) VARIABLE)?
     | identifierOrKeyword COLON TEMPLATE STRING_LITERAL              // Body: TEMPLATE '...'
+    // Body: json '{ ... }' — the JSON text a Studio Pro-authored operation
+    // stores in Rest$JsonBody; `json from $v` is mxcli's variable form
+    // (ako/mxcli#2974).
+    | identifierOrKeyword COLON JSON STRING_LITERAL
     | identifierOrKeyword COLON MAPPING qualifiedName (LBRACE restClientMappingEntry* RBRACE)?  // Body/Response: MAPPING Entity { ... }
     ;
 

@@ -92,6 +92,11 @@ func TestCheckVersionGates_DocumentShapes1811(t *testing.T) {
 			[3]int{10, 3, 0}, [3]int{10, 4, 0}, "an operation of a consumed REST service"},
 		{"a REST operation with a query parameter", &ast.CreateRestClientStmt{Name: qn("M", "R"), Operations: []*ast.RestOperationDef{queryOp}},
 			[3]int{10, 24, 24}, [3]int{11, 0, 0}, "query: ( … ) on a REST operation"},
+		{"a REST client with a dynamic base URL", &ast.CreateRestClientStmt{Name: qn("M", "R"), BaseUrl: "https://x", BaseUrlDynamic: true},
+			[3]int{10, 16, 0}, [3]int{10, 17, 0}, "BaseUrl: dynamic '…' (on a consumed REST service)"},
+		{"alter REST client set a dynamic base URL", &ast.AlterRestClientStmt{Name: qn("M", "R"), Actions: []ast.RestClientAlterAction{
+			&ast.RestClientSetAction{BaseUrl: "https://x", BaseUrlSet: true, BaseUrlDynamic: true}}},
+			[3]int{10, 16, 0}, [3]int{10, 17, 0}, "BaseUrl: dynamic '…' (on a consumed REST service)"},
 		{"a REST client from OpenAPI", &ast.CreateRestClientStmt{Name: qn("M", "R"), OpenApiPath: "spec.json"},
 			[3]int{10, 20, 0}, [3]int{10, 21, 0}, "create consumed rest service from an OpenAPI document"},
 		// The view entity's floor moves: its source document is 10.21.

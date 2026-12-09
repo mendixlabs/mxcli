@@ -716,6 +716,12 @@ func actionFromGen(el element.Element) microflows.MicroflowAction {
 		if bv, ok := raw.Lookup("BodyVariable").DocumentOK(); ok {
 			out.BodyVariable = &microflows.RestBodyVar{VariableName: rawStr(bv, "VariableName")}
 		}
+		if bm, ok := raw.Lookup("BaseUrlParameterMapping").DocumentOK(); ok {
+			out.BaseUrlParameterMapping = &microflows.RestParameterMapping{
+				Parameter: rawStr(bm, "Parameter"),
+				Value:     rawStr(bm, "Value"),
+			}
+		}
 		for _, md := range rawDocElements(raw, "ParameterMappings") {
 			out.ParameterMappings = append(out.ParameterMappings, &microflows.RestParameterMapping{
 				Parameter: rawStr(md, "Parameter"),

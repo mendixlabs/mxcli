@@ -12,9 +12,9 @@ description: "Produce and read the architecture report (mxcli report architectur
 |---|---|
 | 29-47 | Run it |
 | 48-67 | Checks before you trust the page |
-| 68-93 | Reading it |
-| 94-111 | Annotations file |
-| 112-116 | Related |
+| 68-94 | Reading it |
+| 95-112 | Annotations file |
+| 113-117 | Related |
 
 <!-- /skill-index -->
 # Architecture Report
@@ -79,7 +79,8 @@ many documents the patterns matched, so a too-wide glob shows.
 - **When a cluster suggests a split.** A module with a fifth or more of its
   clustered documents in each of two clusters may hold two contexts. Check the
   members: shared reference data is not a second context; two workflows that share
-  no entity are.
+  no entity are. `mxcli lint` reports the same modules as ARCH004, from the same
+  code, so an agent sees them without running this report.
 - **Bridges** (betweenness) are where a split would cut; a bridge that is a
   utility microflow is a candidate for a shared module.
 - **Duplicated microflows** come in families: flows with the same body (layout and
