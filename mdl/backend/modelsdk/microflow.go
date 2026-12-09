@@ -376,6 +376,7 @@ func flowsFromGen(items []element.Element) []*microflows.SequenceFlow {
 			DestinationConnectionIndex: int(g.DestinationConnectionIndex()),
 			IsErrorHandler:             g.IsErrorHandler(),
 			CaseValue:                  caseValueFromGen(g),
+			ExtraCaseValues:            extraCaseValuesFromGen(g),
 		}
 		// The line's bezier control vectors — the edge's hand-drawn shape. Read
 		// them, or DESCRIBE cannot emit @curve and the next exec straightens the
@@ -494,6 +495,27 @@ func caseValueFromGen(g *genMf.SequenceFlow) microflows.CaseValue {
 		}
 	}
 	return nil
+}
+
+// extraCaseValuesFromGen is every case value of the flow's CaseValues list
+// after the one caseValueFromGen returns: the further values of an
+// enumeration split's flow drawn in Studio Pro with several selected
+// (ako/mxcli#3009). Reading only the first made describe print one value per
+// flow, and a rebuild dropped the rest.
+func extraCaseValuesFromGen(g *genMf.SequenceFlow) []microflows.CaseValue {
+	var all []microflows.CaseValue
+	if cv := mapGenCaseValue(g.CaseValue()); cv != nil {
+		all = append(all, cv)
+	}
+	for _, el := range g.CaseValuesItems() {
+		if cv := mapGenCaseValue(el); cv != nil {
+			all = append(all, cv)
+		}
+	}
+	if len(all) < 2 {
+		return nil
+	}
+	return all[1:]
 }
 
 // mapGenCaseValue converts a single gen case element to its model form, or nil
