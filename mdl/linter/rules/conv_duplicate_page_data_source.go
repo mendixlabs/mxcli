@@ -26,10 +26,12 @@ import (
 // per item anyway, which is a different problem. Two sources are therefore
 // duplicates only when their nearest enclosing data widgets are the same.
 //
-// Not covered: a nested data view that re-retrieves an object the enclosing one
-// already holds over an association (the issue's shape 3, which needs the
-// association resolved), the same source in two snippets placed on one page,
-// and nanoflow sources, which run on the client and need not touch the
+// It also reports the issue's shape 3: a nested data view whose data-source
+// microflow only fetches what the enclosing widget's object already reaches
+// over an association, or that object itself (conv_nested_data_view_refetch.go).
+//
+// Not covered: the same source in two snippets placed on one page, and
+// nanoflow sources, which run on the client and need not touch the
 // database. A widget with conditional visibility is still compared: a hidden
 // widget does not load, so two widgets that are never visible together are a
 // false positive the suggestion still applies to — one source both read from.
@@ -45,7 +47,7 @@ func (r *DuplicatePageDataSourceRule) Name() string                     { return
 func (r *DuplicatePageDataSourceRule) Category() string                 { return "performance" }
 func (r *DuplicatePageDataSourceRule) DefaultSeverity() linter.Severity { return linter.SeverityInfo }
 func (r *DuplicatePageDataSourceRule) Description() string {
-	return "Two data widgets on one page or snippet with the same database source or the same data-source microflow call, so the same data is loaded twice on every page load"
+	return "Two data widgets on one page or snippet with the same database source or the same data-source microflow call, so the same data is loaded twice on every page load; or a nested data view whose microflow only fetches what the enclosing object reaches over an association"
 }
 
 // Check walks every non-excluded page and snippet. It needs only the fast
@@ -56,10 +58,48 @@ func (r *DuplicatePageDataSourceRule) Check(ctx *linter.LintContext) []linter.Vi
 		return nil
 	}
 	var violations []linter.Violation
+	var mfIDs map[string]string // qualified name -> ID, built on first need
 	check := func(id, qualifiedName, moduleName, docType string) {
 		raw, err := reader.GetRawUnit(model.ID(id))
 		if err != nil || raw == nil {
 			return
+		}
+		loc := linter.Location{
+			Module:       moduleName,
+			DocumentType: docType,
+			DocumentName: docNameFromQualified(qualifiedName),
+			DocumentID:   id,
+		}
+		for _, n := range nestedMicroflowSources(raw) {
+			if mfIDs == nil {
+				mfIDs = map[string]string{}
+				for mf := range ctx.Microflows() {
+					mfIDs[mf.QualifiedName] = mf.ID
+				}
+			}
+			mfID, ok := mfIDs[n.Microflow]
+			if !ok {
+				continue
+			}
+			full, err := ctx.FullMicroflow(model.ID(mfID))
+			if err != nil {
+				continue
+			}
+			what := microflowRefetch(full, n.Parameter)
+			if what == "" {
+				continue
+			}
+			v := linter.Violation{RuleID: r.ID(), Severity: r.DefaultSeverity(), Location: loc}
+			if what == "itself" {
+				v.Message = fmt.Sprintf("%s %s: data view '%s' calls microflow %s only to get back the object of '%s' it passes in. It is a microflow call on every page load for an object the page already has.",
+					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, n.Widget, n.Microflow, n.Enclosing)
+				v.Suggestion = fmt.Sprintf("Drop the microflow: put the widgets of '%s' directly in '%s', or give '%s' a context source.", n.Widget, n.Enclosing, n.Widget)
+			} else {
+				v.Message = fmt.Sprintf("%s %s: data view '%s' calls microflow %s only to retrieve %s from the object of '%s'. It is a microflow call and a query on every page load for an object the page reaches over that association.",
+					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, n.Widget, n.Microflow, what, n.Enclosing)
+				v.Suggestion = fmt.Sprintf("Give '%s' an association source over %s from '%s' instead of the microflow.", n.Widget, what, n.Enclosing)
+			}
+			violations = append(violations, v)
 		}
 		for _, g := range duplicateDataSources(raw) {
 			violations = append(violations, linter.Violation{
@@ -67,12 +107,7 @@ func (r *DuplicatePageDataSourceRule) Check(ctx *linter.LintContext) []linter.Vi
 				Severity: r.DefaultSeverity(),
 				Message: fmt.Sprintf("%s %s loads the same data %d times: %s (%s). Each is a separate %s on every page load.",
 					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, len(g.Members), quoteWidgetNames(g.Members), g.Describe, g.costNoun()),
-				Location: linter.Location{
-					Module:       moduleName,
-					DocumentType: docType,
-					DocumentName: docNameFromQualified(qualifiedName),
-					DocumentID:   id,
-				},
+				Location:   loc,
 				Suggestion: g.suggestion(),
 			})
 		}
