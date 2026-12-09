@@ -207,6 +207,13 @@ func parseRestClientOpProp(ctx *parser.RestClientOpPropContext, op *ast.RestOper
 		return
 	}
 
+	// JSON 'text' — a JSON body's text, as Studio Pro stores it (ako/mxcli#2974)
+	if ctx.JSON() != nil && ctx.STRING_LITERAL() != nil {
+		op.BodyType = "json"
+		op.BodyVariable = unquoteStringLit(ctx.STRING_LITERAL())
+		return
+	}
+
 	// TEMPLATE 'string'
 	if ctx.TEMPLATE() != nil {
 		if sl := ctx.STRING_LITERAL(); sl != nil {
