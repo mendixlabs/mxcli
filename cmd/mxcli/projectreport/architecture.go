@@ -5,6 +5,7 @@ package projectreport
 import (
 	"fmt"
 	"github.com/mendixlabs/mxcli/mdl/catalog"
+	"github.com/mendixlabs/mxcli/mdl/modulecontext"
 	"math"
 	"path"
 	"regexp"
@@ -519,33 +520,22 @@ func collectCommunities(q Querier, d *ArchitectureData, app map[string]bool, exc
 		return err
 	}
 	d.CommunitiesComputed = len(rs) > 0
-	byID := map[string]*Community{}
-	var order []string
+	members := make([]modulecontext.Member, 0, len(rs))
 	for _, r := range rs {
-		if !app[r["ModuleName"]] || excl.out(r["AssetName"]) {
-			continue
-		}
-		id := r["CommunityId"]
-		c := byID[id]
-		if c == nil {
-			c = &Community{byModule: map[string]int{}, KeyMember: r["AssetName"]}
-			byID[id] = c
-			order = append(order, id)
-		}
-		c.Size++
-		c.byModule[r["ModuleName"]]++
-		if len(c.Members) < 12 {
-			c.Members = append(c.Members, r["AssetName"])
-		}
+		members = append(members, modulecontext.Member{Asset: r["AssetName"], Module: r["ModuleName"], Community: r["CommunityId"]})
 	}
+	clusters, small := modulecontext.Build(members, func(m modulecontext.Member) bool {
+		return app[m.Module] && !excl.out(m.Asset)
+	})
+	d.SmallCommunities += small
 	labels := map[string]int{}
-	for _, id := range order {
-		c := byID[id]
-		if c.Size < 3 {
-			d.SmallCommunities++
-			continue
+	for _, mc := range clusters {
+		c := Community{KeyMember: mc.KeyMember, Size: mc.Size, byModule: mc.ByModule}
+		c.Members = mc.Members
+		if len(c.Members) > 12 {
+			c.Members = c.Members[:12]
 		}
-		for m, n := range c.byModule {
+		for m, n := range mc.ByModule {
 			c.Modules = append(c.Modules, ModuleCount{m, n})
 		}
 		sort.Slice(c.Modules, func(i, j int) bool {
@@ -557,7 +547,7 @@ func collectCommunities(q Querier, d *ArchitectureData, app map[string]bool, exc
 		c.Key = "cluster:" + c.KeyMember
 		c.Label = c.Modules[0].Module
 		labels[c.Label]++
-		d.Communities = append(d.Communities, *c)
+		d.Communities = append(d.Communities, c)
 	}
 	// The catalog's label is the largest member module, so three clusters of
 	// one big module were all called by its name. Disambiguate by the most
@@ -972,13 +962,16 @@ func contextsSection(d ArchitectureData, ann *Annotations) Section {
 	}
 	t := Table{Columns: append([]string{"Cluster", "Key", "Size"}, mods...)}
 	t.Columns = append(t.Columns, "Note")
-	spread := map[string]int{}
-	totals := map[string]int{}
-	for _, c := range d.Communities {
+	// Which modules count as spread is modulecontext's decision, shared with
+	// lint rule ARCH004 so the two agree (ako/mxcli#2953).
+	byModule := make([]map[string]int, len(d.Communities))
+	for i, c := range d.Communities {
+		byModule[i] = map[string]int{}
 		for _, mc := range c.Modules {
-			totals[mc.Module] += mc.Count
+			byModule[i][mc.Module] = mc.Count
 		}
 	}
+	spread := modulecontext.Spread(byModule)
 	for _, c := range d.Communities {
 		label, note := c.Label, ""
 		if c.Ambiguous {
@@ -996,9 +989,6 @@ func contextsSection(d ArchitectureData, ann *Annotations) Section {
 		}
 		for _, m := range mods {
 			n := counts[m]
-			if n > 0 && totals[m] > 0 && float64(n)/float64(totals[m]) >= 0.2 {
-				spread[m]++
-			}
 			row = append(row, cellCount(n))
 			h := 0.0
 			if c.Size > 0 {
