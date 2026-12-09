@@ -55,6 +55,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Multi-context module (ARCH004) - a module spread over several clusters of
       the reference graph, as in report architecture; builds the communities
       catalog, and says when it could not run
+  - Marketplace internal use (ARCH005) - an app document using a Marketplace
+      module's Private folder, or what lies outside its USE_ME/Public folder
   Quality:
   - McCabe complexity (QUAL001) - microflow cyclomatic complexity threshold
   - Missing documentation (QUAL002) - every document type (modules, entities,
@@ -688,6 +690,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
 		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
+		rules.NewMarketplaceInternalUseRule(),        // ARCH005 - an app document using a Marketplace module's internals
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),      // MDL-MAP04 - First over an object-rooted mapping in the model
 	}

@@ -27,6 +27,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | Rule | Description |
 |------|-------------|
 | **ARCH004** | Multi-context module -- A module with at least a fifth of its clustered documents in each of two or more clusters of the reference graph, so it may hold more than one bounded context: the same list as `mxcli report architecture`'s "Modules that may hold more than one context", from the same code ([details](#arch004-details)) |
+| **ARCH005** | Marketplace internal use -- An app document uses a Marketplace module's internals: a document in its Private or Internal folder, or one outside the public folder (USE_ME, Public, API, Examples) of a module that has one ([details](#arch005-details)) |
 
 ### ARCH004 details {#arch004-details}
 
@@ -46,6 +47,31 @@ early app), the rule reports, as info, that it did not run. Split modules by
 business area while planning (the `bootstrap-app` skill) rather than waiting
 for the clusters to show it. To act on a finding, read the report's Bounded
 contexts section for which documents form each cluster.
+
+### ARCH005 details {#arch005-details}
+
+What counts as a Marketplace module's public API is not stored in the model
+for a module shipped as source. Every document has an export level, but it
+stays at its default (`Hidden`) whatever the author meant; in a protected
+add-on or solution module the export level is real, and Studio Pro already
+refuses a call into a `Hidden` document. So the rule reads the folder
+convention module authors follow, and judges each reference from an app module,
+navigation or project settings to a document in a Marketplace module:
+
+| Where the document is | Verdict |
+|---|---|
+| Under a folder named `USE_ME`, `_USE_ME`, `UseMe`, `Public`, `API` or `Examples` | public, not reported |
+| Under a folder named `Private` or `Internal` | internal, reported |
+| Anywhere else, in a module that has a public folder | internal, reported: the author marked what is public and this is not it |
+| Anywhere else, in a module with no public folder | no verdict, not reported |
+
+Case and separators (`_`, space, `-`) in folder names are ignored, and the
+outermost folder with one of these names decides. A module with neither kind
+of folder (NanoflowCommons, Atlas_Core) is never reported. Entities and
+associations are not judged: they live in the domain model, not in a folder.
+Marketplace modules using each other are left alone. The convention is the
+author's intent, not something Mendix enforces, so the rule is info
+(ako/mxcli#2954).
 
 ## Performance Rules
 
