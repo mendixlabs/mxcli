@@ -130,7 +130,7 @@ over a list retrieved once before the loop.
 | **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
 | **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
-| **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load ([details](#conv028-details)) |
+| **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load. Also a nested data view whose microflow only fetches what the enclosing object reaches over an association, or that object itself ([details](#conv028-details)) |
 | **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
@@ -333,12 +333,26 @@ the selected object, keep one list and have the other listen to its selection.
 
 Only widgets in the same data context are compared: two lists inside the same
 data view are, but a list inside one data view and a list inside another are
-not, because `[%CurrentObject%]` means each one's own object. Not reported yet:
-a nested data view that re-retrieves, by XPath or microflow, an object the
-enclosing one already reaches over an association; the same source in two
-snippets placed on one page; and nanoflow sources, which run on the client. Two
-widgets that are never visible together still count, since one source can feed
-both.
+not, because `[%CurrentObject%]` means each one's own object. Two widgets that
+are never visible together still count, since one source can feed both.
+
+The rule also reports a **nested data view that re-fetches** what the enclosing
+widget's object already reaches: its data-source microflow receives that object
+(by widget, by the page or snippet parameter the enclosing data view shows, or
+as `$currentObject`) and does nothing but follow one association from it, by an
+association retrieve or a "first" database retrieve whose XPath is only an
+association path back to the parameter, and return the result. That is a
+microflow call and a query on every page load, per row inside a list, where an
+association source on the data view reads the object over the association. A
+microflow that returns the object it was given is reported too: the page
+already has it. A microflow that does anything else (a decision, a second
+retrieve, a log line, a change) is left alone, since an association source
+cannot do that work. A data view cannot take a database source, so a microflow
+is the only way it re-retrieves; a list inside a data view with
+`[Assoc = '[%CurrentObject%]']` is one query either way and is not reported.
+
+Not reported yet: the same source in two snippets placed on one page, and
+nanoflow sources, which run on the client.
 
 ### CONV029 details {#conv029-details}
 
