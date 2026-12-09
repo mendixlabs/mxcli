@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/catalog"
+	"github.com/mendixlabs/mxcli/mdl/modulecontext"
 )
 
 // Querier is the slice of the catalog a collector reads. *catalog.Catalog
@@ -106,10 +107,6 @@ type ScopeOptions struct {
 	Only               []string
 }
 
-// alwaysOutside are modules that are never the app's own, even when they carry
-// no Marketplace source: the platform module, and the runner's injected one.
-var alwaysOutside = map[string]bool{"System": true, "MxTest": true}
-
 // LoadScope reads modules and splits them into the app's and the rest.
 func LoadScope(q Querier, opt ScopeOptions) (Scope, error) {
 	rs, err := rows(q, "SELECT Name, COALESCE(Source, '') AS Source FROM modules ORDER BY Name")
@@ -121,7 +118,7 @@ func LoadScope(q Querier, opt ScopeOptions) (Scope, error) {
 	var s Scope
 	for _, r := range rs {
 		name := r["Name"]
-		in := !alwaysOutside[name] && !excl[name] && (opt.IncludeMarketplace || r["Source"] == "")
+		in := modulecontext.IsAppModule(name, r["Source"], opt.IncludeMarketplace) && !excl[name]
 		if len(only) > 0 {
 			in = only[name]
 		}

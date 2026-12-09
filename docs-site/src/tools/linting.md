@@ -20,7 +20,7 @@ The linting system provides:
 | Security | SEC001-SEC013 | Access rules, password policy, demo users, PII exposure |
 | Convention | CONV001-CONV029 | Best practice conventions, error handling |
 | Quality | QUAL001-QUAL004 | Complexity, documentation, long microflows |
-| Architecture | ARCH001-ARCH003 | Cross-module data, entity business keys |
+| Architecture | ARCH001-ARCH004 | Cross-module data, entity business keys, modules holding more than one context |
 | Design | DESIGN001-DESIGN002, A11Y001-A11Y005 | Entity attribute count, literal colours in inline styles, WCAG failures the model shows (image alternative text, button names, page titles) |
 
 ## Quick Start

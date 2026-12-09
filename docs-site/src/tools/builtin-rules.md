@@ -22,6 +22,31 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 |------|-------------|
 | **QUAL006** | Required caption without the default language -- A tab page caption (page, snippet or layout) with no text in the project's `DefaultLanguageCode`. MxBuild refuses it with CE4899 "Empty caption. [German, Germany]". Typically left behind by changing the default language after the pages were written. Error. Measured on Mendix 11.14: of the caption kinds tried (page title, group box, buttons, column header, label, dynamic text, title, enumeration value, menu item, message) only the tab page caption is required; page templates and building blocks are not checked |
 
+## Architecture Rules
+
+| Rule | Description |
+|------|-------------|
+| **ARCH004** | Multi-context module -- A module with at least a fifth of its clustered documents in each of two or more clusters of the reference graph, so it may hold more than one bounded context: the same list as `mxcli report architecture`'s "Modules that may hold more than one context", from the same code ([details](#arch004-details)) |
+
+### ARCH004 details {#arch004-details}
+
+The rule clusters the reference graph the way `refresh catalog communities`
+does (lint builds that catalog when this rule is on) and reports a module whose
+documents fall into several clusters of at least three documents, each holding
+a fifth or more of them. Only the app's own modules count: Marketplace,
+`System` and `MxTest` are left out, as in the architecture report, and so are
+modules lint is told to skip. There is no size or document-count threshold: one
+module is right for an app that is one context. ARCH001–ARCH003 are Starlark
+rules; ARCH004 is built in because it shares its decision with the report
+(ako/mxcli#2953).
+
+A check that cannot decide says so instead of passing: with no cluster data in
+the catalog, or when every cluster has fewer than three documents (a small or
+early app), the rule reports, as info, that it did not run. Split modules by
+business area while planning (the `bootstrap-app` skill) rather than waiting
+for the clusters to show it. To act on a finding, read the report's Bounded
+contexts section for which documents form each cluster.
+
 ## Security Rules
 
 | Rule | Description |
