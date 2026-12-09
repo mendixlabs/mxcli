@@ -44,6 +44,7 @@ func (b *Builder) ExitCreateRestClientStatement(ctx *parser.CreateRestClientStat
 		case "baseurl":
 			if sl := pc.STRING_LITERAL(); sl != nil {
 				stmt.BaseUrl = unquoteStringLit(sl)
+				stmt.BaseUrlDynamic = pc.DYNAMIC() != nil
 			}
 		case "folder":
 			if sl := pc.STRING_LITERAL(); sl != nil {
@@ -619,6 +620,7 @@ func (b *Builder) exitAlterRestClientStatement(ctx *parser.AlterStatementContext
 				case "baseurl":
 					if sl := pc.STRING_LITERAL(); sl != nil {
 						set.BaseUrl, set.BaseUrlSet = unquoteStringLit(sl), true
+						set.BaseUrlDynamic = pc.DYNAMIC() != nil
 					}
 				case "authentication":
 					switch {

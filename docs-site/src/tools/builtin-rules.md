@@ -231,9 +231,9 @@ production address but still cannot be pointed at a test double.
 `mxcli report configuration` lists the same locations, classified by the same
 code, as the administrator's checklist.
 
-MDL cannot yet write a Dynamic base URL or a call's base-URL value, so that half
-of the finding is fixed in Studio Pro for now: set the base URL to Dynamic and
-give each Send REST request activity a constant (ako/mxcli#2971). The rule covers
+A consumed REST service's base URL is fixed by making it dynamic —
+`BaseUrl: dynamic '<url>'`, Studio Pro's Dynamic option — and setting it in each
+call: `send rest request … with (baseUrl = @Module.ApiBaseUrl)` (ako/mxcli#2971). The rule covers
 microflows; nanoflows cannot call REST.
 
 ## Running Built-in Rules

@@ -70,6 +70,8 @@ func alterRestClient(ctx *ExecContext, stmt *ast.AlterRestClientStmt) error {
 			if a.BaseUrlSet {
 				v := a.BaseUrl
 				edit.BaseUrl = &v
+				edit.BaseUrlDynamic = a.BaseUrlDynamic
+				warnBaseURLDynamicChange(ctx, stmt.Name, svc.BaseUrlDynamic, a.BaseUrlDynamic)
 			}
 			if a.AuthenticationSet {
 				edit.SetAuthentication = true

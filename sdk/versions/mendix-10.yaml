@@ -282,6 +282,10 @@ features:
       min_version: "10.2.0"
       mdl: "authentication: basic (username: '…', password: '…')"
       notes: "Rest$BasicAuthenticationScheme and ConsumedRestService.AuthenticationScheme introduced in 10.2.0 (mendixmodelsdk 4.117.0; ako/mxcli#1811)."
+    rest_client_dynamic_base_url:
+      min_version: "10.17.0"
+      mdl: "BaseUrl: dynamic '…' and send rest request … with (baseUrl = …)"
+      notes: "Studio Pro's Dynamic base URL: ConsumedRestService.BaseUrlParameter holds a Rest$RestParameter, which is 10.17.0, as is the call's Microflows$RestParameterMapping (BaseUrlParameterMapping) (ako/mxcli#2971)."
     rest_client_operations:
       min_version: "10.4.0"
       mdl: "OPERATION Name ( method: get, path: '…', response: … )"

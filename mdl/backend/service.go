@@ -92,8 +92,11 @@ type DataTransformerBackend interface {
 // stored bytes, keeping whatever Studio Pro gave it that MDL has no words for
 // (mendixlabs/mxcli#1608).
 type ConsumedRestServiceEdit struct {
-	// BaseUrl, when non-nil, replaces the service's base URL.
-	BaseUrl *string
+	// BaseUrl, when non-nil, replaces the service's base URL, and
+	// BaseUrlDynamic says whether it is Dynamic (a BaseUrlParameter that each
+	// Send REST request sets, ako/mxcli#2971) or fixed.
+	BaseUrl        *string
+	BaseUrlDynamic bool
 	// SetAuthentication replaces the authentication scheme with
 	// Authentication; nil is none.
 	SetAuthentication bool

@@ -156,6 +156,7 @@ var typeCoverageExceptions = map[string]string{
 	"Rest$ODataPrimitiveCollectionEntitySource":      "RESIDUAL: chosen by the consumed service's $metadata (a primitive collection), not the statement",
 	"Rest$ODataPrimitiveCollectionAssociationSource": "RESIDUAL: chosen by the consumed service's $metadata (a primitive collection), not the statement",
 	"Rest$ODataMappedPrimitiveCollectionValue":       "RESIDUAL: chosen by the consumed service's $metadata (a primitive collection), not the statement",
+	"Microflows$RestParameterMapping":                "unreachable: written only as the base URL of a service whose base URL is dynamic (Rest$RestParameter, the rest_client_dynamic_base_url gate, 10.17), which a project below 10.17 cannot hold (ako/mxcli#2971)",
 	"Microflows$QueryParameterMapping":               "RESIDUAL: written for an argument that is not one of the operation's path parameters: a query parameter (Rest$QueryParameter, itself 11.0) or a name the stored operation lacks",
 	"Projects$ModuleSettings":                        "RESIDUAL: every module creation writes it — create module, and the module any statement auto-creates — so no one statement can be gated, and below 9.12 the write refuses the module on ModuleSettings.ProtectedModuleType anyway: the fix is to lower the settings unit, not a gate",
 }

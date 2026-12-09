@@ -129,7 +129,13 @@ func outputConsumedRestServiceMDL(ctx *ExecContext, svc *model.ConsumedRestServi
 		}
 	}
 	fmt.Fprintf(w, "create or modify consumed rest service %s.%s%s (\n", moduleName, svc.Name, folder)
-	fmt.Fprintf(w, "  BaseUrl: %s,\n", mdlQuoted(svc.BaseUrl))
+	if svc.BaseUrlDynamic {
+		// Dynamic in Studio Pro's Base URL dialog: each send rest request sets
+		// it with (baseUrl = …), and this is the design-time value (#2971).
+		fmt.Fprintf(w, "  BaseUrl: dynamic %s,\n", mdlQuoted(svc.BaseUrl))
+	} else {
+		fmt.Fprintf(w, "  BaseUrl: %s,\n", mdlQuoted(svc.BaseUrl))
+	}
 	if svc.Authentication == nil {
 		fmt.Fprintln(w, "  Authentication: none")
 	} else {
@@ -381,6 +387,7 @@ func createRestClient(ctx *ExecContext, stmt *ast.CreateRestClientStmt) error {
 	var preservedContainerID model.ID
 	var preservedDocumentation string
 	var storedOperations []*model.RestClientOperation
+	storedDynamic := false
 	wasModified := false
 	for _, existing := range existingServices {
 		existModID := h.FindModuleID(existing.ContainerID)
@@ -394,6 +401,7 @@ func createRestClient(ctx *ExecContext, stmt *ast.CreateRestClientStmt) error {
 				// it has to be read before anything replaces the unit (#1018).
 				preservedDocumentation = existing.Documentation
 				storedOperations = existing.Operations
+				storedDynamic = existing.BaseUrlDynamic
 				wasModified = true
 			} else {
 				return mdlerrors.NewAlreadyExistsMsg("rest client", moduleName+"."+stmt.Name.Name, fmt.Sprintf("rest client already exists: %s.%s (use create or modify to overwrite)", moduleName, stmt.Name.Name))
@@ -419,6 +427,8 @@ func createRestClient(ctx *ExecContext, stmt *ast.CreateRestClientStmt) error {
 		Name:          stmt.Name.Name,
 		Documentation: stmt.Documentation,
 		BaseUrl:       stmt.BaseUrl,
+		// Studio Pro's Dynamic base URL (ako/mxcli#2971).
+		BaseUrlDynamic: stmt.BaseUrlDynamic,
 	}
 	// Preserve the existing ID on OR MODIFY so SEND REST REQUEST references stay valid.
 	if preservedID != "" {
@@ -458,8 +468,33 @@ func createRestClient(ctx *ExecContext, stmt *ast.CreateRestClientStmt) error {
 		moduleName, stmt.Name.Name, len(svc.Operations))
 	if wasModified {
 		warnDroppedRestOperations(ctx, stmt.Name, storedOperations, svc.Operations)
+		warnBaseURLDynamicChange(ctx, stmt.Name, storedDynamic, svc.BaseUrlDynamic)
 	}
 	return nil
+}
+
+// warnBaseURLDynamicChange says when a statement makes a Dynamic base URL
+// fixed: the service's baseUrl parameter goes, and every Send REST request
+// that set it then names a parameter that no longer exists — CE1613, "The
+// selected rest parameter '….baseUrl' no longer exists" (measured on 11.17,
+// ako/mxcli#2971). It applies, as the statement says; describe writes the
+// dynamic form, so a re-executed describe never does this.
+//
+// The other way round has its own cost: once the base URL is dynamic, every
+// Send REST request of the service has to set it, or mx check reports CE7054
+// ("The parameters for '<op>' have been updated") on each one (11.17).
+func warnBaseURLDynamicChange(ctx *ExecContext, name ast.QualifiedName, was, is bool) {
+	if !was && is {
+		fmt.Fprintf(ctx.Output,
+			"⚠ %s now has a dynamic base URL: every send rest request of it must set it — with (baseUrl = @Module.Constant) — or it no longer builds (CE7054).\n", name)
+		return
+	}
+	if !was || is {
+		return
+	}
+	fmt.Fprintf(ctx.Output,
+		"⚠ %s had a dynamic base URL; this statement makes it fixed, so every send rest request that sets baseUrl no longer builds (CE1613).\n"+
+			"  To keep it dynamic, write: BaseUrl: dynamic '<url>'\n", name)
 }
 
 // warnDroppedRestOperations names the stored operations a CREATE OR MODIFY

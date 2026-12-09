@@ -62,16 +62,18 @@ const (
 	shapeTemplate    propShape = "template '…'"
 	shapeMapping     propShape = "mapping Module.Entity { … }"
 	shapeJSONFrom    propShape = "json from $var"
-	shapeFileFrom    propShape = "file from $var"
-	shapeJSONAs      propShape = "json as $var"
-	shapeStringAs    propShape = "string as $var"
-	shapeFileAs      propShape = "file as $var"
-	shapeStatusAs    propShape = "status as $var"
-	shapeJSON        propShape = "json"
-	shapeStringKind  propShape = "string"
-	shapeFileKind    propShape = "file"
-	shapeStatusKind  propShape = "status"
-	shapeOther       propShape = "some other value"
+	// shapeDynamicString is a REST client's Dynamic base URL (ako/mxcli#2971).
+	shapeDynamicString propShape = "dynamic '…'"
+	shapeFileFrom      propShape = "file from $var"
+	shapeJSONAs        propShape = "json as $var"
+	shapeStringAs      propShape = "string as $var"
+	shapeFileAs        propShape = "file as $var"
+	shapeStatusAs      propShape = "status as $var"
+	shapeJSON          propShape = "json"
+	shapeStringKind    propShape = "string"
+	shapeFileKind      propShape = "file"
+	shapeStatusKind    propShape = "status"
+	shapeOther         propShape = "some other value"
 )
 
 // propKey is one key a property list reads, and the shapes it takes.
@@ -162,7 +164,7 @@ var (
 )
 
 var restClientSchema = propSchema{on: "a REST client", keys: []propKey{
-	{"BaseUrl", []propShape{shapeString}},
+	{"BaseUrl", []propShape{shapeString, shapeDynamicString}},
 	{"Authentication", []propShape{shapeNone, shapeBasic}},
 	{"OpenApi", []propShape{shapeString}},
 	{"Folder", []propShape{shapeString}},
@@ -172,7 +174,7 @@ var restClientSchema = propSchema{on: "a REST client", keys: []propKey{
 // not a property of the document's contents, and the OpenAPI source is
 // CREATE's input, not something stored to set.
 var restClientAlterSetSchema = propSchema{on: "an ALTER of a REST client", keys: []propKey{
-	{"BaseUrl", []propShape{shapeString}},
+	{"BaseUrl", []propShape{shapeString, shapeDynamicString}},
 	{"Authentication", []propShape{shapeNone, shapeBasic}},
 }}
 
@@ -379,6 +381,8 @@ func restClientPropertyShape(pc *parser.RestClientPropertyContext) propShape {
 		return shapeBasic
 	case pc.NONE() != nil:
 		return shapeNone
+	case pc.DYNAMIC() != nil:
+		return shapeDynamicString
 	case pc.STRING_LITERAL() != nil:
 		return shapeString
 	case pc.VARIABLE() != nil:

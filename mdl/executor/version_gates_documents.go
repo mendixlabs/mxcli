@@ -297,6 +297,29 @@ var documentTypeGates = []statementTypeGate{
 		},
 	},
 	{
+		// Studio Pro's Dynamic base URL: a Rest$RestParameter in
+		// BaseUrlParameter (ako/mxcli#2971). The call's mapping is written only
+		// for a service that has one, so this gate covers it too.
+		typeGate: typeGate{
+			versionGate: versionGate{"integration", "rest_client_dynamic_base_url", "BaseUrl: dynamic '…' (on a consumed REST service)",
+				"this version has no dynamic base URL (Rest$RestParameter): build the URL in a `call rest` from a constant, or upgrade the project"},
+			types: []string{"Rest$RestParameter"},
+		},
+		applies: func(stmt ast.Statement) bool {
+			switch s := stmt.(type) {
+			case *ast.CreateRestClientStmt:
+				return s.BaseUrlDynamic
+			case *ast.AlterRestClientStmt:
+				for _, a := range s.Actions {
+					if set, ok := a.(*ast.RestClientSetAction); ok && set.BaseUrlSet && set.BaseUrlDynamic {
+						return true
+					}
+				}
+			}
+			return false
+		},
+	},
+	{
 		typeGate: typeGate{
 			versionGate: versionGate{"integration", "rest_client_operations", "an operation of a consumed REST service",
 				"this version stores a REST operation's method and response differently (Rest$RestOperationMethodWithBody / WithoutBody, Rest$NoResponseHandling), which mxcli does not write: create it in Studio Pro, or upgrade the project"},
