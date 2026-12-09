@@ -295,6 +295,11 @@ type MicroflowParameterMapping struct {
 	// "snippet" for a snippet parameter.
 	WidgetParameter     string `json:"widgetParameter,omitempty"`
 	WidgetParameterKind string `json:"widgetParameterKind,omitempty"`
+	// ActionVariable is set with VariableKind "widget" when the argument is one
+	// of the action variables the widget's action offers (a Combo box's
+	// filterInput): Studio Pro stores the widget with the variable's key in
+	// SubKey, and the widget alone is CE0115 (ako/mxcli#2923).
+	ActionVariable string `json:"actionVariable,omitempty"`
 }
 
 // MicroflowClientAction calls a microflow.
@@ -330,6 +335,11 @@ type NanoflowParameterMapping struct {
 	// "snippet" for a snippet parameter.
 	WidgetParameter     string `json:"widgetParameter,omitempty"`
 	WidgetParameterKind string `json:"widgetParameterKind,omitempty"`
+	// ActionVariable is set with VariableKind "widget" when the argument is one
+	// of the action variables the widget's action offers (a Combo box's
+	// filterInput): Studio Pro stores the widget with the variable's key in
+	// SubKey, and the widget alone is CE0115 (ako/mxcli#2923).
+	ActionVariable string `json:"actionVariable,omitempty"`
 }
 
 // NanoflowClientAction calls a nanoflow.

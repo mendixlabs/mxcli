@@ -190,3 +190,125 @@ func TestLayoutWalk_FindsEachPlantedDefectAndNotItsControl(t *testing.T) {
 		t.Errorf("counts %+v, texts %d, controls %d", desk.Counts, desk.Texts, desk.Controls)
 	}
 }
+
+// siblingsFixture plants the two alignment defects of ako/mxcli#2901 next to
+// their controls: KPI tiles of unequal height in one row (each card alone in
+// its layout-grid column, as Atlas renders them), and a Data Grid 2 filter
+// whose operator button is 38 px beside a 32 px text field.
+const siblingsFixture = `<!doctype html><html><head><style>
+body { margin: 0; font: 14px sans-serif; }
+.row { display: flex; gap: 8px; margin-bottom: 16px; }
+.col { flex: 1 1 0; }
+.card { border: 1px solid #888; box-sizing: border-box; }
+.tile { border: 1px solid #888; box-sizing: border-box; flex: none; height: 80px; }
+.chip { border: 1px solid #888; border-radius: 8px; padding: 0 4px; }
+.flex { display: flex; margin-bottom: 16px; }
+.input-group { display: flex; margin-bottom: 16px; }
+input, button { box-sizing: border-box; margin: 0; }
+</style></head><body><div class="mx-page">
+<div class="row mx-name-kpiRow">
+  <div class="col"><div class="card"><div>Orders</div><div style="height: 70px">12</div></div></div>
+  <div class="col"><div class="card"><div>Revenue</div><div style="height: 90px">1,200</div></div></div>
+  <div class="col"><div class="card"><div>Pizzas</div><div style="height: 111px">340</div></div></div>
+  <div class="col"><div class="card"><div>Late</div><div style="height: 131px">3</div></div></div>
+</div>
+<div class="row mx-name-kpiEqual">
+  <div class="col"><div class="card"><div>Same</div><div style="height: 70px">1</div></div></div>
+  <div class="col"><div class="card"><div>Same</div><div style="height: 71px">2</div></div></div>
+  <div class="col"><div class="card"><div>Same</div><div style="height: 72px">3</div></div></div>
+</div>
+<div class="mx-name-kpiStacked">
+  <div class="card"><div>Stacked</div><div style="height: 40px">1</div></div>
+  <div class="card"><div>Stacked</div><div style="height: 90px">2</div></div>
+</div>
+<div class="row mx-name-tilesWide">
+  <div class="tile" style="width: 150px"><div>Tile</div><div>1</div></div>
+  <div class="tile" style="width: 200px"><div>Tile</div><div>2</div></div>
+</div>
+<div class="row mx-name-chips"><span class="chip">a</span><span class="chip">a much longer chip</span></div>
+<div class="row mx-name-spans"><div class="card" style="width: 300px; height: 40px"><div>8</div><div>wide</div></div><div class="card side" style="width: 100px; height: 90px"><div>4</div><div>narrow</div></div></div>
+<table class="mx-name-tbl"><tr><td style="border: 1px solid #888">short</td><td style="border: 1px solid #888">a much longer cell</td></tr></table>
+<div class="mx-name-dgOrders"><div class="flex filter-container">
+  <div class="filter-selector"><div class="filter-selector-content"><button class="btn filter-selector-button" style="height: 38px; width: 38px">=</button><ul style="display: none"><li role="menuitem">Contains</li></ul></div></div>
+  <input type="text" class="form-control filter-input" style="height: 32px">
+</div></div>
+<div class="input-group mx-name-dpDate"><input type="text" class="form-control" style="height: 32px"><button class="btn" style="height: 32px; margin-top: 4px">cal</button></div>
+<div class="input-group mx-name-dpGood"><input type="text" class="form-control" style="height: 32px"><button class="btn" style="height: 32px">cal</button></div>
+<div class="flex mx-name-labelled"><label style="height: 20px">Name</label><input type="text" style="height: 32px"></div>
+<div class="flex mx-name-agree" style="align-items: center"><input type="text" style="height: 32px"><input type="checkbox"></div>
+<div class="flex mx-name-header" style="gap: 12px"><div class="grep" style="border: 1px solid #888; height: 34px; display: flex; align-items: center"><input type="text" style="height: 20px; border: 0"></div><button style="height: 44px; width: 44px; background: none; border: 0">cart</button></div>
+<div class="input-group mx-name-framed"><div class="frame" style="border: 1px solid #888; height: 32px; box-sizing: border-box"><input type="text" style="height: 20px; border: 0"></div><button class="btn" style="height: 32px">go</button></div>
+<div class="flex mx-name-toolbar"><button style="height: 38px">Save</button><button style="height: 32px">Cancel</button></div>
+</div></body></html>`
+
+func TestLayoutWalk_UnequalSiblingsAndMismatchedGroups(t *testing.T) {
+	srv := serveFixtures(t, map[string]string{"/siblings": siblingsFixture})
+	sigs, err := ProbePages(ProbeOptions{
+		Pages:  []PageTarget{{URL: srv.URL + "/siblings"}},
+		Layout: []int{1280}, ColorScheme: "light", WaitMs: 2000,
+	})
+	if err != nil {
+		t.Skipf("the probe could not run here: %v", err)
+	}
+	if len(sigs[0].Layout) != 1 || sigs[0].Layout[0].Error != "" {
+		t.Fatalf("layout: %+v", sigs[0].Layout)
+	}
+	l := sigs[0].Layout[0]
+
+	// Unequal siblings: the KPI cards, each alone in its column, 90 to 151
+	// px tall (the column stretches; the card in it does not), and the two
+	// tiles of one height but 150 and 200 px wide. Not cards within 2 px of
+	// each other, cards stacked in a column (not one row), chips or cells
+	// whose width is their text's, nor an 8 and a 4 column of different
+	// classes: a deliberate split. The toolbar's 38 and 32 px buttons are
+	// unequal siblings (not a mismatched group: it has no field), compared
+	// by height only, as a button is as wide as its caption.
+	var un []string
+	for _, u := range l.Unequal {
+		un = append(un, u.Widget)
+	}
+	sort.Strings(un)
+	if got := strings.Join(un, " "); got != "kpiRow tilesWide toolbar" {
+		t.Errorf("unequal = %q, want kpiRow tilesWide toolbar\n%+v", got, l.Unequal)
+	}
+	for _, u := range l.Unequal {
+		if u.Widget == "kpiRow" && (u.N != 4 || u.MaxH-u.MinH < 55 || u.MaxW-u.MinW > 2) {
+			t.Errorf("the KPI row: four cards, heights about 90–151, one width: %+v", u)
+		}
+		if u.Widget == "tilesWide" && (u.N != 2 || u.MaxW-u.MinW != 50 || u.MaxH != u.MinH) {
+			t.Errorf("the tiles: two, 50 px apart in width, one height: %+v", u)
+		}
+		if u.Widget == "toolbar" && (u.MaxH-u.MinH != 6 || u.MaxW != 0) {
+			t.Errorf("the toolbar's buttons: 6 px apart in height, widths not compared: %+v", u)
+		}
+	}
+
+	// Mismatched control group: the filter's 38 px operator button beside its
+	// 32 px text field, though the button sits two levels down in its part;
+	// and a date picker's button pushed 4 px down. Not a group whose parts
+	// line up, a label beside its field, a checkbox beside a field, nor a
+	// toolbar of buttons with no field in it. Nor a search field 12 px from a
+	// 44 px icon button (GitPizza's header): parts of a group are joined into
+	// one control, and these are a toolbar. Nor a borderless 20 px input in
+	// the 32 px frame its wrapper draws, beside a 32 px button: the frame is
+	// what the eye lines up.
+	var mm []string
+	for _, m := range l.Mismatched {
+		mm = append(mm, m.Widget)
+	}
+	sort.Strings(mm)
+	if got := strings.Join(mm, " "); !strings.HasPrefix(got, "dgOrders") || !strings.Contains(got, " dpDate") || len(l.Mismatched) != 2 {
+		t.Errorf("mismatched = %q, want dgOrders… dpDate…\n%+v", got, l.Mismatched)
+	}
+	for _, m := range l.Mismatched {
+		if strings.HasPrefix(m.Widget, "dgOrders") && (len(m.Heights) != 2 || m.Heights[0] != 38 || m.Heights[1] != 32) {
+			t.Errorf("the filter's parts are 38 and 32 px tall: %+v", m)
+		}
+		if strings.HasPrefix(m.Widget, "dpDate") && (m.Edge != 4 || m.Heights[0] != m.Heights[1]) {
+			t.Errorf("the date picker's button is 4 px off, same height: %+v", m)
+		}
+	}
+	if l.Counts["unequal"] != len(l.Unequal) || l.Counts["mismatched"] != len(l.Mismatched) {
+		t.Errorf("counts %+v", l.Counts)
+	}
+}

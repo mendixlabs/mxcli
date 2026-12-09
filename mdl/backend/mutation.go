@@ -508,6 +508,21 @@ type WidgetEnumerationDeclarer interface {
 	EnumerationKeys(propertyKey string) []string
 }
 
+// WidgetActionVariableDeclarer is implemented by a WidgetObjectBuilder that
+// holds the widget's property schema, and so can name the action variables an
+// action property offers (a Combo box's filterInput). An argument naming one is
+// bound to it rather than to the widget's selection (ako/mxcli#2923).
+// Optional, like WidgetEnumerationDeclarer.
+type WidgetActionVariableDeclarer interface {
+	ActionVariableKeys(propertyKey string) []string
+}
+
+// StoredActionVariableDeclarer is the same for a PageMutator: the action
+// variables the stored widget widgetRef's action property offers.
+type StoredActionVariableDeclarer interface {
+	ActionVariableKeys(widgetRef, propertyKey string) []string
+}
+
 // ColumnHiddenPropertyResetter is implemented by a PageMutator that can bring a
 // Data grid 2 column back in line with its widget's visibility rules after a
 // SET: every primitive property a rule now hides goes back to the default the

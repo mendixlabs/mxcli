@@ -77,7 +77,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Exclusive split caption (CONV012) - exclusive splits need captions
   - Error handling on calls (CONV013) - external calls need custom error handling
   - No continue error handling (CONV014) - avoid silently swallowing errors
-  - No validation rules (CONV015) - use microflows instead of entity validation rules
+  - Validation in both places (CONV015) - keep unique/required rules on the entity, other rule kinds in VAL_ microflows
   - No event handlers (CONV016) - avoid entity event handlers
   - Calculated attributes (CONV017) - a warning when the calculation queries the database (a query per object retrieved), info otherwise
   - Created object never persisted (CONV020) - a created object that is never committed, returned or passed on
@@ -86,6 +86,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Partial commit on error (CONV023) - a step that stores data, with error handling that keeps earlier changes, after a commit on the same path
   - Commit before validation (CONV024) - a VAL_ call or validation feedback after a commit on the same path
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
+  - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
+  - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -666,13 +668,15 @@ func builtinLintRules() []linter.Rule {
 		rules.NewExclusiveSplitCaptionRule(),
 		rules.NewErrorHandlingOnCallsRule(),
 		rules.NewNoContinueErrorHandlingRule(),
-		rules.NewCreatedObjectNeverPersistedRule(), // CONV020 - create without commit, never persisted or passed on
-		rules.NewCreateChangeThenCommitRule(),      // CONV021 - create/change then a commit of the same object
-		rules.NewCommitSkipsBeforeCommitRule(),     // CONV022 - commit without events skips a before-commit handler
-		rules.NewPartialCommitOnErrorRule(),        // CONV023 - a step that keeps earlier commits on error, after a commit
-		rules.NewCommitBeforeValidationRule(),      // CONV024 - validation after a commit on the same path
-		rules.NewScatteredCommitsRule(),            // CONV025 - an entry point committing an entity in several microflows (off by default)
-		rules.NewIrreducibleFlowGraphRule(),        // MDL-FLOW01 - graph structure vs MDL nesting
-		rules.NewImportRangeObjectMappingRule(),    // MDL-MAP04 - First over an object-rooted mapping in the model
+		rules.NewCreatedObjectNeverPersistedRule(),   // CONV020 - create without commit, never persisted or passed on
+		rules.NewCreateChangeThenCommitRule(),        // CONV021 - create/change then a commit of the same object
+		rules.NewCommitSkipsBeforeCommitRule(),       // CONV022 - commit without events skips a before-commit handler
+		rules.NewPartialCommitOnErrorRule(),          // CONV023 - a step that keeps earlier commits on error, after a commit
+		rules.NewCommitBeforeValidationRule(),        // CONV024 - validation after a commit on the same path
+		rules.NewScatteredCommitsRule(),              // CONV025 - an entry point committing an entity in several microflows (off by default)
+		rules.NewValidationStopsAtFirstFailureRule(), // CONV026 - validation that returns after the first failed check
+		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
+		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
+		rules.NewImportRangeObjectMappingRule(),      // MDL-MAP04 - First over an object-rooted mapping in the model
 	}
 }

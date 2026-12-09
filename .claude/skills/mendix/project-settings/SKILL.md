@@ -11,10 +11,10 @@ description: "Read and change project settings in MDL — database configuration
 | lines | section |
 |---|---|
 | 22-32 | When to Use This Skill |
-| 33-342 | Commands |
-| 343-370 | Common Patterns |
-| 371-379 | Checklist |
-| 380-384 | AfterStartupMicroflow Must Return Boolean |
+| 33-346 | Commands |
+| 347-374 | Common Patterns |
+| 375-383 | Checklist |
+| 384-388 | AfterStartupMicroflow Must Return Boolean |
 
 <!-- /skill-index -->
 # Project Settings
@@ -339,6 +339,10 @@ alter settings webui (OptimizedClient: 'No');    -- the classic (Dojo) client
   project that does not store it is refused rather than told "Updated".
 - Widgets differ per client — check `list settings` → `OptimizedClient` before
   choosing one. `describe settings` emits this statement, so it round-trips.
+- `alter settings webui (EnableNewStringBehavior: true);` is Runtime > "Use new
+  string behavior" (Mendix 11.6+). Off, `mx check -d` reports **CW0700** (plain
+  `mx check` hides deprecations), which Mendix 12 makes a blocker; a project
+  converted from 10.x stores it off. A version that does not store it is refused.
 
 ## Common Patterns
 

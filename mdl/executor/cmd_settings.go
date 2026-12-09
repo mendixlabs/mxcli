@@ -290,6 +290,14 @@ func writeProjectSettingsMDL(ctx *ExecContext, ps *model.ProjectSettings, consta
 			fmt.Fprintf(ctx.Output, "alter settings webui (\n  OptimizedClient: %s\n);\n\n", mdlQuoted(ps.WebUI.UseOptimizedClient))
 		}
 	}
+	// Runtime > "Use new string behavior", stored on the Web UI part (Mendix
+	// 11.6+). Printed whenever the project stores it: off is what a converted
+	// project holds and `mx check -d` reports as CW0700 (ako/mxcli#2942).
+	if ps.WebUI != nil {
+		if stored := storedWebUISettings(ps); stored != nil && settingsoverlay.Has(stored, "EnableNewStringBehavior") {
+			fmt.Fprintf(ctx.Output, "alter settings webui (\n  EnableNewStringBehavior: %t\n);\n\n", ps.WebUI.EnableNewStringBehavior)
+		}
+	}
 	// An empty order is Mendix's default and has no statement.
 	if ps.WebUI != nil && len(ps.WebUI.ThemeModuleOrder) > 0 {
 		quoted := make([]string, len(ps.WebUI.ThemeModuleOrder))
@@ -421,7 +429,10 @@ var configurationSettingKeys = []string{
 // webUISettingKeys names every property ALTER SETTINGS WEBUI assigns.
 // OptimizedClient is the spelling `show settings` prints and the skills point to;
 // it is stored as UseOptimizedClient.
-var webUISettingKeys = []string{"OptimizedClient", "ThemeModuleOrder"}
+//
+// EnableNewStringBehavior is Studio Pro's Runtime > "Use new string behavior",
+// stored on the Web UI part (ako/mxcli#2942).
+var webUISettingKeys = []string{"OptimizedClient", "ThemeModuleOrder", "EnableNewStringBehavior"}
 
 // settingsEnumValues maps "<section>/<key>" to the enumeration members accepted for
 // it, for the properties validated as settingsKindEnum.
@@ -754,6 +765,18 @@ func alterSettings(ctx *ExecContext, stmt *ast.AlterSettingsStmt) error {
 					return err
 				}
 				ps.WebUI.ThemeModuleOrder = names
+			case "EnableNewStringBehavior":
+				if storedWebUI == nil || !settingsoverlay.Has(storedWebUI, "EnableNewStringBehavior") {
+					return mdlerrors.NewUnsupported(
+						"this project does not store the Web UI setting EnableNewStringBehavior\n" +
+							"  Mendix added it in 11.6; mxcli will not introduce a property the project's " +
+							"Mendix version does not define.")
+				}
+				v, err := settingsBool(key, valStr)
+				if err != nil {
+					return err
+				}
+				ps.WebUI.EnableNewStringBehavior = v
 			default:
 				return unknownSettingsKey("webui", key)
 			}

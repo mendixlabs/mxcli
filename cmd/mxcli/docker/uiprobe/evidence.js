@@ -21,7 +21,7 @@
   const max = opts.max || 0;
   const res = { shots: [], skipped: 0 };
   if (max <= 0) return res;
-  const WARN = { h1: 1, 'heading-skip': 1, 'focus-faint': 1, boundary: 1, spill: 1, touching: 1 };
+  const WARN = { h1: 1, 'heading-skip': 1, 'focus-faint': 1, boundary: 1, spill: 1, touching: 1, mismatched: 1, unequal: 1 };
   const targets = [];
   const seen = new Set();
   const add = (rank, key, mode, width, widget, text) => {
@@ -47,6 +47,8 @@
     for (const s of l.small || []) lay('small', s.widget || s.tag, s.text);
     for (const s of l.spill || []) lay('spill', s.widget, s.text);
     for (const t of l.touching || []) lay('touching', t.a + ' + ' + t.b, '');
+    for (const m of l.mismatched || []) lay('mismatched', m.widget, '');
+    for (const u of l.unequal || []) lay('unequal', u.widget, '');
   }
   for (const h of (out.contrastDark && out.contrastDark.hardCoded) || []) add(4, 'darkmode:' + h.widget, 'dark', 0, h.widget, h.text);
   targets.sort((a, b) => a.rank - b.rank);

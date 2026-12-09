@@ -46,7 +46,9 @@ the probe ($MXCLI_UI_PROBE), and the page is measured where it stands, once.
 A pop-up page is opened from a measured page whose button or link only shows
 it, or creates an object and shows it (running the entity's event handlers):
 the button is clicked and the dialog measured alone, then closed with nothing
-saved (--dialogs=false skips it).
+saved (--dialogs=false skips it). --dialog-flows also clicks a button that
+calls a microflow or nanoflow showing the pop-up: the flow runs, so use it on a
+dev or test app.
 Text over an image, a filter or a blend mode is listed as not decided, never as
 passed.
 
@@ -65,8 +67,10 @@ Each page is then resized in place to each --widths (1280, 768 and 390 CSS px
 by default) and its boxes read: text cut off by a box that clips it without an
 ellipsis, text running out of its box (worse when a neighbour paints over it),
 a page wider than the window, controls that overlap (a fixed bar only when no
-scrolling frees what it covers), buttons that touch, and targets under 24×24
-px with no room around them (WCAG 2.5.8). --layout=false skips it.
+scrolling frees what it covers), buttons that touch, targets under 24×24
+px with no room around them (WCAG 2.5.8), the joined parts of an input group
+out of line (a warning), and repeated siblings in one row of unequal size
+(information). --layout=false skips it.
 Tables and data grids are read for column balance at each width too: a
 column cut with an ellipsis or wrapping to 3 lines in most rows next to
 columns using under half their width, and what giving it their width buys.
@@ -116,7 +120,8 @@ Annotation keys, with status accepted, fixed or open and a note (the page
   darkmode:<page>:<widget>       a colour that does not follow dark mode
   palette:<#rrggbb>              a colour outside the theme palette
   layout:<page>:<check>:<widget> a layout finding; check is hscroll, cut,
-                                 covered, overlap, small, spill or touching
+                                 covered, overlap, small, spill, touching,
+                                 mismatched or unequal
   stretch:<page>:<check>:<widget> what breaks only with longer text
   columns:<page>:<widget>:<column> a table column to rebalance
   wcag:<page>:<check>:<widget>   a WCAG finding beyond contrast; check is name,
@@ -147,6 +152,7 @@ Annotation keys, with status accepted, fixed or open and a note (the page
 		cmd.Flags().StringSlice("mask", nil, "Paint over elements matching these CSS selectors in the page screenshots (what changes every run: a date, a counter)")
 		cmd.Flags().StringSlice("score-weights", nil, "Weight score parts, part=weight (palette=2,density=0): unnamed parts weigh 1, 0 is off; also applies with --from")
 		cmd.Flags().Bool("dialogs", true, "Also open each pop-up page a measured page can open without running logic (a button that only shows it, or creates an object and shows it), and measure the dialog alone")
+		cmd.Flags().Bool("dialog-flows", false, "With --dialogs, also click a button that calls a microflow or nanoflow showing a pop-up page: the flow runs, and can change data or call other systems, so use it on a dev or test app")
 		cmd.Flags().Bool("load", true, "Read how each page loaded, before measuring it: TTFB, FCP, LCP, when it was ready, layout shift (CLS), requests and bytes; a page a journey reached counts its step")
 		cmd.Flags().Bool("columns", true, "With --layout, read each table and data grid for a column cut or wrapping in most rows next to columns that use under half their width")
 		cmd.Flags().Bool("stretch-text", false, "Also make every text 40% longer in the browser and rerun the layout checks: what would break with longer data or a translation")
@@ -224,6 +230,10 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 	}
 
 	dialogs, _ := cmd.Flags().GetBool("dialogs")
+	dialogFlows, _ := cmd.Flags().GetBool("dialog-flows")
+	if dialogFlows && !dialogs {
+		return nil, fmt.Errorf("--dialog-flows opens pop-ups; it needs --dialogs")
+	}
 	var plan []projectreport.UIPage
 	var dialogPlan map[string][]projectreport.UIDialogTarget
 	if len(only) > 0 {
@@ -246,7 +256,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 		}
 		plan, err = projectreport.UIPagePlan(exec.Catalog())
 		if err == nil && dialogs {
-			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan)
+			dialogPlan, err = projectreport.UIDialogPlan(exec.Catalog(), plan, dialogFlows)
 		}
 		cleanup()
 		if err != nil {
@@ -265,7 +275,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 			idx = append(idx, i)
 			var ds []docker.DialogTarget
 			for _, d := range dialogPlan[p.Name] {
-				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page})
+				ds = append(ds, docker.DialogTarget{Widget: d.Widget, Page: d.Page, Flow: d.Flow, Title: d.Title})
 			}
 			targetDialogs = append(targetDialogs, ds)
 		}
@@ -309,6 +319,7 @@ func collectUIReport(cmd *cobra.Command, projectPath string) (*projectreport.Env
 				fmt.Fprintln(os.Stderr, "Warning: "+w)
 			}
 		}
+		uiDialogOpenerFailed(plan, dialogPlan)
 	}
 	if journeys != "" {
 		probes, err := runUIJourneys(journeys, docker.ProbeOptions{
@@ -588,11 +599,45 @@ func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
 		for _, t := range l.Touching {
 			add(projectreport.UILayoutTouching, t.A+" + "+t.B, "", fmt.Sprintf("%.0f px apart", t.Gap))
 		}
+		for _, m := range l.Mismatched {
+			add(projectreport.UILayoutMismatched, m.Widget, "", uiMismatchedDetail(m))
+		}
+		for _, u := range l.Unequal {
+			add(projectreport.UILayoutUnequal, u.Widget, "", uiUnequalDetail(u))
+		}
 		per[l.Width] = fs
 	}
 	out.Findings = projectreport.UILayoutMerge(out.Widths, per)
 	out.Error = strings.Join(errs, "; ")
 	return out
+}
+
+// uiMismatchedDetail says how an input group's parts are out of line.
+func uiMismatchedDetail(m docker.LayoutGroup) string {
+	var parts, hs []string
+	for i, p := range m.Parts {
+		parts = append(parts, "`"+p+"`")
+		if i < len(m.Heights) {
+			hs = append(hs, fmt.Sprint(m.Heights[i]))
+		}
+	}
+	d := strings.Join(parts, ", ") + ": " + strings.Join(hs, ", ") + " px tall"
+	if m.Edge > 1 {
+		d += fmt.Sprintf(", edges up to %d px apart", m.Edge)
+	}
+	return d
+}
+
+// uiUnequalDetail says how repeated siblings differ.
+func uiUnequalDetail(u docker.LayoutUnequal) string {
+	d := fmt.Sprintf("%d × `%s` in one row", u.N, u.Kind)
+	if u.MaxH-u.MinH > 2 {
+		d += fmt.Sprintf(", %d–%d px tall", u.MinH, u.MaxH)
+	}
+	if u.MaxW-u.MinW > 2 {
+		d += fmt.Sprintf(", %d–%d px wide", u.MinW, u.MaxW)
+	}
+	return d
 }
 
 // uiScore reads the score walk's measures; nil when the walk was not run. A

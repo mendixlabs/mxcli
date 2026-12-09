@@ -4,8 +4,11 @@ package projectreport
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/mendixlabs/mxcli/mdl/endpoints"
 )
 
 func configurationFixture(t *testing.T) *fixture {
@@ -17,9 +20,10 @@ func configurationFixture(t *testing.T) *fixture {
 	f.constant("Sales.ApiKey", "String", "q8Zr0d5m3l9xS2tVb6wYcA==", false)  // secret in the model
 	f.constant("Sales.PageSize", "Integer", "50", false)                     // default applies
 	f.constant("Mkt.Endpoint", "String", "", false)                          // outside the app
-	f.exec(`INSERT INTO rest_clients_data (Id, Name, QualifiedName, ModuleName, BaseUrl, BaseUrlConstant)
-		VALUES ('rc1', 'Rates', 'Sales.Rates', 'Sales', 'http://10.0.0.5/rates', ''),
-		       ('rc2', 'Orders', 'Sales.Orders', 'Sales', '', 'Sales.ApiBaseUrl')`)
+	f.exec(`INSERT INTO rest_clients_data (Id, Name, QualifiedName, ModuleName, BaseUrl, BaseUrlConstant, BaseUrlDynamic)
+		VALUES ('rc1', 'Rates', 'Sales.Rates', 'Sales', 'http://10.0.0.5/rates', '', 0),
+		       ('rc2', 'Orders', 'Sales.Orders', 'Sales', '', 'Sales.ApiBaseUrl', 0),
+		       ('rc3', 'Pets', 'Sales.Pets', 'Sales', 'https://api.petstoreapi.com/v1', '', 1)`)
 	f.microflow("Sales.ACT_Fixed", true, "")
 	f.source("Sales.ACT_Fixed", `$R = call rest service get 'https://staging.partner.com/api' (
     Authentication: basic (Username: 'svc', Password: 'Winter2026!')
@@ -81,6 +85,7 @@ func TestConfigurationReport(t *testing.T) {
 		"Sales.Orders":         {false, "", "Sales.ApiBaseUrl"},
 		"Sales.ACT_Fixed":      {true, "test", ""},
 		"Sales.ACT_Configured": {false, "", "Sales.PartnerUrl"},
+		"Sales.Pets":           {false, "", ""}, // dynamic: each call sets it (ako/mxcli#2971)
 	} {
 		e := ep[where]
 		if e.Fixed != want.fixed || e.Host != want.host || e.Constant != want.con {
@@ -110,6 +115,7 @@ func TestConfigurationReport(t *testing.T) {
 		"| Enable or disable `Sales.SE_Nightly` | daily at 02:00, runs `Sales.ACT_Fixed` | done: enabled in production |",
 		"| Set up callers of `Sales.OrdersApi` |",
 		"| `Sales.Rates` | REST client base URL | `http://10.0.0.5/rates` | a private address |",
+		"| `Sales.Pets` | REST client base URL | `https://api.petstoreapi.com/v1` | each Send REST request (dynamic base URL) |",
 		"basic-authentication password is a literal",
 		"does not read the deployment portal")
 	if strings.Contains(out, "Set `Sales.PageSize`") {
@@ -120,21 +126,35 @@ func TestConfigurationReport(t *testing.T) {
 	}
 }
 
-func TestHostClass(t *testing.T) {
-	for loc, want := range map[string]string{
-		"http://localhost:8080/":          "localhost",
-		"https://127.0.0.1/x":             "localhost",
-		"http://192.168.1.4":              "private",
-		"https://api-test.example.org":    "test",
-		"https://staging.partner.com/api": "test",
-		"https://acc.shop.nl":             "test",
-		"https://api.partner.com/v1":      "external",
-		"https://contest.partner.com":     "external", // "test" inside a word is not a test host
-		"{1}":                             "",
-		"":                                "",
+// The report reads a REST call's location from its describe text; lint rule
+// CONV027 reads it from the model. Both classify through package endpoints,
+// so the text path must hand Classify what the model holds (ako/mxcli#2953).
+func TestRestCallLocation_AgreesWithModel(t *testing.T) {
+	for _, tc := range []struct {
+		template string
+		params   []string
+	}{
+		{"http://localhost:8080/orders", nil},
+		{"https://staging.partner.com/api/{1}/{2}", []string{"$Order/Id", "toString($Line/Nr)"}},
+		{"{1}", []string{"@Sales.ApiBaseUrl + '/orders'"}},
+		{"{1}", []string{"'http://192.168.1.4/api'"}},
+		{"{1}", []string{"$Url"}},
 	} {
-		if got := hostClass(loc); got != want {
-			t.Errorf("hostClass(%q) = %q, want %q", loc, got, want)
+		text := "call rest service get '" + strings.ReplaceAll(tc.template, "'", "''") + "'"
+		if len(tc.params) > 0 {
+			parts := make([]string, len(tc.params))
+			for i, p := range tc.params {
+				parts[i] = fmt.Sprintf("{%d} = %s", i+1, p)
+			}
+			text += " with (" + strings.Join(parts, ", ") + ")"
+		}
+		m := restCall.FindStringSubmatch(text)
+		if m == nil {
+			t.Fatalf("%q: not recognised as a REST call", text)
+		}
+		got := endpoints.Classify(strings.ReplaceAll(m[1], "''", "'"), locationParams(m[2]))
+		if want := endpoints.Classify(tc.template, tc.params); got != want {
+			t.Errorf("%q: text path %+v, model path %+v", text, got, want)
 		}
 	}
 }

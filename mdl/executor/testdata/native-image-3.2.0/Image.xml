@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<widget id="com.mendix.widget.native.image.Image" supportedPlatform="Native" needsEntityContext="false" offlineCapable="true" xmlns="http://www.mendix.com/widget/1.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mendix.com/widget/1.0/ ../../../node_modules/mendix/custom_widget.xsd" pluginWidget="true">
+    <name>Image</name>
+    <description>Display an image and enlarge it on click.</description>
+    <studioProCategory>Images, videos &amp; files</studioProCategory>
+    <studioCategory>Images, videos &amp; files</studioCategory>
+    <properties>
+        <propertyGroup caption="General">
+            <propertyGroup caption="Data source">
+                <property key="datasource" type="enumeration" defaultValue="image">
+                    <caption>Data source</caption>
+                    <description />
+                    <enumerationValues>
+                        <enumerationValue key="image">Image</enumerationValue>
+                        <enumerationValue key="imageUrl">Image URL</enumerationValue>
+                        <enumerationValue key="icon">Icon</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="imageObject" type="image" required="false">
+                    <caption>Image</caption>
+                    <description />
+                </property>
+                <property key="defaultImageDynamic" type="image" required="false">
+                    <caption>Default image</caption>
+                    <description />
+                </property>
+                <property key="imageUrl" type="textTemplate" required="false">
+                    <caption>Image URL</caption>
+                    <description>The link of the external image.</description>
+                </property>
+                <property key="imageIcon" type="icon" required="false">
+                    <caption>Icon</caption>
+                    <description>The icon image.</description>
+                </property>
+                <property key="isBackgroundImage" type="boolean" defaultValue="false">
+                    <caption>Set as background</caption>
+                    <description>Whether the image is rendered as a background. More content can be put inside, while design properties will have no effect.</description>
+                </property>
+                <property key="children" type="widgets" required="false">
+                    <caption>Place content here</caption>
+                    <description />
+                </property>
+                <property key="resizeMode" type="enumeration" defaultValue="contain">
+                    <caption>Resize mode</caption>
+                    <description>Does not work for SVG's.</description>
+                    <enumerationValues>
+                        <enumerationValue key="cover">Cover</enumerationValue>
+                        <enumerationValue key="contain">Contain</enumerationValue>
+                        <enumerationValue key="stretch">Stretch</enumerationValue>
+                        <enumerationValue key="center">Center</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="opacity" type="integer" defaultValue="100">
+                    <caption>Opacity</caption>
+                    <description />
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Dimensions">
+                <property key="widthUnit" type="enumeration" defaultValue="auto">
+                    <caption>Width unit</caption>
+                    <description />
+                    <enumerationValues>
+                        <enumerationValue key="auto">Auto</enumerationValue>
+                        <enumerationValue key="points">Points</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="customWidth" type="integer" defaultValue="100">
+                    <caption>Width</caption>
+                    <description>If width and height are both configured in points, the widget will use the smallest value to calculate the other, so the widget will keep the correct aspect ratio.</description>
+                </property>
+                <property key="heightUnit" type="enumeration" defaultValue="auto">
+                    <caption>Height unit</caption>
+                    <description />
+                    <enumerationValues>
+                        <enumerationValue key="auto">Auto</enumerationValue>
+                        <enumerationValue key="points">Points</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="customHeight" type="integer" defaultValue="100">
+                    <caption>Height</caption>
+                    <description>If width and height are both configured in points, the widget will use the smallest value to calculate the other, so the widget will keep the correct aspect ratio.</description>
+                </property>
+                <property key="iconSize" type="integer" defaultValue="16">
+                    <caption>Size</caption>
+                    <description />
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Accessibilty">
+                <property key="accessible" type="enumeration" defaultValue="no">
+                    <caption>Accessible</caption>
+                    <description />
+                    <enumerationValues>
+                        <enumerationValue key="yes">Yes</enumerationValue>
+                        <enumerationValue key="no">No</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="screenReaderCaption" type="textTemplate" required="false">
+                    <caption>Screen reader caption</caption>
+                    <description />
+                </property>
+                <property key="screenReaderHint" type="textTemplate" required="false">
+                    <caption>Screen reader hint</caption>
+                    <description />
+                </property>
+            </propertyGroup>
+        </propertyGroup>
+        <propertyGroup caption="Events">
+            <property key="onClickType" type="enumeration" defaultValue="action">
+                <caption>On click type</caption>
+                <description />
+                <enumerationValues>
+                    <enumerationValue key="action">Action</enumerationValue>
+                    <enumerationValue key="enlarge">Enlarge</enumerationValue>
+                </enumerationValues>
+            </property>
+            <property key="onClick" type="action" required="false">
+                <caption>On click</caption>
+                <description />
+            </property>
+        </propertyGroup>
+        <propertyGroup caption="Common">
+            <systemProperty key="Name" />
+            <systemProperty key="Visibility" />
+        </propertyGroup>
+    </properties>
+</widget>

@@ -11,9 +11,9 @@ description: "Produce and read the UI report (mxcli report ui): text contrast of
 | lines | section |
 |---|---|
 | 29-47 | Run it |
-| 48-191 | Reading it |
-| 192-223 | What it does not see |
-| 224-228 | Related |
+| 48-209 | Reading it |
+| 210-241 | What it does not see |
+| 242-246 | Related |
 
 <!-- /skill-index -->
 # UI Report
@@ -81,8 +81,11 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   possible.
 - **Dark mode: none** — no colour changed on any page, so the theme defines no dark
   mode. Nothing about dark mode is measured then; it is not a pass.
-- **Not decided** — text over a `url()` image, a filter or a blend mode. Check by
-  eye, or give the text a solid background; it is never counted as passed.
+- **Not decided** — text over a `url()` image, a filter or a blend mode, or SVG text
+  with a gradient fill. Check by eye, or give the text a solid background; it is
+  never counted as passed. SVG text (a chart's labels) is measured by its `fill` over
+  the chart's own shapes, so a chart's colours are the chart's settings (Plotly's
+  `font.color`, `plot_bgcolor`), not the card's CSS `color`.
 - **Layout** — one row per check and widget, with the widths it was seen at and
   `(n×)` when a list repeats it. Read the *Widths* column first: a row at 390 only
   is a phone problem, one at every width is the design. Problems:
@@ -101,7 +104,14 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
     around it is the other fix.
   Warnings: *spills out of its box* (readable, looks broken) and *buttons touch*
   (under 4 px apart, outside a `btn-group`, pager or toolbar — Atlas stacks
-  full-width buttons with no gap at narrow widths).
+  full-width buttons with no gap at narrow widths), and *mismatched control group*
+  (the joined parts of one input group out of line by more than 1 px — Data Grid 2's
+  38 px operator button beside its 32 px filter field; one size class on both, or
+  `align-items: stretch` rather than a fixed height on one part). Information:
+  *unequal siblings* (KPI tiles, cards or buttons in one row more than 2 px apart in
+  height, or tiles and cards in width — usually one has a subtitle; stretch them, or
+  a shared `min-height`). Tiles of a deliberately mixed size, or cards that grow with
+  their content by design, are accepted, not fixed.
   Most layout defects need longer data than the test database has; seed long names,
   or run with `--stretch-text`: every text 40% longer, no new break points, and what
   breaks only then listed apart as *would break with longer text* (warnings, key
@@ -147,7 +157,9 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *field boundary faint* — a warning: a text field whose border and fill are
     both under 3:1 against what is behind it. Atlas's default input border
     (`$form-input-border-color`, gray-200) is about 1.4:1, so a stock Atlas form
-    shows it on every field: darken the token once, in the theme.
+    shows it on every field: darken the token once, in the theme. A `color-mix()`
+    token is read as the browser computes it; a field in `oklch()` or `lab()` is
+    not decided, so it is neither passed nor listed.
   - *no reflow at 320 px* — the page scrolls sideways at 320 CSS px (WCAG's
     width, narrower than the 390 px layout check); a fixed or minimum width on
     the element named. A wide table belongs in a box that scrolls on its own.
@@ -160,8 +172,10 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   - *focus faint* — a warning: the ring is under 3:1 against what is around it
     (Atlas's teal ring on a dark sidebar is 2.93:1), or mostly clipped by a
     container that hides overflow.
-  - *focus hidden* — covered entirely while it has focus; give a sticky header
-    room with `scroll-padding-top`.
+  - *focus hidden* — covered entirely while it has focus by something that paints;
+    the finding names it (`widget › tag.class`). Give a sticky header room with
+    `scroll-padding-top`. A transparent layer over a field hides nothing and is
+    not reported.
   The coverage table names the criteria it decides; the focus order, keyboard
   operation beyond Tab and whether a name means anything are for a person.
 - **Pages: not checked** — a page needing a parameter, or with no URL, cannot be
@@ -172,8 +186,12 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   not tabbed through, and a pop-up a journey reached is measured with the page behind
   it — a finding on a widget of the page behind belongs to that page. A pop-up a
   measured page's button opens without logic (show page, or create object then show
-  page) is measured by itself, "reached by `btnX` on `Page`"; one opened only by a
-  microflow button stays not checked — use a journey for it.
+  page) is measured by itself, "reached by `btnX` on `Page`". One opened only by a
+  microflow or nanoflow button needs `--dialog-flows` (dev/test app only: the flow
+  runs); a flow that opened another dialog or none leaves it not checked, saying so.
+  A pop-up whose openers cannot be clicked names them and what is missing — their
+  page is not measured (fix that first: a journey, or a URL), is a pop-up itself,
+  or failed; or the flag — so read its reason before concluding it is unreachable.
 - **Page load** — read the timings as a ranking of pages on this machine, not as
   production figures. CLS and the widgets that moved are the actionable part (reserve
   the space a late widget takes); the first page's transfer is the cold client, not
@@ -184,7 +202,7 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   say — with `contrast:<page>:<widget>` (light), `contrast-dark:<page>:<widget>`
   (dark), `darkmode:<page>:<widget>`, `palette:<#rrggbb>` or
   `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-  `spill`, `touching`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
+  `spill`, `touching`, `mismatched`, `unequal`; a pair is `a + b`), `stretch:<page>:<check>:<widget>` (the same
   checks, with longer text), `columns:<page>:<widget>:<column>`, `wcag:<page>:<check>:<widget>` (`name`,
   `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`) or `score:<part>:<page>`; the page is `home` for the root when its name
   is not known. Stale keys are listed.

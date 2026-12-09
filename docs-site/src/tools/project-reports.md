@@ -166,6 +166,13 @@ mxcli report performance -p app.mpr --journeys steps.jsonl --spans spans.jsonl \
 The command does not change the database. Seeding, instrumenting Postgres and
 restoring are a protocol, described in the `report-performance` skill.
 
+`--plans` lists only plans logged while the journeys ran: the seed's and a warm-up's
+are counted and left out, so the whole Postgres log can be passed. Log in UTC
+(`log_timezone = 'UTC'`, a `log_line_prefix` starting with `%m`); a plan whose time
+cannot be read is kept, without a step. A log with no plan in it says so — nothing
+reached `auto_explain.log_min_duration`, or auto_explain was not loaded — rather than
+reading as no log.
+
 ## traceability
 
 Every requirement in the [project brain](project-brain.md), per milestone, with a
@@ -352,10 +359,17 @@ and 390 CSS px) and its element boxes read:
 | small target | a problem | under 24×24 px with another target within reach (WCAG 2.5.8) |
 | spills out of its box | a warning | text running past the box it sits in, still readable |
 | buttons touch | a warning | two buttons less than 4 px apart, outside a button group, pager or toolbar |
+| mismatched control group | a warning | the parts of one input group, joined edge to edge with a text field among them (a filter's operator button and its field, a date picker's calendar button), differ in height or top or bottom edge by more than 1 px |
+| unequal siblings | information | repeated siblings of one kind in one row (KPI tiles, cards, buttons), at least one drawing a box, whose heights differ by more than 2 px — or widths, for tiles and cards |
 
 A box that scrolls hides nothing, so text below its fold or past its edge is not
 cut off; an ellipsis is a choice, not a defect; text clipped away entirely is hidden
-on purpose; an icon-font glyph is a picture, not text. Text is sampled for what is
+on purpose; an icon-font glyph is a picture, not text. A layout-grid column holding
+one card stands for the card, so cards in their own columns are siblings; a button,
+chip or cell is as wide as its text, so only tiles and cards are compared by width.
+A control group's part is the outermost box it draws (a borderless input in a framed
+wrapper is the frame), and a field a gap away from a button is a toolbar, not a
+group. Text is sampled for what is
 painted over it a window at a time, with the page scrolled to it. A finding is one
 check on one widget, with the widths it appears at and how often at worst (a list
 repeats its widgets). `--layout=false` skips the step.
@@ -433,12 +447,12 @@ the top. Each finding names its criterion:
 | no page language | 3.1.1 | `<html lang>` missing or empty |
 | link by colour only | 1.4.1 | a link in running text with no underline or border, the weight of the text around it, and under 3:1 against that text |
 | level-1 heading, heading level skipped | 1.3.1 | no `h1`, more than one, or a level skipped on the way down — warnings, since WCAG does not require headings |
-| field boundary faint | 1.4.11 | a text field, select or text area whose border and fill both stay under 3:1 against what is behind it, so nothing shows where to type — a warning. A bare field inside a box that draws the boundary is measured by the box; disabled and read-only fields are exempt. Atlas's default input border is about 1.4:1 on white |
+| field boundary faint | 1.4.11 | a text field, select or text area whose border and fill both stay under 3:1 against what is behind it, so nothing shows where to type — a warning. A bare field inside a box that draws the boundary is measured by the box; disabled and read-only fields are exempt. Colours are read as Chromium computes them, `color-mix()` results (`color(srgb …)`) included; a field over an image, or in a colour space it does not convert (`oklch()`, `lab()`), is not decided and not counted. Atlas's default input border is about 1.4:1 on white |
 | no reflow at 320 px | 1.4.10 | the page scrolls sideways in a 320 CSS px window; the element reaching furthest is named. A table that scrolls in its own box is allowed |
 | lost at wider text spacing | 1.4.12 | with WCAG's text-spacing overrides set (line height 1.5, letter spacing 0.12 em, word spacing 0.16 em, 2 em after a paragraph), text is cut off or painted over that was not at the default spacing — at each of `--widths` |
 | focus not visible | 2.4.7 | a control that takes focus and nothing on screen changes, over its box and 16 px around it (a wrapper's `:focus-within` ring counts) |
 | focus faint | 1.4.11 | its focus indicator reaches 3:1 against what was there before on fewer pixels than half a 1 px line around it — a warning |
-| focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer, while it has focus |
+| focus hidden | 2.4.11 | covered entirely, by a sticky bar or another layer that paints, while it has focus; a transparent layer (a widget's own click-catcher) hides nothing. The element painting over it is named |
 
 A coverage table lists which pages fail each criterion. A clean page is "no
 automatic WCAG failure found", never "accessible": whether a name is meaningful,
@@ -473,11 +487,29 @@ shows the page, or creates an object and shows it. `report ui` finds those in th
 pages' MDL (the page, its snippets and its layout's snippets), clicks the button,
 and measures the dialog alone — everything behind it is hidden — in both modes, then
 closes it with Escape; an object the button created is never saved. The Pages table
-says "reached by `btnNew` on `Obs.Overview`". A button that calls a microflow or
-nanoflow is never clicked. A create runs the entity's event handlers, as the
-journeys of `report tests` and `report performance` write data: point it at a dev or
-test app.
-`--dialogs=false` skips this.
+says "reached by `btnNew` on `Obs.Overview`". A create runs the entity's event
+handlers, as the journeys of `report tests` and `report performance` write data:
+point it at a dev or test app. `--dialogs=false` skips this.
+
+A button that calls a microflow or nanoflow is clicked only with `--dialog-flows`,
+and only when that flow itself shows exactly one page, a pop-up. The flow runs —
+whatever it changes or calls — so this is for a dev or test app. The dialog does not
+name its page in the DOM, so its header must match the page's title in the model; a
+flow that opens no dialog, or another one (a message, another branch), leaves the
+page **not checked** with what it opened. The Pages table says "reached by `pInfo`
+on `Shop.Menu`, calling `Shop.ACT_Product_Info`".
+
+A pop-up that buttons open, but none that can be clicked, is **not checked** with
+which buttons and what is missing, so the reader knows what to do first: the page
+the button is on is not measured (with that page's own reason), is a pop-up itself
+(a pop-up is opened only from a page loaded by its URL), or failed; or the button
+calls a flow and `--dialog-flows` is off. Those `--dialog-flows` would click come
+first; the first opener is named, and one on another page, the rest counted. A button in a snippet is named on the page
+that uses it. A pop-up nothing opens keeps "needs a page parameter".
+
+```bash
+mxcli report ui -p app.mpr --dialog-flows -o ui.html
+```
 
 A page that needs a parameter, or has no URL, is listed as **not checked**, with
 why — unless a pop-up button or a journey opens it. `--journeys-cmd "<command>"` runs the same journey
@@ -514,8 +546,11 @@ the client into an empty cache (on GitPizza 7.3 MB; every later page transfers a
 hundred KB of its 6 MB weight). A page a journey reached counts the step that opened
 it, without paint timings. `--load=false` skips it.
 
-Text over an image, a filter or a blend mode as **not decided** — neither is
-ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
+SVG text (a chart's labels) is measured as it is painted: by its `fill`, or its
+`stroke` when it has none, over the shapes drawn before it in its `svg` (a chart's
+white plot area) as well as the boxes it sits in, not by the CSS `color` it
+inherits. Text over an image, a filter or a blend mode, or SVG text with a gradient
+or pattern fill, is **not decided** — neither is ever counted as passed. Hidden text, text clipped away by an ancestor's overflow
 and inactive controls are skipped (WCAG exempts the last). Sign-in is as `mxcli
 playwright check`: `--role`, `--user`/`--password`, or a demo user. The design and
 its measurements are in the
@@ -524,7 +559,7 @@ Accept a finding, status `accepted` and why, with `contrast:<page>:<widget>`
 (light), `contrast-dark:<page>:<widget>` (dark), `darkmode:<page>:<widget>` (does
 not follow dark mode), `palette:<#rrggbb>` (off the palette) or
 `layout:<page>:<check>:<widget>` (`hscroll`, `cut`, `covered`, `overlap`, `small`,
-`spill`, `touching`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
+`spill`, `touching`, `mismatched`, `unequal`; a pair is `a + b`), `wcag:<page>:<check>:<widget>` (`name`,
 `lang`, `link`, `h1`, `heading-skip`, `boundary`, `reflow`, `spacing`, `focus`, `focus-faint`, `focus-hidden`), or take a score part out of a page's score
 with `score:<part>:<page>` (`palette`, `type`, `typefaces`, `spacing`, `alignment`,
 `line-length`, `line-height`, `density`).

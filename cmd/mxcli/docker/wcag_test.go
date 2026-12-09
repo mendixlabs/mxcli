@@ -147,6 +147,12 @@ func TestWcagWalk_FindsEachPlantedFailureAndNotItsControl(t *testing.T) {
 // composited from the bottom up (#c0c0c0 behind, 2:1: faint; the other way
 // round it would be white, 3.95:1); and a select whose arrow is a background
 // image, measured all the same.
+// Colours from color-mix(), which Chromium computes as color(srgb …), not
+// rgb() (ako/mxcli#2899): a border mixed to about #868686 (3.7:1, passes) and one
+// mixed nearly white (faint); a dark border on a mixed dark panel (faint: the
+// panel is behind it, not the page); and an oklch() border, a space the walk
+// does not convert, which is not decided rather than read as no border; so
+// are a field on an oklch() panel and one with an oklch() fill.
 const boundaryFixture = `<!doctype html><html lang="en"><head><style>
 body { margin: 0; font: 16px Arial, sans-serif; color: #222222; background: #ffffff; }
 input, select { display: block; margin: 8px; padding: 6px; font: inherit; background: #ffffff; }
@@ -167,6 +173,10 @@ input, select { display: block; margin: 8px; padding: 6px; font: inherit; backgr
 .veil { background: rgba(0, 0, 0, 0.5); padding: 4px; }
 .mist { background: rgba(255, 255, 255, 0.5); padding: 4px; }
 .arrow { background: #ffffff url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7") no-repeat right center; }
+.mix { border: 1px solid color-mix(in srgb, #222222 55%, #ffffff); }
+.mixfaint { border: 1px solid color-mix(in srgb, #222222 10%, #ffffff); }
+.mixpanel { background: color-mix(in srgb, #333333 100%, #ffffff); padding: 8px; }
+.oklch { border: 1px solid oklch(0.2 0 0); }
 .photo { background-image: linear-gradient(#ffffff, #eeeeee); padding: 8px; }
 </style></head><body><div class="mx-page"><h1>Fields</h1>
 <div class="mx-name-txtFaint"><input aria-label="Faint" class="faint"></div>
@@ -187,6 +197,12 @@ input, select { display: block; margin: 8px; padding: 6px; font: inherit; backgr
 <div class="photo"><div class="box boxfaint" style="background: #ffffff"><span>⌕</span><div class="mx-name-txtBoxOverPhoto"><input aria-label="Box over a photo"></div></div></div>
 <div class="veil"><div class="mist"><div class="mx-name-txtLayers"><input aria-label="Layers" style="border: none; background: #808080"></div></div></div>
 <div class="mx-name-selArrow"><select aria-label="Arrow" class="ok arrow"><option>M</option></select></div>
+<div class="mx-name-txtMix"><input aria-label="Mixed" class="mix"></div>
+<div class="mx-name-txtMixFaint"><input aria-label="Mixed faint" class="mixfaint"></div>
+<div class="mixpanel"><div class="mx-name-txtMixPanel"><input aria-label="Dark line on a mixed panel" class="darkline"></div></div>
+<div class="mx-name-txtOklch"><input aria-label="Oklch" class="oklch"></div>
+<div style="background: oklch(0.3 0 0); padding: 8px"><div class="mx-name-txtOklchPanel"><input aria-label="On an oklch panel" class="ok"></div></div>
+<div class="mx-name-txtOklchFill"><input aria-label="Oklch fill" class="ok" style="background: oklch(0.95 0 0)"></div>
 <div class="mx-name-cbFaint"><input type="checkbox" aria-label="Agree" class="faint"></div>
 </div></body></html>`
 
@@ -201,7 +217,7 @@ func TestWcagWalk_FieldBoundary(t *testing.T) {
 		by[k] = f
 	}
 	sort.Strings(keys)
-	want := []string{"boundary:selFaint", "boundary:txtAlphaFaint", "boundary:txtDarkLine", "boundary:txtFaint", "boundary:txtInCard", "boundary:txtInFaintBox", "boundary:txtLayers"}
+	want := []string{"boundary:selFaint", "boundary:txtAlphaFaint", "boundary:txtDarkLine", "boundary:txtFaint", "boundary:txtInCard", "boundary:txtInFaintBox", "boundary:txtLayers", "boundary:txtMixFaint", "boundary:txtMixPanel"}
 	if strings.Join(keys, " ") != strings.Join(want, " ") {
 		t.Errorf("findings:\n got %v\nwant %v", keys, want)
 	}
@@ -212,9 +228,10 @@ func TestWcagWalk_FieldBoundary(t *testing.T) {
 		t.Errorf("the field in a faint box is measured by the box: %q", d)
 	}
 	// Faint, Faint, Ok, Under, Fill, DarkLine, Alpha, AlphaFaint, InCard,
-	// Size, InBox, InFaintBox, Layers, Arrow: the disabled and read-only
-	// fields, the two on an image and the checkbox are not measured.
-	if got.Checked.Fields != 14 {
-		t.Errorf("fields measured = %d, want 14", got.Checked.Fields)
+	// Size, InBox, InFaintBox, Layers, Arrow, Mix, MixFaint, MixPanel: the
+	// disabled and read-only fields, the two on an image, the three in
+	// oklch() and the checkbox are not measured.
+	if got.Checked.Fields != 17 {
+		t.Errorf("fields measured = %d, want 17", got.Checked.Fields)
 	}
 }

@@ -16,8 +16,8 @@ description: "Move a project to a newer Mendix version headlessly, with no Studi
 | 120-139 | Verifying MPR v2 survived |
 | 140-170 | Traps |
 | 171-181 | What generalises, and what does not |
-| 182-189 | After the upgrade |
-| 190-195 | Related |
+| 182-194 | After the upgrade |
+| 195-200 | Related |
 
 <!-- /skill-index -->
 # Upgrading a Mendix version without Studio Pro
@@ -186,6 +186,11 @@ a clean check is not evidence the app still works. On the reporting project the
 thing worth being anxious about was a non-standard database connection type not
 in Mendix's own picker; it survived, and a full sync cycle proved it. Pick your
 own equivalent — the integration nobody would notice breaking — and exercise it.
+
+Run `mx check -d` too: deprecations are hidden without `-d`. A project converted
+from 10.x to 11.6+ keeps the old string behaviour and reports **CW0700**, which
+Mendix 12 makes a blocker. Clear it with
+`alter settings webui (EnableNewStringBehavior: true);` (skill `project-settings`).
 
 ## Related
 

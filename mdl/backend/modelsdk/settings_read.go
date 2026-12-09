@@ -96,6 +96,7 @@ func projectSettingsFromGen(g *genSet.ProjectSettings) *model.ProjectSettings {
 				EnableMicroflowReachabilityAnalysis: p.EnableMicroflowReachabilityAnalysis(),
 				UseOptimizedClient:                  p.UseOptimizedClient(),
 				UrlPrefix:                           p.UrlPrefix(),
+				EnableNewStringBehavior:             p.EnableNewStringBehavior(),
 			}
 			for _, item := range p.ThemeModuleOrderItems() {
 				if e, ok := item.(*genSet.ThemeModuleEntry); ok && e.ModuleName() != "" {

@@ -48,6 +48,8 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV023** | Partial commit on error -- A step that stores data (a commit, a create/change with commit, a delete, a call to a microflow that commits) with error handling that keeps earlier changes (custom without rollback, or continue), placed after a commit on the same path; if it fails the objects are stored partly ([details](#conv023-details)) |
 | **CONV024** | Commit before validation -- A call to a validation microflow (`VAL_`) or a Validation feedback activity reached from a commit on the same path: the object is stored before it is validated ([details](#conv024-details)) |
 | **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
+| **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
+| **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -189,6 +191,50 @@ rules:
 ```
 
 or for one run, `mxcli lint -p app.mpr --rules CONV025`.
+
+### CONV026 details {#conv026-details}
+
+A validation microflow that shows one feedback and returns makes the user fix
+one field, submit again, and only then hear about the next. The rule reports a
+microflow where a decision branch shows validation feedback and reaches an end
+event, while the decision's other branch still reaches another decision followed
+by validation feedback. The collect-all form is not reported: set `$IsValid` to
+false, continue to the next check, and return `$IsValid` at the end (skill
+`validation-microflows`).
+
+A guard the later checks depend on is allowed to stop early. When the failed
+check compares an object or association to `empty` and a later decision reads
+through it (`$Order/Customer = empty`, then `$Order/Customer/Name`), the decision
+is not counted. Comparing an attribute to `empty` is an ordinary check and still
+counts. Mutually exclusive cases of one decision (an enumeration) that each end
+with their own feedback are not later checks either. The rule covers
+microflows; nanoflows are not inspected yet.
+
+### CONV027 details {#conv027-details}
+
+A REST location written into the model is the same in every environment: a
+call to `localhost` or a test host that works on a laptop is still made from
+production. The rule reports a REST call action whose location is a literal
+URL, including a literal passed as the `{1}` parameter, and a consumed REST
+service whose base URL is a literal. A location built from a constant
+(`'{1}'` with `{1} = @Sales.ApiBaseUrl + '/orders'`) or a variable is not
+reported, nor is one whose host is a parameter that is not a literal
+(`'https://{1}/orders'` with `{1} = @Sales.PartnerHost`). A consumed REST service
+whose base URL is **Dynamic** in Studio Pro's Base URL dialog is not reported
+either: each Send REST request activity sets the base URL, usually from a
+constant, and the literal is only the design-time value.
+
+The severity follows the host: a localhost, private-address or test host
+(`test`, `staging`, `acc`, `example.com` and the like) is a warning, because it
+is wrong in production; an external host is info, because it may be the one
+production address but still cannot be pointed at a test double.
+`mxcli report configuration` lists the same locations, classified by the same
+code, as the administrator's checklist.
+
+MDL cannot yet write a Dynamic base URL or a call's base-URL value, so that half
+of the finding is fixed in Studio Pro for now: set the base URL to Dynamic and
+give each Send REST request activity a constant (ako/mxcli#2971). The rule covers
+microflows; nanoflows cannot call REST.
 
 ## Running Built-in Rules
 

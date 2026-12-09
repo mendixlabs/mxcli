@@ -103,15 +103,18 @@ func DescribeWidget(arg, projectPath string) (*WidgetDescription, error) {
 }
 
 type DescribedProperty struct {
-	Key      string              `json:"key"`
-	Type     string              `json:"type"`
-	Caption  string              `json:"caption,omitempty"`
-	Category string              `json:"category,omitempty"`
-	Required bool                `json:"required"`
-	Default  string              `json:"default,omitempty"`
-	System   bool                `json:"system,omitempty"`
-	Enum     []string            `json:"enum,omitempty"`
-	Children []DescribedProperty `json:"children,omitempty"`
+	Key      string   `json:"key"`
+	Type     string   `json:"type"`
+	Caption  string   `json:"caption,omitempty"`
+	Category string   `json:"category,omitempty"`
+	Required bool     `json:"required"`
+	Default  string   `json:"default,omitempty"`
+	System   bool     `json:"system,omitempty"`
+	Enum     []string `json:"enum,omitempty"`
+	// ActionVariables are the keys of the values an action property hands the
+	// flow it calls; an argument passes one as `$widget.key` (ako/mxcli#2923).
+	ActionVariables []string            `json:"actionVariables,omitempty"`
+	Children        []DescribedProperty `json:"children,omitempty"`
 }
 
 // DescribedRule is one dynamic (visibility) rule of a widget's discovered format.
@@ -366,6 +369,9 @@ func describedPropFromMPK(p mmpk.PropertyDef) DescribedProperty {
 	for _, ev := range p.EnumValues {
 		dp.Enum = append(dp.Enum, ev.Key)
 	}
+	for _, av := range p.ActionVariables {
+		dp.ActionVariables = append(dp.ActionVariables, av.Key)
+	}
 	for _, c := range p.Children {
 		dp.Children = append(dp.Children, describedPropFromMPK(c))
 	}
@@ -406,6 +412,15 @@ func describedPropFromTemplate(m map[string]any) DescribedProperty {
 				if em, ok := ev.(map[string]any); ok {
 					if k := asString(em["_Key"]); k != "" {
 						dp.Enum = append(dp.Enum, k)
+					}
+				}
+			}
+		}
+		if avs, ok := vt["ActionVariables"].([]any); ok {
+			for _, av := range avs {
+				if am, ok := av.(map[string]any); ok {
+					if k := asString(am["Key"]); k != "" {
+						dp.ActionVariables = append(dp.ActionVariables, k)
 					}
 				}
 			}
@@ -634,6 +649,9 @@ func printProps(out interface{ Write([]byte) (int, error) }, props []DescribedPr
 		}
 		if p.Category != "" {
 			extra = strings.TrimSpace(extra + "  (" + p.Category + ")")
+		}
+		if len(p.ActionVariables) > 0 {
+			extra = strings.TrimSpace(extra + "  offers $<widget>." + strings.Join(p.ActionVariables, ", $<widget>."))
 		}
 		fmt.Fprintf(out, "%s %s\n", strings.TrimRight(line, " "), extra)
 		if len(p.Children) > 0 {
