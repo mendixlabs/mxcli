@@ -101,6 +101,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
       database connector call inside a loop: one round trip per item
   - In-memory aggregation (PERF003) - an aggregate over a database retrieve inside a loop, or a loop over a
       database retrieve that only adds values up
+  - Nested loop join (PERF004) - a loop over a list inside a loop over another, matching the two items
+      with a decision (N×M); FIND or FILTER does the lookup
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -693,6 +695,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
 		rules.NewQueryPerIterationRule(),             // PERF002 - a round trip per loop item (N+1)
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
+		rules.NewNestedLoopJoinRule(),                // PERF004 - two lists matched with nested loops
 		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
 		rules.NewMarketplaceInternalUseRule(),        // ARCH005 - an app document using a Marketplace module's internals
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
