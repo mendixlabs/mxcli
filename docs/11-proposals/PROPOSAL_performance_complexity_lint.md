@@ -56,7 +56,8 @@ A `PERF` lint-rule series (built-in Go rules + the metrics above), surfaced thre
 ways — all reading existing/added catalog data, no new BSON writes:
 
 - **`mxcli lint`** — new rules, e.g.:
-  - `PERF001` retrieve without index (best-effort until expression edges land)
+  - `PERF001` retrieve without index (best-effort until expression edges land).
+    Already shipped as `MPR019` (UnindexedConstraint); no separate PERF rule.
   - `PERF002` a round trip per loop item: a database retrieve, delete, or REST /
     web service / OData / database connector call inside a loop (N+1). As shipped
     it does not report an unbounded retrieve that feeds a loop, the shape first
