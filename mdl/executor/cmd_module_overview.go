@@ -45,6 +45,8 @@ var systemModuleNames = map[string]bool{
 	"CommunityCommons":     true,
 }
 
+func isSystemModule(name string) bool { return systemModuleNames[name] }
+
 // ModuleOverview generates a JSON graph of all project modules and their
 // cross-module dependencies, suitable for rendering with ELK.js.
 func ModuleOverview(ctx *ExecContext) error {
@@ -109,7 +111,7 @@ func ModuleOverview(ctx *ExecContext) error {
 		modules = append(modules, moduleOverviewNode{
 			ID:             name,
 			Name:           name,
-			IsSystem:       systemModuleNames[name],
+			IsSystem:       isSystemModule(name),
 			EntityCount:    entityCounts[name],
 			MicroflowCount: mfCounts[name],
 			PageCount:      pageCounts[name],
