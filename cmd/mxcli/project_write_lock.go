@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/mendixlabs/mxcli/internal/projectlock"
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -61,7 +62,7 @@ func programWritesModel(prog *ast.Program) bool {
 // writes it, waiting for another mxcli process that holds it. It returns the
 // release, or the exit code to stop with (and has said why on errOut).
 func acquireProjectWriteLock(projectPath, purpose string, errOut io.Writer) (release func(), exitCode int) {
-	release, err := projectlock.Acquire(projectPath, projectlock.Options{Purpose: purpose})
+	release, err := projectlock.Acquire(projectPath, projectlock.Options{Purpose: purpose, Wait: projectWriteLockWait})
 	if err == nil {
 		// A run that died with its write journal open left the project
 		// half-written; put it back before anything reads or writes it
@@ -86,4 +87,24 @@ func acquireProjectWriteLock(projectPath, purpose string, errOut io.Writer) (rel
 	}
 	fmt.Fprintf(errOut, "Error: take the project's write lock: %v\n", err)
 	return nil, 1
+}
+
+// projectWriteLockWait bounds the wait for another writer; 0 is
+// projectlock.DefaultWait. A variable so a test need not wait a minute.
+var projectWriteLockWait time.Duration
+
+// withProjectWriteLock runs write holding the project's write lock, as exec
+// does. Every command that writes the model takes it: `fix widgets` did not,
+// and two runs at once deleted a third of an app (ako/mxcli#2999). A lock held
+// by another writer for the whole wait is exit 75, "try again later".
+func withProjectWriteLock(projectPath, purpose string, errOut io.Writer, write func() error) error {
+	var msg strings.Builder
+	release, code := acquireProjectWriteLock(projectPath, purpose, &msg)
+	if code != 0 {
+		// The refusal is the command's error, which runCLI prints.
+		return &exitCodeError{code: code, err: errors.New(strings.TrimPrefix(strings.TrimSpace(msg.String()), "Error: "))}
+	}
+	_, _ = io.WriteString(errOut, msg.String()) // a rolled-back earlier run, if any
+	defer release()
+	return write()
 }

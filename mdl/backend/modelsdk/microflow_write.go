@@ -1703,6 +1703,10 @@ func sequenceFlowToGen(f *microflows.SequenceFlow, v flowVersion) element.Elemen
 	g.SetIsErrorHandler(f.IsErrorHandler)
 	if v.hasCaseValueList() {
 		g.AddCaseValues(caseValueToGen(f.CaseValue))
+		// The further values of a flow carrying several (ako/mxcli#3009).
+		for _, cv := range f.ExtraCaseValues {
+			g.AddCaseValues(caseValueToGen(cv))
+		}
 	} else {
 		g.SetCaseValue(caseValueToGen(f.CaseValue))
 	}

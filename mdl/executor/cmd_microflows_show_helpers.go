@@ -2595,17 +2595,17 @@ func emitEnumSplitStatement(
 	branchByDestination := map[model.ID]int{}
 	var elseFlow *microflows.SequenceFlow
 	for _, flow := range orderedEnumSplitFlowsFor(ctx, findNormalFlows(flowsByOrigin[currentID]), activityMap) {
-		caseValue, ok := enumCaseValue(flow)
-		if !ok {
+		values := enumCaseValues(flow)
+		if len(values) == 0 {
 			elseFlow = flow
 			continue
 		}
 		if idx, ok := branchByDestination[flow.DestinationID]; ok {
-			branches[idx].values = append(branches[idx].values, caseValue)
+			branches[idx].values = append(branches[idx].values, values...)
 			continue
 		}
 		branchByDestination[flow.DestinationID] = len(branches)
-		branches = append(branches, enumBranch{values: []string{caseValue}, flow: flow})
+		branches = append(branches, enumBranch{values: values, flow: flow})
 	}
 
 	// Bodies traverse at indent+2, one level in from their `when` at indent+1.
@@ -2750,6 +2750,24 @@ func enumCaseValue(flow *microflows.SequenceFlow) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// enumCaseValues is every enumeration value a flow carries: the first, and
+// the further ones of a flow Studio Pro drew with several selected
+// (ako/mxcli#3009). describe printed only the first, so a rebuild from its
+// output lost the others.
+func enumCaseValues(flow *microflows.SequenceFlow) []string {
+	first, ok := enumCaseValue(flow)
+	if !ok {
+		return nil
+	}
+	out := []string{first}
+	for _, cv := range flow.ExtraCaseValues {
+		if v, ok := enumCaseValue(&microflows.SequenceFlow{CaseValue: cv}); ok {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func inheritanceCaseName(flow *microflows.SequenceFlow, entityNames map[model.ID]string) (string, bool) {

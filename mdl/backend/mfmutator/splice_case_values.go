@@ -106,7 +106,15 @@ func (m *Mutator) SetCaseValues(target model.ID, branches []backend.CaseBranchEd
 		// new one is drawn.
 		var id model.ID
 		g = m.graph()
-		if f, ok := splitFlowsByValue(g, x)[caseKey(b.Values[0])]; ok {
+		f, ok := splitFlowsByValue(g, x)[caseKey(b.Values[0])]
+		if ok && len(enumFlowValues(f)) > 1 {
+			// The value shares its flow with others (Studio Pro's shape,
+			// ako/mxcli#3009): it leaves that flow for one of its own, and
+			// the others stay where they are.
+			m.takeCaseOff(f.doc, b.Values[0])
+			ok = false
+		}
+		if ok {
 			id = model.ID(f.id)
 			setPointer(f.doc, "DestinationPointer", model.ID(merge.id))
 			setInt(f.doc, "OriginConnectionIndex", 2)
@@ -170,11 +178,20 @@ func (m *Mutator) SetCaseValues(target model.ID, branches []backend.CaseBranchEd
 		}
 	}
 
+	// A value no branch declares leaves its flow; the flow goes with its
+	// last value. A flow Studio Pro drew with several values carries them
+	// all (ako/mxcli#3009), so dropping the flow for one of them dropped the
+	// others with it.
 	drop := map[string]bool{}
 	for key, f := range byValue {
-		if _, ok := declaredAt[key]; !ok {
-			drop[f.id] = true
+		if _, ok := declaredAt[key]; ok {
+			continue
 		}
+		if len(enumFlowValues(f)) > 1 {
+			m.takeCaseOff(f.doc, key)
+			continue
+		}
+		drop[f.id] = true
 	}
 	dropNodes := map[string]bool{}
 	for i, values := range declared {
@@ -186,6 +203,16 @@ func (m *Mutator) SetCaseValues(target model.ID, branches []backend.CaseBranchEd
 			return fmt.Errorf("cannot set the case values of %s: a branch enters a node that is not in the flow", describeNode(x))
 		}
 		into := model.ID(dest.id)
+		if len(enumFlowValues(want)) > 1 {
+			// The branch is entered by one flow carrying several values, as
+			// Studio Pro draws it (ako/mxcli#3009): its values are put on that
+			// flow, rather than each given a flow of its own — which added a
+			// second flow for every value already on it.
+			if err := m.gatherOnFlow(want, values, byValue); err != nil {
+				return err
+			}
+			continue
+		}
 		switch {
 		case len(values) > 1 && dest.typ != "Microflows$ExclusiveMerge":
 			// An activity takes one incoming flow (CE0709): the branch's
@@ -212,6 +239,12 @@ func (m *Mutator) SetCaseValues(target model.ID, branches []backend.CaseBranchEd
 		}
 		for _, v := range values {
 			f, ok := byValue[caseKey(v)]
+			if ok && model.ID(f.dest) != into && len(enumFlowValues(f)) > 1 {
+				// It shares a flow with values that stay (ako/mxcli#3009):
+				// it leaves that flow for one of its own.
+				m.takeCaseOff(f.doc, v)
+				ok = false
+			}
 			if ok {
 				if model.ID(f.dest) != into {
 					// Drawn like the branch it joins: out of the split at
@@ -305,24 +338,111 @@ func (m *Mutator) branchMerge(split, dest *node, destIdx int, destVec string) (m
 // branchMergeSize is the size `create` draws a merge at.
 const branchMergeSize = 40
 
-// enumFlowValue is the enumeration value a split's flow carries, and false for
-// a flow with none. An enumeration case with an empty Value is `(empty)`.
+// enumFlowValue is the first enumeration value a split's flow carries, and
+// false for a flow with none. An enumeration case with an empty Value is
+// `(empty)`.
 func enumFlowValue(f flowRef) (string, bool) {
-	cases := arrayElements(dGet(f.doc, "CaseValues"))
-	if d := dDoc(f.doc, "NewCaseValue"); d != nil {
+	values := enumFlowValues(f)
+	if len(values) == 0 {
+		return "", false
+	}
+	return values[0], true
+}
+
+// enumFlowValues is every enumeration value a split's flow carries. mxcli
+// draws a flow per value, but Studio Pro draws one flow for all the values
+// selected on it, its CaseValues list holding a case per value
+// (ako/mxcli#3009).
+func enumFlowValues(f flowRef) []string {
+	var out []string
+	for _, d := range enumCases(f.doc) {
+		if v := dString(d, "Value"); v != "" {
+			out = append(out, v)
+		} else {
+			out = append(out, "(empty)")
+		}
+	}
+	return out
+}
+
+// enumCases is a flow's enumeration case elements, NewCaseValue first.
+func enumCases(doc bson.D) []bson.D {
+	cases := arrayElements(dGet(doc, "CaseValues"))
+	if d := dDoc(doc, "NewCaseValue"); d != nil {
 		cases = append([]any{d}, cases...)
 	}
+	var out []bson.D
 	for _, el := range cases {
-		d, ok := el.(bson.D)
-		if !ok || dString(d, "$Type") != "Microflows$EnumerationCase" {
+		if d, ok := el.(bson.D); ok && dString(d, "$Type") == "Microflows$EnumerationCase" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// takeCaseOff takes the case for value v out of a flow's CaseValues list,
+// leaving the flow's other values on it.
+func (m *Mutator) takeCaseOff(doc bson.D, v string) {
+	var keep []any
+	for _, el := range arrayElements(dGet(doc, "CaseValues")) {
+		if d, ok := el.(bson.D); ok && dString(d, "$Type") == "Microflows$EnumerationCase" {
+			value := dString(d, "Value")
+			if value == "" {
+				value = "(empty)"
+			}
+			if caseKey(value) == caseKey(v) {
+				m.markRemoved(d)
+				continue
+			}
+		}
+		keep = append(keep, el)
+	}
+	setArray(doc, "CaseValues", keep)
+}
+
+// gatherOnFlow puts every value of a branch on want, the one flow that
+// enters it carrying several values: a value on another flow leaves it (the
+// flow goes with its last value) and gets a case on want.
+func (m *Mutator) gatherOnFlow(want flowRef, values []string, byValue map[string]flowRef) error {
+	on := map[string]bool{}
+	for _, v := range enumFlowValues(want) {
+		on[caseKey(v)] = true
+	}
+	drop := map[string]bool{}
+	for _, v := range values {
+		if on[caseKey(v)] {
 			continue
 		}
-		if v := dString(d, "Value"); v != "" {
-			return v, true
+		if f, ok := byValue[caseKey(v)]; ok {
+			if len(enumFlowValues(f)) > 1 {
+				m.takeCaseOff(f.doc, v)
+			} else {
+				drop[f.id] = true
+			}
 		}
-		return "(empty)", true
+		value := v
+		if caseKey(v) == "empty" {
+			value = ""
+		}
+		tmp, err := m.deps.SerializeSequenceFlow(&microflows.SequenceFlow{
+			BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())},
+			CaseValue:   &microflows.EnumerationCase{BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())}, Value: value},
+		})
+		if err != nil {
+			return fmt.Errorf("serialize case value: %w", err)
+		}
+		added := arrayElements(dGet(tmp, "CaseValues"))
+		if len(added) == 0 {
+			return fmt.Errorf("the flow carrying %s keeps no list of case values to add %s to",
+				strings.Join(enumFlowValues(want), ", "), v)
+		}
+		setArray(want.doc, "CaseValues", append(arrayElements(dGet(want.doc, "CaseValues")), added...))
+		on[caseKey(v)] = true
 	}
-	return "", false
+	if len(drop) > 0 {
+		m.removeFlows(drop)
+	}
+	return nil
 }
 
 // caseKey is a value as WHEN values are matched: case-insensitively, quotes
@@ -337,7 +457,7 @@ func splitFlowsByValue(g *graph, x *node) map[string]flowRef {
 	normal, _ := g.outgoing(x.id)
 	out := map[string]flowRef{}
 	for _, f := range normal {
-		if v, ok := enumFlowValue(f); ok {
+		for _, v := range enumFlowValues(f) {
 			out[caseKey(v)] = f
 		}
 	}

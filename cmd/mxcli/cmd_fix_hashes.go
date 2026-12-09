@@ -73,7 +73,15 @@ func runFixHashes(cmd *cobra.Command, _ []string) error {
 	if _, err := os.Stat(mprPath); err != nil {
 		return fmt.Errorf("project not found: %s", mprPath)
 	}
-	err := fixHashes(mprPath, repair, out)
+	var err error
+	if repair {
+		// --repair rewrites the index: under the write lock (ako/mxcli#2999).
+		err = withProjectWriteLock(mprPath, "fix hashes --repair", cmd.ErrOrStderr(), func() error {
+			return fixHashes(mprPath, repair, out)
+		})
+	} else {
+		err = fixHashes(mprPath, repair, out)
+	}
 	if errors.Is(err, errHashIssuesRemain) {
 		cmd.SilenceErrors = true
 		os.Exit(1)

@@ -338,9 +338,16 @@ type SequenceFlow struct {
 	OriginConnectionIndex      int       `json:"originConnectionIndex"`
 	DestinationConnectionIndex int       `json:"destinationConnectionIndex"`
 	CaseValue                  CaseValue `json:"caseValue,omitempty"`
-	IsErrorHandler             bool      `json:"isErrorHandler,omitempty"`
-	OriginControlVector        string    `json:"originControlVector,omitempty"`
-	DestinationControlVector   string    `json:"destinationControlVector,omitempty"`
+	// ExtraCaseValues are the case values after the first on a flow that
+	// carries several: Studio Pro stores an enumeration split's outgoing flow
+	// with more than one value selected as ONE flow whose CaseValues list holds
+	// an EnumerationCase per value, where mxcli draws a flow per value
+	// (ako/mxcli#3009). Kept apart from CaseValue so every reader that keys a
+	// branch on one value still sees the first.
+	ExtraCaseValues          []CaseValue `json:"extraCaseValues,omitempty"`
+	IsErrorHandler           bool        `json:"isErrorHandler,omitempty"`
+	OriginControlVector      string      `json:"originControlVector,omitempty"`
+	DestinationControlVector string      `json:"destinationControlVector,omitempty"`
 }
 
 // CaseValue represents a case value for a decision flow.
