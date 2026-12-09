@@ -24,6 +24,20 @@ type JarFile struct {
 	RequiredBy []string // modules with a <file>.<Module>.RequiredLib marker beside it
 }
 
+// ProjectDir is the directory holding the project's .mpr, for rules that read
+// what the model does not hold (jars, themesource styles), or "" when the
+// reader does not know the project's path.
+func (ctx *LintContext) ProjectDir() string {
+	if ctx == nil || ctx.reader == nil {
+		return ""
+	}
+	p, ok := ctx.reader.(interface{ Path() string })
+	if !ok || p.Path() == "" {
+		return ""
+	}
+	return filepath.Dir(p.Path())
+}
+
 // jarFolders are the folders the Mendix runtime puts on the classpath. Only
 // their top level is read: a jar in a subfolder is not on it.
 var jarFolders = []string{"userlib", "vendorlib"}
@@ -32,11 +46,10 @@ var jarFolders = []string{"userlib", "vendorlib"}
 // not in the .mpr, so the catalog does not hold them and no refresh is needed.
 // It returns nothing when the reader does not know the project's path.
 func (ctx *LintContext) JarFiles() []JarFile {
-	p, ok := ctx.reader.(interface{ Path() string })
-	if !ok || p.Path() == "" {
+	projectDir := ctx.ProjectDir()
+	if projectDir == "" {
 		return nil
 	}
-	projectDir := filepath.Dir(p.Path())
 
 	var out []JarFile
 	for _, folder := range jarFolders {
