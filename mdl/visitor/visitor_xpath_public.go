@@ -33,12 +33,26 @@ func ParseXPathConstraint(input string) (ast.Expression, bool) {
 		return nil, false
 	}
 
+	errs := &xpathSyntaxErrorCount{}
 	lexer := parser.NewMDLLexer(storedXPathStream(input))
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(errs)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
 	p := parser.NewMDLParser(stream)
 	p.RemoveErrorListeners()
+	p.AddErrorListener(errs)
 
 	ctx := p.XpathConstraint()
+	// A syntax error the parser recovered from is a partial parse too: recovery
+	// deletes the tokens it cannot place and carries on, so the stream can reach
+	// EOF with part of the input absent from the tree. The XPath rules have no
+	// arithmetic, and `[Code = $Name + 'x' and Kind = 'Red']` came back as
+	// `[Code = $Name]` — describe printed that, and a rebuild from it stored it
+	// (ako/mxcli#2977). Refused here, every caller passes the group through
+	// verbatim instead.
+	if errs.n > 0 {
+		return nil, false
+	}
 	xcCtx, ok := ctx.(*parser.XpathConstraintContext)
 	if !ok {
 		return nil, false
@@ -58,4 +72,14 @@ func ParseXPathConstraint(input string) (ast.Expression, bool) {
 // from: with the string rule of a Mendix XPath, which is ADR-0010 R11's.
 func storedXPathStream(input string) antlr.CharStream {
 	return &parser.StrictEscapeStream{CharStream: antlr.NewInputStream(input)}
+}
+
+// xpathSyntaxErrorCount counts the lexer's and the parser's syntax errors.
+type xpathSyntaxErrorCount struct {
+	*antlr.DefaultErrorListener
+	n int
+}
+
+func (c *xpathSyntaxErrorCount) SyntaxError(antlr.Recognizer, any, int, int, string, antlr.RecognitionException) {
+	c.n++
 }
