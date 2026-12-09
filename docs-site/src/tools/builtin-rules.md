@@ -51,6 +51,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
 | **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load ([details](#conv028-details)) |
+| **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -258,6 +259,25 @@ enclosing one already reaches over an association; the same source in two
 snippets placed on one page; and nanoflow sources, which run on the client. Two
 widgets that are never visible together still count, since one source can feed
 both.
+
+### CONV029 details {#conv029-details}
+
+A Marketplace module that is installed and never used is weight the app
+carries through every upgrade, and often a sign that what it does was rebuilt
+by hand next to it (ako/mxcli#2954). The rule reports one when the catalog's
+references show no use of any of its documents. A module counts as used when a
+document outside the Marketplace modules refers to it (a call, a layout, a
+snippet, a generalization, a navigation entry, an after-startup setting), when
+a Marketplace module the app uses refers to it (NanoflowCommons under
+WorkflowCommons), or when a widget in the app's own modules carries a CSS class
+the module's `themesource` styles define, which is how Atlas_Web_Content's page
+templates are used. A module with no documents is not reported.
+
+Two kinds of use are invisible to it: Java code in `javasource/` calling the
+module's Java, and styles applied through a design property rather than a class
+name. Check both before removing a module. To use a module rather than rebuild
+it, read its `USE_ME` folder and examples first (the
+`download-marketplace-content` skill).
 
 ## Running Built-in Rules
 

@@ -89,6 +89,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
   - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data
+  - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -678,6 +679,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewValidationStopsAtFirstFailureRule(), // CONV026 - validation that returns after the first failed check
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
+		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),      // MDL-MAP04 - First over an object-rooted mapping in the model
 	}
