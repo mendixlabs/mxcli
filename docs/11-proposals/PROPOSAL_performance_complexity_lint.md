@@ -57,7 +57,10 @@ ways — all reading existing/added catalog data, no new BSON writes:
 
 - **`mxcli lint`** — new rules, e.g.:
   - `PERF001` retrieve without index (best-effort until expression edges land)
-  - `PERF002` unbounded retrieve feeding a loop
+  - `PERF002` a round trip per loop item: a database retrieve, delete, or REST /
+    web service / OData / database connector call inside a loop (N+1). As shipped
+    it does not report an unbounded retrieve that feeds a loop, the shape first
+    listed here: loading a list in order to process it is the normal case.
   - `PERF003` aggregate/count computed by looping in a microflow (suggest OQL/aggregate)
   - `PERF004` nested loops doing a list-join (O(N²); suggest a keyed retrieve)
   - `PERF005` change/commit inside a loop (suggest batch commit)

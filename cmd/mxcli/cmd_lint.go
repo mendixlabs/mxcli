@@ -97,6 +97,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
       or a nested data view whose microflow only re-fetches over an association
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
   Performance:
+  - Query per iteration (PERF002) - a database retrieve, a delete, or a REST, web service, OData or
+      database connector call inside a loop: one round trip per item
   - In-memory aggregation (PERF003) - an aggregate over a database retrieve inside a loop, or a loop over a
       database retrieve that only adds values up
 
@@ -689,6 +691,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
+		rules.NewQueryPerIterationRule(),             // PERF002 - a round trip per loop item (N+1)
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
 		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
 		rules.NewMarketplaceInternalUseRule(),        // ARCH005 - an app document using a Marketplace module's internals

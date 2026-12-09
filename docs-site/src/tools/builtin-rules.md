@@ -77,7 +77,28 @@ author's intent, not something Mendix enforces, so the rule is info
 
 | Rule | Description |
 |------|-------------|
+| **PERF002** | Query per iteration -- A database retrieve, a delete, or a REST, web service, OData or database connector call inside a loop: one round trip per item, the N+1 shape ([details](#perf002-details)) |
 | **PERF003** | In-memory aggregation -- An aggregation the microflow does instead of the database: inside a loop, a database retrieve whose list an Aggregate list activity reads (one query per item), or a loop over a database-retrieved list whose body only updates variables declared before it from their own value (every row loaded to compute one number) ([details](#perf003-details)) |
+
+### PERF002 details {#perf002-details}
+
+A loop over a thousand orders with a retrieve inside it runs a thousand
+queries; with a REST call inside it, a thousand HTTP requests the user waits
+for (ako/mxcli#1263). The rule reports, inside a loop at any depth, each
+database retrieve (of a list or of one object), each delete, and each call to
+a REST operation or endpoint, a web service, an OData action, an external
+object send or delete, or a database connector query.
+
+Retrieve once before the loop, every row the loop needs, and look each one up
+with `FIND` or `FILTER` inside it; collect the objects to delete in a list and
+delete the list once after the loop; for a service, use a batch operation if
+it has one, or move the calls to a task queue.
+
+Not reported: a retrieve whose list an aggregate in the same loop reads, which
+PERF003 reports with a grouped-query suggestion; a commit, or a create or
+change with commit, which CONV011 reports; an association retrieve, which reads
+objects already in memory when they are there; and a microflow call, whose
+body is checked on its own.
 
 ### PERF003 details {#perf003-details}
 
