@@ -720,7 +720,21 @@ func publishedRestCommit(v string) (string, error) {
 // descriptions) — from the stored operation it restates. An operation is
 // matched by its resource's name, its method and its path, in order; one
 // without a match is new and gets the defaults.
+//
+// A resource keeps its stored Documentation the same way, matched by name
+// (ako/mxcli#2963): MDL cannot state it, and it is what partners read on the
+// generated OpenAPI page.
 func carryStoredOperations(svc, stored *model.PublishedRestService) {
+	storedDocs := map[string][]string{}
+	for _, res := range stored.Resources {
+		storedDocs[res.Name] = append(storedDocs[res.Name], res.Documentation)
+	}
+	for _, res := range svc.Resources {
+		if docs := storedDocs[res.Name]; len(docs) > 0 {
+			res.Documentation = docs[0]
+			storedDocs[res.Name] = docs[1:]
+		}
+	}
 	pool := map[string][]*model.PublishedRestOperation{}
 	key := func(res string, op *model.PublishedRestOperation) string {
 		return res + "\x00" + strings.ToUpper(op.HTTPMethod) + "\x00" + op.Path

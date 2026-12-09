@@ -457,7 +457,7 @@ func (b *Backend) ListPublishedRestServices() ([]*model.PublishedRestService, er
 			if !ok {
 				continue
 			}
-			resource := &model.PublishedRestResource{Name: res.Name()}
+			resource := &model.PublishedRestResource{Name: res.Name(), Documentation: res.Documentation()}
 			resource.ID = model.ID(res.ID())
 			resource.TypeName = "Rest$PublishedRestServiceResource"
 			for _, opEl := range res.OperationsItems() {

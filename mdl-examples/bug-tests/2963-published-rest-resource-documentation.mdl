@@ -1,0 +1,44 @@
+-- ako/mxcli#2963 (mendixlabs/mxcli#2075): writing a published REST service's
+-- own describe output back with create or modify emptied the Documentation of
+-- every resource. MDL has no spelling for a resource's Documentation, so the
+-- starting state needs Studio Pro: open BugRest2963.PartnerApi, give the
+-- resource 'orders' a Documentation, then run the create or modify below. The
+-- Documentation must survive, and a statement that restates the service
+-- unchanged reports it Unchanged.
+mdl 1;
+
+create module BugRest2963;
+
+create microflow BugRest2963.PRS_ListOrders () returns String as $Result
+begin
+  return 'list';
+end;
+
+create microflow BugRest2963.PRS_GetOrder ($id: String) returns String as $Result
+begin
+  return $id;
+end;
+
+create published rest service BugRest2963.PartnerApi (
+  Path: 'rest/partner/v1',
+  Version: '1.0.0',
+  ServiceName: 'Partner API'
+)
+{
+  resource 'orders' {
+    get '' microflow BugRest2963.PRS_ListOrders;
+  }
+};
+
+-- The round trip of the report, plus one added operation.
+create or modify published rest service BugRest2963.PartnerApi (
+  Path: 'rest/partner/v1',
+  Version: '1.0.0',
+  ServiceName: 'Partner API'
+)
+{
+  resource 'orders' {
+    get '' microflow BugRest2963.PRS_ListOrders;
+    get '{id}' microflow BugRest2963.PRS_GetOrder;
+  }
+};

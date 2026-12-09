@@ -174,7 +174,7 @@ func publishedRestServiceToGen(svc *model.PublishedRestService) element.Element 
 	for _, res := range svc.Resources {
 		r := newElem("Rest$PublishedRestServiceResource", string(res.ID))
 		addStr(r, "Name", res.Name)
-		addStr(r, "Documentation", "")
+		addStr(r, "Documentation", res.Documentation)
 		ops := make([]element.Element, 0, len(res.Operations))
 		for _, op := range res.Operations {
 			ops = append(ops, publishedRestOperationToGen(op))
