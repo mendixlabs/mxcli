@@ -47,6 +47,35 @@ business area while planning (the `bootstrap-app` skill) rather than waiting
 for the clusters to show it. To act on a finding, read the report's Bounded
 contexts section for which documents form each cluster.
 
+## Performance Rules
+
+| Rule | Description |
+|------|-------------|
+| **PERF003** | In-memory aggregation -- An aggregation the microflow does instead of the database: inside a loop, a database retrieve whose list an Aggregate list activity reads (one query per item), or a loop over a database-retrieved list whose body only updates variables declared before it from their own value (every row loaded to compute one number) ([details](#perf003-details)) |
+
+### PERF003 details {#perf003-details}
+
+The `PERF` series is the performance rules of
+[the performance and complexity proposal](https://github.com/ako/mxcli/blob/main/docs/11-proposals/PROPOSAL_performance_complexity_lint.md),
+numbered as it numbers them. PERF003 is its "aggregate computed in a
+microflow" (ako/mxcli#1263).
+
+It reports two shapes. **An aggregate per loop item**: for each customer,
+retrieve their orders and count them, which is one query per customer; a VIEW
+ENTITY that groups by customer (OQL `group by` with `count`), retrieved once
+before the loop and read with `FIND` inside it, answers all of them in one
+query. **A loop that only adds up**: retrieve every order, then
+`$Total = $Total + $Order/Amount` in a loop that does nothing else, which loads
+every row to compute one number; an Aggregate list activity directly on the
+retrieve does the same in the database.
+
+Not reported: a retrieve whose list only an Aggregate list activity reads,
+outside a loop, which the runtime runs as one aggregate query; a list the
+microflow needs anyway (the loop also changes, commits or passes on the
+objects), where a running total costs nothing extra; a retrieve of the first
+object or of a fixed number of rows; association retrieves; and aggregates
+over a list retrieved once before the loop.
+
 ## Security Rules
 
 | Rule | Description |
