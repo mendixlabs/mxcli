@@ -47,6 +47,22 @@ var systemModuleNames = map[string]bool{
 
 func isSystemModule(name string) bool { return systemModuleNames[name] }
 
+// moduleMicroflowCounts counts, per module, the documents that are microflows.
+// The microflows table also holds nanoflows and rules, which are not counted.
+func moduleMicroflowCounts(ctx *ExecContext) map[string]int {
+	counts := make(map[string]int)
+	result, err := ctx.Catalog.Query("select ModuleName, count(*) from microflows where MicroflowType = 'MICROFLOW' GROUP by ModuleName")
+	if err != nil {
+		return counts
+	}
+	for _, row := range result.Rows {
+		if name, ok := row[0].(string); ok {
+			counts[name] = toInt(row[1])
+		}
+	}
+	return counts
+}
+
 // ModuleOverview generates a JSON graph of all project modules and their
 // cross-module dependencies, suitable for rendering with ELK.js.
 func ModuleOverview(ctx *ExecContext) error {
@@ -84,15 +100,7 @@ func ModuleOverview(ctx *ExecContext) error {
 	}
 
 	// Get microflow counts per module
-	mfCounts := make(map[string]int)
-	result, err = ctx.Catalog.Query("select ModuleName, count(*) from microflows GROUP by ModuleName")
-	if err == nil {
-		for _, row := range result.Rows {
-			if name, ok := row[0].(string); ok {
-				mfCounts[name] = toInt(row[1])
-			}
-		}
-	}
+	mfCounts := moduleMicroflowCounts(ctx)
 
 	// Get page counts per module
 	pageCounts := make(map[string]int)
