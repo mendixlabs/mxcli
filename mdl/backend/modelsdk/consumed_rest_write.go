@@ -20,8 +20,8 @@ func init() {
 	// which agree. The first three were 2, copied from the legacy serializer and
 	// never measured, so a rewrite of a Studio Pro-authored service changed its
 	// markers even when nothing else changed (mendixlabs/mxcli#1608).
-	// BaseUrlParameter is always null; AuthenticationScheme is null when there is
-	// no authentication.
+	// BaseUrlParameter is null unless the base URL is Dynamic (ako/mxcli#2971);
+	// AuthenticationScheme is null when there is no authentication.
 	codec.RegisterListMarker("Rest$RestOperation", 3)
 	codec.RegisterListMarker("Rest$HeaderWithValueTemplate", 3)
 	codec.RegisterListMarker("Rest$OperationParameter", 3)
@@ -89,7 +89,10 @@ func consumedRestServiceToGen(svc *model.ConsumedRestService, forms restBodyForm
 	addStr(g, "Documentation", svc.Documentation)
 	addBool(g, "Excluded", svc.Excluded)
 	addStr(g, "ExportLevel", "Hidden")
-	// BaseUrlParameter: null (via NullFields).
+	// BaseUrlParameter: null (via NullFields) unless the base URL is Dynamic.
+	if svc.BaseUrlDynamic {
+		addPart(g, "BaseUrlParameter", restBaseURLParameterElem(svc.BaseUrl))
+	}
 	if svc.OpenApiContent != "" {
 		f := newElem("Rest$OpenApiFile", "")
 		addStr(f, "Content", svc.OpenApiContent)
@@ -295,6 +298,25 @@ func restResponseHandlingToGen(responseType string) element.Element {
 	}
 	return g
 }
+
+// restBaseURLParameterElem is the BaseUrlParameter Studio Pro writes when the
+// Base URL dialog's Dynamic option is on, measured on a Studio Pro-authored
+// service (11.17): a String parameter named baseUrl whose test value is the
+// base URL. Each Send REST request activity maps it by the name
+// Module.Service.baseUrl (ako/mxcli#2971).
+func restBaseURLParameterElem(baseURL string) element.Element {
+	p := newElem("Rest$RestParameter", "")
+	addPart(p, "DataType", newElem("DataTypes$StringType", ""))
+	addStr(p, "Name", restBaseURLParameterName)
+	tv := newElem("Rest$StringValue", "")
+	addStr(tv, "Value", baseURL)
+	addPart(p, "TestValue", tv)
+	return p
+}
+
+// restBaseURLParameterName is the name Studio Pro gives a Dynamic base URL's
+// parameter.
+const restBaseURLParameterName = "baseUrl"
 
 func restDataTypeElem(typeName string) element.Element {
 	bsonType := "DataTypes$StringType"

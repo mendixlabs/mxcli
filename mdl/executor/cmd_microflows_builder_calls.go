@@ -2128,11 +2128,13 @@ func (fb *flowBuilder) addSendRestRequestAction(s *ast.SendRestRequestStmt) mode
 	// Look up the operation definition to classify parameters and body kind.
 	// s.Operation.Module = "MfTest", s.Operation.Name = "RC_TestApi.PostJsonTemplate"
 	var opDef *model.RestClientOperation
+	var svcDef *model.ConsumedRestService
 	if fb.restServices != nil && s.Operation.Module != "" && strings.Contains(s.Operation.Name, ".") {
 		dotIdx := strings.Index(s.Operation.Name, ".")
 		serviceName := s.Operation.Name[:dotIdx]
 		opName := s.Operation.Name[dotIdx+1:]
 		opDef = lookupRestOperation(fb.restServices, serviceName, opName)
+		svcDef = lookupRestService(fb.restServices, serviceName)
 	}
 
 	// Build OutputVariable
@@ -2157,19 +2159,21 @@ func (fb *flowBuilder) addSendRestRequestAction(s *ast.SendRestRequestStmt) mode
 
 	// Build parameter mappings, routing to ParameterMappings (path) or
 	// QueryParameterMappings (query) based on the operation definition.
-	paramMappings, queryParamMappings := buildRestParameterMappings(s.Parameters, opDef, operationQN)
+	params, baseURLMapping := splitBaseURLParameter(s.Parameters, svcDef, opDef, s.Operation.Module)
+	paramMappings, queryParamMappings := buildRestParameterMappings(params, opDef, operationQN)
 
 	// A custom error handler is allowed here, as on every call action; it was
 	// dropped on the strength of an unmeasured CE6035 (ako/mxcli#2534).
 	// explicitErrorHandling keeps an activity with no clause as it was stored.
 	action := &microflows.RestOperationCallAction{
-		BaseElement:            model.BaseElement{ID: model.ID(types.GenerateID())},
-		ErrorHandlingType:      explicitErrorHandling(fb, s.ErrorHandling),
-		Operation:              operationQN,
-		OutputVariable:         outputVar,
-		BodyVariable:           bodyVar,
-		ParameterMappings:      paramMappings,
-		QueryParameterMappings: queryParamMappings,
+		BaseElement:             model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType:       explicitErrorHandling(fb, s.ErrorHandling),
+		Operation:               operationQN,
+		OutputVariable:          outputVar,
+		BodyVariable:            bodyVar,
+		ParameterMappings:       paramMappings,
+		QueryParameterMappings:  queryParamMappings,
+		BaseUrlParameterMapping: baseURLMapping,
 	}
 
 	activityX := fb.posX
@@ -2192,6 +2196,57 @@ func (fb *flowBuilder) addSendRestRequestAction(s *ast.SendRestRequestStmt) mode
 
 	return activity.ID
 }
+
+// lookupRestService finds a consumed REST service by name.
+func lookupRestService(services []*model.ConsumedRestService, serviceName string) *model.ConsumedRestService {
+	for _, svc := range services {
+		if svc.Name == serviceName {
+			return svc
+		}
+	}
+	return nil
+}
+
+// splitBaseURLParameter takes `baseUrl = …` out of a send rest request's
+// parameters when the service's base URL is Dynamic: it then sets the
+// service's baseUrl parameter (BaseUrlParameterMapping, Parameter
+// Module.Service.baseUrl), not a path or query parameter (ako/mxcli#2971).
+// An operation parameter of the same name keeps it; so does an unknown or
+// fixed service, as before.
+func splitBaseURLParameter(params []ast.SendRestParamDef, svc *model.ConsumedRestService, op *model.RestClientOperation, module string) ([]ast.SendRestParamDef, *microflows.RestParameterMapping) {
+	if svc == nil || !svc.BaseUrlDynamic {
+		return params, nil
+	}
+	if op != nil {
+		for _, p := range op.Parameters {
+			if strings.EqualFold(p.Name, restBaseURLParameter) {
+				return params, nil
+			}
+		}
+		for _, p := range op.QueryParameters {
+			if strings.EqualFold(p.Name, restBaseURLParameter) {
+				return params, nil
+			}
+		}
+	}
+	var rest []ast.SendRestParamDef
+	var mapping *microflows.RestParameterMapping
+	for _, p := range params {
+		if mapping == nil && strings.EqualFold(p.Name, restBaseURLParameter) {
+			mapping = &microflows.RestParameterMapping{
+				Parameter: module + "." + svc.Name + "." + restBaseURLParameter,
+				Value:     p.Expression,
+			}
+			continue
+		}
+		rest = append(rest, p)
+	}
+	return rest, mapping
+}
+
+// restBaseURLParameter is the name Studio Pro gives a Dynamic base URL's
+// parameter.
+const restBaseURLParameter = "baseUrl"
 
 // lookupRestOperation finds a specific operation in a consumed REST service list.
 func lookupRestOperation(services []*model.ConsumedRestService, serviceName, opName string) *model.RestClientOperation {

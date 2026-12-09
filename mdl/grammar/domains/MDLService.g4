@@ -130,6 +130,7 @@ alterConsumedRestServiceAction
 
 restClientProperty
     : identifierOrKeyword COLON STRING_LITERAL                       // BaseUrl: '...', Username: '...'
+    | identifierOrKeyword COLON DYNAMIC STRING_LITERAL               // BaseUrl: dynamic '...' (set by each call, ako/mxcli#2971)
     | identifierOrKeyword COLON VARIABLE /* @alias MDL-DEPR083 */    // Username: $Constant (a constant of the client's own module)
     | identifierOrKeyword COLON AT qualifiedName                     // Username: @Module.Constant (the one constant reference, R5)
     | identifierOrKeyword COLON NONE                                 // Authentication: NONE
