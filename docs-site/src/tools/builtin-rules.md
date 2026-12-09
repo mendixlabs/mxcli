@@ -79,6 +79,7 @@ author's intent, not something Mendix enforces, so the rule is info
 |------|-------------|
 | **PERF002** | Query per iteration -- A database retrieve, a delete, or a REST, web service, OData or database connector call inside a loop: one round trip per item, the N+1 shape ([details](#perf002-details)) |
 | **PERF003** | In-memory aggregation -- An aggregation the microflow does instead of the database: inside a loop, a database retrieve whose list an Aggregate list activity reads (one query per item), or a loop over a database-retrieved list whose body only updates variables declared before it from their own value (every row loaded to compute one number) ([details](#perf003-details)) |
+| **PERF004** | Nested loop join -- Two lists matched with nested loops: a loop over a list inside a loop over another, with a decision comparing the two items, N×M comparisons where FIND or FILTER does the lookup ([details](#perf004-details)) |
 
 ### PERF002 details {#perf002-details}
 
@@ -122,6 +123,22 @@ microflow needs anyway (the loop also changes, commits or passes on the
 objects), where a running total costs nothing extra; a retrieve of the first
 object or of a fixed number of rows; association retrieves; and aggregates
 over a list retrieved once before the loop.
+
+### PERF004 details {#perf004-details}
+
+For every imported row, walk every existing customer to find the one with the
+same code: with a thousand of each, a million comparisons, all in the
+microflow (ako/mxcli#1263). The rule reports a loop over a list, anywhere
+inside a loop over another list, whose body has a decision comparing the inner
+loop's item with the outer loop's. Drop the inner loop and look the match up
+with one list operation per outer item: `$Match = find $Customers by Code =
+$Row/Code;`, or `filter … by` for several.
+
+The inner list must come from outside the outer loop. A list the outer loop
+retrieves, builds or changes per item, such as an order's lines retrieved over
+the association, is iterating children rather than joining and is not
+reported; neither is a nested loop with no decision comparing the two items,
+which processes every pair on purpose.
 
 ## Security Rules
 

@@ -21,7 +21,7 @@ The linting system provides:
 | Convention | CONV001-CONV029 | Best practice conventions, error handling |
 | Quality | QUAL001-QUAL004 | Complexity, documentation, long microflows |
 | Architecture | ARCH001-ARCH005 | Cross-module data, entity business keys, modules holding more than one context, use of a Marketplace module's internals |
-| Performance | PERF002-PERF003 | A round trip per loop item, aggregation done in a microflow instead of the database |
+| Performance | PERF002-PERF004 | A round trip per loop item, aggregation done in a microflow instead of the database, lists matched with nested loops |
 | Design | DESIGN001-DESIGN002, A11Y001-A11Y005 | Entity attribute count, literal colours in inline styles, WCAG failures the model shows (image alternative text, button names, page titles) |
 
 ## Quick Start

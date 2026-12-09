@@ -115,6 +115,7 @@ var categoryMapping = map[string]string{
 	"CONV028": "Performance",
 	"PERF002": "Performance",
 	"PERF003": "Performance",
+	"PERF004": "Performance",
 
 	// Design
 	"DESIGN001": "Design",
