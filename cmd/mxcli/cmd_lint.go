@@ -93,7 +93,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
   - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
-  - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data
+  - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data,
+      or a nested data view whose microflow only re-fetches over an association
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
   Performance:
   - Query per iteration (PERF002) - a database retrieve, a delete, or a REST, web service, OData or
