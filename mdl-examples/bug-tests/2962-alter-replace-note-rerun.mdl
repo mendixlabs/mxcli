@@ -1,0 +1,36 @@
+-- ako/mxcli#2962 (mendixlabs/mxcli#2074): `alter microflow … replace` whose
+-- fragment carries a note added that note again on every run. The replace
+-- keeps the replaced activity's notes, so a fragment note with the same text
+-- is that note and is not added again. After this script,
+-- `describe microflow BugNote2962.Flow` shows one 'Changelog' note and the
+-- stored 'Kept' note.
+mdl 1;
+
+create module BugNote2962;
+
+create microflow BugNote2962.Sub () returns String as $r
+begin
+  return 'x';
+end;
+
+create microflow BugNote2962.Flow ()
+begin
+  @annotation 'Kept'
+  $vNow = call microflow BugNote2962.Sub();
+  return;
+end;
+
+alter microflow BugNote2962.Flow {
+  replace $vNow with begin
+    @annotation(text: 'Changelog', position: (-250, 270), size: (400, 80))
+    $vNow = call microflow BugNote2962.Sub();
+  end;
+};
+
+-- The same statement again: writes nothing.
+alter microflow BugNote2962.Flow {
+  replace $vNow with begin
+    @annotation(text: 'Changelog', position: (-250, 270), size: (400, 80))
+    $vNow = call microflow BugNote2962.Sub();
+  end;
+};

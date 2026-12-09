@@ -1,0 +1,13 @@
+-- ako/mxcli#2957 (mendixlabs/mxcli#2069): a quote in an @annotation text that
+-- is not doubled ends the string early; when the next word is `import`, the
+-- parser panicked (slice bounds out of range [-1:]) instead of reporting a
+-- syntax error. It must be refused with a line number (line 8:2 here); the
+-- panic is guarded by TestBuild_AnnotationBeforeImportIsASyntaxError, since a
+-- panic also exits non-zero.
+mdl 1;
+create microflow MyFirstModule.Sale_Check ()
+begin
+  @annotation(text: 'See the 'import' step.', position: (100, 0), size: (200, 60))
+  @start(0, 200)
+  return;
+end;

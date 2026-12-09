@@ -228,6 +228,12 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		// Lines from stored notes are drawn once the fragment is in place
 		// (ako/mxcli#1695).
 		noteLines := a.takeStoredNoteLines(frag)
+		if op.Op == ast.AlterFlowReplace && !op.ReplaceNotes {
+			// The stored activity's notes stay on the replacement, so a
+			// fragment note that reads the same is that note, not a second
+			// one: re-running the replace must write nothing (ako/mxcli#2962).
+			a.dropRestatedNotes(target.ID, frag)
+		}
 		if op.Op == ast.AlterFlowReplace {
 			// An activity with a custom error handler, replaced by one that
 			// states the same handler, keeps the stored one (mendixlabs/mxcli#1489).

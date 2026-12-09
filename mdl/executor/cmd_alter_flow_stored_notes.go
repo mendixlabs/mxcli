@@ -314,3 +314,81 @@ func existingNoteUnattached(text string) string {
 	return fmt.Sprintf("`@annotation(existing: %s)` is followed by no statement to attach the stored note to",
 		mdlQuoted(text))
 }
+
+// dropRestatedNotes takes out of frag every note attached only to its entry
+// whose text is the text of a stored note on target. `alter … replace` keeps
+// the notes of the activity it replaces and moves them onto the fragment's
+// entry, so such a note would be a copy of one already there, and every
+// re-run of the statement added another (ako/mxcli#2962). The stored notes are
+// never taken off: a note the script does not mention stays, and a note with
+// other text is added.
+func (a *alterFlowContext) dropRestatedNotes(target model.ID, frag *backend.MicroflowFragment) {
+	stored := map[string]bool{}
+	for _, af := range a.mf.ObjectCollection.AnnotationFlows {
+		var noteID model.ID
+		switch target {
+		case af.DestinationID:
+			noteID = af.OriginID
+		case af.OriginID:
+			noteID = af.DestinationID
+		default:
+			continue
+		}
+		for _, obj := range a.mf.ObjectCollection.Objects {
+			if n, ok := obj.(*microflows.Annotation); ok && n.ID == noteID {
+				stored[n.Caption] = true
+			}
+		}
+	}
+	if len(stored) == 0 {
+		return
+	}
+	// The notes whose every line goes to the entry.
+	onlyEntry := map[model.ID]bool{}
+	for _, af := range frag.AnnotationFlows {
+		note, other := af.OriginID, af.DestinationID
+		if _, isNote := fragmentObject(frag, note).(*microflows.Annotation); !isNote {
+			note, other = other, note
+		}
+		if seen, ok := onlyEntry[note]; ok && !seen {
+			continue
+		}
+		onlyEntry[note] = other == frag.Entry
+	}
+	drop := map[model.ID]bool{}
+	for _, obj := range frag.Objects {
+		if n, ok := obj.(*microflows.Annotation); ok && stored[n.Caption] && onlyEntry[n.ID] {
+			drop[n.ID] = true
+		}
+	}
+	if len(drop) == 0 {
+		return
+	}
+	objs := frag.Objects[:0:0]
+	for _, obj := range frag.Objects {
+		if !drop[obj.GetID()] {
+			objs = append(objs, obj)
+		}
+	}
+	frag.Objects = objs
+	flows := frag.AnnotationFlows[:0:0]
+	for _, af := range frag.AnnotationFlows {
+		if !drop[af.OriginID] && !drop[af.DestinationID] {
+			flows = append(flows, af)
+		}
+	}
+	frag.AnnotationFlows = flows
+	for id := range drop {
+		delete(frag.Pinned, id)
+	}
+}
+
+// fragmentObject is frag's object id, or nil.
+func fragmentObject(frag *backend.MicroflowFragment, id model.ID) microflows.MicroflowObject {
+	for _, obj := range frag.Objects {
+		if obj.GetID() == id {
+			return obj
+		}
+	}
+	return nil
+}
