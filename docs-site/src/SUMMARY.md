@@ -382,6 +382,7 @@
 # Blog
 
 - [Blog](blog/index.md)
+  - [Release: mxcli v0.36.0](blog/v0.36.0-release.md)
   - [Release: mxcli v0.35.0](blog/v0.35.0-release.md)
   - [Release: mxcli v0.34.0](blog/v0.34.0-release.md)
   - [Release: mxcli v0.33.1](blog/v0.33.1-release.md)
