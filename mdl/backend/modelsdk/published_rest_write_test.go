@@ -198,3 +198,70 @@ func TestWithStoredTopLevel(t *testing.T) {
 		t.Errorf("unlisted keys changed: Name %v Version %v", m["Name"], m["Version"])
 	}
 }
+
+// TestPublishedRestService_ResourceDocumentationRoundTrips is ako/mxcli#2963
+// (mendixlabs/mxcli#2075) at the storage layer: a resource's Documentation —
+// set in Studio Pro, shown on the generated OpenAPI page — is read, and a
+// read → update of the unchanged service writes it back. Before, the reader
+// dropped it and the writer stored "" for every resource.
+func TestPublishedRestService_ResourceDocumentationRoundTrips(t *testing.T) {
+	proj := copyFixture(t)
+	b := New()
+	if err := b.Connect(proj); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Disconnect() })
+
+	mod, err := b.GetModuleByName("MyFirstModule")
+	if err != nil || mod == nil {
+		t.Fatalf("GetModuleByName: %v", err)
+	}
+	svc := &model.PublishedRestService{
+		ContainerID: mod.ID,
+		Name:        "ZzDocApi",
+		Path:        "rest/zzdoc/v1",
+		Version:     "1.0.0",
+		Resources: []*model.PublishedRestResource{
+			{Name: "items", Documentation: "Items partners can list.",
+				Operations: []*model.PublishedRestOperation{{HTTPMethod: "GET", Microflow: "MyFirstModule.ACT_List"}}},
+			{Name: "plain",
+				Operations: []*model.PublishedRestOperation{{HTTPMethod: "GET", Microflow: "MyFirstModule.ACT_List"}}},
+		},
+	}
+	if err := b.CreatePublishedRestService(svc); err != nil {
+		t.Fatalf("CreatePublishedRestService: %v", err)
+	}
+
+	read := func() *model.PublishedRestService {
+		t.Helper()
+		all, err := b.ListPublishedRestServices()
+		if err != nil {
+			t.Fatalf("ListPublishedRestServices: %v", err)
+		}
+		for _, s := range all {
+			if s.Name == "ZzDocApi" {
+				return s
+			}
+		}
+		t.Fatal("ZzDocApi not found")
+		return nil
+	}
+	docs := func(s *model.PublishedRestService) string {
+		var out []string
+		for _, r := range s.Resources {
+			out = append(out, r.Name+"="+r.Documentation)
+		}
+		return strings.Join(out, "; ")
+	}
+	const want = "items=Items partners can list.; plain="
+	if got := docs(read()); got != want {
+		t.Fatalf("after create: %s, want %s", got, want)
+	}
+	// The unchanged round trip of the report: read the service, write it back.
+	if err := b.UpdatePublishedRestService(read()); err != nil {
+		t.Fatalf("UpdatePublishedRestService: %v", err)
+	}
+	if got := docs(read()); got != want {
+		t.Errorf("after read → update: %s, want %s", got, want)
+	}
+}

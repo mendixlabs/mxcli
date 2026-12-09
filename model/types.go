@@ -850,8 +850,12 @@ func (s *PublishedRestService) GetContainerID() ID {
 // PublishedRestResource represents a Rest$PublishedRestServiceResource.
 type PublishedRestResource struct {
 	BaseElement
-	Name       string                    `json:"name"`
-	Operations []*PublishedRestOperation `json:"operations,omitempty"`
+	Name string `json:"name"`
+	// Documentation is the resource's description, shown on the generated
+	// OpenAPI page. MDL has no spelling for it, so a rewrite carries the
+	// stored value (ako/mxcli#2963).
+	Documentation string                    `json:"documentation,omitempty"`
+	Operations    []*PublishedRestOperation `json:"operations,omitempty"`
 }
 
 // PublishedRestOperation represents a Rest$PublishedRestServiceOperation.

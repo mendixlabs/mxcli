@@ -242,6 +242,40 @@ func TestCreateOrModifyPublishedRestService_KeepsStoredParameters(t *testing.T) 
 	}
 }
 
+// TestCreateOrModifyPublishedRestService_KeepsResourceDocumentation is
+// ako/mxcli#2963 (mendixlabs/mxcli#2075): a resource's Documentation has no
+// MDL spelling, so writing the service's own describe output back must keep
+// it, as it keeps the operations' documentation. A resource the statement
+// adds has none.
+func TestCreateOrModifyPublishedRestService_KeepsResourceDocumentation(t *testing.T) {
+	stored := &model.PublishedRestService{
+		BaseElement: model.BaseElement{ID: nextID("prs")},
+		Name:        "Orders",
+		Path:        "rest/orders/v1",
+		Resources: []*model.PublishedRestResource{{
+			Name:          "orders",
+			Documentation: "Orders a partner placed.",
+			Operations: []*model.PublishedRestOperation{{
+				HTTPMethod: "Get", Path: "status", Microflow: "RestQ.GetStatus", Commit: "No",
+			}},
+		}},
+	}
+	f, ctx, out := newPublishedRestFixture(t, stored)
+	assertNoError(t, execPublishedRest(t, ctx, `create or modify published rest service RestQ.Orders (Path: 'rest/orders/v1') {
+  resource 'orders' { get 'status' microflow RestQ.GetStatus commit No; }
+  resource 'items' { get '{id}' microflow RestQ.GetById; }
+};`))
+	if f.updated == nil {
+		t.Fatalf("nothing updated; output:\n%s", out)
+	}
+	if got := f.updated.Resources[0].Documentation; got != "Orders a partner placed." {
+		t.Errorf("resource documentation = %q, want the stored one", got)
+	}
+	if got := f.updated.Resources[1].Documentation; got != "" {
+		t.Errorf("new resource documentation = %q, want empty", got)
+	}
+}
+
 // TestAlterPublishedRestService_DerivesAddedOperations: ALTER writes every
 // operation again, so an added resource derives its parameters and keeps its
 // bindings, and the untouched operations keep theirs.
