@@ -93,6 +93,9 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
   - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
+  Performance:
+  - In-memory aggregation (PERF003) - an aggregate over a database retrieve inside a loop, or a loop over a
+      database retrieve that only adds values up
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -683,6 +686,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
+		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
 		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting
 		rules.NewImportRangeObjectMappingRule(),      // MDL-MAP04 - First over an object-rooted mapping in the model
