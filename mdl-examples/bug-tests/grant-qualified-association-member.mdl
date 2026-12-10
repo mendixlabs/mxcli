@@ -1,0 +1,39 @@
+mdl 1;
+-- RoosterV2 FINDINGS S1 (no issue): a GRANT member list did not accept an
+-- association written Module.Association, the way MDL names an association
+-- everywhere else.
+--
+-- Symptom, verbatim (mxcli check):
+--   line 7:22 extraneous input '.' expecting {',', ')'}
+-- for `grant read (Naam, Kern.Medewerker_Standplaats) on entity Kern.Medewerker
+-- to Kern.User;` while the bare `Medewerker_Standplaats` worked.
+--
+-- Now the qualified name is accepted in read (...) and write (...) of grant and
+-- revoke. Its module must be the one holding the association (the FROM
+-- entity's, or the generalization's for an inherited one); a wrong module is
+-- refused rather than stripped, and Module.Entity.Attribute is MDL-SEC02.
+--
+-- Measured on mx check 11.17.0: the old binary refuses this script at parse
+-- time; the fixed one executes it and mx check reports 0 errors, and the rule
+-- is identical to the one the bare spelling writes (describe prints it bare).
+--
+--   mxcli exec mdl-examples/bug-tests/grant-qualified-association-member.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Kern;
+create module role Kern.User;
+
+create persistent entity Kern.Standplaats (Naam: String(100));
+create persistent entity Kern.Team (Naam: String(100));
+create persistent entity Kern.Medewerker (Naam: String(100), Status: String(20));
+
+create association Kern.Medewerker_Standplaats from Kern.Medewerker to Kern.Standplaats;
+create association Kern.Medewerker_Team from Kern.Medewerker to Kern.Team;
+
+grant read (Naam, Kern.Medewerker_Standplaats), write ("Kern"."Medewerker_Team", Status)
+  on entity Kern.Medewerker to Kern.User;
+grant read * on entity Kern.Standplaats to Kern.User;
+grant read * on entity Kern.Team to Kern.User;
+
+-- revoke takes the same form
+revoke write (Kern.Medewerker_Team) on entity Kern.Medewerker from Kern.User;

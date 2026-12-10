@@ -208,6 +208,9 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 		if grantStmt, ok := stmt.(*ast.GrantEntityAccessStmt); ok {
 			violations = append(violations, ValidateGrantEntityAccess(grantStmt)...)
 		}
+		if revokeStmt, ok := stmt.(*ast.RevokeEntityAccessStmt); ok {
+			violations = append(violations, ValidateRevokeEntityAccess(revokeStmt)...)
+		}
 		// Check typed ALTER SETTINGS / CREATE CONFIGURATION property values
 		if setStmt, ok := stmt.(*ast.AlterSettingsStmt); ok {
 			violations = append(violations, ValidateSettings(setStmt)...)
