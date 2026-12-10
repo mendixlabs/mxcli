@@ -333,9 +333,15 @@ func titleCase(s string) string {
 //	two pages with the URL 'same'   CE5600 "The URL 'same' of page 'A' is
 //	                                conflicting with the URL 'same' of page 'B'."
 //	a URL starting with '/'         CE0899 "The URL not must start with a slash."
+//	                                (Mendix 10 and later)
+//	a URL not starting with '/'     CE0560 "The URL of the page must start with
+//	                                a slash." (Mendix 9; ako/mxcli#2932)
 //	'same' and 'Same'               clean: the comparison is case-sensitive
 //
-// The script's pages are compared with each other and with the project's.
+// The slash rule flips at 10.0, which reworked page URLs: measured on MxBuild
+// 9.24.46 (slash required) and 11.x (slash refused). Without a project the
+// version is unknown and the 10+ rule stands. The script's pages are compared
+// with each other and with the project's.
 func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
 	if prog == nil {
 		return nil
@@ -382,9 +388,23 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 			Suggestion: fix,
 		})
 	}
+	var b backend.FullBackend
+	if open != nil {
+		b = open()
+	}
+	slashRequired := false
+	if b != nil && b.IsConnected() {
+		if pv := b.ProjectVersion(); pv != nil && pv.MajorVersion != 0 && !pv.IsAtLeast(10, 0) {
+			slashRequired = true
+		}
+	}
 	owner := map[string]string{} // URL -> the page that has it
 	for _, p := range pages {
-		if strings.HasPrefix(p.url, "/") {
+		switch {
+		case slashRequired && !strings.HasPrefix(p.url, "/"):
+			report(p, fmt.Sprintf("the URL '%s' does not start with a slash — on Mendix 9 mxbuild reports CE0560 \"The URL of the page must start with a slash.\"", p.url),
+				fmt.Sprintf("Write `url: '/%s'`: below Mendix 10 a page URL starts with a slash, and Mendix still serves it under /p/.", p.url))
+		case !slashRequired && strings.HasPrefix(p.url, "/"):
 			report(p, fmt.Sprintf("the URL '%s' starts with a slash — mxbuild reports CE0899 \"The URL not must start with a slash.\"", p.url),
 				fmt.Sprintf("Write `url: '%s'`: Mendix adds the /p/ prefix itself.", strings.TrimLeft(p.url, "/")))
 		}
@@ -395,10 +415,6 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 		}
 		owner[p.url] = p.name.String()
 	}
-	if open == nil {
-		return out
-	}
-	b := open()
 	if b == nil {
 		return out
 	}
