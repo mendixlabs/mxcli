@@ -26,7 +26,7 @@ func init() {
 			"create page", "new page", "page parameters", "page variables",
 			"layout", "url", "folder",
 		},
-		Syntax:  "CREATE PAGE Module.Name [FOLDER 'FolderPath']\n  (\n    Title: 'Title',\n    Layout: Module.Layout\n    [, Params: ( $P: Module.Entity, $Qty: Integer, $Status: Enumeration(Module.Status) )]\n    [, Url: 'page-url']\n    [, Variables: ( $showStock: Boolean = true )]\n  )\n  { <widgets> }",
+		Syntax:  "CREATE PAGE Module.Name [FOLDER 'FolderPath']\n  (\n    Title: 'Title',\n    Layout: Module.Layout\n    [, Params: ( $P: Module.Entity, $Qty: Integer, $Status: Enumeration(Module.Status) )]\n    [, Url: 'page-url']                    -- no leading '/' (CE0899); Mendix 9: '/page-url' (CE0560)\n    [, Variables: ( $showStock: Boolean = true )]\n  )\n  { <widgets> }",
 		Example: "CREATE PAGE Module.Products\n  (\n    Title: 'Products',\n    Layout: Atlas_Core.Atlas_Default,\n    Url: 'products',\n    Variables: ( $showStock: Boolean = true )\n  )\n  {\n    DATAGRID gridProducts (DataSource: DATABASE Module.Product) {\n      COLUMN (Attribute: Name, Caption: 'Name')\n    }\n  };",
 		SeeAlso: []string{"page", "page.widgets", "page.datasource"},
 	})
