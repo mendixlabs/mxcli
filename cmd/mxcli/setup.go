@@ -27,8 +27,10 @@ Subcommands:
 Examples:
   mxcli setup mxbuild -p app.mpr
   mxcli setup mxbuild --version 11.6.3
+  mxcli setup mxbuild --version 9.24      # the newest published 9.24 patch
   mxcli setup mxruntime -p app.mpr
   mxcli setup mxruntime --version 11.6.3
+  mxcli setup mxruntime --version 9.24    # the newest published 9.24 patch
   mxcli setup mxcli --os linux --arch amd64
 `,
 }
@@ -83,19 +85,7 @@ Examples:
 			// here turns a bare 404 into the download the user asked for. A
 			// project-detected version needs none of this — _ProductVersion
 			// already carries all four parts — so this is the else branch.
-			resolved, err := docker.ResolveCDNVersion(versionStr, runtime.GOARCH)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				if avail := docker.CDNReleasesFor(majorMinorOf(versionStr), runtime.GOARCH); len(avail) > 0 {
-					fmt.Fprintf(os.Stderr, "  Published for %s: %s\n",
-						majorMinorOf(versionStr), strings.Join(avail[:minInt(len(avail), 8)], ", "))
-				}
-				os.Exit(1)
-			}
-			if resolved != versionStr {
-				fmt.Fprintf(os.Stdout, "Resolved Mendix %s to %s\n", versionStr, resolved)
-				versionStr = resolved
-			}
+			versionStr = resolveTypedVersion(versionStr)
 		}
 
 		// The Mendix CDN only publishes Linux mxbuild. On Windows/macOS a CDN
@@ -179,6 +169,10 @@ Examples:
 			_ = reader.Disconnect()
 			versionStr = pv.ProductVersion
 			fmt.Fprintf(os.Stdout, "Detected Mendix version: %s\n", versionStr)
+		} else {
+			// The runtime archive carries the same name as the mxbuild one, so
+			// one resolution serves both (ako/mxcli#2930).
+			versionStr = resolveTypedVersion(versionStr)
 		}
 
 		if dryRun {

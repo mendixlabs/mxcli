@@ -49,6 +49,7 @@ Windows may not open.
 Examples:
   mxcli new MyApp
   mxcli new MyApp --version 11.8.0
+  mxcli new MyApp --version 9.24        # the newest published 9.24 patch
   mxcli new MyApp --version 10.24.0 --output-dir ./projects/my-app
   mxcli new MyApp --version 11.8.0 --theme none
   mxcli new MyApp --version 11.8.0 --layout none
@@ -107,17 +108,7 @@ Examples:
 		// resolved string is what the rest of the command must use — the
 		// postcondition below compares the created project's stamp against it,
 		// and mx stamps the four-part version.
-		if resolved, rerr := docker.ResolveCDNVersion(mendixVersion, runtime.GOARCH); rerr != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", rerr)
-			if avail := docker.CDNReleasesFor(majorMinorOf(mendixVersion), runtime.GOARCH); len(avail) > 0 {
-				fmt.Fprintf(os.Stderr, "  Published for %s: %s\n",
-					majorMinorOf(mendixVersion), strings.Join(avail[:minInt(len(avail), 8)], ", "))
-			}
-			os.Exit(1)
-		} else if resolved != mendixVersion {
-			fmt.Printf("Resolved Mendix %s to %s\n", mendixVersion, resolved)
-			mendixVersion = resolved
-		}
+		mendixVersion = resolveTypedVersion(mendixVersion)
 
 		// Step 1: Resolve mx binary.
 		// On Windows and macOS, Studio Pro ships a native mx binary — prefer it.

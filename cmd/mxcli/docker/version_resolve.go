@@ -38,6 +38,11 @@ const (
 // Where several builds exist for one release (10.24.24 has three), the highest
 // build number wins: they are respins of the same release and the last one is
 // what Mendix ships.
+//
+// A major.minor version (9.24) names a release line, and resolves to its newest
+// published patch: someone asking for "a 9.24 project" wants the current LTS
+// build, whose build number nobody knows by heart (ako/mxcli#2930). Release
+// candidates are never chosen.
 func ResolveCDNVersion(version, goarch string) (string, error) {
 	version = strings.TrimSpace(version)
 	if version == "" {
@@ -47,13 +52,25 @@ func ResolveCDNVersion(version, goarch string) (string, error) {
 	if len(strings.Split(version, ".")) >= 4 {
 		return version, nil
 	}
+	if parts, ok := parseVersionParts(version); ok && len(parts) == 2 {
+		stem := mxbuildKeyStem(goarch)
+		keys, err := listCDNKeysFn(cdnKeyPrefix + stem + version + ".")
+		if err != nil {
+			return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, err)
+		}
+		if resolved := newestRelease(keys, stem, version); resolved != "" {
+			return resolved, nil
+		}
+		return "", fmt.Errorf("no MxBuild archive published for Mendix %s (a CDN listing of %s* found no release)",
+			version, stem+version+".")
+	}
 	// Published under the name as given (every supported Mendix 11).
 	if cdnHasArtifact(MxBuildCDNURL(version, goarch)) {
 		return version, nil
 	}
 
 	stem := mxbuildKeyStem(goarch)
-	keys, err := listCDNKeys(cdnKeyPrefix + stem + version + ".")
+	keys, err := listCDNKeysFn(cdnKeyPrefix + stem + version + ".")
 	if err != nil {
 		return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, err)
 	}
@@ -94,6 +111,9 @@ type s3ListResult struct {
 		Key string `xml:"Key"`
 	} `xml:"Contents"`
 }
+
+// listCDNKeysFn is the CDN listing, a seam for tests.
+var listCDNKeysFn = listCDNKeys
 
 // listCDNKeys returns every object key under a prefix, following continuation
 // tokens. The prefixes used here match a handful of keys, but a truncated
@@ -185,11 +205,41 @@ func highestBuild(keys []string, stem, version string) string {
 	return version + "." + strconv.Itoa(best)
 }
 
+// newestRelease picks the newest release of a release line (major.minor) from
+// a set of object keys, and returns its full version: four parts for Mendix 9
+// and 10, three for 11. Only `<stem><line>.<numbers>.tar.gz` counts, so neither
+// a .sha256 sidecar nor a release candidate (11.12.9-rc.3) is chosen, and the
+// trailing dot keeps 9.2 from matching the 9.24 line. Versions compare
+// numerically: as text, 9.24.9 outranks 9.24.46.
+func newestRelease(keys []string, stem, line string) string {
+	want := stem + line + "."
+	var best string
+	var bestParts []int
+	for _, key := range keys {
+		name := key
+		if i := strings.LastIndex(name, "/"); i >= 0 {
+			name = name[i+1:]
+		}
+		if !strings.HasPrefix(name, want) || !strings.HasSuffix(name, ".tar.gz") {
+			continue
+		}
+		v := strings.TrimSuffix(strings.TrimPrefix(name, stem), ".tar.gz")
+		parts, ok := parseVersionParts(v)
+		if !ok {
+			continue // a release candidate or another suffixed variant
+		}
+		if best == "" || compareVersionParts(parts, bestParts) > 0 {
+			best, bestParts = v, parts
+		}
+	}
+	return best
+}
+
 // CDNReleasesFor lists the full versions published for a partial one, newest
 // first. Used to show what was available when a version cannot be resolved.
 func CDNReleasesFor(partial, goarch string) []string {
 	stem := mxbuildKeyStem(goarch)
-	keys, err := listCDNKeys(cdnKeyPrefix + stem + partial)
+	keys, err := listCDNKeysFn(cdnKeyPrefix + stem + partial)
 	if err != nil {
 		return nil
 	}
@@ -225,4 +275,30 @@ func sortCDNReleases(versions []string) {
 		}
 		return compareVersionParts(li, lj) > 0
 	})
+}
+
+// NewerPatchNote returns a one-line note when a hand-typed three-part version
+// (9.24.0) resolved to an older patch than the newest its release line
+// publishes, or "" otherwise. A four-part version is an exact build, chosen on
+// purpose, and a major.minor one already resolves to the newest
+// (ako/mxcli#2930). A listing failure says nothing: the note is advice.
+func NewerPatchNote(typed, resolved, goarch string) string {
+	parts, ok := parseVersionParts(strings.TrimSpace(typed))
+	if !ok || len(parts) != 3 {
+		return ""
+	}
+	line := fmt.Sprintf("%d.%d", parts[0], parts[1])
+	stem := mxbuildKeyStem(goarch)
+	keys, err := listCDNKeysFn(cdnKeyPrefix + stem + line + ".")
+	if err != nil {
+		return ""
+	}
+	newest := newestRelease(keys, stem, line)
+	np, ok1 := parseVersionParts(newest)
+	rp, ok2 := parseVersionParts(resolved)
+	if !ok1 || !ok2 || compareVersionParts(np, rp) <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("Note: %s is not the newest %s patch; %s is (use --version %s for the newest).",
+		resolved, line, newest, line)
 }
