@@ -15,24 +15,24 @@ description: "The warm Docker-free dev loop, `mxcli run --local` — model chang
 | 61-127 | Usage |
 | 128-140 | How apply is chosen |
 | 141-230 | Prerequisites |
-| 231-255 | The intended loop |
-| 256-283 | Editing themes (SCSS) — rebuild, never clear caches |
-| 284-310 | `--watch` waits for a write to finish before it builds |
-| 311-339 | "My edit didn't show up" — stale process, not stale cache |
-| 340-370 | Flags |
-| 371-424 | Metrics and OpenTelemetry |
-| 425-482 | Pages render in the browser |
-| 483-500 | Pixel-perfect page loop |
-| 501-521 | Debugging a server-side error |
-| 522-545 | "Sign in failed" that is not about the password |
-| 546-578 | The same licence also stops the app after a few hours |
-| 579-658 | External browser preview (`--hub`) |
-| 659-667 | Validation checklist |
-| 668-724 | Constant values come from a configuration |
-| 725-728 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
-| 729-732 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
-| 733-736 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
-| 737-739 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
+| 231-249 | The intended loop |
+| 250-277 | Editing themes (SCSS) — rebuild, never clear caches |
+| 278-304 | `--watch` waits for a write to finish before it builds |
+| 305-333 | "My edit didn't show up" — stale process, not stale cache |
+| 334-364 | Flags |
+| 365-418 | Metrics and OpenTelemetry |
+| 419-476 | Pages render in the browser |
+| 477-494 | Pixel-perfect page loop |
+| 495-515 | Debugging a server-side error |
+| 516-539 | "Sign in failed" that is not about the password |
+| 540-572 | The same licence also stops the app after a few hours |
+| 573-652 | External browser preview (`--hub`) |
+| 653-661 | Validation checklist |
+| 662-718 | Constant values come from a configuration |
+| 719-722 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
+| 723-726 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
+| 727-730 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
+| 731-733 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
 
 <!-- /skill-index -->
 # Warm Local Dev Loop — `mxcli run --local`
@@ -238,17 +238,11 @@ mxcli run --local --watch --detach -p app.mpr
 mxcli exec add-page.mdl -p app.mpr && mxcli run wait -p app.mpr
 ```
 
-`--watch` observes three source trees and rebuilds when any changes: the **model
-source** (`.mpr` + `mprcontents/`, v1 and v2 layouts), the **theme source**
-(`theme/` and `themesource/<module>/web/` — SCSS/CSS/JS) and the **Java source**
-(`javasource/**/*.java`, `userlib/` and `vendorlib/` jars). A Java action's body is
-only in `javasource/`, so a `create or modify java action` that changes just the body,
-or a hand edit to the `.java` file, rebuilds on its own — fixing a body that failed to
-compile needs no `run restart`. mxbuild marks a Java change restart-required, so it is
-applied by a runtime restart (sessions dropped). It ignores build output
-(`deployment/`, `theme-cache/`, `.mendix-cache/`, `.mxcli/`), the Java the build
-regenerates (`javasource/<module>/proxies/`, `javasource/system/`) and a Java action
-file the build itself rewrote. Both signals are mtime
+`--watch` rebuilds when the **model** (`.mpr`, `mprcontents/`), the **theme** (`theme/`,
+`themesource/<module>/web/`) or the **Java source** changes (`javasource/**/*.java`, `userlib/` and
+`vendorlib/` jars: a body-only `create or modify java action` or a hand edit rebuilds, applied by a
+restart, so a body that failed to compile needs no `run restart`). It ignores build output
+(`deployment/`, `theme-cache/`, `.mendix-cache/`, `.mxcli/`), generated and build-rewritten Java. All three are mtime
 polling, so they work on container filesystems where inotify is silent. Each apply is
 logged with a build-generation counter (`build #2`, …) so you can confirm a change
 landed.
