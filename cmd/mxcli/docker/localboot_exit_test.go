@@ -3,7 +3,9 @@
 package docker
 
 import (
+	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +55,7 @@ import (
 // exited and not been reaped, so a fake cannot show it.
 func startedRuntime(t *testing.T, script string) *LocalRuntime {
 	t.Helper()
-	cmd := exec.Command("sh", "-c", script)
+	cmd := helperProcessCommand(script)
 	rt := &LocalRuntime{log: &syncBuffer{}}
 	cmd.Stdout = rt.log
 	cmd.Stderr = rt.log
@@ -68,7 +70,7 @@ func startedRuntime(t *testing.T, script string) *LocalRuntime {
 
 // The reported case: a runtime that has exited must not read as alive.
 func TestLocalRuntime_ExitedRuntimeIsNotAlive(t *testing.T) {
-	rt := startedRuntime(t, "exit 0")
+	rt := startedRuntime(t, "exit:0")
 
 	select {
 	case <-rt.Exited():
@@ -84,7 +86,7 @@ func TestLocalRuntime_ExitedRuntimeIsNotAlive(t *testing.T) {
 // CONTROL: a runtime that is still running must still read as alive, or the fix
 // is just a liveness check that always says no.
 func TestLocalRuntime_RunningRuntimeIsAlive(t *testing.T) {
-	rt := startedRuntime(t, "sleep 30")
+	rt := startedRuntime(t, "sleep")
 
 	if !rt.alive() {
 		t.Fatal("a running runtime must read as alive")
@@ -98,7 +100,7 @@ func TestLocalRuntime_RunningRuntimeIsAlive(t *testing.T) {
 
 // The exit status is carried, so a caller can say more than "it stopped".
 func TestLocalRuntime_ExitErrorIsAvailable(t *testing.T) {
-	rt := startedRuntime(t, "exit 7")
+	rt := startedRuntime(t, "exit:7")
 
 	select {
 	case <-rt.Exited():
@@ -117,7 +119,7 @@ func TestLocalRuntime_ExitErrorIsAvailable(t *testing.T) {
 // Stop() must still work after the child has already gone — the reaper has taken
 // the wait, so a second Wait() in stopProcess would block forever.
 func TestLocalRuntime_StopAfterTheChildAlreadyExited(t *testing.T) {
-	rt := startedRuntime(t, "exit 0")
+	rt := startedRuntime(t, "exit:0")
 	select {
 	case <-rt.Exited():
 	case <-time.After(5 * time.Second):
@@ -213,4 +215,29 @@ func TestWaitForInterruptOrExit_NilChannelIsNotAnExit(t *testing.T) {
 		t.Fatal("a nil exit channel was read as an exit")
 	case <-time.After(300 * time.Millisecond):
 	}
+}
+
+// The stand-in runtime is this test binary run again, not a shell: `sh` is not
+// on every machine's PATH (Windows has none), and a Go child behaves the same on
+// all three platforms. helperProcessCommand builds the command for a mode:
+// "exit:N" exits with status N at once, "sleep" waits until it is killed.
+const helperProcessEnv = "MXCLI_DOCKER_TEST_HELPER"
+
+func helperProcessCommand(mode string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess_Runtime$")
+	cmd.Env = append(os.Environ(), helperProcessEnv+"="+mode)
+	return cmd
+}
+
+func TestHelperProcess_Runtime(t *testing.T) {
+	mode := os.Getenv(helperProcessEnv)
+	if mode == "" {
+		t.Skip("helper process for the LocalRuntime tests")
+	}
+	if code, ok := strings.CutPrefix(mode, "exit:"); ok {
+		n, _ := strconv.Atoi(code)
+		os.Exit(n)
+	}
+	time.Sleep(time.Minute)
+	os.Exit(0)
 }
