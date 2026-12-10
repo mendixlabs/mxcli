@@ -171,7 +171,8 @@ func TestManifestListsABeforeImageBeforeTheChange(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if c, ok := m.Files[f.unit]; !ok || c == "" {
+	rel, _ := filepath.Rel(f.dir, f.unit)
+	if c, ok := m.Files[rel]; !ok || c == "" {
 		t.Errorf("the manifest does not list a before-image of %s: %s", f.unit, data)
 	}
 }
@@ -212,7 +213,8 @@ func TestRecoverJournalsKeepsAJournalItCannotRollBack(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(m.Files[f.unit]); err != nil {
+	rel, _ := filepath.Rel(f.dir, f.unit)
+	if err := os.Remove(filepath.Join(j.dir, m.Files[rel])); err != nil {
 		t.Fatal(err)
 	}
 
