@@ -13,12 +13,12 @@ description: "XPath constraint syntax for MDL — retrieve WHERE clauses, page d
 | 28-34 | When to Use This Skill |
 | 35-87 | XPath vs Mendix Expressions |
 | 88-131 | Syntax Reference |
-| 132-309 | How a Constraint Is Laid Out on Disk |
-| 310-375 | Usage Contexts |
-| 376-415 | Enumeration Attributes |
-| 416-457 | Common Patterns |
-| 458-469 | Validation |
-| 470-479 | Troubleshooting |
+| 132-320 | How a Constraint Is Laid Out on Disk |
+| 321-386 | Usage Contexts |
+| 387-426 | Enumeration Attributes |
+| 427-468 | Common Patterns |
+| 469-480 | Validation |
+| 481-490 | Troubleshooting |
 
 <!-- /skill-index -->
 # XPath Constraints in MDL
@@ -256,10 +256,21 @@ where [IsActive = true()]
 where [Displayed = false()]
 ```
 
-Supported functions: `contains()`, `starts-with()`, `not()`, `true()`, `false()`
+Supported functions (measured clean on mx check 11.17.0; names are
+case-sensitive): `contains()`, `starts-with()`, `ends-with()`, `not()`,
+`true()`, `false()`, `string-length()`, `length()`, the aggregates `count()`,
+`avg()`, `sum()`, `min()`, `max()`, and `year-` / `month-` / `day-` / `hours-` /
+`minutes-` / `seconds-` / `quarter-` / `day-of-year-` / `weekday-` /
+`week-from-dateTime()`, plus `reversed()` as an association path step.
 
-The expression functions `startsWith()` / `endsWith()` are not XPath: in a
-constraint they are CE0161, and `check` reports them as **MDL091**. So is an
+**Any other function is CE0161, and `check` reports it as MDL091** — in a
+retrieve, a page data source and an access rule alike. That includes every
+Mendix expression function (`startsWith()`, `endsWith()`, `getKey()`,
+`addDays()`, `subtractDaysUTC()`, `toLowerCase()`, `round()`, …), XPath 2.0
+functions Mendix does not have (`lower-case()`, `concat()`, `substring()`, …),
+and a wrong letter case (`Contains()`, `week-from-datetime()`). In a microflow,
+compute the value into a variable first, then compare with the variable:
+`declare $Prev DateTime = subtractDaysUTC($Datum, 1);` and `[Datum = $Prev]`. So is an
 operator inside a function argument — `starts-with(Name, 'MS-' + $Key)` is
 CE0161 although `Name = 'X-' + $Key` is fine: compute the value into a variable
 first (`declare $P String = 'MS-' + $Key;`, then `starts-with(Name, $P)`). A member the

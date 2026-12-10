@@ -927,8 +927,10 @@ func (v *microflowValidator) checkXPathAssociationEmpty(variable, xpath string) 
 	}
 }
 
-// xpathExpressionOnlyFunctions maps the Mendix EXPRESSION functions an XPath
-// constraint does not have to the XPath function that does the same thing. The
+// xpathExpressionOnlyFunctions gives specific advice for Mendix EXPRESSION
+// functions an XPath constraint does not have (what is flagged at all is the
+// allow-list xpathFunctions below): the XPath function that does the same thing.
+// The
 // two languages sit side by side in a microflow and are easy to mix: measured on
 // mxbuild 11.13.0, `startsWith(Title, 'X')` and `endsWith(Title, 'X')` in a
 // retrieve constraint are CE0161 "Error(s) in XPath constraint" while
@@ -952,34 +954,103 @@ var xpathExpressionOnlyFunctionFixes = map[string]string{
 		"drop the getKey(): `[Status = $EnumVariable]`, or a literal `[Status = 'Key']`.",
 }
 
+// xpathFunctions are the functions an XPath constraint has — an ALLOW-list.
+// It used to be the deny-list above alone, so every other expression function
+// passed check and exec and failed the build: RoosterV2 FINDINGS.md S6 wrote
+// `[Datum = subtractDaysUTC($Datum, 1)]`, CE0161 on mx check 11.17.0.
+//
+// Each name is measured clean on mx check 11.17.0 in a retrieve constraint
+// (the full table is in xpath_function_allowlist_test.go). Two surprises the
+// docs do not prepare for: `length()` and the aggregates count/avg/sum/min/max
+// are accepted too, so they are here — this rule blocks exec, and a name
+// missing from this list refuses valid MDL. The names are case-sensitive:
+// `Contains(`, `True(`, `week-from-datetime(` are all CE0161. `reversed()` is
+// only meaningful as a path step (`[Assoc[reversed()]/…]`) and is allowed
+// wherever it appears.
+var xpathFunctions = map[string]bool{
+	"contains": true, "starts-with": true, "ends-with": true,
+	"not": true, "true": true, "false": true,
+	"string-length": true, "length": true,
+	"count": true, "avg": true, "sum": true, "min": true, "max": true,
+	"year-from-dateTime": true, "month-from-dateTime": true, "day-from-dateTime": true,
+	"hours-from-dateTime": true, "minutes-from-dateTime": true, "seconds-from-dateTime": true,
+	"quarter-from-dateTime": true, "day-of-year-from-dateTime": true,
+	"weekday-from-dateTime": true, "week-from-dateTime": true,
+	"reversed": true,
+}
+
+// xpathOperatorWords are words a `(` can follow without being a call: `and (`
+// groups, it does not call `and`.
+var xpathOperatorWords = map[string]bool{"and": true, "or": true, "not": true, "div": true, "mod": true}
+
 // xpathFunctionCallRe matches a function call and the character before it. A
-// `-` or word character before the name is part of another name.
+// `-` or word character before the name is part of another name; a `.` makes
+// it the last part of a qualified name.
 var xpathFunctionCallRe = regexp.MustCompile(`(^|[^\w.-])([A-Za-z_][\w-]*)\s*\(`)
 
-// xpathExpressionFunctionHits returns the expression-only functions an XPath
-// constraint calls, outside string literals.
+// xpathExpressionFunctionHits returns, in order, the functions an XPath
+// constraint calls outside string literals that XPath does not have.
 func xpathExpressionFunctionHits(xpath string) []string {
 	var out []string
 	for _, m := range xpathFunctionCallRe.FindAllStringSubmatch(blankXPathLiterals(xpath), -1) {
-		if _, ok := xpathExpressionOnlyFunctions[m[2]]; ok {
-			out = append(out, m[2])
+		name := m[2]
+		if xpathFunctions[name] || xpathOperatorWords[strings.ToLower(name)] {
+			continue
 		}
+		out = append(out, name)
 	}
 	return out
 }
 
-// checkXPathFunctionNames flags (MDL091) an expression-language function in a
-// retrieve constraint.
+// xpathFunctionCaseVariant returns the XPath spelling of a name that differs
+// from an XPath function only in letter case, or "".
+func xpathFunctionCaseVariant(name string) string {
+	for fn := range xpathFunctions {
+		if strings.EqualFold(fn, name) {
+			return fn
+		}
+	}
+	return ""
+}
+
+// xpathFunctionFix is the suggestion for a function XPath does not have. inFlow
+// says whether the constraint sits where a variable can hold a computed value.
+func xpathFunctionFix(fn string, inFlow bool) string {
+	if xp, ok := xpathExpressionOnlyFunctions[fn]; ok {
+		if xp != "" {
+			return fmt.Sprintf("Use the XPath function `%s()` in a retrieve constraint.", xp)
+		}
+		return xpathExpressionOnlyFunctionFixes[fn]
+	}
+	if xp := xpathFunctionCaseVariant(fn); xp != "" {
+		return fmt.Sprintf("XPath function names are case-sensitive: write `%s()`.", xp)
+	}
+	if inFlow {
+		return fmt.Sprintf("Compute it into a variable first, then compare with the variable: "+
+			"`declare $Value <its type> = %s(…);` before the retrieve, then `[Attr = $Value]` in the constraint.", fn)
+	}
+	return "This constraint has no variables to compute the value into. Use only XPath functions " +
+		"(contains, starts-with, ends-with, string-length, not, true, false, the *-from-dateTime family), " +
+		"or retrieve in a microflow, where the value can be computed into a variable first."
+}
+
+// xpathFunctionMessage is the MDL091 message for fn in the constraint at where.
+func xpathFunctionMessage(where, fn string) string {
+	if _, ok := xpathExpressionOnlyFunctions[fn]; ok {
+		return fmt.Sprintf("%s calls `%s()`, which is a Mendix expression function — XPath "+
+			"does not have it, and mxbuild reports CE0161 \"Error(s) in XPath constraint\"", where, fn)
+	}
+	return fmt.Sprintf("%s calls `%s()`, which is not an XPath function — mxbuild reports CE0161 "+
+		"\"Error(s) in XPath constraint\"", where, fn)
+}
+
+// checkXPathFunctionNames flags (MDL091) a function a retrieve constraint calls
+// that XPath does not have.
 func (v *microflowValidator) checkXPathFunctionNames(variable, xpath string) {
 	for _, fn := range xpathExpressionFunctionHits(xpath) {
-		fix := xpathExpressionOnlyFunctionFixes[fn]
-		if xp := xpathExpressionOnlyFunctions[fn]; xp != "" {
-			fix = fmt.Sprintf("Use the XPath function `%s()` in a retrieve constraint.", xp)
-		}
 		v.addViolation("MDL091", linter.SeverityError,
-			fmt.Sprintf("retrieve '$%s' constraint calls `%s()`, which is a Mendix expression function — XPath "+
-				"does not have it, and mxbuild reports CE0161 \"Error(s) in XPath constraint\"", variable, fn),
-			fix)
+			xpathFunctionMessage(fmt.Sprintf("retrieve '$%s' constraint", variable), fn),
+			xpathFunctionFix(fn, true))
 	}
 }
 
