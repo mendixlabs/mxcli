@@ -59,3 +59,17 @@ func TestCopyFixture_LeavesOutEveryMxcliDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmoduleMissing_SkipsUnlessRequired(t *testing.T) {
+	t.Run("skips with the marker", func(t *testing.T) {
+		t.Setenv(RequireSubmodulesEnv, "")
+		var skipped bool
+		t.Run("inner", func(t *testing.T) {
+			defer func() { skipped = t.Skipped() }()
+			SubmoduleMissing(t, "testdata/testapp", os.ErrNotExist)
+		})
+		if !skipped {
+			t.Error("a missing submodule did not skip the test")
+		}
+	})
+}

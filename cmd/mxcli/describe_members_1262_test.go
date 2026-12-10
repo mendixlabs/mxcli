@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mendixlabs/mxcli/internal/testutil"
 )
 
 // ako/mxcli#1262 (mendixlabs/mxcli#658, item 1a): `describe <name>` without a
@@ -15,7 +17,7 @@ import (
 func TestDescribeAutoDetectsMembers_Issue1262(t *testing.T) {
 	mpr := filepath.Join("..", "..", "testdata", "testapp", "TestApp", "TestApp.mpr")
 	if _, err := os.Stat(mpr); err != nil {
-		t.Skipf("testapp submodule not initialised: %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	for name, want := range map[string]string{
 		"Administration.Administrator": "modulerole",
