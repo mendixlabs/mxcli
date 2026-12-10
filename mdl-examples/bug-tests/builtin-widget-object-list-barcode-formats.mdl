@@ -1,0 +1,35 @@
+mdl 1;
+-- Built-in widget definitions reach the object lists their package declares
+-- (barcode scanner `barcodeFormats`). Related: ako/mxcli#854, #239.
+--
+-- Symptom (Barcode Scanner 2.5.0, Mendix 11.17.0, before the fix):
+--   ✗ barcodeformat is not a container of barcodescanner, which declares no
+--     containers [MDL-WIDGET26]
+--   ⚠ barcodeFormats ... is required and not set — CE0642 [MDL-WIDGET56]
+-- and the property form `barcodeFormats: [...]` is refused by design
+-- (MDL-WIDGET27), so the scanner could not be limited to the formats it reads.
+--
+-- Cause: the hand-written built-in definition (sdk/widgets/definitions/
+-- barcodescanner.def.json) declares no `objectLists`, and built-ins are never
+-- regenerated from the project's .mpk, so the object-list derivation that every
+-- generated widget gets never applied. The registry now merges the .mpk's
+-- object lists and widget slots into a built-in that does not declare them.
+--
+-- Measured: exec of this script on a scratch 11.17.0 app with the RoosterV2
+-- BarcodeScanner.mpk — before: refused (the two diagnostics above); after:
+-- written, `mx check` 0 errors, and `describe page` prints both
+-- `barcodeformat` blocks back.
+--
+-- Usage: mxcli exec mdl-examples/bug-tests/builtin-widget-object-list-barcode-formats.mdl -p app.mpr
+-- (needs com.mendix.widget.web.BarcodeScanner.mpk in the project's widgets/)
+
+create persistent entity MyFirstModule.Scan (Code: String(200));
+
+create page MyFirstModule.ScanFormats (Title: 'Scan', Layout: Atlas_Core.Atlas_Default, Params: ($Scan: MyFirstModule.Scan)) {
+  dataview dvScan (DataSource: $Scan) {
+    barcodescanner bs (datasource: Code, useAllFormats: false) {
+      barcodeformat f1 (barcodeFormat: 'QR_CODE')
+      barcodeformat f2 (barcodeFormat: 'EAN_13')
+    }
+  }
+};
