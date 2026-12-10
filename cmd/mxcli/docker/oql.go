@@ -10,6 +10,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/mendixlabs/mxcli/mdl/oqltext"
 )
 
 // OQLOptions configures OQL query execution against a running Mendix runtime.
@@ -52,6 +54,9 @@ type OQLResult struct {
 // Set Direct=true to connect via HTTP directly (when the admin API is reachable).
 func ExecuteOQL(opts OQLOptions, query string) (*OQLResult, error) {
 	res, err := executeOQL(opts, query)
+	if err == nil {
+		alignToSelectList(res, query)
+	}
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "action not found") {
 		if v := runtimeVersion(m2eeOptionsFor(opts)); v != "" && majorVersion(v) > 0 && majorVersion(v) < 10 {
 			return nil, fmt.Errorf("OQL over the admin API needs Mendix 10 or later; this runtime is %s, which has no "+
@@ -403,6 +408,93 @@ func extractColumnOrder(raw json.RawMessage) ([]string, error) {
 	return columns, nil
 }
 
+// alignToSelectList puts the result's columns in the order of the query's
+// select list.
+//
+// The runtime builds each row's JSON object from a Java hash map, so the key
+// order it sends is the hash order of the column names, not the select order:
+// measured on Mendix 11.17.0, `SELECT T.Name AS N, T.Status AS S` comes back
+// as S, N, while `Zz, Aa, Mm` happens to hash into select order — which is why
+// it looked like "sorted by alias" from a distance (RoosterV2 FINDINGS S7).
+// parseOQLFeedback faithfully keeps that order; only the query knows the one
+// that was asked for.
+//
+// A select column the runtime omitted from every row — it drops a null value
+// from a row's object, so an all-null column is absent from the response — is
+// restored as a column of NULLs, since the select list says it exists.
+//
+// When the names cannot be matched with confidence (`*`, a name the select
+// text does not determine, a response key the list does not account for) the
+// runtime's order stands. One unnamed column (an unaliased `T.ID`, named after
+// the table) is matched to the one response key left over.
+func alignToSelectList(res *OQLResult, query string) {
+	if res == nil || len(res.Columns) == 0 {
+		return
+	}
+	names, ok := oqltext.OutputNames(query)
+	if !ok {
+		return
+	}
+	pos := make(map[string]int, len(res.Columns))
+	for i, c := range res.Columns {
+		pos[c] = i
+	}
+	used := make(map[string]bool, len(names))
+	unnamed := -1
+	for i, n := range names {
+		switch {
+		case n == "":
+			if unnamed >= 0 {
+				return // two unknown names: nothing says which is which
+			}
+			unnamed = i
+		case used[n]:
+			return
+		default:
+			used[n] = true
+		}
+	}
+	var leftover []string
+	for _, c := range res.Columns {
+		if !used[c] {
+			leftover = append(leftover, c)
+		}
+	}
+	switch {
+	case unnamed >= 0 && len(leftover) == 1:
+		names = append([]string(nil), names...)
+		names[unnamed] = leftover[0]
+	case unnamed >= 0 || len(leftover) > 0:
+		return
+	}
+	if equalStrings(names, res.Columns) {
+		return
+	}
+
+	for r, row := range res.Rows {
+		out := make([]any, len(names))
+		for i, n := range names {
+			if p, ok := pos[n]; ok && p < len(row) {
+				out[i] = row[p]
+			}
+		}
+		res.Rows[r] = out
+	}
+	res.Columns = names
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // FormatOQLTable writes an OQL result as a pipe-delimited table to w.
 func FormatOQLTable(w io.Writer, result *OQLResult) {
 	if len(result.Columns) == 0 {
@@ -455,15 +547,37 @@ func FormatOQLTable(w io.Writer, result *OQLResult) {
 	}
 }
 
-// FormatOQLJSON writes an OQL result as a JSON array of objects to w.
+// FormatOQLJSON writes an OQL result as a JSON array of objects to w, each
+// object's keys in column order. A map would do for the shape, but
+// encoding/json writes a map's keys sorted, which turned a select-ordered
+// result alphabetical again.
 func FormatOQLJSON(w io.Writer, result *OQLResult) error {
-	objects := make([]map[string]any, 0, len(result.Rows))
+	objects := make([]json.RawMessage, 0, len(result.Rows))
 	for _, row := range result.Rows {
-		obj := make(map[string]any, len(result.Columns))
+		var buf bytes.Buffer
+		buf.WriteByte('{')
 		for i, col := range result.Columns {
-			obj[col] = row[i]
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			key, err := json.Marshal(col)
+			if err != nil {
+				return err
+			}
+			var v any
+			if i < len(row) {
+				v = row[i]
+			}
+			val, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			buf.Write(key)
+			buf.WriteByte(':')
+			buf.Write(val)
 		}
-		objects = append(objects, obj)
+		buf.WriteByte('}')
+		objects = append(objects, buf.Bytes())
 	}
 
 	enc := json.NewEncoder(w)

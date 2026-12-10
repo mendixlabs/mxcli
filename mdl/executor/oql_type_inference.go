@@ -11,6 +11,7 @@ import (
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 	"github.com/mendixlabs/mxcli/mdl/langver"
 	"github.com/mendixlabs/mxcli/mdl/linter"
+	"github.com/mendixlabs/mxcli/mdl/oqltext"
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/sdk/domainmodel"
 )
@@ -689,152 +690,32 @@ func validateViewEntityTypes(ctx *ExecContext, stmt *ast.CreateViewEntityStmt) (
 	return errors, warnings
 }
 
-// Mendix OQL has TWO clause orders and the MDL grammar accepts both
-// (`oqlQueryTerm`, MDLCatalog.g4):
-//
-//	SELECT … FROM … GROUP BY …        -- select first; FROM ends the list
-//	FROM … GROUP BY … SELECT …        -- Mendix's own canonical spelling
-//
-// The second is not exotic: it is what Studio Pro stores, so it is what
-// `DESCRIBE ENTITY` hands back, and describe → check → exec goes through it
-// every time.
-//
-// The two take DIFFERENT terminator sets, and deliberately so. In the
-// select-first order FROM ends the list and ORDER/LIMIT cannot — they sit past
-// the FROM — so admitting them there would cut `select o.Limit as Limit from …`
-// in half and report the remaining columns against the wrong attributes. Only
-// the from-first order needs the wider set, because there the list runs to the
-// end of the query.
-var (
-	selectFirstTerminators = []string{"FROM", "UNION"}
-	fromFirstTerminators   = []string{"UNION", "ORDER BY", "LIMIT", "OFFSET"}
-)
-
 // extractSelectClause extracts the SELECT clause from an OQL query, in either
 // clause order. Empty string means the query has no readable select list —
 // callers MUST treat that as "could not read", never as "nothing to check":
 // every column-level rule hangs off this one string, so a silent "" turns the
 // whole view-entity checker off. ValidateOQLSyntax reports it for that reason.
+// The parsing lives in oqltext, shared with `mxcli oql`.
 func extractSelectClause(oql string) string {
-	clause, _ := extractSelectClauseOK(oql)
+	clause, _ := oqltext.SelectClause(oql)
 	return clause
 }
 
 // extractSelectClauseOK is extractSelectClause plus whether a top-level SELECT
-// was found at all. The two outcomes need separating because they call for
-// different things: no SELECT is a query the grammar would already have
-// rejected, while a SELECT whose list could not be read is a checker that has
-// quietly stopped checking.
-func extractSelectClauseOK(oql string) (string, bool) {
-	// Normalize whitespace
-	oql = strings.TrimSpace(oql)
-	upperOql := strings.ToUpper(oql)
+// was found at all.
+func extractSelectClauseOK(oql string) (string, bool) { return oqltext.SelectClause(oql) }
 
-	// Find the top-level SELECT. Depth- and quote-aware, so a subquery's SELECT
-	// in a from-first query (`from (select …) as t select …`) is not mistaken
-	// for the outer one.
-	selectIdx := topLevelKeywordIndex(oql, upperOql, 0, "SELECT")
-	if selectIdx < 0 {
-		return "", false
-	}
-	startIdx := selectIdx + len("SELECT")
-
-	// Which clause order this is, is decided by what comes FIRST, not by what
-	// is present: a select-first query has a FROM too.
-	terminators := selectFirstTerminators
-	if fromIdx := topLevelKeywordIndex(oql, upperOql, 0, "FROM"); fromIdx >= 0 && fromIdx < selectIdx {
-		terminators = fromFirstTerminators
-	}
-
-	endIdx := topLevelKeywordIndex(oql, upperOql, startIdx, terminators...)
-	if endIdx < 0 {
-		// No terminator: the list runs to the end of the query. That is the
-		// ordinary shape of a from-first query (`from … select a as A`), and
-		// for a select-first one it means a FROM-less query, whose column list
-		// is likewise the rest — either way there is something to check, and
-		// reporting "unreadable" here would be a checker refusing its own input.
-		endIdx = len(oql)
-	}
-	return strings.TrimSpace(oql[startIdx:endIdx]), true
-}
-
-// topLevelKeywordIndex returns the byte offset of the first of words appearing
-// at parenthesis depth 0, on a word boundary, at or after start — or -1.
-//
-// upperOql must be strings.ToUpper(oql) and words must already be upper-case:
-// the comparison is uppercase-to-uppercase, because a lowercase needle against
-// an upper-cased haystack never matches and made this whole family return ""
-// for every query once already (bug 9b).
-//
-// Quoted runs are skipped. OQL takes double-quoted identifiers exactly as SQL
-// does, and mxcli passes them through so a reserved word survives MxBuild —
-// so `select s."Order" as OrderValue` is a query a user really writes, and
-// matching the ORDER inside those quotes would cut the select list in half.
-//
-// A word containing a space is a PHRASE, and the space matches any run of
-// whitespace: "ORDER BY" must be spelled that way rather than as "ORDER",
-// because a bare ORDER also occurs as an ordinary name.
+// topLevelKeywordIndex: see oqltext.TopLevelKeywordIndex.
 func topLevelKeywordIndex(oql, upperOql string, start int, words ...string) int {
-	depth := 0
-	for i := start; i < len(oql); i++ {
-		switch c := oql[i]; c {
-		case '(':
-			depth++
-			continue
-		case ')':
-			depth--
-			continue
-		case '\'', '"', '`':
-			// Skip to the closing quote. A doubled quote (OQL's own escape,
-			// 'it''s') reads as two adjacent runs, which lands in the same place.
-			for i++; i < len(oql) && oql[i] != c; i++ {
-			}
-			continue
-		}
-		if depth != 0 {
-			continue
-		}
-		for _, w := range words {
-			end, ok := matchPhraseAt(oql, upperOql, i, w)
-			if !ok {
-				continue
-			}
-			prevOk := i == 0 || !isIdentChar(oql[i-1])
-			nextOk := end >= len(oql) || !isIdentChar(oql[end])
-			if prevOk && nextOk {
-				return i
-			}
-		}
-	}
-	return -1
+	return oqltext.TopLevelKeywordIndex(oql, upperOql, start, words...)
 }
 
-// matchPhraseAt reports whether phrase matches oql at offset i, and the offset
-// just past the match. A space in phrase matches one or more whitespace
-// characters; every other character is compared upper-case against upperOql.
+// matchPhraseAt: see oqltext.MatchPhraseAt.
 func matchPhraseAt(oql, upperOql string, i int, phrase string) (int, bool) {
-	for p := 0; p < len(phrase); p++ {
-		if phrase[p] == ' ' {
-			start := i
-			for i < len(oql) && isOQLSpace(oql[i]) {
-				i++
-			}
-			if i == start {
-				return 0, false
-			}
-			continue
-		}
-		if i >= len(oql) || upperOql[i] != phrase[p] {
-			return 0, false
-		}
-		i++
-	}
-	return i, true
+	return oqltext.MatchPhraseAt(oql, upperOql, i, phrase)
 }
 
-func isOQLSpace(ch byte) bool {
-	return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
-}
+func isOQLSpace(ch byte) bool { return oqltext.IsSpace(ch) }
 
 // isIdentChar returns true if ch is a valid identifier character.
 func isIdentChar(ch byte) bool {
@@ -899,38 +780,10 @@ func hasTopLevelPhrase(oql string, phrase string) bool {
 	return matched
 }
 
-// parseSelectColumns splits the SELECT clause into individual column expressions.
+// parseSelectColumns splits the SELECT clause into individual column
+// expressions: see oqltext.SplitSelectColumns.
 func parseSelectColumns(selectClause string) []string {
-	var columns []string
-	var current strings.Builder
-	depth := 0
-
-	for _, ch := range selectClause {
-		switch ch {
-		case '(':
-			depth++
-			current.WriteRune(ch)
-		case ')':
-			depth--
-			current.WriteRune(ch)
-		case ',':
-			if depth == 0 {
-				columns = append(columns, strings.TrimSpace(current.String()))
-				current.Reset()
-			} else {
-				current.WriteRune(ch)
-			}
-		default:
-			current.WriteRune(ch)
-		}
-	}
-
-	// Add last column
-	if current.Len() > 0 {
-		columns = append(columns, strings.TrimSpace(current.String()))
-	}
-
-	return columns
+	return oqltext.SplitSelectColumns(selectClause)
 }
 
 // inferTypeFromExpression infers the data type from an OQL expression.
