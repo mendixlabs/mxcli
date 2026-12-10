@@ -551,6 +551,9 @@ func (e *BuildFailedError) Error() string {
 	if detail := buildFailureDetail(e.Result); detail != "" {
 		msg += "\n" + detail
 	}
+	if e.Result != nil {
+		msg = withNativeDependencyHint(msg, e.Result.Message+"\n"+string(e.Result.Raw))
+	}
 	return msg
 }
 
