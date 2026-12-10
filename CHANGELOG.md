@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A missing libgdiplus or JDK on Linux says what to install** (ako/mxcli#2929) — MxBuild for Mendix 9 needs libgdiplus on Linux. Without it, `docker check` failed with a .NET stack trace, and `run --local`, `test --local` and the first build of `mxcli new` failed with "The type initializer for 'Gdip' threw an exception." Each now ends with the install command (`sudo apt-get install -y libgdiplus`). A JDK that cannot be found on Linux now names its package too (`openjdk-17-jdk-headless` for Mendix 9).
+- **`mxcli test --local` runs on Mendix 9** (ako/mxcli#2934) — the generated test endpoint declared static helper methods and a static nested class inside an anonymous class, which needs Java 16. A Mendix 9 project compiles on Java 11, so the build failed with 9 errors and no test ran. The helpers are now instance members, and a test compiles the endpoint with `javac --release 11`.
+- **MDL122 follows the Mendix version for a page URL's leading slash** (ako/mxcli#2932) — on Mendix 9 a page URL must start with a slash (`url: '/tasks'`; without one mxbuild reports CE0560), the reverse of Mendix 10 and later (CE0899). `check` and `exec` refused the slash on every version, so a 9.x page with a URL could not be written without `--no-check`; now they require it below 10.0 and refuse it from 10.0 on. The `create-page` skill and `mxcli syntax page` note the difference.
 
 ## [0.36.0] - 2026-12-09
 
