@@ -12,15 +12,15 @@ description: "CREATE PAGE syntax reference — parameters, variables, layouts, a
 |---|---|
 | 28-43 | Reference files |
 | 44-46 | Overview |
-| 47-223 | Syntax |
-| 224-294 | Basic Examples |
-| 295-319 | Modifying Existing Pages |
-| 320-441 | Conditional Visibility and Editability |
-| 442-611 | Known Limitations |
-| 612-620 | Tips |
-| 621-647 | Related Commands |
-| 648-672 | PLUGGABLEWIDGET Escape Hatch |
-| 673-676 | See Also |
+| 47-230 | Syntax |
+| 231-301 | Basic Examples |
+| 302-326 | Modifying Existing Pages |
+| 327-448 | Conditional Visibility and Editability |
+| 449-618 | Known Limitations |
+| 619-627 | Tips |
+| 628-654 | Related Commands |
+| 655-679 | PLUGGABLEWIDGET Escape Hatch |
+| 680-683 | See Also |
 
 <!-- /skill-index -->
 # CREATE PAGE - MDL Syntax Guide
@@ -62,6 +62,13 @@ create [or replace] page Module.PageName
   -- Widget definitions using explicit properties
 }
 ```
+
+**A page URL's leading slash depends on the Mendix version.** From Mendix 10 on,
+write `url: 'tasks'`: a leading slash is CE0899 "The URL not must start with a
+slash." On Mendix 9 it is the other way round: write `url: '/tasks'`, because
+without the slash mxbuild reports CE0560 "The URL of the page must start with a
+slash." Either way the app serves the page under `/p/tasks`. `mxcli check -p`
+applies the rule for the project's version (MDL122).
 
 **Parameter names are held to the platform's reserved words.** A page or snippet
 parameter named `Context`, `Type`, `Id`, `Owner`, `Object`, `CurrentUser` or a Java
