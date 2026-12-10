@@ -1,0 +1,53 @@
+mdl 1;
+-- ============================================================================
+-- MDL108 did not see a scheduled event, a project setting or a published
+-- service as a user of the microflow being dropped (follow-up to ako/mxcli#2915)
+-- ============================================================================
+--
+-- Symptom (Mendix 11.17.0): with scheduled event Kern.Wissel the only user of
+-- Kern.SE_Wissel_Alles (`show references to` lists
+-- SCHEDULED_EVENT | Kern.Wissel | schedule), `check --references` passed
+-- `drop microflow Kern.SE_Wissel_Alles;`, exec printed "Dropped microflow", and
+-- `mx check` then reported
+--   [CE1613] "The selected microflow 'Kern.SE_Wissel_Alles' no longer exists."
+--   at Scheduled event 'Kern.Wissel'
+--
+-- Measured the same way, one project per case, CE1613 at the user each time:
+--   AfterStartupMicroflow / BeforeShutdownMicroflow   at Runtime settings
+--   a published REST operation's microflow            at Operation GET /items
+--   a published REST service's auth microflow         at Published REST service
+--   a published OData read / auth / action microflow  at Published entity / service / microflow
+--   a business event service's handler                at Business Events Service
+--   a microflow nothing uses (control)                0 errors
+--
+-- After the fix each of those drops is refused by `check --references` with
+-- MDL108 naming the user. Running this script whole is the "repoint, then drop"
+-- path: the scheduled event and the setting are repointed in the same script,
+-- so check passes and mx check reports 0 errors.
+--
+--   mxcli exec mdl108-drop-microflow-scheduled-event-and-service-referrers.mdl -p app.mpr
+--   mx check app.mpr          # 0 errors
+--   mxcli -p app.mpr -c "drop microflow BugDropSched.SE_New"
+--   mxcli check <that statement in a file> -p app.mpr --references
+--       # MDL108: leaves scheduled event BugDropSched.Nightly still using it
+-- ============================================================================
+
+create module BugDropSched;
+
+create microflow BugDropSched.SE_Old () begin end;
+create microflow BugDropSched.SE_New () begin end;
+create microflow BugDropSched.ASU_Old () returns Boolean as $Ok begin return true; end;
+create microflow BugDropSched.ASU_New () returns Boolean as $Ok begin return true; end;
+
+create scheduled event BugDropSched.Nightly (
+  Microflow: BugDropSched.SE_Old,
+  Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: true );
+alter settings runtime (AfterStartupMicroflow: 'BugDropSched.ASU_Old');
+
+-- Repoint both users, then drop what they used to name.
+create or modify scheduled event BugDropSched.Nightly (
+  Microflow: BugDropSched.SE_New,
+  Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: true );
+alter settings runtime (AfterStartupMicroflow: 'BugDropSched.ASU_New');
+drop microflow BugDropSched.SE_Old;
+drop microflow BugDropSched.ASU_Old;
