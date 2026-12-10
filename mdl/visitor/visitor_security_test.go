@@ -696,3 +696,29 @@ func TestAlterProjectSecurity_GuestAccess(t *testing.T) {
 		})
 	}
 }
+
+// An association is named Module.Association everywhere else in MDL, but the
+// member list took only a bare name: `read (Naam, Kern.Medewerker_Standplaats)`
+// failed with "extraneous input '.' expecting {',', ')'}" (RoosterV2 FINDINGS
+// S1). The list now takes a qualified name, quoted parts included; the visitor
+// keeps the qualification so the executor can check the module and refuse a
+// wrong one instead of stripping it in silence.
+func TestGrantEntityAccess_QualifiedAssociationMembers(t *testing.T) {
+	input := `grant Kern.User on Kern.Medewerker (read (Naam, Kern.Medewerker_Standplaats), write ("Kern"."Medewerker_Team", Status));
+revoke Kern.User on Kern.Medewerker (read (Kern.Medewerker_Standplaats));`
+	prog, errs := Build(input)
+	if len(errs) > 0 {
+		t.Fatalf("Parse error: %v", errs)
+	}
+	g := prog.Statements[0].(*ast.GrantEntityAccessStmt)
+	want := [][]string{{"Naam", "Kern.Medewerker_Standplaats"}, {"Kern.Medewerker_Team", "Status"}}
+	for i, w := range want {
+		if strings.Join(g.Rights[i].Members, ",") != strings.Join(w, ",") {
+			t.Errorf("grant right %d members %v, want %v", i, g.Rights[i].Members, w)
+		}
+	}
+	r := prog.Statements[1].(*ast.RevokeEntityAccessStmt)
+	if strings.Join(r.Rights[0].Members, ",") != "Kern.Medewerker_Standplaats" {
+		t.Errorf("revoke members %v, want [Kern.Medewerker_Standplaats]", r.Rights[0].Members)
+	}
+}
