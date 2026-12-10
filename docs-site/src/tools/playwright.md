@@ -126,7 +126,7 @@ Module.Page"`) against the user role's (`describe user role R`).
 | Exit status | Meaning |
 |---|---|
 | 0 | every page passed |
-| 1 | a page failed: still loading when measured, HTTP error, access denied to the signed-in user (403), sign-in form instead of the page (or a 401 from the runtime), a `/p/` URL that ended elsewhere (no page has that URL), error banner or error dialog, console error, failed same-origin request, or a failed `--assert-*` |
+| 1 | a page failed: still loading when measured, HTTP error, access denied to the signed-in user (403), sign-in form instead of the page (or a 401 from the runtime; under `--anonymous`, "signed out: the page requires sign-in"), a `/p/` URL that ended elsewhere (no page has that URL), error banner or error dialog, console error, failed same-origin request, or a failed `--assert-*` |
 | 2 | the check could not run (no Node/Playwright, sign-in rejected, bad flag) |
 
 A warning banner or validation message is shown but does not fail the page.
@@ -163,6 +163,7 @@ of your own needs the same entry in `no_proxy`.
 | `--user U --password P` | that user |
 | `--role R -p app.mpr` | the project's demo user holding user role `R` |
 | `-p app.mpr` only | a demo user of the project (an administrator first), when demo users are enabled |
+| `--anonymous` (with or without `-p`) | nobody, on purpose: a page the guest may not open fails with "signed out: the page requires sign-in" |
 | none | nobody; a secured page fails with "the sign-in form is showing" |
 
 The sign-in happens on the **host of the pages checked**, not on `--base-url`: a
@@ -194,6 +195,32 @@ complete is reported on stderr, and that session expires on its own. When the
 runtime refuses a sign-in, the check reads `<project>/.mxcli/runtime.log` for the
 cause — the unlicensed runtime's session cap shows on the sign-in page only as
 "Sign in failed".
+
+### Anonymous pages
+
+`-p` alone always signs in, so the pages of an app with guest access were never
+checked as a visitor sees them. `--anonymous` loads them signed out while `-p` still
+finds the app's port; `--user`, `--password` and `--role` are refused beside it
+(exit 2).
+
+```
+$ mxcli playwright check /p/public /p/members -p app.mpr --anonymous
+anonymous: not signing in (--anonymous)
+logout guest session
+page /p/public  title="Mendix - Public page"  text=193  console-errors=0
+page /p/members  url=/login.html#/members  LOGIN PAGE  title="Login"  h="Sign in"  text=34  console-errors=1
+  ERR    [Startup] Could not create a session because the server responded with 401 (Unauthorized). …
+  HTTP   401 POST /xas/
+  FAIL   signed out: the page requires sign-in (the guest user role may not open it, or guest access is off)
+FAIL 1 of 2 page(s)
+```
+
+With guest access on, the runtime gives the anonymous browser a guest session, and
+on the unlicensed runtime that holds one of its 6 session slots as a sign-in does
+(measured on 11.17: one row in `system$session` per anonymous check). The check
+signs it out at the end, on a page that rendered, the way `--sign-out` does for a
+user. A run whose every page was refused has no page to sign out from, and leaves a
+guest session the browser holds no cookie for; `mxcli run clear-sessions` frees it.
 
 The sign-in types into the Mendix login form, so the "setting `.value` leaves the
 field empty" problem of hand-written `eval` logins does not arise. When the app root

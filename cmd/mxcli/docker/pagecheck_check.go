@@ -29,6 +29,8 @@ var (
 	probePagesFn = ProbePages
 	loginFn      = LoginAndSaveStorage
 	signOutFn    = SignOut
+	// readProjectSecurityFn reads the demo users for the -p fallback.
+	readProjectSecurityFn = readProjectSecurity
 )
 
 // PageCheckOptions configures RunPageCheck.
@@ -40,6 +42,9 @@ type PageCheckOptions struct {
 	User     string
 	Password string
 	Role     string // log in as the project's demo user holding this user role
+	// Anonymous checks the pages as a visitor who never signs in: -p still
+	// finds the app, but no credentials are resolved and none may be given.
+	Anonymous bool
 
 	// FreshLogin ignores a saved session and signs in again. The session it
 	// replaces is signed out first, so it does not hold a slot until it expires.
@@ -97,6 +102,7 @@ type credentials struct {
 	user, password string
 	source         string   // "", "--role Administrator", "demo user", ...
 	roles          []string // the demo user's user roles; unknown (nil) for --user
+	anonymous      bool     // --anonymous: nobody, on purpose
 }
 
 // signedInAs names the user for a verdict: "demo_user (user role User)", or
@@ -261,6 +267,9 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 		MxBuildPath: mxbuild,
 		Contrast:    opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout, Score: opts.Score, Wcag: opts.Wcag, Focus: opts.Focus, Evidence: opts.Evidence, PageShot: opts.PageShot, PageShotMask: opts.PageMask, FirstScreen: opts.FirstScreen, StretchText: opts.StretchText, Columns: opts.Columns, Load: opts.Load,
 	}
+	if creds.anonymous {
+		return checkAnonymous(opts, probe, mxbuild, w)
+	}
 	if creds.user == "" {
 		return probePagesFn(probe)
 	}
@@ -361,6 +370,52 @@ func checkOrigin(opts PageCheckOptions, creds credentials, pages []PageTarget, m
 	return sigs, nil
 }
 
+// checkAnonymous probes the pages signed out, as --anonymous asks, and then
+// ends the guest session the browser was given. With guest access on, every
+// anonymous browser gets a session of its own, and on the unlicensed runtime
+// that holds one of its six slots until it expires — measured on 11.17: one
+// anonymous check, one more row in system$session. The probe keeps the
+// session's cookies, and it is signed out the way --sign-out signs out a user,
+// on a page that rendered: the sign-in form has no client to sign out with.
+// With no page rendered there is nothing to sign out from (guest access off
+// leaves no session; a guest refused every page has none the browser holds).
+func checkAnonymous(opts PageCheckOptions, probe ProbeOptions, mxbuild string, w io.Writer) ([]PageSignals, error) {
+	fmt.Fprintln(w, "anonymous: not signing in (--anonymous)")
+	dir, err := os.MkdirTemp("", "mxcli-guest-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	probe.SaveStorage = filepath.Join(dir, "guest.json")
+	sigs, err := probePagesFn(probe)
+	if err != nil {
+		return nil, err
+	}
+	for i := range sigs {
+		sigs[i].Anonymous = true
+	}
+	rendered := ""
+	for i, s := range sigs {
+		if !s.NeedsLogin() && !s.AccessDenied() && s.Status < 400 && i < len(probe.Pages) {
+			rendered = probe.Pages[i].URL
+			break
+		}
+	}
+	if _, err := os.Stat(probe.SaveStorage); err != nil || rendered == "" {
+		return sigs, nil
+	}
+	// Best effort, and never part of the verdict, as for a user.
+	err = signOutFn(SignOutOptions{AppURL: rendered, StoragePath: probe.SaveStorage, MxBuildPath: mxbuild})
+	switch {
+	case errors.Is(err, ErrNoSession):
+	case err != nil:
+		fmt.Fprintf(opts.Stderr, "sign-out of the guest session did not complete (it expires on its own): %v\n", err)
+	default:
+		fmt.Fprintln(w, "logout guest session")
+	}
+	return sigs, nil
+}
+
 func anyNeedsLogin(sigs []PageSignals) bool {
 	for _, s := range sigs {
 		if s.NeedsLogin() {
@@ -404,7 +459,17 @@ func replaceLoginHint(fails []string, projectPath string) []string {
 // the project's demo user holding that role; with only -p, the project's demo
 // users are the fallback (an administrator first), so a check against a
 // secured app needs no credentials on the command line at all.
+//
+// --anonymous signs in as nobody, even with -p: -p then only finds the app.
 func resolveCheckCredentials(opts PageCheckOptions) (credentials, error) {
+	if opts.Anonymous {
+		for _, f := range []struct{ flag, val string }{{"--user", opts.User}, {"--password", opts.Password}, {"--role", opts.Role}} {
+			if f.val != "" {
+				return credentials{}, fmt.Errorf("--anonymous checks the pages signed out; it cannot be combined with %s", f.flag)
+			}
+		}
+		return credentials{anonymous: true}, nil
+	}
 	if opts.User != "" {
 		return credentials{user: opts.User, password: opts.Password}, nil
 	}
@@ -414,7 +479,7 @@ func resolveCheckCredentials(opts PageCheckOptions) (credentials, error) {
 		}
 		return credentials{}, nil
 	}
-	ps, err := readProjectSecurity(opts.ProjectPath)
+	ps, err := readProjectSecurityFn(opts.ProjectPath)
 	if err != nil {
 		if opts.Role != "" {
 			return credentials{}, err
