@@ -162,6 +162,10 @@ func (r *WidgetRegistry) LoadUserDefinitions(projectPath string) error {
 		if err := r.loadDefinitionsFromDir(localDir); err != nil {
 			return fmt.Errorf("project widgets: %w", err)
 		}
+		// The built-ins are never generated from the project's package, so
+		// give them the object lists and slots it declares that they do not
+		// (widget_builtin_mpk_structure.go).
+		r.mergePackageStructureIntoBuiltins(projectDir)
 	}
 
 	return nil
