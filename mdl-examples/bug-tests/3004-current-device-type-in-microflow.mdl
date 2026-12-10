@@ -1,0 +1,18 @@
+mdl 1;
+-- ============================================================================
+-- #3004 — MDL098 refused $currentDeviceType in a microflow
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it, and `mx check`
+-- MUST report 0 errors.
+--
+-- Mendix provides $currentDeviceType in a microflow. In a NANOFLOW it is
+-- CE0109, and check still reports MDL098 there (not part of this script).
+--
+-- Usage: mxcli check mdl-examples/bug-tests/3004-current-device-type-in-microflow.mdl
+
+create module BugTest3004;
+create microflow BugTest3004.SUB_IsPhone () returns Boolean
+begin
+  return $currentDeviceType = System.DeviceType.Phone;
+end;

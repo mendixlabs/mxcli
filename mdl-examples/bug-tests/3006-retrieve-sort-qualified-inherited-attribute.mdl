@@ -1,0 +1,19 @@
+mdl 1;
+-- ============================================================================
+-- #3006 — sort by an inherited attribute qualified with the subtype: CE1613
+-- ============================================================================
+--
+-- POSITIVE TEST: `exec` MUST store the sort against BugTest3006.Log.Date,
+-- and `mx check` MUST report 0 errors (it reported CE1613 "The selected
+-- attribute 'BugTest3006.Note.Date' no longer exists").
+--
+-- Usage: mxcli -p app.mpr exec mdl-examples/bug-tests/3006-retrieve-sort-qualified-inherited-attribute.mdl
+
+create module BugTest3006;
+create persistent entity BugTest3006.Log (Date: DateTime, Sticky: Boolean);
+create persistent entity BugTest3006.Note extends BugTest3006.Log (Text: String(200));
+create microflow BugTest3006.SUB_Notes () returns List of BugTest3006.Note as $Notes
+begin
+  retrieve $Notes from BugTest3006.Note sort by BugTest3006.Note.Date desc;
+  return $Notes;
+end;

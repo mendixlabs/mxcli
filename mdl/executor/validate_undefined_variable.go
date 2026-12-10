@@ -33,6 +33,13 @@ var implicitVariables = map[string]bool{
 	"currentindex": true, "currentobject": true,
 }
 
+// microflowOnlyVariables are implicit in a microflow and undefined in a nanoflow.
+// $currentDeviceType: mx check on 11.12.8 accepts it in a microflow and reports
+// CE0109 in a nanoflow (mendixlabs/mxcli#2104).
+var microflowOnlyVariables = map[string]bool{
+	"currentdevicetype": true,
+}
+
 // initDefinedVariables records every name the flow defines: the parameters and
 // every variable a statement produces, at any depth, loop iterators included.
 // Where a name is defined is not asked — a name defined only in a branch, or used
@@ -64,7 +71,8 @@ func (v *microflowValidator) checkUndefinedVariables(label, src string) {
 	}
 	for _, r := range exprcheck.VariableReferences(src) {
 		key := strings.ToLower(r.Name)
-		if v.definedVars[key] || implicitVariables[key] || v.undefinedReported[key] {
+		if v.definedVars[key] || implicitVariables[key] || v.undefinedReported[key] ||
+			(microflowOnlyVariables[key] && v.docType == "microflow") {
 			continue
 		}
 		v.undefinedReported[key] = true
