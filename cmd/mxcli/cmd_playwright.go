@@ -191,6 +191,15 @@ a sign-in is refused, the runtime log (<project>/.mxcli/runtime.log) is read for
 the cause: the unlicensed local runtime caps concurrent sessions, and its sign-in
 page reports that as a wrong password.
 
+--anonymous checks the pages as a visitor who is not signed in, for the pages of
+an app with guest access: -p still finds the app's port, but no demo user is
+picked, and --user/--password/--role are refused beside it. A page the guest may
+not open fails as "signed out: the page requires sign-in". With guest access on,
+the anonymous browser is given a guest session, which on the unlicensed runtime
+holds one of its 6 session slots like a sign-in; the check signs it out at the
+end (on a page that rendered). A guest refused every page leaves a session the
+browser holds no cookie for: 'mxcli run clear-sessions' frees it.
+
 A page is measured once it has settled: no request to the app open for half a
 second, no progress indicator, and its text no longer changing. Waiting for the
 requests matters because a list view shows nothing while its data source runs —
@@ -207,11 +216,13 @@ home page, with HTTP 200, so without this an unknown page passed as the home pag
 Exit status: 0 every page passed; 1 a page failed (still loading when measured,
 HTTP error, access denied to the signed-in user, sign-in form instead of the
 page, a /p/ URL that ended elsewhere, error banner or dialog, console error,
-failed same-origin request, or a failed assertion); 2 the check could not run.
+failed same-origin request, a page that requires sign-in under --anonymous, or
+a failed assertion); 2 the check could not run.
 
 Examples:
   mxcli playwright check /p/customers /p/orders -p app.mpr
   mxcli playwright check /p/customers -p app.mpr --role User
+  mxcli playwright check /p/catalog /p/account -p app.mpr --anonymous   # public page passes, /p/account fails
   mxcli playwright check http://localhost:8080/p/items --user demo_user --password '...'
   mxcli playwright check /p/customers -p app.mpr --assert-text 'Customer overview' \
       --assert-count '.mx-name-dgCustomers [role=row]>=2'
@@ -229,6 +240,7 @@ Examples:
 		fresh, _ := cmd.Flags().GetBool("fresh-login")
 		signOut, _ := cmd.Flags().GetBool("sign-out")
 		allowConsole, _ := cmd.Flags().GetBool("allow-console-errors")
+		anonymous, _ := cmd.Flags().GetBool("anonymous")
 
 		if user != "" && role != "" {
 			fmt.Fprintln(os.Stderr, "Error: --user and --role are alternatives; pass one")
@@ -251,6 +263,7 @@ Examples:
 			User:        user,
 			Password:    password,
 			Role:        role,
+			Anonymous:   anonymous,
 			FreshLogin:  fresh,
 			SignOut:     signOut,
 			Spec:        spec,
@@ -305,6 +318,7 @@ func init() {
 	playwrightCheckCmd.Flags().String("user", "", "Sign in as this user")
 	playwrightCheckCmd.Flags().String("password", "", "Password for --user")
 	playwrightCheckCmd.Flags().String("role", "", "Sign in as the project's demo user with this user role (needs -p)")
+	playwrightCheckCmd.Flags().Bool("anonymous", false, "Check the pages signed out, as a guest, even with -p (no demo user); not with --user/--password/--role")
 	playwrightCheckCmd.Flags().StringArray("assert-text", nil, "Fail unless the page text contains this (repeatable)")
 	playwrightCheckCmd.Flags().StringArray("assert-count", nil, "Fail unless SELECTOR OP N holds, e.g. '.mx-listview li>=1' (ops >= <= == != > <; bare selector = >=1; repeatable)")
 	playwrightCheckCmd.Flags().String("screenshot", "", "Also write a full-page PNG here (per-page suffix for several pages); only the path is printed")
