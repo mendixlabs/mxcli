@@ -39,6 +39,9 @@ func TestCheckFlowVerdicts_ChainedOnTheSameFlow(t *testing.T) {
 	if err := agreeExec(t, exec, chainedBase); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "Chained")
 	report := func(t *testing.T, src string) FlowVerdictReport {
 		t.Helper()
 		prog, errs := visitor.Build(src)

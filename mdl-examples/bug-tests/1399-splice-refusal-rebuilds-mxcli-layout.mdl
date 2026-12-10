@@ -1,0 +1,109 @@
+mdl 1;
+-- Bug ako/mxcli#1399 / ako/mxcli#2311 (reported in the RoosterV2 project's
+-- FINDINGS.md, S4, S8, S11 and after the MVP): `create or modify microflow`
+-- under `mdl 1` refused flows mxcli itself had written when the splice could
+-- not place the change.
+--
+-- Symptom, verbatim: "this change cannot be spliced into the stored flow: the
+-- Loop at (620, 200) changes inside its body: a decision is added to it …
+-- Nothing was written: rebuilding the whole flow instead would reset what
+-- Studio Pro drew (curves, merges, element IDs)", and for the other two shapes
+-- "the If at (520, 200) changes where its paths end or meet" and "there is no
+-- free room for the fragment … move that object aside in Studio Pro first";
+-- the advice was drop + create.
+--
+-- Measured on mx 11.17.0 (mxcli new --version 11.17.0), with the first
+-- statement of each pair run first and the second (the change) in a run of its
+-- own: before the fix exec's pre-flight refused all three changes
+-- [MDL-V1-REBUILD], nothing written. After it each reports
+-- "Replaced microflow: Issue1399.X (rebuilt: <reason>)", the grant and the doc
+-- comment are kept, a second run of the changes reports "3 documents already
+-- in sync", and mx check reports 0 errors on both projects. A flow whose nodes
+-- were moved by hand is still refused, naming `alter … replace body of` for a
+-- loop body and otherwise the rebuild from a script without the `mdl 1;`
+-- header.
+--
+-- Run it once, on a fresh project: it writes each flow and then changes it.
+-- Kept as a script that is re-run, it would restate the old shapes over the
+-- new ones every time (the stub-then-real pattern check reports).
+--
+--   mxcli exec mdl-examples/bug-tests/1399-splice-refusal-rebuilds-mxcli-layout.mdl -p app.mpr
+--   mxcli docker check -p app.mpr
+
+create module Issue1399;
+create persistent entity Issue1399.Item (Name: String(100), Score: Integer);
+create module role Issue1399.User;
+
+create or modify microflow Issue1399.Sub ($Q: String) returns String
+begin
+  return $Q;
+end;
+
+-- 1. A decision added inside a loop body.
+/** Sums the scores. */
+create or modify microflow Issue1399.LoopA ($Items: list of Issue1399.Item) returns Integer as $Total
+begin
+  declare $Total Integer = 0;
+  loop $It in $Items
+  begin
+    set $Total = $Total + $It/Score;
+  end loop;
+  return $Total;
+end;
+grant execute on microflow Issue1399.LoopA to Issue1399.User;
+
+create or modify microflow Issue1399.LoopA ($Items: list of Issue1399.Item) returns Integer as $Total
+begin
+  declare $Total Integer = 0;
+  loop $It in $Items
+  begin
+    if $It/Score > 0 then
+      set $Total = $Total + $It/Score;
+    end if;
+  end loop;
+  return $Total;
+end;
+
+-- 2. A branch's return restructured.
+create or modify microflow Issue1399.RetI ($It: Issue1399.Item) returns Integer
+begin
+  declare $R Integer = 0;
+  if $It/Score > 1 then
+    set $R = 1;
+  else
+    set $R = 2;
+  end if;
+  return $R;
+end;
+
+create or modify microflow Issue1399.RetI ($It: Issue1399.Item) returns Integer
+begin
+  if $It/Score > 1 then
+    return 1;
+  end if;
+  return 2;
+end;
+
+-- 3. No free room for an error handler beside an end event.
+create or modify microflow Issue1399.Room ($Q: String) returns String
+begin
+  $X = call microflow Issue1399.Sub (Q = $Q) on error without rollback begin
+    log warning node 'Issue1399' 'first failed';
+    return 'first failed';
+  end error;
+  $Y = call microflow Issue1399.Sub (Q = $X);
+  return $Y;
+end;
+
+create or modify microflow Issue1399.Room ($Q: String) returns String
+begin
+  $X = call microflow Issue1399.Sub (Q = $Q) on error without rollback begin
+    log warning node 'Issue1399' 'first failed';
+    return 'first failed';
+  end error;
+  $Y = call microflow Issue1399.Sub (Q = $X) on error without rollback begin
+    log warning node 'Issue1399' 'second failed';
+    return 'second failed';
+  end error;
+  return $Y;
+end;

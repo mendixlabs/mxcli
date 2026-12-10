@@ -440,6 +440,10 @@ end;`
 			t.Fatalf("setup: %v\n%s", err, out.String())
 		}
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "LB1693Refused")
+	driftStoredLayout(t, exec, "LB1693If")
 	const advice = "replace body of loop $It in $Items with begin"
 	cases := []struct {
 		name, flow, src, want string
@@ -493,6 +497,7 @@ end;`
 		if err := agreeExec(t, exec, src); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
+		driftStoredLayout(t, exec, "LB1693NestedRefused")
 		edited := strings.Replace(src, "      commit $Other;\n", "      if $Other/Subject = empty then\n        commit $Other;\n      end if;\n", 1)
 		agreeVerdict(t, exec, edited, "replace body of loop $Other in $Others with begin")
 		agreeVerdict(t, exec, "mdl 1;\nalter microflow MyFirstModule.LB1693NestedRefused {\n"+

@@ -46,9 +46,13 @@ func TestExecPreflightRefusesAFlowChangeExecWouldRefuse(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = exec.Execute(&ast.DisconnectStmt{}) })
 
+	// The loop is placed where mxcli's layout would not put it, as a hand in
+	// Studio Pro would: a flow still in mxcli's own layout is rebuilt rather
+	// than refused (ako/mxcli#1399).
 	const flow = `mdl 1;
 create microflow MyFirstModule.LoopFlow ($Items: List of FeedbackModule.Feedback)
 begin
+  @position(500, 400)
   loop $It in $Items
   begin
     commit $It;

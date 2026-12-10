@@ -26,8 +26,13 @@ type verdicts struct {
 	diffRefused  bool // diff: "Refused:" with the splice's refusal
 	execRefused  bool // exec: the splice refusal, nothing written
 	execRebuilt  bool // exec: the MDL-V1-REBUILD warning, the flow rebuilt
-	checkMessage string
-	execMessage  string
+	// checkInfo and execRebuiltV1 are the mdl 1 rebuild of a flow still in
+	// mxcli's own layout (ako/mxcli#1399): check's info note, exec's
+	// "Replaced … (rebuilt: …)".
+	checkInfo     bool
+	execRebuiltV1 bool
+	checkMessage  string
+	execMessage   string
 }
 
 // verdictsOf runs check, diff and exec on script, in that order (the first two
@@ -49,6 +54,8 @@ func (h *harness) verdictsOf(script string) verdicts {
 			v.checkMessage = x.Message
 		case linter.SeverityWarning:
 			v.checkWarning = true
+		case linter.SeverityInfo:
+			v.checkInfo = true
 		}
 	}
 	// diff runs exec on a scratch copy, so it reports whatever exec stops
@@ -66,6 +73,7 @@ func (h *harness) verdictsOf(script string) verdicts {
 		}
 	}
 	v.execRebuilt = strings.Contains(h.out.String(), "MDL-V1-REBUILD")
+	v.execRebuiltV1 = err == nil && strings.Contains(h.out.String(), "(rebuilt: ")
 	if err != nil || len(changed) != 0 {
 		h.restore()
 	}
@@ -135,8 +143,10 @@ end;
 `
 	// Each verdict starts from the stored stub: exec of the grown flow under
 	// mdl 0 rebuilds it, and verdictsOf restores the fixture after a write.
+	// The stub's return is moved by hand, as in Studio Pro: a flow still in
+	// mxcli's own layout is rebuilt under mdl 1 instead (below).
 	stored := func() {
-		if err := h.exec("mdl 1;\n" + stub); err != nil {
+		if err := h.exec("mdl 1;\n" + stub + "\n" + drawnByHand(t, stub)); err != nil {
 			t.Fatalf("create the stub: %v", err)
 		}
 	}
@@ -153,6 +163,49 @@ end;
 	if v := h.verdictsOf(grown); !agree(t, false, v) || !v.checkWarning {
 		t.Errorf("mdl 0: a change inside a loop body is not a rebuild check warns about: %+v", v)
 	}
+
+	// In mxcli's own layout, mdl 1 rebuilds it: check notes it, diff shows
+	// the change, exec reports the rebuild (ako/mxcli#1399).
+	if err := h.exec("mdl 1;\n" + stub); err != nil {
+		t.Fatalf("create the stub: %v", err)
+	}
+	v := h.verdictsOf("mdl 1;\n" + grown)
+	if v.checkError || v.checkWarning || v.diffRefused || v.execRefused || !v.checkInfo || !v.execRebuiltV1 {
+		t.Errorf("mdl 1, mxcli's own layout: want check's note and exec's rebuild, got %+v", v)
+	}
+}
+
+// drawnByHand returns src, a `create or modify` of a flow, with its last
+// top-level statement (a return when it ends in one) stated at a position
+// mxcli's layout would not put it: executed under mdl 1 after src it moves
+// that node, as a hand in Studio Pro would. A change the splice cannot place
+// is then refused, where a flow still in mxcli's own layout is rebuilt
+// (ako/mxcli#1399).
+func drawnByHand(t *testing.T, src string) string {
+	t.Helper()
+	return drawnByHandAt(t, src, "1700, 450")
+}
+
+// drawnByHandAt is drawnByHand with the position the node is moved to, for a
+// test whose geometry a far move would change.
+func drawnByHandAt(t *testing.T, src, at string) string {
+	t.Helper()
+	end := strings.LastIndex(src, "\nend;")
+	if end < 0 {
+		t.Fatalf("no end of the body:\n%s", src)
+	}
+	lines := strings.Split(src[:end], "\n")
+	for i := len(lines) - 1; i > 0; i-- {
+		l := lines[i]
+		if !strings.HasPrefix(l, "  ") || strings.HasPrefix(l, "   ") || strings.HasPrefix(l, "  @") ||
+			strings.HasPrefix(l, "  end") || strings.HasPrefix(l, "  else") {
+			continue
+		}
+		lines = append(lines[:i], append([]string{"  @position(" + at + ")"}, lines[i:]...)...)
+		return strings.Join(lines, "\n") + src[end:]
+	}
+	t.Fatalf("no top-level statement to move:\n%s", src)
+	return ""
 }
 
 // A statement whose flow an earlier statement of the script changes is not

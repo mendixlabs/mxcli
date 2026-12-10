@@ -19,6 +19,7 @@ func execCreateNanoflow(ctx *ExecContext, s *ast.CreateNanoflowStmt) error {
 
 	// An existing flow is modified as a patch of what is stored, not rebuilt
 	// (ADR-0012 decision 3); see cmd_flow_modify.go.
+	var rebuilt string // the reason a stored flow is rebuilt rather than spliced
 	if s.CreateOrModify && strings.TrimSpace(s.Name.Name) != "" {
 		if err := refuseExposeOnFlavour(s.Expose, "nanoflow", s.Name.Module+"."+s.Name.Name); err != nil {
 			return err
@@ -26,9 +27,11 @@ func execCreateNanoflow(ctx *ExecContext, s *ast.CreateNanoflowStmt) error {
 		if err := validateNanoflowRules(s); err != nil {
 			return err
 		}
-		if handled, err := modifyFlowInPlace(ctx, nanoflowDecl(s)); handled || err != nil {
+		handled, note, err := modifyFlowInPlace(ctx, nanoflowDecl(s))
+		if handled || err != nil {
 			return err
 		}
+		rebuilt = note
 	}
 
 	built, err := buildNanoflowFromStmt(ctx, s, buildFlowOpts{AllowCreate: true})
@@ -48,7 +51,11 @@ func execCreateNanoflow(ctx *ExecContext, s *ast.CreateNanoflowStmt) error {
 		if _, err := applyDocumentFolder(ctx, nf.ID, existingContainerID, containerID); err != nil {
 			return err
 		}
-		ctx.ReportMutation("Replaced", "nanoflow: %s.%s", s.Name.Module, s.Name.Name)
+		if rebuilt != "" {
+			ctx.ReportMutation("Replaced", "nanoflow: %s.%s (%s)", s.Name.Module, s.Name.Name, rebuilt)
+		} else {
+			ctx.ReportMutation("Replaced", "nanoflow: %s.%s", s.Name.Module, s.Name.Name)
+		}
 	} else {
 		if err := ctx.Backend.CreateNanoflow(nf); err != nil {
 			return mdlerrors.NewBackend("create nanoflow", err)

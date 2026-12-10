@@ -144,6 +144,11 @@ func TestSpliceRerun_LoopBodyChangeBesideAnotherChangeIsRefused(t *testing.T) {
 			if err := h.exec("mdl 1;\n" + commitEventsFlow(flow, "commit $L", "a")); err != nil {
 				t.Fatalf("create: %v\n%s", err, h.out.String())
 			}
+			// Moved by hand: a flow still in mxcli's own layout is rebuilt
+			// instead (ako/mxcli#1399).
+			if err := h.exec("mdl 1;\n" + drawnByHand(t, commitEventsFlow(flow, "commit $L", "a"))); err != nil {
+				t.Fatalf("move by hand: %v\n%s", err, h.out.String())
+			}
 			stored := drawnObjects(t, h.flowUnit(t, flow))
 			before := h.snapshot()
 			err := h.exec("mdl 1;\n" + growBody(commitEventsFlow(flow, c.commit, "z")))

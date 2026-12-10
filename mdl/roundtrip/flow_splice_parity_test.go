@@ -158,6 +158,11 @@ func TestPedAppSpliceParity_AuthoredSpellings(t *testing.T) {
 		if inLoop == spliceParityFlow {
 			t.Fatal("the flow has no loop-body set")
 		}
+		// Moved by hand: a flow still in mxcli's own layout is rebuilt
+		// instead (ako/mxcli#1399).
+		if err := h.exec("mdl 1;\n" + drawnByHand(t, spliceParityFlow)); err != nil {
+			t.Fatalf("move the return: %v", err)
+		}
 		before := h.snapshot()
 		out := h.diff("mdl 1;\n" + inLoop)
 		if !strings.Contains(out, "Refused: exec would stop at this error, having written nothing") || !strings.Contains(out, "cannot be spliced") {

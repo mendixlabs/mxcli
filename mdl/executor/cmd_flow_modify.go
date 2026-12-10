@@ -52,11 +52,13 @@ import (
 //
 // What the patch cannot express — a decision added or changed inside a loop
 // body, a redrawn connector, a reordered parameter — is not rebuilt under
-// `mdl 1`: the whole-document rebuild is what reset curves, dropped merges and
-// moved element IDs on Studio Pro-authored flows (#721 class A). It is refused
-// with the reason instead. Under mdl 0 the rebuild still runs, with the
-// MDL-V1-REBUILD warning (ADR-0011: a new refusal applies only under the
-// header that opts into it).
+// `mdl 1` on a flow someone drew: the whole-document rebuild is what reset
+// curves, dropped merges and moved element IDs on Studio Pro-authored flows
+// (#721 class A). It is refused with the reason instead. A flow still laid out
+// exactly as mxcli draws it has nothing of that to lose, and is rebuilt, with
+// the reason reported (rebuildLosesNothingDrawn, ako/mxcli#1399). Under mdl 0
+// the rebuild still runs, with the MDL-V1-REBUILD warning (ADR-0011: a new
+// refusal applies only under the header that opts into it).
 
 // flowRebuildRefused is the language change: the lossy fallback becomes a
 // refusal under mdl 1. It is gated in the executor rather than the visitor
@@ -138,6 +140,11 @@ type notSpliceable struct {
 	// the loop's body with alter, the one statement that can make the change
 	// (ako/mxcli#1693).
 	loopHandle string
+	// scriptFault is a reason that is the statement's own error — a variable
+	// read where it is not declared — rather than something the splice
+	// cannot place: a rebuild would write it as it stands, so it is never
+	// rebuilt in place of the refusal under mdl 1.
+	scriptFault bool
 }
 
 func (e *notSpliceable) Error() string { return e.reason }
@@ -148,9 +155,11 @@ func cannotSplice(format string, args ...any) error {
 
 // modifyFlowInPlace applies a `create or modify` of an existing flow as a
 // patch. handled is false when the statement is not this path's to apply — no
-// such flow yet, or a change the splice cannot make under mdl 0 — and the
-// caller then runs the create / rebuild path.
-func modifyFlowInPlace(ctx *ExecContext, d *flowDecl) (handled bool, err error) {
+// such flow yet, or a change the splice cannot make that is rebuilt instead —
+// and the caller then runs the create / rebuild path. rebuilt is then the
+// note the caller adds to its "Replaced" line for a rebuild under mdl 1
+// ("rebuilt: <why the splice could not place it>"), "" otherwise.
+func modifyFlowInPlace(ctx *ExecContext, d *flowDecl) (handled bool, rebuilt string, err error) {
 	// The verdict only reads; what it writes comes after, outside the cache.
 	release := ctx.CacheUnitReads()
 	v := decideFlowModify(ctx, d)
@@ -159,15 +168,15 @@ func modifyFlowInPlace(ctx *ExecContext, d *flowDecl) (handled bool, err error) 
 	case v.why != nil:
 		return fallBack(ctx, d, v)
 	case v.err != nil:
-		return true, v.err
+		return true, "", v.err
 	case v.plan == nil:
-		return false, nil // a create
+		return false, "", nil // a create
 	}
 	p := v.plan
 	a, ops, moves, set, storedFolder := p.a, p.ops, p.moves, p.set, p.storedFolder
 	if p.mut != nil {
 		if err := p.mut.Save(); err != nil {
-			return true, mdlerrors.NewBackend("save modified "+d.kind(), err)
+			return true, "", mdlerrors.NewBackend("save modified "+d.kind(), err)
 		}
 	}
 	containerID := a.mf.ContainerID
@@ -175,14 +184,14 @@ func modifyFlowInPlace(ctx *ExecContext, d *flowDecl) (handled bool, err error) 
 	if moved {
 		mod, err := findModule(ctx, d.name.Module)
 		if err != nil {
-			return true, err
+			return true, "", err
 		}
 		to, err := resolveRequestedFolder(ctx, mod.ID, d.folder)
 		if err != nil {
-			return true, err
+			return true, "", err
 		}
 		if _, err := applyDocumentFolder(ctx, a.mf.ID, a.mf.ContainerID, to); err != nil {
-			return true, err
+			return true, "", err
 		}
 		containerID = to
 	}
@@ -213,7 +222,7 @@ func modifyFlowInPlace(ctx *ExecContext, d *flowDecl) (handled bool, err error) 
 	if moved {
 		invalidateHierarchy(ctx)
 	}
-	return true, nil
+	return true, "", nil
 }
 
 // movesFolder reports whether a declared folder clause moves a stored flow.
@@ -339,7 +348,7 @@ func planFlowModify(ctx *ExecContext, d *flowDecl) (*flowPlan, error) {
 		}
 		body := describedMemberSpellings(ctx, d.params, d.body, varTypes)
 		if ops, targets, moves, freeNotes, bodyPins, err = diffFlowBody(a, body, storedBody(stored), d.returnVar); err != nil {
-			return nil, asNotSpliceable(err)
+			return nil, a.notSpliceable(asNotSpliceable(err))
 		}
 	}
 	moves = append(moves, parameterMoves(d, storedParams)...)
@@ -364,7 +373,7 @@ func planFlowModify(ctx *ExecContext, d *flowDecl) (*flowPlan, error) {
 	p := &flowPlan{a: a, ops: ops, moves: moves, storedFolder: storedFolderOf(stored)}
 	if len(ops) > 0 || len(moves) > 0 || headerChanged || freeNotes != nil {
 		if p.mut, err = patch(ctx, a, ops, targets, moves, stated, bodyPins); err != nil {
-			return nil, cannotSplice("%v", err)
+			return nil, a.notSpliceable(cannotSplice("%v", err))
 		}
 		if headerChanged {
 			if p.set, err = p.mut.SetHeader(declared); err != nil {
@@ -422,6 +431,16 @@ func builtAsStored(ctx *ExecContext, d *flowDecl, a *alterFlowContext, build fun
 	return same
 }
 
+// notSpliceable marks err, a *notSpliceable, as the script's own fault when
+// the patch refused a read of an undeclared variable.
+func (a *alterFlowContext) notSpliceable(err error) error {
+	var ns *notSpliceable
+	if a.undeclaredRead && errors.As(err, &ns) {
+		ns.scriptFault = true
+	}
+	return err
+}
+
 // asNotSpliceable marks err as a change the splice cannot make, keeping its
 // text.
 func asNotSpliceable(err error) error {
@@ -433,14 +452,19 @@ func asNotSpliceable(err error) error {
 }
 
 // fallBack decides what a change the splice cannot make does: refused under
-// mdl 1, the whole-document rebuild with a warning under mdl 0. The verdict
-// and its wording are shared with diff and check (flow_verdict.go).
-func fallBack(ctx *ExecContext, d *flowDecl, v flowVerdict) (bool, error) {
-	if v.refused {
-		return true, flowRefusal(d, v.why)
+// mdl 1, unless the stored flow is mxcli's own layout, which is rebuilt and
+// reported as such; the whole-document rebuild with a warning under mdl 0.
+// The verdict and its wording are shared with diff and check
+// (flow_verdict.go).
+func fallBack(ctx *ExecContext, d *flowDecl, v flowVerdict) (bool, string, error) {
+	switch {
+	case v.refused:
+		return true, "", flowRefusal(d, v.why)
+	case v.rebuild:
+		return false, flowRebuiltNote(v.why), nil
 	}
 	fmt.Fprintf(ctx.progress(), "Warning [%s]: %s\n", flowRebuildRefused.Code, flowRebuildWarning(ctx, d, v.why))
-	return false, nil
+	return false, "", nil
 }
 
 // storedImportWithoutEntity returns the mapping of the first import-from-mapping

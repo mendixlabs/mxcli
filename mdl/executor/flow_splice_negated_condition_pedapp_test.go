@@ -111,8 +111,9 @@ func TestCreateOrModify_FoldedDecisionKeepsItsMeaning(t *testing.T) {
 
 // The same fold inside a loop body, which describe prints from the loop's own
 // collection. The splice does not change a decision in a loop body at all — it
-// refuses, writing nothing — so the inversion cannot happen there; this pins
-// that the folded condition is not stored by some other route.
+// refuses, writing nothing, on a flow drawn by hand, and rebuilds one in
+// mxcli's own layout (ako/mxcli#1399); this pins that neither stores the
+// folded condition inverted.
 func TestCreateOrModify_FoldedDecisionInALoopIsNotInverted(t *testing.T) {
 	const setup = `mdl 1;
 create persistent entity MyFirstModule.Sale1930 (Code: String(200), Reference: String(200));
@@ -144,11 +145,6 @@ end;`
 	if !strings.HasPrefix(strings.TrimSpace(src), "mdl ") {
 		src = "mdl 1;\n" + src
 	}
-	out.Reset()
-	if err := agreeExec(t, exec, src); err == nil || !strings.Contains(err.Error(), "cannot be spliced") {
-		t.Fatalf("exec of the edited description = %v, want the loop-body refusal\n%s", err, out.String())
-	}
-
 	var expr string
 	var walk func(oc *microflows.MicroflowObjectCollection)
 	walk = func(oc *microflows.MicroflowObjectCollection) {
@@ -163,9 +159,35 @@ end;`
 			}
 		}
 	}
-	walk(loopEditFlowOf(t, exec, "VAL_Loop1930").ObjectCollection)
+	stored := func() string {
+		expr = ""
+		walk(loopEditFlowOf(t, exec, "VAL_Loop1930").ObjectCollection)
+		return expr
+	}
+
+	// Drawn by hand, the flow is refused and keeps its condition.
+	exec2, out2, _ := openPedAppCopy(t)
+	if err := agreeExec(t, exec2, setup); err != nil {
+		t.Fatalf("setup: %v\n%s", err, out2.String())
+	}
+	driftStoredLayout(t, exec2, "VAL_Loop1930")
+	if err := agreeExec(t, exec2, src); err == nil || !strings.Contains(err.Error(), "cannot be spliced") {
+		t.Fatalf("exec of the edited description = %v, want the loop-body refusal\n%s", err, out2.String())
+	}
+	expr = ""
+	walk(loopEditFlowOf(t, exec2, "VAL_Loop1930").ObjectCollection)
 	if want := "trim($Sale/Code) != ''"; expr != want {
 		t.Fatalf("stored expression in the loop = %q, want it unchanged, %q", expr, want)
+	}
+
+	// In mxcli's own layout it is rebuilt (ako/mxcli#1399): the edited
+	// condition is stored as stated, not inverted.
+	out.Reset()
+	if err := agreeExec(t, exec, src); err != nil {
+		t.Fatalf("exec of the edited description: %v\n%s", err, out.String())
+	}
+	if want := "trim($Sale/Reference) != ''"; stored() != want {
+		t.Fatalf("stored expression in the loop = %q, want %q", expr, want)
 	}
 }
 

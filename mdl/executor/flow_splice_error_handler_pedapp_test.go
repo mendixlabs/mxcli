@@ -187,6 +187,9 @@ func TestCreateOrModify_ActivityWithErrorHandlerIsSplicedInPlace(t *testing.T) {
 	// Control: the handler's kind is part of the activity's shape; another
 	// kind is still refused, with advice that is not create or modify.
 	t.Run("control: another kind of handler is refused", func(t *testing.T) {
+		// On a flow drawn by hand: one in mxcli's own layout is rebuilt
+		// instead (ako/mxcli#1399).
+		driftStoredLayout(t, exec, "HFlow")
 		before, _ := handlerObjects(t, exec, "HFlow")
 		src := flow(strings.Replace(handlerFlowSrc, "on error without rollback begin", "on error begin", 1))
 		err := agreeExec(t, exec, src)

@@ -151,6 +151,9 @@ end;`
 	if err := agreeExec(t, exec, src); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt instead,
+	// note and all (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "NestedNotes")
 	before := flowObjectIDs(loopEditFlowOf(t, exec, "NestedNotes").ObjectCollection)
 	out.Reset()
 	err := agreeExec(t, exec, strings.Replace(src, "Inner note", "Inner note reworded", 1))
