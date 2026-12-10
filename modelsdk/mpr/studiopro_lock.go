@@ -37,6 +37,12 @@ var AllowWritesWhileStudioProOpen bool
 // for commands that have no --force of their own (REPL, -c, other writers).
 const AllowStudioProOpenEnv = "MXCLI_ALLOW_STUDIO_PRO_OPEN"
 
+// StudioProOpenNote, when set by the caller, is appended on its own line to the
+// refusal. exec and -c set it under MXCLI_STUDIO_PRO_ROUTE=auto to say why the
+// write could not be routed through Studio Pro. Empty (the default) leaves the
+// message exactly as it was.
+var StudioProOpenNote string
+
 // StudioProOpenError reports a refused write.
 type StudioProOpenError struct {
 	MprPath  string
@@ -45,6 +51,14 @@ type StudioProOpenError struct {
 }
 
 func (e *StudioProOpenError) Error() string {
+	msg := e.refusal()
+	if StudioProOpenNote != "" {
+		msg += "\n" + StudioProOpenNote
+	}
+	return msg
+}
+
+func (e *StudioProOpenError) refusal() string {
 	return fmt.Sprintf("refusing to write %s: Studio Pro has this project open (lock file %s, last modified %s). "+
 		"Studio Pro does not reload the model from disk, so its next save would silently discard this change. "+
 		"Close the project in Studio Pro and retry, or write through Studio Pro with --mcp. "+
