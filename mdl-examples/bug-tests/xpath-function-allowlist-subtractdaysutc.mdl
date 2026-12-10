@@ -1,0 +1,34 @@
+mdl 1;
+-- RoosterV2 FINDINGS.md S6: an expression function in a retrieve constraint
+-- passed `mxcli check` (with and without -p --references) and exec.
+--
+-- Symptom, verbatim: `retrieve $X from M.E where [Datum = subtractDaysUTC($Datum, 1)] first;`
+-- passes check; mx check 11.17.0 reports
+-- [CE0161] "Error(s) in XPath constraint." at Retrieve object(s) activity.
+--
+-- MDL091 was a deny-list of three names (startsWith, endsWith, getKey). It is
+-- now an allow-list of the functions mx check 11.17.0 accepts in a constraint;
+-- any other name is MDL091, in a retrieve, a page data source and an access
+-- rule. Measured on mx check 11.17.0: the constraint below with
+-- `subtractDaysUTC($Datum, 1)` inline is CE0161 (and now refused by check and
+-- exec); this script, with the value computed into a variable first, is 0
+-- errors. The allowed functions in the second microflow are each clean.
+
+create module XPathFnAllow;
+
+create persistent entity XPathFnAllow.E (Name: String(200), Datum: DateTime, N: Integer, Flag: Boolean);
+
+create microflow XPathFnAllow.MF_Previous ($Datum: DateTime)
+begin
+  declare $Prev DateTime = subtractDaysUTC($Datum, 1);
+  retrieve $X from XPathFnAllow.E where [Datum = $Prev] first;
+end;
+
+create microflow XPathFnAllow.MF_Allowed ($S: String)
+begin
+  retrieve $A from XPathFnAllow.E
+    where [contains(Name, $S) and not(ends-with(Name, 'x')) and string-length(Name) > 3
+           and week-from-dateTime(Datum) = 2 and Flag = true()];
+  -- A function name inside a literal is text, not a call.
+  retrieve $B from XPathFnAllow.E where [Name = 'toLowerCase(x)'];
+end;

@@ -305,6 +305,11 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// needs no project (ako/mxcli#1685).
 	violations = append(violations, validateXPathConstants(prog)...)
 
+	// A function XPath does not have in a data source, access rule, targeting
+	// or offline sync constraint (MDL091) — CE0161; the retrieve slot is the
+	// microflow validator's.
+	violations = append(violations, validateXPathFunctionNames(prog)...)
+
 	// An association between a persistable and a non-persistable entity must
 	// start in the non-persistable one and have owner Default — CE0001
 	// (MDL-ASSOC01, ako/mxcli#819). The script's declarations answer first.
