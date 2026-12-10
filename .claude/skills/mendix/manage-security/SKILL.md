@@ -15,9 +15,9 @@ description: "Configure Mendix security in MDL — module and user roles, access
 | 45-121 | The System-module ceiling — decide the role model around this FIRST |
 | 122-570 | Syntax Reference |
 | 571-585 | Starlark Lint Rule APIs |
-| 586-647 | Common Workflow: Setting Up Module Security |
-| 648-657 | Common Mistakes |
-| 658-667 | Validation |
+| 586-651 | Common Workflow: Setting Up Module Security |
+| 652-661 | Common Mistakes |
+| 662-671 | Validation |
 
 <!-- /skill-index -->
 # Security Management Skill
@@ -626,10 +626,14 @@ ones that are easy to overlook:
 | Member | Named in a GRANT as | Notes |
 |--------|--------------------|-------|
 | Attributes (own and inherited) | the attribute name | see "Inherited members" above |
-| Association, `OWNER Default` | the association name | **on the FROM entity only** — adding it to the TO side is itself a CE0066 |
-| Association, `OWNER Both` | the association name | on **both** entities — each end owns it |
+| Association, `OWNER Default` | the association name, bare or `Module.Association` | **on the FROM entity only** — adding it to the TO side is itself a CE0066 |
+| Association, `OWNER Both` | the association name, bare or `Module.Association` | on **both** entities — each end owns it |
 | `createdDate` / `changedDate` | the member name | covered by the rule's **default** only; Mendix stores no per-member access for them |
 | `owner` / `changedBy` | — | emitted automatically as `System.owner` / `System.changedBy` |
+
+A qualified association must name the module that holds it — the FROM entity's (for an
+inherited association, the generalization's). A wrong module is refused, not stripped.
+An attribute is always bare: `Module.Entity.Attr` is MDL-SEC02.
 
 Audit members are the one case where naming a member cannot change its rights:
 `grant write *, read (createdDate) on entity M.E to R` is refused, because Mendix has no

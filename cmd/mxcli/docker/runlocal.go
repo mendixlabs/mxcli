@@ -728,19 +728,86 @@ func themeSourceMTimeExcept(projectPath string, scaffold buildScaffold) time.Tim
 	return newest
 }
 
-// sourceMTime is the combined --watch change signal: the newer of the model
-// source (projectSourceMTime) and the theme source (themeSourceMTime). Either a
-// model edit or a theme edit re-triggers the build.
+// javaSourceStamps returns the mtime of every file of the app's *Java source*,
+// keyed by its project-relative slash path: the .java files under javasource/
+// and the .jar files under userlib/ and vendorlib/. These are what mxbuild
+// compiles and packages, and none of them is in the model: a Java action's body
+// lives only in javasource/<module>/actions/<Name>.java, and `create or modify
+// java action` that changes only the body leaves .mpr and mprcontents/ as they
+// were (write elision). Without this a body that failed to compile could be
+// fixed and never rebuilt — the watch loop kept the failed build until `run
+// restart` (RoosterV2 FINDINGS S11) — and a hand edit to a .java file was
+// never built at all.
+//
+// Left out: proxies/ folders and javasource/system/, which every build
+// regenerates from the model (a model change already triggers it, and an edit
+// there is overwritten).
+func javaSourceStamps(projectPath string) map[string]time.Time {
+	dir := filepath.Dir(projectPath)
+	out := map[string]time.Time{}
+	walk := func(sub, ext string) {
+		root := filepath.Join(dir, sub)
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if sub == "javasource" && (d.Name() == "proxies" || path == filepath.Join(root, "system")) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !strings.EqualFold(filepath.Ext(path), ext) {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			if rel, rerr := filepath.Rel(dir, path); rerr == nil {
+				out[filepath.ToSlash(rel)] = info.ModTime()
+			}
+			return nil
+		})
+	}
+	walk("javasource", ".java")
+	walk("userlib", ".jar")
+	walk("vendorlib", ".jar")
+	return out
+}
+
+// javaSourceMTimeExcept is the newest mtime of the Java source (see
+// javaSourceStamps), leaving out a file the build itself rewrote for as long as
+// it is no newer than that build (see buildScaffold.recordJava).
+func javaSourceMTimeExcept(projectPath string, scaffold buildScaffold) time.Time {
+	var newest time.Time
+	for rel, mt := range javaSourceStamps(projectPath) {
+		if builtAt, ok := scaffold[rel]; ok && !mt.After(builtAt) {
+			continue
+		}
+		if mt.After(newest) {
+			newest = mt
+		}
+	}
+	return newest
+}
+
+// sourceMTime is the combined --watch change signal: the newest of the model
+// source (projectSourceMTime), the theme source (themeSourceMTime) and the Java
+// source (javaSourceStamps). Any of them re-triggers the build.
 func sourceMTime(projectPath string) time.Time {
 	return sourceMTimeExcept(projectPath, nil)
 }
 
-// sourceMTimeExcept is sourceMTime without the theme scaffold a build wrote
-// (see buildScaffold): the watch loop's change signal.
+// sourceMTimeExcept is sourceMTime without what a build wrote itself (see
+// buildScaffold): the watch loop's change signal.
 func sourceMTimeExcept(projectPath string, scaffold buildScaffold) time.Time {
 	m := projectSourceMTime(projectPath)
 	if t := themeSourceMTimeExcept(projectPath, scaffold); t.After(m) {
-		return t
+		m = t
+	}
+	if t := javaSourceMTimeExcept(projectPath, scaffold); t.After(m) {
+		m = t
 	}
 	return m
 }
@@ -757,6 +824,10 @@ func sourceMTimeExcept(projectPath string, scaffold buildScaffold) time.Time {
 // (ako/mxcli#2033). Only a folder the build CREATED is counted, and only up to
 // the build's end, so an edit to an existing theme file during the build, or a
 // later edit to the new folder, still rebuilds.
+//
+// It also holds the Java source a build rewrote (see recordJava), keyed by
+// project-relative path ("javasource/…/X.java"); a theme entry is a bare
+// folder name, so the two never collide.
 type buildScaffold map[string]time.Time
 
 // themeModuleFolders lists the module folders under themesource/.
@@ -781,6 +852,23 @@ func (s buildScaffold) record(projectPath string, before map[string]bool, builtA
 	for name := range themeModuleFolders(projectPath) {
 		if !before[name] {
 			s[name] = builtAt
+		}
+	}
+}
+
+// recordJava adds the Java source files whose mtime moved during the build
+// that just finished (before is javaSourceStamps from its start), with builtAt
+// as the time up to which they are its output. mxbuild rewrites a Java
+// action's file when the generated part around the user code differs from its
+// own template (measured on 11.17.0: the boot build rewrote two Marketplace
+// actions, dropping an unused import); counted as an edit, that rewrite would
+// follow every such build with another, a runtime restart each. The cost is an
+// edit to a .java file made while a build runs, which is only seen once the
+// file is touched again — the same trade the theme scaffold makes.
+func (s buildScaffold) recordJava(projectPath string, before map[string]time.Time, builtAt time.Time) {
+	for rel, mt := range javaSourceStamps(projectPath) {
+		if prev, ok := before[rel]; !ok || !prev.Equal(mt) {
+			s[rel] = builtAt
 		}
 	}
 }
@@ -909,6 +997,7 @@ func RunLocal(opts LocalRunOptions) error {
 	fmt.Fprintf(w, "Building (first build is cold: ~10-15s for a small app, minutes for a large one; limit %s)...\n", serveBuildTimeout(opts.BuildTimeout))
 	scaffold := buildScaffold{}
 	themeBefore := themeModuleFolders(opts.ProjectPath)
+	javaBefore := javaSourceStamps(opts.ProjectPath)
 	// Under --watch the client source this build writes and then deletes is
 	// kept, so the first change can already build incrementally (ako/mxcli#2150).
 	var keep *clientSourceKeep
@@ -928,6 +1017,7 @@ func RunLocal(opts LocalRunOptions) error {
 		return fmt.Errorf("initial build: %w", err)
 	}
 	scaffold.record(opts.ProjectPath, themeBefore, time.Now())
+	scaffold.recordJava(opts.ProjectPath, javaBefore, time.Now())
 	opts.State.Scaffold(scaffold)
 	if !build.OK() {
 		return fmt.Errorf("initial build failed: %s\n%s", build.Message, buildFailureDetail(build))
@@ -1612,7 +1702,7 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 
-	fmt.Fprintln(w, "Watching model + theme source for changes (serving build #1; Ctrl-C to stop)...")
+	fmt.Fprintln(w, "Watching model, theme and Java source for changes (serving build #1; Ctrl-C to stop)...")
 	last := bootSource
 	// gen is the served build generation — a monotonic counter surfaced on every
 	// apply so "did my change take?" is answerable from the log without guessing.
@@ -1768,11 +1858,14 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 			// when a build leaves state only a fresh process clears — e.g. an
 			// "applied" reload whose dist/ lost every page (mendixlabs/mxcli#1580).
 			themeBefore := themeModuleFolders(opts.ProjectPath)
+			javaBefore := javaSourceStamps(opts.ProjectPath)
 			build, freshBundle, err := bundler.BuildReleasingWebDir(func() (*BuildResult, error) {
 				return builds.Build(BuildRequest{Target: TargetDeploy, ProjectFilePath: opts.ProjectPath})
 			})
 			// A module created since the last build gets its theme scaffold now.
+			// and a build that rewrote a Java action's generated part wrote it.
 			scaffold.record(opts.ProjectPath, themeBefore, time.Now())
+			scaffold.recordJava(opts.ProjectPath, javaBefore, time.Now())
 			opts.State.Scaffold(scaffold)
 			if err != nil {
 				fmt.Fprintf(opts.Stderr, "  build error: %v\n", err)

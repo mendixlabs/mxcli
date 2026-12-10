@@ -92,7 +92,46 @@ func ValidateGrantEntityAccess(stmt *ast.GrantEntityAccessStmt) []linter.Violati
 			}
 		}
 	}
+	out = append(out, accessMemberShapeViolations(stmt.Rights, loc)...)
 	// The constraint's no-project form rules (ako/mxcli#2099).
 	out = append(out, accessRuleXPathFormViolations(stmt, loc)...)
+	return out
+}
+
+// ValidateRevokeEntityAccess is the no-project check of a partial REVOKE's
+// member list (MDL-SEC02).
+func ValidateRevokeEntityAccess(stmt *ast.RevokeEntityAccessStmt) []linter.Violation {
+	if stmt == nil {
+		return nil
+	}
+	return accessMemberShapeViolations(stmt.Rights, linter.Location{
+		Module:       stmt.Entity.Module,
+		DocumentType: "entity",
+		DocumentName: stmt.Entity.Name,
+	})
+}
+
+// accessMemberShapeViolations reports MDL-SEC02: a member list entry of three
+// or more parts. A member is an attribute, named bare, or an association, bare
+// or Module.Association (RoosterV2 FINDINGS S1); `Module.Entity.Attribute` is
+// neither, whatever the project holds, so check refuses it without one.
+func accessMemberShapeViolations(rights []ast.EntityAccessRight, loc linter.Location) []linter.Violation {
+	var out []linter.Violation
+	for _, r := range rights {
+		if r.Type != ast.EntityAccessReadMembers && r.Type != ast.EntityAccessWriteMembers {
+			continue
+		}
+		for _, m := range r.Members {
+			if p := qualifiedMemberShapeProblem(m); p != "" {
+				out = append(out, linter.Violation{
+					RuleID:     "MDL-SEC02",
+					Severity:   linter.SeverityError,
+					Location:   loc,
+					Message:    fmt.Sprintf("access rule on %s.%s: %s", loc.Module, loc.DocumentName, p),
+					Suggestion: fmt.Sprintf("Write %s.", m[strings.LastIndex(m, ".")+1:]),
+				})
+			}
+		}
+	}
 	return out
 }

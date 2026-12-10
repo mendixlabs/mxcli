@@ -2495,9 +2495,11 @@ var execEnforcedMicroflowRules = map[string]bool{
 	"MDL047": true,
 	"MDL048": true,
 	"MDL055": true,
-	// MDL091: `startsWith()` / `endsWith()` in a retrieve constraint are
-	// CE0161, measured on mxbuild 11.13.0 against `starts-with()` as the
-	// control (mendixlabs/mxcli#1213).
+	// MDL091: a function XPath does not have in a retrieve constraint is
+	// CE0161 — `startsWith()` / `endsWith()` measured on mxbuild 11.13.0
+	// against `starts-with()` (mendixlabs/mxcli#1213), and the allow-list
+	// (xpathFunctions) name by name on 11.17.0, so a name missing from it
+	// would refuse valid MDL.
 	"MDL091": true,
 	// MDL057: `synchronize` in a microflow is CE0009 at build time, verified on
 	// mxbuild 11.13.0 — the same class of "check caught it, exec did not" gap

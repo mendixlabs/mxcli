@@ -103,6 +103,9 @@ func classifySettleFailure(runErr error, output string) error {
 	if len(modelErrs) > 0 {
 		return &ModelErrorsError{Errors: modelErrs}
 	}
+	if hint := nativeDependencyHint(output); hint != "" {
+		return fmt.Errorf("mxbuild failed: %w\n%s\n%s", runErr, lastLines(output, 20), hint)
+	}
 	return fmt.Errorf("mxbuild failed: %w\n%s", runErr, lastLines(output, 20))
 }
 

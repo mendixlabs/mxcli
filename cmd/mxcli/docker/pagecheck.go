@@ -60,6 +60,10 @@ type PageSignals struct {
 	// set by `playwright check` when it signed in; empty for an anonymous load.
 	// It is not measured, only used to word a page the user was refused.
 	SignedInAs string `json:"-"`
+	// Anonymous is set by `playwright check --anonymous`: the page was loaded
+	// signed out on purpose, so a refusal means the page requires a sign-in,
+	// not that the check lacked credentials.
+	Anonymous bool `json:"-"`
 	// TextFound and Counts answer the probe's text / count queries, index-aligned
 	// with ProbeOptions.Texts and ProbeOptions.CountSelectors.
 	TextFound []bool `json:"textFound"`
@@ -261,6 +265,9 @@ const req = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
     results.push(out);
     await p.close();
   }
+  // The session the pages ran in, for signing it out (an anonymous check's
+  // guest session); a failure to save only means it is not signed out.
+  if (req.saveStorage) await ctx.storageState({ path: req.saveStorage }).catch(() => {});
   console.log(JSON.stringify(results));
   await b.close();
 })().catch(e => { process.stderr.write(String(e && e.stack || e) + '\n'); process.exit(1); });
@@ -612,6 +619,9 @@ type DialogProbe struct {
 type ProbeOptions struct {
 	Pages   []PageTarget
 	Storage string // Playwright storage-state file, for pages behind a login
+	// SaveStorage, when set, is where the browser's storage state is written
+	// after the last page: the session it ended with, for signing it out.
+	SaveStorage string
 	// WaitMs caps how long a page may keep loading and changing after it mounts
 	// (default DefaultPageWaitMs). A page that settles sooner is measured then;
 	// one that has not settled by the cap is reported as still loading.
@@ -676,6 +686,7 @@ const DefaultPageWaitMs = 15000
 type probeRequest struct {
 	Pages          []PageTarget `json:"pages"`
 	Storage        string       `json:"storage,omitempty"`
+	SaveStorage    string       `json:"saveStorage,omitempty"`
 	WaitMs         int          `json:"waitMs"`
 	Texts          []string     `json:"texts"`
 	CountSelectors []string     `json:"countSelectors"`
@@ -729,7 +740,7 @@ func ProbePages(opts ProbeOptions) ([]PageSignals, error) {
 		waitMs = DefaultPageWaitMs
 	}
 	req := probeRequest{
-		Pages: opts.Pages, Storage: opts.Storage, WaitMs: waitMs,
+		Pages: opts.Pages, Storage: opts.Storage, SaveStorage: opts.SaveStorage, WaitMs: waitMs,
 		Texts: opts.Texts, CountSelectors: opts.CountSelectors,
 		ExecutablePath: headlessShellPath(),
 		Contrast:       opts.Contrast, ColorScheme: opts.ColorScheme, Dark: opts.Dark, Palette: opts.Palette, Layout: opts.Layout,

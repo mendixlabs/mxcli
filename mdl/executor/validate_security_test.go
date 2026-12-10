@@ -96,3 +96,21 @@ func TestValidateGrantEntityAccess_AuditMemberRights(t *testing.T) {
 		})
 	}
 }
+
+// MDL-SEC02: a member list names an attribute bare or an association bare or
+// as Module.Association; Module.Entity.Attribute is refused without a project.
+func TestValidateGrantEntityAccess_MemberPathRefused(t *testing.T) {
+	stmt := &ast.GrantEntityAccessStmt{
+		Entity: ast.QualifiedName{Module: "Kern", Name: "Medewerker"},
+		Rights: []ast.EntityAccessRight{{Type: ast.EntityAccessReadMembers,
+			Members: []string{"Naam", "Kern.Medewerker_Standplaats", "Kern.Medewerker.Naam"}}},
+	}
+	vs := ValidateGrantEntityAccess(stmt)
+	if len(vs) != 1 || vs[0].RuleID != "MDL-SEC02" || !strings.Contains(vs[0].Message, "Kern.Medewerker.Naam") {
+		t.Fatalf("want one MDL-SEC02 for Kern.Medewerker.Naam only, got %+v", vs)
+	}
+	rv := ValidateRevokeEntityAccess(&ast.RevokeEntityAccessStmt{Entity: stmt.Entity, Rights: stmt.Rights})
+	if len(rv) != 1 || rv[0].RuleID != "MDL-SEC02" {
+		t.Fatalf("revoke: want one MDL-SEC02, got %+v", rv)
+	}
+}

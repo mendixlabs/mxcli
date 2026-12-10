@@ -404,6 +404,11 @@ func resolveJDKWith(e jdkEnv, major int) (string, error) {
 		msg += "\n  Searched: " + strings.Join(searched, ", ")
 	}
 	msg += fmt.Sprintf("\n  Install Eclipse Temurin JDK %d, or set JAVA_HOME to one.", major)
+	if e.goos == "linux" {
+		// Mendix 9's MxBuild needs JDK 17, which most distributions package;
+		// naming the package saves looking it up (ako/mxcli#2929).
+		msg += fmt.Sprintf("\n  On Debian/Ubuntu: sudo apt-get install -y openjdk-%d-jdk-headless", major)
+	}
 	if darwin {
 		msg += fmt.Sprintf("\n  On macOS: brew install --cask temurin@%d, then check with /usr/libexec/java_home -v %d"+
 			"\n  (or export JAVA_HOME=$(/usr/libexec/java_home -v %d)).", major, major, major)

@@ -37,6 +37,11 @@ const endpointExecRoute = "exec"
 // checked only after the whole body ran, and the first failing one is the
 // verdict.
 //
+// It must never declare a static member (a method, a field or a nested class):
+// these methods live in an anonymous class, where static members are Java 16+,
+// and a Mendix 9 project compiles on Java 11 (ako/mxcli#2934). The helpers are
+// instance methods and JsonReader an inner class instead.
+//
 // It must never contain two dollar signs in a row: the script embeds it in an
 // MDL dollar-quoted literal, which ends at the first one.
 const endpointExecJava = `
@@ -400,7 +405,7 @@ const endpointExecJava = `
         return "'" + String.valueOf(v).replace("'", "''") + "'";
     }
 
-    private static int endOfLiteral(String s, int open) {
+    private int endOfLiteral(String s, int open) {
         for (int i = open + 1; i < s.length(); i++) {
             if (s.charAt(i) != '\'') continue;
             if (i + 1 < s.length() && s.charAt(i + 1) == '\'') { i++; continue; }
@@ -410,7 +415,7 @@ const endpointExecJava = `
     }
 
     // variablesIn is expressionVariables in interp.go, in Java.
-    private static java.util.List<String> variablesIn(String expr) {
+    private java.util.List<String> variablesIn(String expr) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         for (int i = 0; i < expr.length(); i++) {
             char c = expr.charAt(i);
@@ -427,7 +432,7 @@ const endpointExecJava = `
     // enumLiteralsIn finds Module.Enumeration.Value names: three dotted parts,
     // not inside a string, and not a member of a path ($x/Mod.Assoc/Mod.Entity)
     // or a constant (@Mod.Const).
-    private static java.util.List<String> enumLiteralsIn(String expr) {
+    private java.util.List<String> enumLiteralsIn(String expr) {
         java.util.List<String> out = new java.util.ArrayList<String>();
         for (int i = 0; i < expr.length(); i++) {
             char c = expr.charAt(i);
@@ -446,19 +451,19 @@ const endpointExecJava = `
         return out;
     }
 
-    private static String str(Object o) { return o == null ? "" : String.valueOf(o); }
+    private String str(Object o) { return o == null ? "" : String.valueOf(o); }
 
     @SuppressWarnings("unchecked")
-    private static java.util.Map<String, Object> asMap(Object o, String what) {
+    private java.util.Map<String, Object> asMap(Object o, String what) {
         if (!(o instanceof java.util.Map)) throw new IllegalArgumentException(what + " is not an object");
         return (java.util.Map<String, Object>) o;
     }
 
-    private static java.util.List<?> asList(Object o) {
+    private java.util.List<?> asList(Object o) {
         return o instanceof java.util.List ? (java.util.List<?>) o : java.util.Collections.emptyList();
     }
 
-    private static String errorMessage(Throwable t) {
+    private String errorMessage(Throwable t) {
         Throwable root = t;
         while (root.getCause() != null && root.getCause() != root) root = root.getCause();
         String msg = root.getMessage();
@@ -468,7 +473,7 @@ const endpointExecJava = `
     // anyMessageContains matches @throws against every message in the cause
     // chain: which level carries the text a microflow's $latestError/Message
     // shows depends on where the error was raised.
-    private static boolean anyMessageContains(Throwable t, String want) {
+    private boolean anyMessageContains(Throwable t, String want) {
         for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
             if (c.getMessage() != null && c.getMessage().contains(want)) return true;
         }
@@ -477,7 +482,7 @@ const endpointExecJava = `
 
     // A JSON reader for the step format: objects, arrays, strings, integers,
     // booleans and null. Integers come back as Long; nothing else is needed.
-    private static final class JsonReader {
+    private final class JsonReader {
         private final String s;
         private int i;
         JsonReader(String s) { this.s = s; }

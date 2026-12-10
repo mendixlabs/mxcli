@@ -35,6 +35,19 @@ mxcli oql -p app.mpr "SELECT o.OrderNumber, c.Name FROM Sales.Order o JOIN Sales
 mxcli oql -p app.mpr "SELECT COUNT(*) FROM Sales.Customer"
 ```
 
+## Column order
+
+Columns are shown in the order of the select list, in the table and in the keys
+of each `--json` object. The runtime itself returns each row as a JSON object in
+hash order (on Mendix 11.17.0, `SELECT T.Name AS N, T.Status AS S` comes back as
+`S, N`), so `mxcli oql` reorders the result by the output names it reads from the
+query: an alias (`AS N`, or a bare `N`), or for an unaliased attribute path its
+last segment (`T.Name` → `Name`). A column that is null in every row, which the
+runtime leaves out of the response, still appears, as `NULL`s.
+
+Where the names cannot be read from the query — `SELECT *`, `T.*`, or more than
+one unaliased `ID` or association path — the runtime's order is kept.
+
 ## `ORDER BY` and null values
 
 `ORDER BY <attribute> DESC` on an attribute that some rows leave empty does **not**
