@@ -69,7 +69,8 @@ var flowRebuildRefused = langver.Change{
 	Since: langver.V1,
 	Old: "`create or modify microflow|nanoflow` rebuilds the whole stored flow when the change cannot be " +
 		"spliced in, which resets curves, drops merges and renumbers element IDs",
-	New: "a refusal that names the change the splice cannot make, with nothing written",
+	New: "a refusal that names the change the splice cannot make, with nothing written — " +
+		"for a flow laid out exactly as mxcli draws it, the rebuild, reported `rebuilt: …`",
 }
 
 // flowDecl is what diff-then-patch needs of a CREATE MICROFLOW or CREATE
