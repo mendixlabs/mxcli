@@ -1,3 +1,4 @@
+mdl 1;
 -- Built-in widget definitions reach the object lists their package declares
 -- (barcode scanner `barcodeFormats`). Related: ako/mxcli#854, #239.
 --

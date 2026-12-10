@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	"github.com/mendixlabs/mxcli/sdk/widgets/mpk"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -58,7 +59,7 @@ func testdataPackageStructure(t *testing.T) (lists, slots map[string][]string) {
 // for projectPath, with no user-global definitions in the way.
 func builtinRegistryFor(t *testing.T, projectPath string) *WidgetRegistry {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHome(t, t.TempDir())
 	reg, err := NewWidgetRegistry()
 	if err != nil {
 		t.Fatal(err)
