@@ -15,24 +15,24 @@ description: "The warm Docker-free dev loop, `mxcli run --local` — model chang
 | 61-127 | Usage |
 | 128-140 | How apply is chosen |
 | 141-230 | Prerequisites |
-| 231-248 | The intended loop |
-| 249-276 | Editing themes (SCSS) — rebuild, never clear caches |
-| 277-303 | `--watch` waits for a write to finish before it builds |
-| 304-332 | "My edit didn't show up" — stale process, not stale cache |
-| 333-363 | Flags |
-| 364-417 | Metrics and OpenTelemetry |
-| 418-475 | Pages render in the browser |
-| 476-493 | Pixel-perfect page loop |
-| 494-514 | Debugging a server-side error |
-| 515-538 | "Sign in failed" that is not about the password |
-| 539-571 | The same licence also stops the app after a few hours |
-| 572-651 | External browser preview (`--hub`) |
-| 652-660 | Validation checklist |
-| 661-717 | Constant values come from a configuration |
-| 718-721 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
-| 722-725 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
-| 726-729 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
-| 730-732 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
+| 231-249 | The intended loop |
+| 250-277 | Editing themes (SCSS) — rebuild, never clear caches |
+| 278-304 | `--watch` waits for a write to finish before it builds |
+| 305-333 | "My edit didn't show up" — stale process, not stale cache |
+| 334-364 | Flags |
+| 365-418 | Metrics and OpenTelemetry |
+| 419-476 | Pages render in the browser |
+| 477-494 | Pixel-perfect page loop |
+| 495-515 | Debugging a server-side error |
+| 516-539 | "Sign in failed" that is not about the password |
+| 540-572 | The same licence also stops the app after a few hours |
+| 573-652 | External browser preview (`--hub`) |
+| 653-661 | Validation checklist |
+| 662-718 | Constant values come from a configuration |
+| 719-722 | Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`) |
+| 723-726 | External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`) |
+| 727-730 | Tunnel-hub GitHub authentication (opt-in, gated on `--github-oauth-client-id`; absent = today's open hub) |
+| 731-733 | Runtime metrics + settings passthrough (`mxcli run --local --metrics` / `--runtime-setting Key=Value`) |
 
 <!-- /skill-index -->
 # Warm Local Dev Loop — `mxcli run --local`
@@ -238,10 +238,11 @@ mxcli run --local --watch --detach -p app.mpr
 mxcli exec add-page.mdl -p app.mpr && mxcli run wait -p app.mpr
 ```
 
-`--watch` observes two source trees and rebuilds when either changes: the **model
-source** (`.mpr` + `mprcontents/`, v1 and v2 layouts) and the **theme source**
-(`theme/` and `themesource/<module>/web/` — SCSS/CSS/JS). It ignores build output
-(`deployment/`, `theme-cache/`, `.mendix-cache/`, `.mxcli/`). Both signals are mtime
+`--watch` rebuilds when the **model** (`.mpr`, `mprcontents/`), the **theme** (`theme/`,
+`themesource/<module>/web/`) or the **Java source** changes (`javasource/**/*.java`, `userlib/` and
+`vendorlib/` jars: a body-only `create or modify java action` or a hand edit rebuilds, applied by a
+restart, so a body that failed to compile needs no `run restart`). It ignores build output
+(`deployment/`, `theme-cache/`, `.mendix-cache/`, `.mxcli/`), generated and build-rewritten Java. All three are mtime
 polling, so they work on container filesystems where inotify is silent. Each apply is
 logged with a build-generation counter (`build #2`, …) so you can confirm a change
 landed.
@@ -717,7 +718,7 @@ rather than adding to it, and at boot there is nothing to fall back on for
 
 ## Warm local dev loop (`mxcli run --local [--watch] [--screenshot]`)
 
-Docker-free `mxbuild --serve` + standalone runtime, hot `reload_model` for behavioural changes and restart+DDL for structural ones (chosen from the serve build's `restartRequired`). Bundles the browser client (`web/dist/` via mxbuild's rollup runner, which the serve Deploy target skips) so Mendix 11.x apps render in a browser. `--watch` keeps an incremental rollup bundler hot (CHOKIDAR_USEPOLLING for container fs; ~3-4s page re-bundle, skipped for model-only edits) and watches only model source (`.mpr`+`mprcontents/`). `--ensure-db` provisions the local Postgres + app database if missing; `--setup` does the non-blocking prerequisites (cache mxbuild+runtime, ensure DB) and exits — `mxcli init` wires it into a Claude Code SessionStart hook so a fresh/reaped web session self-bootstraps, and `docs-site/src/tools/bootstrap-prompt.md` is the empty-repo seed prompt. `--screenshot` captures a Playwright PNG each change (pixel-perfect page loop), with `--screenshot-url` deep links (repeatable for multi-page sets, one PNG per page) and `--screenshot-user`/`--screenshot-password` form login (session saved as Playwright storage state, reused via `screenshot --load-storage`). See `docs/11-proposals/PROPOSAL_mxcli_dev_warm_loop.md`
+Docker-free `mxbuild --serve` + standalone runtime, hot `reload_model` for behavioural changes and restart+DDL for structural ones (chosen from the serve build's `restartRequired`). Bundles the browser client (`web/dist/` via mxbuild's rollup runner, which the serve Deploy target skips) so Mendix 11.x apps render in a browser. `--watch` keeps an incremental rollup bundler hot (CHOKIDAR_USEPOLLING for container fs; ~3-4s page re-bundle, skipped for model-only edits) and watches the model, theme and Java source (`.mpr`+`mprcontents/`, `theme/`+`themesource/`, `javasource/`+`userlib/`+`vendorlib/`). `--ensure-db` provisions the local Postgres + app database if missing; `--setup` does the non-blocking prerequisites (cache mxbuild+runtime, ensure DB) and exits — `mxcli init` wires it into a Claude Code SessionStart hook so a fresh/reaped web session self-bootstraps, and `docs-site/src/tools/bootstrap-prompt.md` is the empty-repo seed prompt. `--screenshot` captures a Playwright PNG each change (pixel-perfect page loop), with `--screenshot-url` deep links (repeatable for multi-page sets, one PNG per page) and `--screenshot-user`/`--screenshot-password` form login (session saved as Playwright storage state, reused via `screenshot --load-storage`). See `docs/11-proposals/PROPOSAL_mxcli_dev_warm_loop.md`
 
 ## External browser preview (`mxcli run --hub <url>` + `mxcli tunnel-hub`)
 
