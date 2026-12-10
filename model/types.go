@@ -911,8 +911,8 @@ func (op *PublishedRestOperation) PathParameterNames() []string {
 // PublishedRestOperationParameter is one Rest$RestOperationParameter of a
 // published REST operation.
 type PublishedRestOperationParameter struct {
-	// ID is the element's stored $ID, set for a service-level parameter so a
-	// rewrite keeps it ("" mints a fresh one).
+	// ID is the element's stored $ID, so a rewrite keeps it ("" mints a
+	// fresh one).
 	ID   ID     `json:"id,omitempty"`
 	Name string `json:"name"`
 	// ParameterType is "Path", "Query", "Body", "Header" or "Form".

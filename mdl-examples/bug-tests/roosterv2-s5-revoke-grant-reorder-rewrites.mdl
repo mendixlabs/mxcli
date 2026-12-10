@@ -1,0 +1,37 @@
+mdl 1;
+-- RoosterV2 FINDINGS S5: "Revoke + grant across scripts makes re-runs write".
+--
+-- Symptom: one script revokes and re-grants Kern.User on an entity, a second
+-- does the same for Kern.Guest. Running the two scripts again and again
+-- rewrote the domain model on every run although no rule changed. Each script
+-- alone, or both statements pairs in ONE script, wrote nothing on a re-run.
+--
+-- Cause: GRANT appends a role's rule, so each script moved its role's rule to
+-- the end of the entity's AccessRules, and canon compared lists in order.
+-- Mendix unions an entity's access rules, so the order carries no meaning;
+-- canon now aligns that one list to the stored order before comparing.
+--
+-- Measured on Mendix 11.17.0, running part 2 and part 3 as SEPARATE scripts
+-- three times after part 1 (files in mprcontents/ newer than a stamp per run):
+--   before: run 1: 1, run 2: 1, run 3: 1
+--   after:  run 1: 0, run 2: 0, run 3: 0
+-- mx check: 0 errors either way.
+--
+-- This file is all three parts so it can be checked as one; to reproduce, split
+-- it at the markers and exec part 1 once, then parts 2 and 3 alternately.
+
+-- part 1: setup
+create module RuleOrder;
+create module role RuleOrder.User;
+create module role RuleOrder.Guest;
+create persistent entity RuleOrder.Regio (Naam: string(100));
+grant read * on entity RuleOrder.Regio to RuleOrder.User;
+grant read * on entity RuleOrder.Regio to RuleOrder.Guest where [Naam != empty];
+
+-- part 2 (script c1)
+revoke all on entity RuleOrder.Regio from RuleOrder.User;
+grant read * on entity RuleOrder.Regio to RuleOrder.User;
+
+-- part 3 (script c3)
+revoke all on entity RuleOrder.Regio from RuleOrder.Guest;
+grant read * on entity RuleOrder.Regio to RuleOrder.Guest where [Naam != empty];

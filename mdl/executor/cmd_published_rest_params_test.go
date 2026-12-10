@@ -46,6 +46,11 @@ func newPublishedRestFixture(t *testing.T, stored ...*model.PublishedRestService
 			param("verbose", &microflows.BooleanType{})),
 		mf("PutFile", param("file", &microflows.ObjectType{EntityQualifiedName: "RestQ.Upload"})),
 		mf("PutMany", param("items", &microflows.ListType{EntityQualifiedName: "RestQ.Item"})),
+		// A path parameter bound in Studio Pro to a microflow parameter of
+		// another name (ako/mxcli#3008).
+		mf("GetAccount", param("AccountID", &microflows.IntegerType{})),
+		mf("GetFile", param("ID", &microflows.StringType{})),
+		mf("GetAccountBoth", param("id", &microflows.StringType{}), param("AccountID", &microflows.IntegerType{})),
 	}
 	// Custom-authentication microflows, the shapes measured with mx check on
 	// 11.14.0 (mendixlabs/mxcli#1331).

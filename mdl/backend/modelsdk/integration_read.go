@@ -448,7 +448,6 @@ func (b *Backend) ListPublishedRestServices() ([]*model.PublishedRestService, er
 		for _, pEl := range g.ParametersItems() {
 			if p, ok := pEl.(*genRest.RestOperationParameter); ok {
 				param := publishedRestParameterFromGen(p)
-				param.ID = model.ID(p.ID())
 				svc.Parameters = append(svc.Parameters, param)
 			}
 		}
@@ -781,9 +780,14 @@ func rawQueryTypeName(q *genDb.DatabaseQuery) string {
 	return v
 }
 
-// publishedRestParameterFromGen reads one Rest$RestOperationParameter.
+// publishedRestParameterFromGen reads one Rest$RestOperationParameter, with
+// its stored $ID. An operation's parameters were read without it, so a
+// rewrite minted fresh ones and the identity carry paired the stored $IDs by
+// position: after `drop operation`, each later operation's parameter took the
+// $ID of the parameter before it (ako/mxcli#3008).
 func publishedRestParameterFromGen(p *genRest.RestOperationParameter) *model.PublishedRestOperationParameter {
 	param := &model.PublishedRestOperationParameter{
+		ID:                 model.ID(p.ID()),
 		Name:               p.Name(),
 		ParameterType:      p.ParameterType(),
 		MicroflowParameter: p.MicroflowParameterQualifiedName(),

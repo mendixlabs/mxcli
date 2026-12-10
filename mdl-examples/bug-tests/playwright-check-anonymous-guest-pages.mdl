@@ -1,0 +1,39 @@
+-- playwright check --anonymous: a public page and a members-only page under guest access.
+--
+-- Symptom (RoosterV2 FINDINGS S3): "`mxcli playwright check` always signs in (it
+-- picks a demo user when given only -p), so anonymous pages are tested with a plain
+-- Playwright script." The project is also auto-detected from the working directory,
+-- so leaving out -p did not check anonymously either.
+--
+-- Fixture for the real run (11.17.0 blank app, `mxcli run --local --ensure-db --detach`):
+--   mxcli playwright check /p/public /p/members -p App.mpr --anonymous
+-- Before: unknown flag; with -p alone both pages passed as demo_administrator.
+-- After:  /p/public passes, /p/members fails "signed out: the page requires sign-in",
+--         exit 1; /p/public alone exit 0; --anonymous --role User exit 2.
+--         system$session: 0 rows after the run (the guest session is signed out;
+--         without that, one Anonymous_<uuid> row per check).
+mdl 1;
+create module role MyFirstModule.Guest;
+create user role Anonymous ( ModuleRoles: (MyFirstModule.Guest, System.User) );
+alter app security ( SecurityLevel: production );
+alter app security ( EnableGuestAccess: true, GuestUserRole: Anonymous );
+create page MyFirstModule.PublicPage
+(
+  title: 'Public page',
+  layout: Atlas_Core.Atlas_Default,
+  url: 'public'
+)
+{
+  dynamictext txtPublic (Content: 'Anyone may read this')
+};
+create page MyFirstModule.MembersPage
+(
+  title: 'Members page',
+  layout: Atlas_Core.Atlas_Default,
+  url: 'members'
+)
+{
+  dynamictext txtMembers (Content: 'Members only')
+};
+grant view on page MyFirstModule.PublicPage to MyFirstModule.Guest, MyFirstModule.User;
+grant view on page MyFirstModule.MembersPage to MyFirstModule.User;

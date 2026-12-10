@@ -1,0 +1,43 @@
+mdl 1;
+-- RoosterV2 FINDINGS S7: "OQL result columns come back sorted by alias, not in
+-- select order".
+--
+-- Not sorted: the runtime returns each row as a JSON object built from a Java
+-- hash map, so the keys arrive in hash order. Measured on Mendix 11.17.0
+-- (`mxcli run --local`) with the two rows the microflow below seeds:
+--
+--   mxcli oql -p app.mpr "SELECT T.Name AS N, T.Status AS S FROM OqlOrder.Thing T"
+--     before: | S | N |   (--json keys S, N; and --json was alphabetical anyway)
+--     after:  | N | S |   (--json keys N, S)
+--   `SELECT T.Zz AS Zz, T.Aa AS Aa, T.Mm AS Mm` printed Zz, Aa, Mm before too —
+--   it happens to hash into select order, which is what made it look sorted.
+--   `SELECT T.Name AS N, CAST(NULL AS STRING) AS X, T.Status AS S` lost X
+--   entirely when it was null in every row; it now shows as NULLs.
+--
+-- Run it:
+--   mxcli exec mdl-examples/bug-tests/oql-select-column-order.mdl -p app.mpr
+--   mxcli run --local --ensure-db --detach -p app.mpr
+--   mxcli oql -p app.mpr "SELECT T.Name AS N, T.Status AS S FROM OqlOrder.Thing T"
+--   mxcli oql -p app.mpr --json "SELECT T.Name AS N, T.Status AS S FROM OqlOrder.Thing T"
+--   mxcli run stop -p app.mpr
+
+create module OqlOrder;
+
+create persistent entity OqlOrder.Thing (
+  Name: String(200),
+  Status: String(200),
+  Zz: Integer,
+  Aa: Integer,
+  Mm: Integer
+);
+
+create microflow OqlOrder.Seed () returns boolean
+begin
+  $t1 = create OqlOrder.Thing (Name = 'zed', Status = 'Alpha', Zz = 1, Aa = 2, Mm = 3);
+  commit $t1;
+  $t2 = create OqlOrder.Thing (Name = 'abe', Status = 'Beta', Zz = 4, Aa = 5, Mm = 6);
+  commit $t2;
+  return true;
+end;
+
+alter settings runtime ( AfterStartupMicroflow: 'OqlOrder.Seed' );

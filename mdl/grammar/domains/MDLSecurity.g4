@@ -220,8 +220,11 @@ entityAccessRight
 // identifier so members whose name is a reserved word can be escaped, e.g.
 // READ ("Order", Status), and a keyword, as attributeName does — without it an
 // attribute named Region, Status or Title could be declared but not granted.
+//
+// An association may also be written Module.Association, as it is everywhere
+// else in MDL (RoosterV2 FINDINGS S1). The visitor keeps the qualification;
+// the executor checks it names an association of this entity and refuses a
+// wrong module rather than stripping it.
 entityMemberName
-    : IDENTIFIER
-    | QUOTED_IDENTIFIER
-    | keyword
+    : identifierOrKeyword (DOT identifierOrKeyword)*
     ;

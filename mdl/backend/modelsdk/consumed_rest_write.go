@@ -67,6 +67,14 @@ func (b *Backend) UpdateConsumedRestService(svc *model.ConsumedRestService) erro
 	if err != nil {
 		return fmt.Errorf("UpdateConsumedRestService: encode: %w", err)
 	}
+	// What Studio Pro stores and MDL cannot state is kept (ako/mxcli#2992).
+	if b.reader != nil {
+		if stored, err := b.reader.GetRawUnitBytes(string(svc.ID)); err == nil && len(stored) > 0 {
+			if contents, err = carryStoredConsumedRestService(stored, contents); err != nil {
+				return fmt.Errorf("UpdateConsumedRestService: %w", err)
+			}
+		}
+	}
 	// consumedRestServiceToGen writes ExportLevel "Hidden" as a constant (#816).
 	contents, err = b.keepStoredExportLevel(string(svc.ID), contents)
 	if err != nil {
