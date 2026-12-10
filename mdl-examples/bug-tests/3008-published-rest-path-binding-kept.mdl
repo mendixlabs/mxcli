@@ -1,0 +1,32 @@
+mdl 1;
+-- ============================================================================
+-- #3008 — dropping or adding one operation re-derived every path binding
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it.
+--
+-- Studio Pro lets a path parameter `{id}` be bound to a microflow parameter of
+-- another name ($AccountID, or $ID). Any change to one operation of the
+-- service re-derived the parameters of all of them, and each such binding
+-- became a query parameter named after the microflow parameter (CE0352 on
+-- the untouched operations, broken client URLs).
+--
+-- MDL cannot write such a binding, so this script covers the operations
+-- around it. To verify the fix by hand: in Studio Pro, bind `{id}` of a GET
+-- operation to a parameter named `AccountID`, then run the `alter` below on a
+-- copy; `describe` must still show `-- parameter id: bound to $AccountID`, and
+-- `mx check` must report no CE0352.
+
+CREATE MODULE Bug3008;
+
+CREATE OR MODIFY MICROFLOW Bug3008.GetA ($id: String) RETURNS String BEGIN RETURN $id; END;
+CREATE OR MODIFY MICROFLOW Bug3008.GetB ($id: String) RETURNS String BEGIN RETURN $id; END;
+
+CREATE OR MODIFY PUBLISHED REST SERVICE Bug3008.Svc (Path: 'rest/bug3008/v1') {
+  resource 'r' {
+    get 'a/{id}' microflow Bug3008.GetA;
+    get 'b/{id}' microflow Bug3008.GetB;
+  }
+};
+
+ALTER PUBLISHED REST SERVICE Bug3008.Svc DROP OPERATION get 'a/{id}' IN RESOURCE 'r';

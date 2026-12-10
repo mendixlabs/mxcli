@@ -795,7 +795,8 @@ func deriveOperationParameters(ctx *ExecContext, svc *model.PublishedRestService
 				}
 				continue
 			}
-			op.OperationParameters = mergeOperationParameters(op.OperationParameters, operationParametersOf(op.Microflow, mf, op.PathParameterNames()))
+			pathNames := op.PathParameterNames()
+			op.OperationParameters = mergeOperationParameters(op.OperationParameters, operationParametersOf(op.Microflow, mf, pathNames), pathNames...)
 		}
 	}
 }
@@ -863,10 +864,37 @@ func operationParametersOf(mfName string, mf *microflows.Microflow, pathNames []
 // and the derived kind where either side is a path parameter — drops the ones
 // it no longer has, keeps an unbound one as stored, and appends the derived
 // parameters no stored one binds.
-func mergeOperationParameters(stored, derived []*model.PublishedRestOperationParameter) []*model.PublishedRestOperationParameter {
+//
+// A stored path parameter whose name is still a placeholder of the path
+// (pathNames) keeps its name and kind: Studio Pro binds `{id}` to a microflow
+// parameter of another name — `$AccountID`, or `$ID` — and the derivation,
+// which pairs by name, made each such binding a query parameter named after
+// the microflow parameter, on every operation of the service whenever one
+// operation changed (ako/mxcli#3008, CE0352).
+func mergeOperationParameters(stored, derived []*model.PublishedRestOperationParameter, pathNames ...string) []*model.PublishedRestOperationParameter {
+	inPath := make(map[string]bool, len(pathNames))
+	for _, name := range pathNames {
+		inPath[name] = true
+	}
 	byBinding := make(map[string]*model.PublishedRestOperationParameter, len(derived))
 	for _, d := range derived {
 		byBinding[d.MicroflowParameter] = d
+	}
+	// The placeholders a kept stored binding takes: a microflow parameter
+	// that happens to share the name is not a second path parameter for it.
+	claimed := map[string]bool{}
+	for _, sp := range stored {
+		if _, ok := byBinding[sp.MicroflowParameter]; ok && sp.ParameterType == "Path" && inPath[sp.Name] {
+			claimed[sp.Name] = true
+		}
+	}
+	unclaimed := func(p *model.PublishedRestOperationParameter) *model.PublishedRestOperationParameter {
+		if p.ParameterType == "Path" && claimed[p.Name] {
+			q := *p
+			q.ParameterType = "Query"
+			return &q
+		}
+		return p
 	}
 	used := map[string]bool{}
 	var out []*model.PublishedRestOperationParameter
@@ -884,14 +912,15 @@ func mergeOperationParameters(stored, derived []*model.PublishedRestOperationPar
 		if d.DataType != "" { // "" is a type the reader could not read: keep the stored one
 			kept.DataType, kept.QualifiedName = d.DataType, d.QualifiedName
 		}
-		if d.ParameterType == "Path" || sp.ParameterType == "Path" {
-			kept.Name, kept.ParameterType = d.Name, d.ParameterType
+		storedBinding := sp.ParameterType == "Path" && inPath[sp.Name]
+		if (d.ParameterType == "Path" || sp.ParameterType == "Path") && !storedBinding {
+			kept.Name, kept.ParameterType = d.Name, unclaimed(d).ParameterType
 		}
 		out = append(out, &kept)
 	}
 	for _, d := range derived {
 		if !used[d.MicroflowParameter] {
-			out = append(out, d)
+			out = append(out, unclaimed(d))
 		}
 	}
 	return out
