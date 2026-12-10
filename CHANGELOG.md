@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`mxcli test --local` runs on Mendix 9** (ako/mxcli#2934) — the generated test endpoint declared static helper methods and a static nested class inside an anonymous class, which needs Java 16. A Mendix 9 project compiles on Java 11, so the build failed with 9 errors and no test ran. The helpers are now instance members, and a test compiles the endpoint with `javac --release 11`.
 - **MDL122 follows the Mendix version for a page URL's leading slash** (ako/mxcli#2932) — on Mendix 9 a page URL must start with a slash (`url: '/tasks'`; without one mxbuild reports CE0560), the reverse of Mendix 10 and later (CE0899). `check` and `exec` refused the slash on every version, so a 9.x page with a URL could not be written without `--no-check`; now they require it below 10.0 and refuse it from 10.0 on. The `create-page` skill and `mxcli syntax page` note the difference.
 
 ## [0.36.0] - 2026-12-09
