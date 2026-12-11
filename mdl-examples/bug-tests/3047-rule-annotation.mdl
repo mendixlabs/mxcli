@@ -1,0 +1,36 @@
+-- ako/mxcli#3047 (mendixlabs/mxcli#2120): a rule's free canvas note.
+--
+-- Run:   mxcli check 3047-rule-annotation.mdl -p app.mpr --references
+--        mxcli exec  3047-rule-annotation.mdl -p app.mpr
+-- Then:  mxcli -p app.mpr -c "describe rule BugTest3047.RUL_text_is_json"
+-- Expect: describe prints the @annotation(text: '@PURPOSE: …', position: (300, 20),
+--         size: (360, 60)) line; re-executing the description keeps the note.
+--         Before the fix describe printed no note, so the rebuild dropped it.
+--         mx check: 0 errors.
+mdl 1;
+create module BugTest3047;
+create or modify rule BugTest3047.RUL_text_is_json (
+  @position(100, 70)
+  $Text: String
+)
+returns Boolean
+begin
+  @annotation(text: '@PURPOSE: true when the text starts with { and ends with }.', position: (300, 20), size: (360, 60))
+  @start(100, 200)
+  @position(240, 200)
+  @caption 'Starts with {?'
+  if startsWith($Text, '{') then
+    @position(400, 200)
+    @caption 'Ends with }?'
+    if endsWith($Text, '}') then
+      @position(560, 200)
+      return true;
+    else
+      @position(400, 330)
+      return false;
+    end if;
+  else
+    @position(240, 330)
+    return false;
+  end if;
+end;
