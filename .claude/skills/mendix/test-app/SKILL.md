@@ -11,18 +11,18 @@ description: "Verify a running Mendix app in a browser: `mxcli playwright check`
 | lines | section |
 |---|---|
 | 32-42 | When to Use This Skill |
-| 43-104 | Start Here: `mxcli playwright check` (one call, text, no screenshot) |
-| 105-157 | Prerequisites |
-| 158-182 | Quick Start |
-| 183-204 | Widget Name Selectors |
-| 205-320 | Verification Patterns |
-| 321-394 | CI/CD: Test Scripts |
-| 395-438 | Session Management |
-| 439-466 | Debugging |
-| 467-499 | Selector Rules |
-| 500-516 | Known Gotchas |
-| 517-550 | Feedback Loop Workflow |
-| 551-558 | Related Skills |
+| 43-113 | Start Here: `mxcli playwright check` (one call, text, no screenshot) |
+| 114-166 | Prerequisites |
+| 167-191 | Quick Start |
+| 192-213 | Widget Name Selectors |
+| 214-329 | Verification Patterns |
+| 330-403 | CI/CD: Test Scripts |
+| 404-447 | Session Management |
+| 448-475 | Debugging |
+| 476-508 | Selector Rules |
+| 509-525 | Known Gotchas |
+| 526-559 | Feedback Loop Workflow |
+| 560-567 | Related Skills |
 
 <!-- /skill-index -->
 # Test App Skill
@@ -61,7 +61,8 @@ FAIL 1 of 2 page(s)
 ```
 
 - **Exit status:** 0 all pages passed; 1 a page failed (error banner/dialog, console
-  error, failed request, HTTP error, access denied, sign-in form instead of the page,
+  error, failed request, HTTP error, access denied, sign-in form instead of the page
+  (`signed out: the page requires sign-in` under `--anonymous`),
   a `/p/` URL that ended elsewhere, failed assertion, or `STILL LOADING`); 2 the
   check could not run.
 - **`ACCESS DENIED` is a role problem, not a sign-in one.** A page the signed-in
@@ -87,6 +88,14 @@ FAIL 1 of 2 page(s)
   is renewed automatically. `--fresh-login` signs the saved session out and signs
   in again; `--sign-out` ends the run signed out. A refused sign-in names the
   unlicensed runtime's session cap when `.mxcli/runtime.log` reports it.
+- **Anonymous pages: `--anonymous`.** `mxcli playwright check /p/catalog /p/account
+  -p app.mpr --anonymous` loads the pages signed out — `-p` still finds the port, but
+  no demo user is picked (without the flag, `-p` always signs in, so a public page
+  was never seen as a guest sees it). A page the guest user role may not open fails
+  as `signed out: the page requires sign-in`; exit 1. The guest session the browser
+  is given is signed out at the end, so it does not hold one of the trial runtime's
+  6 slots. Not with `--user`/`--password`/`--role` (exit 2). Do not write a plain
+  Playwright script for this.
 - **Assertions:** `--assert-text 'Customer overview'` (body text contains),
   `--assert-count '.mx-name-dgCustomers [role=row]>=2'` (ops `>= <= == != > <`; a
   bare selector means at least one). Both repeatable, applied to every page.

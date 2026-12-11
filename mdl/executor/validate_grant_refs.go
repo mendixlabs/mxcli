@@ -693,6 +693,22 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 	if len(readMembers) == 0 && len(writeMembers) == 0 {
 		return ""
 	}
+	// `Module.Association` names the same member as the bare name once its
+	// module is checked, as exec does (RoosterV2 FINDINGS S1). The script's
+	// associations count, the project's — the entity's own rule set — win.
+	refs := map[string]string{}
+	for _, m := range []map[string]string{g.whole.associations, g.sc.associations, grantableAssociationRefs(g.ctx, qn)} {
+		for bare, ref := range m {
+			refs[bare] = ref
+		}
+	}
+	var err error
+	if readMembers, err = resolveQualifiedMemberList(readMembers, name, refs); err != nil {
+		return err.Error()
+	}
+	if writeMembers, err = resolveQualifiedMemberList(writeMembers, name, refs); err != nil {
+		return err.Error()
+	}
 	if g.whole.entities[name] || g.whole.alteredEntities[name] {
 		return g.laterAssociationProblem(qn, readMembers, writeMembers)
 	}
@@ -721,8 +737,26 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 		}
 		return fmt.Sprintf("%s; and it has no member(s) %s at all", later, strings.Join(rest, ", "))
 	}
-	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from",
-		name, strings.Join(unknown, ", "))
+	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
+		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
+}
+
+// grantableAssociationRefs maps each association the entity's access rule
+// carries to its stored qualified name; nil when the entity cannot be read.
+func grantableAssociationRefs(ctx *ExecContext, qn ast.QualifiedName) map[string]string {
+	module, err := findModule(ctx, qn.Module)
+	if err != nil {
+		return nil
+	}
+	dm, err := ctx.Backend.GetDomainModel(module.ID)
+	if err != nil || dm == nil {
+		return nil
+	}
+	entity := dm.FindEntityByName(qn.Name)
+	if entity == nil {
+		return nil
+	}
+	return ruleAssociationRefs(accessRuleAssociations(ctx, module.Name, dm, entity, module.Name+"."+qn.Name))
 }
 
 // laterAssociationProblem reports the members a grant names that are

@@ -1,0 +1,57 @@
+-- ============================================================================
+-- Bug test: RoosterV2 FINDINGS S11 — `run --local --watch` never rebuilds after
+-- a Java-only change
+-- ============================================================================
+--
+-- Reported, verbatim: "The `--local` watch loop then kept the failed build
+-- until `mxcli run restart`." A Java action body that did not compile failed
+-- the build; fixing the body with `create or modify java action` was never
+-- built.
+--
+-- Cause: the watch signal was the model source (.mpr + mprcontents/) and the
+-- theme source only. A Java action's body lives in
+-- javasource/<module>/actions/<Name>.java, and a statement that changes only
+-- the body leaves the model files as they were (write elision), so nothing the
+-- watcher polled moved. Fixed in cmd/mxcli/docker/runlocal.go
+-- (javaSourceStamps): javasource/**/*.java (not proxies/ or system/, which
+-- every build regenerates) and userlib/ + vendorlib/ jars are watched, and a
+-- file the build itself rewrote is not counted as an edit
+-- (buildScaffold.recordJava).
+--
+-- Measured on Mendix 11.17.0 (blank `mxcli new` app, --db-type hsqldb):
+--   before (main): after `exec` of a broken body, `run wait` said "up to date:
+--     no change since the boot (build #1)" and the app stayed on build #1.
+--   after: the broken body -> build #2 FAILED "An error occurred while
+--     compiling Java actions" (javac: "';' expected"); the fixed body ->
+--     build #3 applied via restart, deployment/run/bin/.../JA_Hello.class
+--     carrying the new string; a further body change -> build #4 via restart.
+--     mxbuild --serve marks a Java change restartRequired, so the loop's
+--     existing restart path loads the new classes. On a never-built copy the
+--     boot build rewrote two FeedbackModule actions; they were recorded as
+--     build output (run-state.json "scaffold") and no build #2 followed; a
+--     hand edit to the .java file then rebuilt (build #2 via restart).
+--
+-- To verify:
+--   mxcli exec mdl-examples/bug-tests/roosterv2-s11-watch-ignores-java-source.mdl -p App.mpr
+--   mxcli run --local --watch --detach --db-type hsqldb -p App.mpr
+--   # break the body: drop the ';' after the return in this script's action, exec it
+--   mxcli run wait -p App.mpr     # failed: ... compiling Java actions (correct)
+--   # put the ';' back, exec it again
+--   mxcli run wait -p App.mpr     # applied: build #3 via restart (was: no rebuild)
+--   # a hand edit to javasource/bugs11/actions/JA_Greet.java rebuilds the same way
+-- ============================================================================
+
+mdl 1;
+
+create module BugS11;
+
+create java action BugS11.JA_Greet(Name: string) returns string
+as $$
+return "Hello " + Name;
+$$;
+
+create microflow BugS11.MF_Greet() returns string
+begin
+  $Greeting = call java action BugS11.JA_Greet(Name = 'watch');
+  return $Greeting;
+end;

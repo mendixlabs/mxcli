@@ -67,7 +67,20 @@ func acquireProjectWriteLock(projectPath, purpose string, errOut io.Writer) (rel
 		// A run that died with its write journal open left the project
 		// half-written; put it back before anything reads or writes it
 		// (ako/mxcli#2845). One that cannot be put back stops the run.
-		runs, rerr := mmpr.RecoverJournals(filepath.Dir(projectPath))
+		//
+		// Recovery replaces the project's files, so it is held to the rule
+		// every write is: not while Studio Pro has the project open (unless
+		// --force). Checked before recovery, not at the first write after it.
+		projectDir := filepath.Dir(projectPath)
+		if mmpr.JournalsPending(projectDir) {
+			if serr := mmpr.CheckStudioProOpen(projectPath); serr != nil {
+				release()
+				fmt.Fprintf(errOut, "Error: %v\nAn earlier run was interrupted and must be rolled back before anything is written; "+
+					"close the project in Studio Pro and run again. Nothing was changed.\n", serr)
+				return nil, 1
+			}
+		}
+		runs, rerr := mmpr.RecoverJournals(projectDir)
 		for _, r := range runs {
 			fmt.Fprintf(errOut, "Rolled back an interrupted run (process %d, started %s): the project is as it was before it.\n",
 				r.PID, r.Started.Format("2006-01-02 15:04:05"))

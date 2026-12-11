@@ -132,6 +132,9 @@ func EvaluatePage(sig PageSignals, spec CheckSpec) []string {
 		fails = append(fails, fmt.Sprintf("HTTP %d", sig.Status))
 	}
 	switch {
+	case sig.Anonymous && (sig.AccessDenied() || sig.LoginForm || sig.NeedsLogin()):
+		// Checked signed out on purpose: no credentials would be the answer.
+		fails = append(fails, "signed out: the page requires sign-in (the guest user role may not open it, or guest access is off)")
 	case sig.AccessDenied():
 		fails = append(fails, sig.accessDeniedReason())
 	case sig.LoginForm:

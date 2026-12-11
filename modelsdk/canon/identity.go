@@ -140,6 +140,12 @@ func Reconcile(contents, stored []byte, opts ...Option) (out []byte, unchanged b
 	// in between copy parts of the stored document into the new one and keep a
 	// parse of their own.
 	storedDoc := parseStored(stored)
+
+	// Lists whose order Mendix does not interpret (an entity's access rules,
+	// which it unions) are put back in the stored order when they hold the
+	// same items, so a revoke+grant that only moved a rule to the end is not a
+	// change. Before the transplant, so it pairs each rule with its own.
+	contents = alignUnorderedLists(contents, storedDoc)
 	if !o.contentsOwnElementIDs {
 		contents = transplantIDs(contents, storedDoc)
 	}
@@ -212,6 +218,7 @@ func reconcileInPasses(contents, stored []byte, opts ...Option) (out []byte, unc
 	// version control as a whole-document replacement. TransplantIDs puts the
 	// stored ids back on the elements that still correspond, rewriting every
 	// reference with them.
+	contents = alignUnorderedLists(contents, parseStored(stored))
 	if !o.contentsOwnElementIDs {
 		contents = transplantIDsInPasses(contents, stored)
 	}

@@ -1,0 +1,34 @@
+mdl 1;
+-- ============================================================================
+-- #2992 — `create or modify` of a REST client dropped Studio Pro's state
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it, and a second `exec`
+-- must report it unchanged.
+--
+-- A REST client made in Studio Pro stores what MDL cannot state: its OpenAPI
+-- document, the parameters' test values, the response mapping's exposed names
+-- and original values, and the operations' tags. Re-executing its describe
+-- output rebuilt the client without them. The rewrite now keeps them; the
+-- end-to-end proof is the TestApp round trip (mdl/roundtrip, its
+-- Clients.OrdersRestClient entry no longer allowlisted).
+--
+-- To verify by hand: import an OpenAPI document into a REST client in Studio
+-- Pro, set a parameter's test value, `describe rest client` it, re-execute
+-- that output, and reopen the client: the document, the test value and the
+-- operation tags are still there.
+
+CREATE MODULE Bug2992;
+
+CREATE OR MODIFY CONSUMED REST SERVICE Bug2992.Client (
+  BaseUrl: 'https://example.com/api'
+)
+{
+  operation getOrder (
+    Method: get,
+    Path: '/order/{OrderId}',
+    Parameters: ($OrderId: String),
+    Timeout: 300,
+    Response: json
+  )
+};

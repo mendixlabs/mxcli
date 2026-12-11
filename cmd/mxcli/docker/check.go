@@ -193,6 +193,9 @@ func Check(opts CheckOptions) error {
 		}
 	}
 	if checkErr != nil {
+		if hint := nativeDependencyHint(checkOut.String() + "\n" + checkErrOut.String()); hint != "" {
+			return fmt.Errorf("project check failed: %w\n%s", checkErr, hint)
+		}
 		return fmt.Errorf("project check failed: %w", checkErr)
 	}
 

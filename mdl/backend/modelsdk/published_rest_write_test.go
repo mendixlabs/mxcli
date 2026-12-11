@@ -148,11 +148,20 @@ func TestCreatePublishedRestService_WritesParametersAndBindings(t *testing.T) {
 		t.Fatalf("parameters = %d, want %d: %+v", len(op.OperationParameters), len(params), op.OperationParameters)
 	}
 	for i, want := range params {
-		if g := *op.OperationParameters[i]; g != *want {
+		// The $ID is minted on write and read back (ako/mxcli#3008): compare the rest.
+		g := *op.OperationParameters[i]
+		if g.ID == "" {
+			t.Errorf("parameter %d read back without its $ID", i)
+		}
+		g.ID = ""
+		if g != *want {
 			t.Errorf("parameter %d = %+v, want %+v", i, g, *want)
 		}
 	}
 	fallback := got.Resources[0].Operations[1]
+	if len(fallback.OperationParameters) == 1 {
+		fallback.OperationParameters[0].ID = ""
+	}
 	if len(fallback.OperationParameters) != 1 || *fallback.OperationParameters[0] != (model.PublishedRestOperationParameter{
 		Name: "key", ParameterType: "Path", MicroflowParameter: "MyFirstModule.ACT_Get.key", DataType: "String",
 	}) {
