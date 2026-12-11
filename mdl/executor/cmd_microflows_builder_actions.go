@@ -1623,6 +1623,7 @@ func (fb *flowBuilder) addRetrieveAction(s *ast.RetrieveStmt) model.ID {
 								continue // Skip this sort column but continue processing others
 							}
 						}
+						attrPath = fb.declaringAttributeQN(entityQN, attrPath)
 					}
 				}
 
@@ -2049,6 +2050,8 @@ func (fb *flowBuilder) addListOperationAction(s *ast.ListOperationStmt) model.ID
 					fb.refuseMissingListMember("sort", s.InputVariable, entityType, spec.Attribute)
 					attrQN = entityType + "." + spec.Attribute
 				}
+			} else if entityType != "" {
+				attrQN = fb.declaringAttributeQN(entityType, attrQN)
 			}
 			if fb.qualifiedMembersOnly {
 				fb.refuseUnqualifiedAttribute(attrQN, spec.Attribute, entityType)
@@ -2858,6 +2861,27 @@ func (fb *flowBuilder) resolveAttributeInEntityHierarchy(entityQN, attrName stri
 		currentQN = entity.GeneralizationRef
 	}
 	return "", false
+}
+
+// declaringAttributeQN re-qualifies a Module.Entity.Attribute sort reference
+// whose entity is entityQN or one of its generalizations but does not itself
+// declare the attribute: Mendix resolves the reference against the DECLARING
+// entity, so `Mod.Note.Date` for a Date that Note inherits from Mod.Log is
+// CE1613 "The selected attribute … no longer exists" (ako/mxcli#3006). Any other
+// reference, or one the model does not resolve, is returned unchanged.
+func (fb *flowBuilder) declaringAttributeQN(entityQN, attrQN string) string {
+	parts := strings.Split(attrQN, ".")
+	if len(parts) != 3 {
+		return attrQN
+	}
+	qualifier := parts[0] + "." + parts[1]
+	if qualifier != entityQN && !fb.entityIsSubtypeOf(entityQN, qualifier) {
+		return attrQN
+	}
+	if declared, ok := fb.resolveAttributeInEntityHierarchy(qualifier, parts[2]); ok {
+		return declared
+	}
+	return attrQN
 }
 
 // resolveInheritedAssociation finds a bare association name among the
