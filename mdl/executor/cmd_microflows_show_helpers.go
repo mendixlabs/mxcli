@@ -3036,8 +3036,16 @@ func flowLooksLikeGuardContinuation(
 	if dest == nil {
 		return false
 	}
-	switch dest.(type) {
-	case *microflows.EndEvent, *microflows.ErrorEvent:
+	// A false flow straight into an error event is an if/else. One straight
+	// into an end event is either: `if c then return a; end if; return b;`
+	// and `if c then return a; else return b; end if;` build the same split,
+	// and only the layout tells which was written. The builder draws a
+	// guard's final end straight on from the split and an else's below it,
+	// the same as any other guard continuation, so the end is judged by the
+	// layout below. Read as an if/else, a guard before the final return
+	// described with both ends and an anchor pinned, and `layout flows`
+	// moved them; the diff reads either spelling as the guard (canonicalFlow).
+	if _, ok := dest.(*microflows.ErrorEvent); ok {
 		return false
 	}
 	// Builder-generated guard continuations sit on the split's horizontal
