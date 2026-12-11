@@ -1132,6 +1132,7 @@ type rawWidget struct {
 	// Images$Image, so the same three-part Module.Collection.Image name as
 	// ImageObject but a different property, which is why it is not that field.
 	DefaultImage string
+	IconSize     string // the Image widget's iconSize, in pixels; "14" is the default
 	OnClickType  string // "action", "enlarge"
 }
 

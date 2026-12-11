@@ -1,0 +1,19 @@
+mdl 1;
+-- ============================================================================
+-- #3010 — DESCRIBE dropped an Image's click action and icon size
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it (check refused
+-- IconSize with MDL-WIDGET10), and `describe page BugTest3010.Src_Page` MUST
+-- print `IconSize: 32` and `OnClick: show page BugTest3010.Target_Page`, so a
+-- copy made from that line is a real copy. mx check: 0 errors.
+--
+-- Usage: mxcli -p app.mpr exec mdl-examples/bug-tests/3010-image-describe-click-action-and-icon-size.mdl
+
+create module BugTest3010;
+create page BugTest3010.Target_Page (title: 'T', layout: Atlas_Core.Atlas_Default) {
+  dynamictext t1 (content: 'x')
+};
+create page BugTest3010.Src_Page (title: 'S', layout: Atlas_Core.Atlas_Default) {
+  image imgIcon (ImageType: icon, Icon: 'Atlas_Core.Atlas_Filled.user', IconSize: 32, OnClick: show page BugTest3010.Target_Page)
+};
