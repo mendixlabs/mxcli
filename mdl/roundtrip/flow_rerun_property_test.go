@@ -248,7 +248,10 @@ begin
   return $M;
 end;
 `
-	prog, errs := visitor.Build(script)
+	// The first execution moves the return by hand, as in Studio Pro: a flow
+	// still in mxcli's own layout is rebuilt under mdl 1 rather than refused
+	// (ako/mxcli#1399), and the refusal is the control here.
+	prog, errs := visitor.Build(script + "\n" + strings.TrimPrefix(drawnByHand(t, script), "mdl 1;\n"))
 	if len(errs) > 0 {
 		t.Fatal(errs[0])
 	}

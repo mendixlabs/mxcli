@@ -29,14 +29,24 @@ func TestFlowRefusalNamesTheFlowAndTheReason(t *testing.T) {
 			t.Errorf("want %q in %q", want, msg)
 		}
 	}
-	if !strings.Contains(msg, "Change activities with `alter microflow M.F") {
-		t.Errorf("control: a change outside a loop keeps the generic alter advice: %q", msg)
+	// alter runs the same splice, so it is not offered for a change outside a
+	// loop body; nor is drop + create, which keeps less than the rebuild
+	// (ako/mxcli#1399). The deliberate rebuild is named with what it resets.
+	if strings.Contains(msg, "Change activities with") || strings.Contains(msg, "drop the microflow") ||
+		strings.Contains(msg, "in Studio Pro") {
+		t.Errorf("the refusal names a route a headless author cannot take: %q", msg)
 	}
-	// A drop in one run and a create in the next loses the grants (#944):
-	// the advice to rebuild says to do both in one script, and why.
-	if !strings.Contains(msg, "drop the microflow and create it in the same script") ||
-		!strings.Contains(msg, "not to one in a later run") {
-		t.Errorf("the rebuild advice must keep drop and create in one script: %q", msg)
+	for _, want := range []string{"cannot make this change either", "without the `mdl 1;` header (mdl 0)",
+		"get new element IDs", "module-role grants and documentation are kept", "mxcli layout flows M.F"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("want %q in %q", want, msg)
+		}
+	}
+	// A read of an undeclared variable is the script's error: no rebuild is
+	// offered for it.
+	fault := &notSpliceable{reason: "the fragment uses $X, which is not declared on the path", scriptFault: true}
+	if m := flowRefusal(d, fault).Error(); strings.Contains(m, "mdl 0") || !strings.Contains(m, "$X") {
+		t.Errorf("a script fault must be refused on its own account: %q", m)
 	}
 
 	// Inside a loop alter splices what create or modify does: the refusal

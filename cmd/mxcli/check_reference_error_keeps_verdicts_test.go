@@ -27,13 +27,17 @@ import (
 const loopFlow2014 = `mdl 1;
 create microflow MyFirstModule.LoopFlow2014 ($Items: List of FeedbackModule.Feedback)
 begin
+  @position(500, 400)
   loop $It in $Items
   begin
     commit $It;
   end loop;
 end;`
 
-// loopFlowProject is a PedApp copy holding LoopFlow2014.
+// loopFlowProject is a PedApp copy holding LoopFlow2014. Its loop is placed
+// where mxcli's layout would not put it, as a hand in Studio Pro would: a
+// flow still in mxcli's own layout is rebuilt rather than refused
+// (ako/mxcli#1399).
 func loopFlowProject(t *testing.T) string {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "pedapp")

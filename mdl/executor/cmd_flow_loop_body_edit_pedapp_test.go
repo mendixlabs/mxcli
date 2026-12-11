@@ -168,7 +168,9 @@ func TestCreateOrModify_EditInsideLoopBody(t *testing.T) {
 	// Controls: a change to the body's shape the splice does not make — a
 	// decision or a loop added in it — still refuses, writing nothing. (An
 	// activity inserted, dropped or moved is spliced since ako/mxcli#1693,
-	// flow_splice_loop_body_1693_pedapp_test.go.)
+	// flow_splice_loop_body_1693_pedapp_test.go.) On a flow drawn by hand:
+	// one in mxcli's own layout is rebuilt instead (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "LoopEdit")
 	stored := loopEditBytes(t, exec)
 	for name, src := range map[string]string{
 		"decision": strings.Replace(edited, "log info node 'X' 'in loop';",

@@ -111,6 +111,12 @@ func (e *Executor) ListFlowNames(moduleName string) (mfs []string, nfs []string,
 }
 
 func layoutFlow(ctx *ExecContext, kind string, name ast.QualifiedName, dryRun bool) (FlowLayoutResult, error) {
+	return layoutFlowSpelled(ctx, kind, name, dryRun, false)
+}
+
+// layoutFlowSpelled is layoutFlow, with implicitEnd building the description
+// with its last top-level return left implicit (dropImplicitEnd).
+func layoutFlowSpelled(ctx *ExecContext, kind string, name ast.QualifiedName, dryRun, implicitEnd bool) (FlowLayoutResult, error) {
 	res := FlowLayoutResult{Kind: kind, Name: name.String()}
 	if !dryRun && !ctx.ConnectedForWrite() {
 		return res, mdlerrors.NewNotConnectedWrite()
@@ -120,7 +126,7 @@ func layoutFlow(ctx *ExecContext, kind string, name ast.QualifiedName, dryRun bo
 	if err != nil {
 		return res, err
 	}
-	rebuilt, err := rebuildFlowLayout(ctx, kind, name)
+	rebuilt, err := rebuildFlowLayout(ctx, kind, name, implicitEnd)
 	if err != nil {
 		res.Refused = err.Error()
 		return res, nil
@@ -212,8 +218,10 @@ func storedFlow(ctx *ExecContext, kind string, name ast.QualifiedName) (*layoutG
 }
 
 // rebuildFlowLayout describes the stored flow, strips its layout annotations and
-// builds it again the way CREATE would — without writing anything.
-func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName) (*layoutGraph, error) {
+// builds it again the way CREATE would — without writing anything. With
+// implicitEnd the description's last top-level return, when it is the one a
+// body falling through to its end makes, is left out (dropImplicitEnd).
+func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName, implicitEnd bool) (*layoutGraph, error) {
 	var mdl string
 	var err error
 	if kind == "nanoflow" {
@@ -237,6 +245,9 @@ func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName) (*
 		switch s := stmt.(type) {
 		case *ast.CreateMicroflowStmt:
 			stripFlowLayout(s)
+			if implicitEnd {
+				s.Body = dropImplicitEnd(s.Body, s.ReturnType)
+			}
 			built, err := buildMicroflowFromStmt(ctx, s, opts)
 			if err != nil {
 				return nil, fmt.Errorf("rebuilding it from its description failed: %w", err)
@@ -245,6 +256,9 @@ func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName) (*
 			return &layoutGraph{id: mf.ID, parameters: mf.Parameters, objects: mf.ObjectCollection}, nil
 		case *ast.CreateNanoflowStmt:
 			stripFlowLayout(s)
+			if implicitEnd {
+				s.Body = dropImplicitEnd(s.Body, s.ReturnType)
+			}
 			built, err := buildNanoflowFromStmt(ctx, s, opts)
 			if err != nil {
 				return nil, fmt.Errorf("rebuilding it from its description failed: %w", err)
@@ -254,6 +268,34 @@ func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName) (*
 		}
 	}
 	return nil, fmt.Errorf("its description holds no %s definition", kind)
+}
+
+// dropImplicitEnd returns body without its last statement when that is a
+// top-level `return;` (a void flow) or `return $V;` of the flow's `returns …
+// as $V` variable: the end a body falling through to its end gets. Describe
+// prints that end as an explicit return, and the builder draws an explicit
+// return a full step after the last activity where it draws the implicit end
+// half a step after it, so a flow written without the return does not lay out
+// again from its description as it was written (ako/mxcli#1399). The graph
+// is the same either way.
+func dropImplicitEnd(body []ast.MicroflowStatement, rt *ast.MicroflowReturnType) []ast.MicroflowStatement {
+	if len(body) == 0 {
+		return body
+	}
+	ret, ok := body[len(body)-1].(*ast.ReturnStmt)
+	if !ok {
+		return body
+	}
+	switch v := ret.Value.(type) {
+	case nil:
+	case *ast.VariableExpr:
+		if rt == nil || rt.Variable == "" || strings.TrimPrefix(rt.Variable, "$") != strings.TrimPrefix(v.Name, "$") {
+			return body
+		}
+	default:
+		return body
+	}
+	return body[:len(body)-1]
 }
 
 // stripFlowLayout clears every layout annotation in a CREATE MICROFLOW or

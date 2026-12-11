@@ -156,6 +156,16 @@ func otherModeSlot(def *WidgetDefinition, selected *WidgetMode, keyword string) 
 	return nil
 }
 
+// modeDeclaresSlot reports whether m has a slot under the keyword.
+func modeDeclaresSlot(m *WidgetMode, keyword string) bool {
+	for _, cs := range m.ChildSlots {
+		if strings.EqualFold(cs.MDLContainer, keyword) {
+			return true
+		}
+	}
+	return false
+}
+
 // modeLabel names a mode inside a sentence: its description ("association
 // mode") where it has one.
 func modeLabel(m *WidgetMode) string {
@@ -179,12 +189,17 @@ func unroutedChildMessage(def *WidgetDefinition, w, child *ast.WidgetV3) string 
 			msg := fmt.Sprintf("`%s` is the slot of %s's %s, and %s `%s` is built in %s",
 				strings.ToLower(child.Type), parentLabel(def), modeLabel(other),
 				strings.ToLower(def.MDLName), w.Name, modeLabel(mode))
-			if len(slots) == 0 {
-				return msg + ", which declares no slot — it would be dropped on write"
-			}
+			// A slot the other mode declares too (a combo box's menu footer,
+			// merged from the package into every mode) is not this one's
+			// counterpart, so it is no suggestion.
 			var kws []string
 			for _, cs := range slots {
-				kws = append(kws, "`"+strings.ToLower(cs.MDLContainer)+"`")
+				if !modeDeclaresSlot(other, cs.MDLContainer) {
+					kws = append(kws, "`"+strings.ToLower(cs.MDLContainer)+"`")
+				}
+			}
+			if len(kws) == 0 {
+				return msg + ", which declares no slot for it — it would be dropped on write"
 			}
 			return msg + " — write it in " + strings.Join(kws, " or ") + " instead"
 		}

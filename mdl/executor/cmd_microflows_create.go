@@ -70,6 +70,7 @@ func execCreateMicroflow(ctx *ExecContext, s *ast.CreateMicroflowStmt) error {
 
 	// An existing flow is modified as a patch of what is stored, not rebuilt
 	// (ADR-0012 decision 3); see cmd_flow_modify.go.
+	var rebuilt string // the reason a stored flow is rebuilt rather than spliced
 	if s.CreateOrModify && strings.TrimSpace(s.Name.Name) != "" {
 		if err := validateMicroflowRules(s); err != nil {
 			return err
@@ -81,9 +82,11 @@ func execCreateMicroflow(ctx *ExecContext, s *ast.CreateMicroflowStmt) error {
 				return err
 			}
 		}
-		if handled, err := modifyFlowInPlace(ctx, microflowDecl(s)); handled || err != nil {
+		handled, note, err := modifyFlowInPlace(ctx, microflowDecl(s))
+		if handled || err != nil {
 			return err
 		}
+		rebuilt = note
 	}
 
 	built, err := buildMicroflowFromStmt(ctx, s, buildFlowOpts{AllowCreate: true})
@@ -103,7 +106,11 @@ func execCreateMicroflow(ctx *ExecContext, s *ast.CreateMicroflowStmt) error {
 		if _, err := applyDocumentFolder(ctx, mf.ID, existingContainerID, containerID); err != nil {
 			return err
 		}
-		ctx.ReportMutation("Replaced", "microflow: %s.%s", s.Name.Module, s.Name.Name)
+		if rebuilt != "" {
+			ctx.ReportMutation("Replaced", "microflow: %s.%s (%s)", s.Name.Module, s.Name.Name, rebuilt)
+		} else {
+			ctx.ReportMutation("Replaced", "microflow: %s.%s", s.Name.Module, s.Name.Name)
+		}
 	} else {
 		if err := ctx.Backend.CreateMicroflow(mf); err != nil {
 			return mdlerrors.NewBackend("create microflow", err)

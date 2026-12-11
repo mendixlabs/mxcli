@@ -102,3 +102,56 @@ func TestExecKilledMidScriptIsRolledBackByTheNextRun(t *testing.T) {
 		})
 	}
 }
+
+// Recovery replaces the project's files, so it waits for Studio Pro to close
+// the project like any write. It used to run first and refuse only the write
+// after it, by when the files under Studio Pro had already been replaced.
+func TestRecoveryWaitsForStudioProToCloseTheProject(t *testing.T) {
+	fx := atomicFixtures[0]
+	dir := copyFixtureTree(t, fx.src)
+	mpr := filepath.Join(dir, fx.mpr)
+	before := hashTree(t, dir)
+
+	child := osexec.Command(os.Args[0], "-test.run=^TestHelperCrashMidScript$", "-test.count=1")
+	child.Env = append(os.Environ(), crashHelperEnv+"="+mpr)
+	out, err := child.CombinedOutput()
+	var exit *osexec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != crashExitCode {
+		t.Fatalf("child: err %v, want exit %d\n%s", err, crashExitCode, out)
+	}
+
+	lock := mpr + ".lock" // Studio Pro opens the project
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	crashed := hashTree(t, dir)
+	if diffTrees(before, crashed) == "" {
+		t.Fatal("the child wrote nothing before it died; the test proves nothing")
+	}
+
+	var msg bytes.Buffer
+	if release, code := acquireProjectWriteLock(mpr, "the next run", &msg); code == 0 {
+		release()
+		t.Fatalf("recovered with Studio Pro open:\n%s", msg.String())
+	}
+	if !strings.Contains(msg.String(), "close the project in Studio Pro") {
+		t.Errorf("the refusal does not say why: %q", msg.String())
+	}
+	if diff := diffTrees(crashed, hashTree(t, dir)); diff != "" {
+		t.Errorf("the project changed while Studio Pro had it open:\n%s", diff)
+	}
+
+	// The control: once Studio Pro closes it, the same run recovers.
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	msg.Reset()
+	release, code := acquireProjectWriteLock(mpr, "the next run", &msg)
+	if code != 0 {
+		t.Fatalf("after Studio Pro closed: exit %d\n%s", code, msg.String())
+	}
+	release()
+	if diff := diffTrees(before, hashTree(t, dir)); diff != "" {
+		t.Errorf("not recovered after Studio Pro closed:\n%s", diff)
+	}
+}

@@ -71,6 +71,24 @@ var measuredReferenceSources = "'MICROFLOW','NANOFLOW','PAGE','SNIPPET'"
 // handler) and a navigation profile (home page, menu item).
 var measuredDocumentReferenceSources = measuredReferenceSources + ",'ENTITY','NAVIGATION'"
 
+// measuredMicroflowReferenceSources adds, for a dropped microflow, the users
+// that name a microflow and are no flow, page or entity — each measured on
+// MxBuild 11.17.0, one project per case, `check --references` passing every one
+// and `mx check` then reporting CE1613 at the user:
+//
+//	a scheduled event's microflow               at Scheduled event 'M.E'
+//	after-startup / before-shutdown microflow   at Runtime settings
+//	a published REST operation's microflow      at Operation GET /items
+//	a published REST service's auth microflow   at Published REST service 'M.S'
+//	a published OData read/auth/action flow     at Published entity / service / microflow
+//	a business event service's handler          at Business Events Service 'M.S'
+//
+// A task queue's edge is not here: the queued microflow is named by the call
+// activity that places it, a MICROFLOW source already reported.
+var measuredMicroflowReferenceSources = measuredDocumentReferenceSources +
+	",'SCHEDULED_EVENT','PROJECT_SETTINGS','PUBLISHED_REST_OPERATION','PUBLISHED_REST_SERVICE'," +
+	"'PUBLISHED_ODATA_SERVICE','BUSINESS_EVENT_SERVICE'"
+
 func scriptDropsReferencedKind(prog *ast.Program) bool {
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
@@ -145,6 +163,7 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			}
 		case *ast.DropMicroflowStmt:
 			dropped("microflow", s.Name, false)
+			sources = measuredMicroflowReferenceSources
 		case *ast.DropNanoflowStmt:
 			dropped("nanoflow", s.Name, false)
 		case *ast.DropPageStmt:
@@ -240,6 +259,12 @@ func referencingDocuments(ctx *ExecContext, target string, prefix bool, sources 
 		if rewritten[kind+":"+strings.ToLower(name)] {
 			continue
 		}
+		// An operation is named "<service> <resource> <method>": the script
+		// rewrites it by creating, altering or dropping its service.
+		if svc, _, ok := strings.Cut(name, " "); ok && kind == "published_rest_operation" &&
+			rewritten["published_rest_service:"+strings.ToLower(svc)] {
+			continue
+		}
 		out = append(out, referenceUser{kind: kind, name: name})
 	}
 	return out
@@ -252,7 +277,7 @@ func describeUsers(users []referenceUser) string {
 		if i == show {
 			break
 		}
-		parts = append(parts, u.kind+" "+u.name)
+		parts = append(parts, strings.ReplaceAll(u.kind, "_", " ")+" "+u.name)
 	}
 	s := strings.Join(parts, ", ")
 	if len(users) > show {
@@ -304,6 +329,32 @@ func rewrittenDocuments(prog *ast.Program) map[string]bool {
 			nav(s.ProfileName)
 		case *ast.AlterNavigationStmt:
 			nav(s.ProfileName)
+		case *ast.CreateScheduledEventStmt:
+			add("scheduled_event", s.Name)
+		case *ast.DropScheduledEventStmt:
+			add("scheduled_event", s.Name)
+		case *ast.CreatePublishedRestServiceStmt:
+			add("published_rest_service", s.Name)
+		case *ast.AlterPublishedRestServiceStmt:
+			add("published_rest_service", s.Name)
+		case *ast.DropPublishedRestServiceStmt:
+			add("published_rest_service", s.Name)
+		case *ast.CreateODataServiceStmt:
+			add("published_odata_service", s.Name)
+		case *ast.AlterODataServiceStmt:
+			add("published_odata_service", s.Name)
+		case *ast.DropODataServiceStmt:
+			add("published_odata_service", s.Name)
+		case *ast.CreateBusinessEventServiceStmt:
+			add("business_event_service", s.Name)
+		case *ast.DropBusinessEventServiceStmt:
+			add("business_event_service", s.Name)
+		case *ast.AlterSettingsStmt:
+			// A project setting's source name is its key (AfterStartupMicroflow);
+			// setting it again in the script repoints or clears it.
+			for k := range s.Properties {
+				out["project_settings:"+strings.ToLower(k)] = true
+			}
 		}
 	}
 	return out

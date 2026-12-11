@@ -1668,7 +1668,7 @@ func (m *Mutator) fitLoopTo(g *graph, scope string, before bounds) error {
 	}
 	if near > 0 {
 		return fmt.Errorf("the body of %s would need %dpx more room on the side its flow enters from; "+
-			"replace the loop's body instead, or make room in Studio Pro first", describeNode(l), near)
+			"replace the loop's body instead", describeNode(l), near)
 	}
 	cross := ax.other()
 	grow := point{}
@@ -1766,7 +1766,7 @@ func (m *Mutator) growLoop(g *graph, l *node, grow point, keepBody bool) (point,
 			nhi := point{n.pos.X + n.size.X/2, n.pos.Y + n.size.Y/2}
 			if nlo.X < hi.X && lo.X < nhi.X && nlo.Y < hi.Y && lo.Y < nhi.Y {
 				return point{}, fmt.Errorf("there is no free room for %s to grow to fit its body: at (%d, %d)-(%d, %d) "+
-					"it would be drawn over %s; move that object aside in Studio Pro first", describeNode(l),
+					"it would be drawn over %s", describeNode(l),
 					lo.X, lo.Y, hi.X, hi.Y, describeNode(n))
 			}
 		}
@@ -2168,8 +2168,8 @@ func (fb *fragmentBox) checkRoomIn(g *graph, scope, skip, onFlow string) error {
 		lo := point{n.pos.X - n.size.X/2, n.pos.Y - n.size.Y/2}
 		hi := point{n.pos.X + n.size.X/2, n.pos.Y + n.size.Y/2}
 		if lo.X < fb.max.X && fb.min.X < hi.X && lo.Y < fb.max.Y && fb.min.Y < hi.Y {
-			return fmt.Errorf("there is no free room for the fragment: at (%d, %d)-(%d, %d) it would be drawn over %s; "+
-				"move that object aside in Studio Pro first", fb.min.X, fb.min.Y, fb.max.X, fb.max.Y, describeNode(n))
+			return fmt.Errorf("there is no free room for the fragment: at (%d, %d)-(%d, %d) it would be drawn over %s",
+				fb.min.X, fb.min.Y, fb.max.X, fb.max.Y, describeNode(n))
 		}
 	}
 	return fb.checkBranches(g, skip, onFlow)
@@ -2207,7 +2207,7 @@ func (fb *fragmentBox) checkBranches(g *graph, skip, onFlow string) error {
 			if segmentCrosses(a.pos, b.pos, r) {
 				p := end.GetPosition()
 				return fmt.Errorf("there is no free room for the return at (%d, %d): its branch would be drawn across the "+
-					"flow from %s to %s; move them aside in Studio Pro first", p.X, p.Y, describeNode(a), describeNode(b))
+					"flow from %s to %s", p.X, p.Y, describeNode(a), describeNode(b))
 			}
 		}
 	}

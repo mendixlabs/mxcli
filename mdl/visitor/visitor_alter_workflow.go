@@ -555,7 +555,8 @@ func alterStatementTerminated(ctx *parser.AlterStatementContext) bool {
 
 // srcText is the source between two tokens, as written.
 func srcText(start, stop antlr.Token) string {
-	if start == nil || stop == nil || start.GetInputStream() == nil || stop.GetStop() < start.GetStart() {
+	// A conjured token (start -1) has no source text to slice (ako/mxcli#2957).
+	if start == nil || stop == nil || start.GetInputStream() == nil || start.GetStart() < 0 || stop.GetStop() < start.GetStart() {
 		return ""
 	}
 	return start.GetInputStream().GetText(start.GetStart(), stop.GetStop())

@@ -40,6 +40,9 @@ const (
 //	               "Microflow return type should be Boolean."
 //	             an AFTER handler returns anything, `raise error` or not.
 //
+//	             `call M.H()` passes no object: a microflow without parameters
+//	               builds clean on every event (mendixlabs/mxcli#2100, 11.17.0).
+//
 // The microflow's signature comes from the script, then the project; one neither
 // declares is not judged. A parameter entity whose relation to the handler's
 // entity cannot be established (an incomplete generalization chain) is not judged.
@@ -135,7 +138,10 @@ func ValidateEntityEventHandlerSignatures(prog *ast.Program, open func() backend
 		before := strings.EqualFold(u.def.Moment, "Before")
 		beforeCreate := before && strings.EqualFold(u.def.Event, "Create")
 
-		if !beforeCreate {
+		// `call M.H()` does not pass the event object (#3000): the microflow takes
+		// no parameter, and the parameter rules below are about the passed object.
+		// One with parameters under that form is unmeasured and not judged.
+		if !beforeCreate && u.def.PassEventObject {
 			switch {
 			case len(sig.params) != 1:
 				report(fmt.Sprintf("takes %d parameters", len(sig.params)),

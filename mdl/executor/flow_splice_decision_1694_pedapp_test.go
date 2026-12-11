@@ -222,6 +222,9 @@ func TestSpliceDecision1694_OtherShapesRefused(t *testing.T) {
 			without := "mdl 1;\ncreate or modify microflow MyFirstModule." + tc.name +
 				" ($F: FeedbackModule.Feedback, $Items: List of FeedbackModule.Feedback)\nbegin\n  log info node 'X' 'start';\n" +
 				"  change $F (Subject = 'x');\n  log info node 'X' 'done';\nend;"
+			// Drawn by hand: a flow in mxcli's own layout is rebuilt
+			// instead (ako/mxcli#1399).
+			driftStoredLayout(t, exec, tc.name)
 			stored := unitBytesOf(t, exec, tc.name)
 			agreeVerdict(t, exec, without, tc.want)
 			agreeVerdict(t, exec, "mdl 1;\nalter microflow MyFirstModule."+tc.name+" {\n  drop '$F/Subject = empty';\n};", tc.want)

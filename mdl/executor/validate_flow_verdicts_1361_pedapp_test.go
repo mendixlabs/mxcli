@@ -137,5 +137,8 @@ func TestCheckFlowVerdicts_Issue1361_LoopBody(t *testing.T) {
 	if err := agreeExec(t, exec, issue1361LoopStored); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "Issue1361Loop")
 	issue1361Expect(t, exec, issue1361LoopModify, "Issue1361LoopSub", "changes inside its body")
 }

@@ -26,10 +26,14 @@ import (
 // per item anyway, which is a different problem. Two sources are therefore
 // duplicates only when their nearest enclosing data widgets are the same.
 //
-// Not covered: a nested data view that re-retrieves an object the enclosing one
-// already holds over an association (the issue's shape 3, which needs the
-// association resolved), the same source in two snippets placed on one page,
-// and nanoflow sources, which run on the client and need not touch the
+// It also reports the issue's shape 3: a nested data view whose data-source
+// microflow only fetches what the enclosing widget's object already reaches
+// over an association, or that object itself (conv_nested_data_view_refetch.go).
+//
+// Snippets are read into the page that places them, so the same source on
+// the page and in a snippet it places, or in two snippets, is one group.
+//
+// Not covered: nanoflow sources, which run on the client and need not touch the
 // database. A widget with conditional visibility is still compared: a hidden
 // widget does not load, so two widgets that are never visible together are a
 // false positive the suggestion still applies to — one source both read from.
@@ -45,7 +49,7 @@ func (r *DuplicatePageDataSourceRule) Name() string                     { return
 func (r *DuplicatePageDataSourceRule) Category() string                 { return "performance" }
 func (r *DuplicatePageDataSourceRule) DefaultSeverity() linter.Severity { return linter.SeverityInfo }
 func (r *DuplicatePageDataSourceRule) Description() string {
-	return "Two data widgets on one page or snippet with the same database source or the same data-source microflow call, so the same data is loaded twice on every page load"
+	return "Two data widgets on one page or snippet with the same database source or the same data-source microflow call, so the same data is loaded twice on every page load; or a nested data view whose microflow only fetches what the enclosing object reaches over an association"
 }
 
 // Check walks every non-excluded page and snippet. It needs only the fast
@@ -56,23 +60,74 @@ func (r *DuplicatePageDataSourceRule) Check(ctx *linter.LintContext) []linter.Vi
 		return nil
 	}
 	var violations []linter.Violation
+	var mfIDs map[string]string // qualified name -> ID, built on first need
+	var snippetIDs map[string]string
+	snippet := func(qn string) map[string]any {
+		if snippetIDs == nil {
+			snippetIDs = map[string]string{}
+			for s := range ctx.Snippets() {
+				snippetIDs[s.QualifiedName] = s.ID
+			}
+		}
+		id, ok := snippetIDs[qn]
+		if !ok {
+			return nil
+		}
+		raw, err := reader.GetRawUnit(model.ID(id))
+		if err != nil {
+			return nil
+		}
+		return raw
+	}
 	check := func(id, qualifiedName, moduleName, docType string) {
 		raw, err := reader.GetRawUnit(model.ID(id))
 		if err != nil || raw == nil {
 			return
 		}
-		for _, g := range duplicateDataSources(raw) {
+		loc := linter.Location{
+			Module:       moduleName,
+			DocumentType: docType,
+			DocumentName: docNameFromQualified(qualifiedName),
+			DocumentID:   id,
+		}
+		for _, n := range nestedMicroflowSources(raw) {
+			if mfIDs == nil {
+				mfIDs = map[string]string{}
+				for mf := range ctx.Microflows() {
+					mfIDs[mf.QualifiedName] = mf.ID
+				}
+			}
+			mfID, ok := mfIDs[n.Microflow]
+			if !ok {
+				continue
+			}
+			full, err := ctx.FullMicroflow(model.ID(mfID))
+			if err != nil {
+				continue
+			}
+			what := microflowRefetch(full, n.Parameter)
+			if what == "" {
+				continue
+			}
+			v := linter.Violation{RuleID: r.ID(), Severity: r.DefaultSeverity(), Location: loc}
+			if what == "itself" {
+				v.Message = fmt.Sprintf("%s %s: data view '%s' calls microflow %s only to get back the object of '%s' it passes in. It is a microflow call on every page load for an object the page already has.",
+					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, n.Widget, n.Microflow, n.Enclosing)
+				v.Suggestion = fmt.Sprintf("Drop the microflow: put the widgets of '%s' directly in '%s', or give '%s' a context source.", n.Widget, n.Enclosing, n.Widget)
+			} else {
+				v.Message = fmt.Sprintf("%s %s: data view '%s' calls microflow %s only to retrieve %s from the object of '%s'. It is a microflow call and a query on every page load for an object the page reaches over that association.",
+					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, n.Widget, n.Microflow, what, n.Enclosing)
+				v.Suggestion = fmt.Sprintf("Give '%s' an association source over %s from '%s' instead of the microflow.", n.Widget, what, n.Enclosing)
+			}
+			violations = append(violations, v)
+		}
+		for _, g := range duplicateDataSourcesWith(raw, snippet) {
 			violations = append(violations, linter.Violation{
 				RuleID:   r.ID(),
 				Severity: r.DefaultSeverity(),
 				Message: fmt.Sprintf("%s %s loads the same data %d times: %s (%s). Each is a separate %s on every page load.",
 					strings.ToUpper(docType[:1])+docType[1:], qualifiedName, len(g.Members), quoteWidgetNames(g.Members), g.Describe, g.costNoun()),
-				Location: linter.Location{
-					Module:       moduleName,
-					DocumentType: docType,
-					DocumentName: docNameFromQualified(qualifiedName),
-					DocumentID:   id,
-				},
+				Location:   loc,
 				Suggestion: g.suggestion(),
 			})
 		}
@@ -127,13 +182,27 @@ func quoteWidgetNames(names []string) string {
 // microflow source, in a stable order: by where the group's first widget was
 // found, walking each element's keys in sorted order.
 func duplicateDataSources(raw map[string]any) []dataSourceGroup {
+	return duplicateDataSourcesWith(raw, nil)
+}
+
+// duplicateDataSourcesWith is duplicateDataSources with the snippets the page
+// places read in, through snippet (qualified name -> stored snippet; nil reads
+// none). A snippet's widgets join the data context the snippet is placed in,
+// so the same source on the page and in a snippet, or in two snippets, is one
+// group. A snippet given arguments gets a context of its own per distinct set
+// of arguments: its sources can name its parameters, and the same snippet
+// placed twice with different objects loads different data. A group whose
+// widgets all come from one placement is the snippet's own duplicate, which
+// the snippet's own check reports, and is not repeated on the page.
+func duplicateDataSourcesWith(raw map[string]any, snippet func(qualifiedName string) map[string]any) []dataSourceGroup {
 	type entry struct {
-		group *dataSourceGroup
-		order int
+		group   *dataSourceGroup
+		order   int
+		origins map[string]bool
 	}
 	groups := map[string]*entry{}
 	order := 0
-	visit := func(ctxKey, widget string, ds map[string]any) {
+	visit := func(ctxKey, origin, widget string, ds map[string]any) {
 		kind, key, describe := dataSourceFingerprint(ds)
 		if key == "" {
 			return
@@ -141,20 +210,22 @@ func duplicateDataSources(raw map[string]any) []dataSourceGroup {
 		full := ctxKey + "\x00" + kind + "\x00" + key
 		e, ok := groups[full]
 		if !ok {
-			e = &entry{group: &dataSourceGroup{Kind: kind, Describe: describe}, order: order}
+			e = &entry{group: &dataSourceGroup{Kind: kind, Describe: describe}, order: order, origins: map[string]bool{}}
 			order++
 			groups[full] = e
 		}
+		e.origins[origin] = true
 		e.group.Members = append(e.group.Members, widget)
 	}
 
 	// Pages keep their widgets under FormCall.Arguments[].Widgets, snippets
-	// directly under Widgets; walkDataContexts finds both by walking every value.
-	walkDataContexts(raw, "", visit)
+	// directly under Widgets; the walker finds both by walking every value.
+	w := &dataContextWalker{visit: visit, snippet: snippet, open: map[string]bool{}}
+	w.walk(raw, "", "", "")
 
 	var entries []*entry
 	for _, e := range groups {
-		if len(e.group.Members) > 1 {
+		if len(e.group.Members) > 1 && !onlyOnePlacement(e.origins) {
 			entries = append(entries, e)
 		}
 	}
@@ -166,21 +237,44 @@ func duplicateDataSources(raw map[string]any) []dataSourceGroup {
 	return out
 }
 
-// walkDataContexts walks any BSON value. At each widget it reports the widget's
-// own data sources under ctxKey, and when the widget has a data source of any
-// kind its descendants are walked under a new context: they run against the
-// object or list that widget holds, not the page's.
-func walkDataContexts(v any, ctxKey string, visit func(ctxKey, widget string, ds map[string]any)) {
+// onlyOnePlacement reports whether every widget of a group came from the same
+// snippet placement (origin "" is the document itself).
+func onlyOnePlacement(origins map[string]bool) bool {
+	if len(origins) != 1 {
+		return false
+	}
+	return !origins[""]
+}
+
+// dataContextWalker walks any BSON value. At each widget it reports the
+// widget's own data sources under the current context, and when the widget has
+// a data source of any kind its descendants are walked under a new context:
+// they run against the object or list that widget holds, not the page's. A
+// snippet call is walked into, when snippet can read it, in the context it is
+// placed in.
+type dataContextWalker struct {
+	visit   func(ctxKey, origin, widget string, ds map[string]any)
+	snippet func(qualifiedName string) map[string]any
+	open    map[string]bool // snippets being walked, so a cycle ends
+}
+
+// walk visits v. origin names the snippet placement v came from ("" for the
+// document itself), and prefix is prepended to widget names found there.
+func (w *dataContextWalker) walk(v any, ctxKey, origin, prefix string) {
 	switch val := v.(type) {
 	case map[string]any:
 		if isWidgetMap(val) {
 			name := extractStr(val["Name"])
 			sources := ownDataSources(val)
 			for _, ds := range sources {
-				visit(ctxKey, name, ds)
+				w.visit(ctxKey, origin, prefix+name, ds)
 			}
 			if len(sources) > 0 {
-				ctxKey = ctxKey + "/" + name
+				ctxKey = ctxKey + "/" + prefix + name
+			}
+			if extractStr(val["$Type"]) == "Forms$SnippetCallWidget" {
+				w.walkSnippet(val, ctxKey, origin, prefix+name)
+				return
 			}
 		}
 		// Keys in sorted order, so the result does not depend on map iteration.
@@ -192,17 +286,52 @@ func walkDataContexts(v any, ctxKey string, visit func(ctxKey, widget string, ds
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			walkDataContexts(val[k], ctxKey, visit)
+			w.walk(val[k], ctxKey, origin, prefix)
 		}
 	case []any:
 		for _, child := range val {
-			walkDataContexts(child, ctxKey, visit)
+			w.walk(child, ctxKey, origin, prefix)
 		}
 	case bson.A:
 		for _, child := range val {
-			walkDataContexts(child, ctxKey, visit)
+			w.walk(child, ctxKey, origin, prefix)
 		}
 	}
+}
+
+func (w *dataContextWalker) walkSnippet(call map[string]any, ctxKey, origin, callName string) {
+	if w.snippet == nil {
+		return
+	}
+	fc, _ := call["FormCall"].(map[string]any)
+	qn := extractStr(fc["Form"])
+	if qn == "" || w.open[qn] {
+		return
+	}
+	raw := w.snippet(qn)
+	if raw == nil {
+		return
+	}
+	var args []any
+	for _, m := range getBsonArray(fc["ParameterMappings"]) {
+		if _, ok := m.(map[string]any); ok {
+			args = append(args, m)
+		}
+	}
+	if len(args) > 0 {
+		ctxKey += "|" + qn + canonicalBSON(args)
+	}
+	placement := callName
+	if origin != "" {
+		placement = origin + "/" + callName
+	}
+	short := qn
+	if i := strings.LastIndexByte(qn, '.'); i >= 0 {
+		short = qn[i+1:]
+	}
+	w.open[qn] = true
+	w.walk(raw["Widgets"], ctxKey, placement, short+".")
+	delete(w.open, qn)
 }
 
 // isWidgetMap reports whether m is a stored widget: a named element in the

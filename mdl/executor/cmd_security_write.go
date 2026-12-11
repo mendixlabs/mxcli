@@ -481,13 +481,23 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 		roleNames = append(roleNames, role.Module+"."+role.Name)
 	}
 
+	// The associations this entity's rule carries, enumerated once: the member
+	// list may name one qualified, and the MemberAccess entries below are built
+	// from the same set.
+	entityQN := module.Name + "." + s.Entity.Name
+	ruleAssocs := accessRuleAssociations(ctx, module.Name, dm, entity, entityQN)
+	grantedRights, err := resolveQualifiedAccessMembers(s.Rights, entityQN, ruleAssociationRefs(ruleAssocs))
+	if err != nil {
+		return err
+	}
+
 	// Parse access rights from the statement.
 	// Note: Mendix has no AllowRead/AllowWrite properties on AccessRule.
 	// Read/write access is determined by DefaultMemberAccessRights and MemberAccesses.
 	allowCreate, allowDelete := false, false
 	defaultMemberAccess := "None"
 	var readMembers, writeMembers []string // nil = all (wildcard)
-	for _, right := range s.Rights {
+	for _, right := range grantedRights {
 		switch right.Type {
 		case ast.EntityAccessCreate:
 			allowCreate = true
@@ -528,7 +538,6 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 	// reported CE0066 (mendixlabs/mxcli#758). Each reference is qualified against
 	// the entity that DECLARES the member; qualifying an inherited one against this
 	// entity is CE1613 "The selected attribute no longer exists".
-	entityQN := module.Name + "." + s.Entity.Name
 	members := EntityMembers(ctx, entityQN)
 	grantedMembers := map[string]bool{}
 	for _, mem := range members {
@@ -598,7 +607,7 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 	}
 	// The enumeration lives in accessRuleAssociations so REVOKE resolves member
 	// names against exactly the set GRANT writes (mendixlabs/mxcli#1225).
-	for _, a := range accessRuleAssociations(ctx, module.Name, dm, entity, entityQN) {
+	for _, a := range ruleAssocs {
 		if a.inherited && grantedMembers[a.Name] {
 			continue // an association of this entity's own shadows it
 		}
@@ -612,8 +621,8 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 	// or a member of another entity.
 	if unknown := unmatchedGrantMembers(readMembers, writeMembers, grantedMembers); len(unknown) > 0 {
 		return mdlerrors.NewValidationf(
-			"entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from",
-			entityQN, strings.Join(unknown, ", "))
+			"entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
+			entityQN, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
 	}
 
 	// No MemberAccess is written for System.owner / System.changedBy. They are
@@ -771,10 +780,17 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 		for _, mem := range EntityMembers(ctx, entityQN) {
 			memberRef[mem.Name] = mem.Ref
 		}
-		for _, a := range accessRuleAssociations(ctx, module.Name, dm, entity, entityQN) {
+		ruleAssocs := accessRuleAssociations(ctx, module.Name, dm, entity, entityQN)
+		for _, a := range ruleAssocs {
 			if _, shadowed := memberRef[a.Name]; !shadowed {
 				memberRef[a.Name] = a.Ref
 			}
+		}
+		// `Module.Association` names the same member as the bare name, once
+		// its module is checked (RoosterV2 FINDINGS S1).
+		revokedRights, err := resolveQualifiedAccessMembers(s.Rights, entityQN, ruleAssociationRefs(ruleAssocs))
+		if err != nil {
+			return err
 		}
 		// An audit member is a real member with no MemberAccess of its own —
 		// naming one is accepted, and there is simply nothing to narrow.
@@ -790,7 +806,7 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 		// was the silent no-op of #1225. Refuse it as GRANT does (#758); a known
 		// member whose right is already gone stays the idempotent notice.
 		var readNamed, writeNamed []string
-		for _, right := range s.Rights {
+		for _, right := range revokedRights {
 			switch right.Type {
 			case ast.EntityAccessReadMembers:
 				readNamed = append(readNamed, right.Members...)
@@ -801,11 +817,11 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 		if unknown := unmatchedGrantMembers(readNamed, writeNamed, known); len(unknown) > 0 {
 			return mdlerrors.NewValidationf(
 				"entity %s has no member(s) %s; revoke only names members of the entity or of an entity it inherits from "+
-					"(an association is a member of the entity it goes FROM, unless it is owned by both)",
-				entityQN, strings.Join(unknown, ", "))
+					"(an association is a member of the entity it goes FROM, unless it is owned by both)%s",
+				entityQN, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
 		}
 		qualify := func(m string) string { return memberRef[m] }
-		for _, right := range s.Rights {
+		for _, right := range revokedRights {
 			switch right.Type {
 			case ast.EntityAccessCreate:
 				revocation.RevokeCreate = true

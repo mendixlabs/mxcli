@@ -630,6 +630,15 @@ the scanned value; `onDetect:` runs once a code is detected.
 ```sql
 barcodescanner bsCode (attribute: Code, onDetect: call microflow MyModule.ACT_Scanned)
 ```
+To read only some formats, set `useAllFormats: false` and list each format as a
+`barcodeformat` block — the `barcodeFormats` object list, which is required once
+`useAllFormats` is off (CE0642). Never as a property value (MDL-WIDGET27):
+```sql
+barcodescanner bsCode (attribute: Code, useAllFormats: false) {
+  barcodeformat f1 (barcodeFormat: 'QR_CODE')
+  barcodeformat f2 (barcodeFormat: 'EAN_13')
+}
+```
 
 ### DataView with Form Layout
 

@@ -80,6 +80,9 @@ func TestCheckFlowVerdicts_CallToFlowTheScriptCreates(t *testing.T) {
 	if err := agreeExec(t, exec, verdictActStored); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "VerdictAct")
 	if err := agreeExec(t, exec, "mdl 1;\n"+strings.Replace(verdictSubCreate, "%s", "VerdictStoredSub", 1)); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}

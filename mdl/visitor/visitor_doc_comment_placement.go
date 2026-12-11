@@ -150,6 +150,13 @@ func statementHead(ctx *parser.StatementContext) (string, int) {
 		return "", 0
 	}
 	stop := ctx.GetStop()
+	// A token error recovery conjured (a missing `import` target, say) has no
+	// place in the input: its start is -1, and slicing the input with it
+	// panicked instead of letting the syntax error be reported
+	// (ako/mxcli#2957).
+	if first.GetStart() < 0 {
+		return "", first.GetLine()
+	}
 	if stop == nil || stop.GetStop() < first.GetStart() {
 		return first.GetText(), first.GetLine()
 	}

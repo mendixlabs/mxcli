@@ -50,7 +50,8 @@ func alterFlowTargetText(ctx parser.IAlterFlowTargetContext) string {
 		return ""
 	}
 	start, stop := ctx.GetStart(), ctx.GetStop()
-	if start == nil || stop == nil {
+	// A conjured token (start -1) has no source text to slice (ako/mxcli#2957).
+	if start == nil || stop == nil || start.GetInputStream() == nil || start.GetStart() < 0 || stop.GetStop() < start.GetStart() {
 		return strings.TrimSpace(ctx.GetText())
 	}
 	return strings.TrimSpace(start.GetInputStream().GetText(start.GetStart(), stop.GetStop()))

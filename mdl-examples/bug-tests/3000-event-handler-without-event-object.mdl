@@ -1,0 +1,21 @@
+mdl 1;
+-- ============================================================================
+-- #3000 — MDL120 refused a handler that does not pass the event object
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it, and `mx check`
+-- MUST report 0 errors.
+--
+-- `call M.H()` (empty parentheses) does not pass the event object, so the
+-- microflow takes no parameter. check reported MDL120 "takes 0 parameters —
+-- mxbuild reports CE7247"; mxbuild accepts it.
+--
+-- Usage: mxcli check mdl-examples/bug-tests/3000-event-handler-without-event-object.mdl
+
+create module BugTest3000;
+create persistent entity BugTest3000.Item (Name: String(100));
+create microflow BugTest3000.SUB_Gate () returns Boolean as $R
+begin
+  return true;
+end;
+alter entity BugTest3000.Item add event handler on before commit call BugTest3000.SUB_Gate() raise error;

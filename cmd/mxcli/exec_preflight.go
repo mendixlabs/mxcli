@@ -137,7 +137,15 @@ func execPreflight(exec *executor.Executor, prog *ast.Program, projectPath, scri
 		// runs this verdict; exec did not, so it wrote every statement before
 		// the refused one and none after, leaving the model half-applied.
 		flowReport := exec.CheckFlowVerdictsReport(prog)
-		verdicts := flowReport.Violations
+		// A rebuild of a flow that loses nothing drawn is an info note in
+		// check; exec reports it on its own "Replaced … (rebuilt: …)" line,
+		// so it is not printed twice here.
+		var verdicts []linter.Violation
+		for _, v := range flowReport.Violations {
+			if v.Severity != linter.SeverityInfo {
+				verdicts = append(verdicts, v)
+			}
+		}
 		if len(flowReport.Unpredicted) > 0 {
 			fmt.Fprint(w, executor.FormatUnpredictedFlows(flowReport.Unpredicted))
 		}

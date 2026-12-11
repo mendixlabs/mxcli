@@ -93,11 +93,16 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
   - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
-  - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data
+  - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data,
+      or a nested data view whose microflow only re-fetches over an association
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
   Performance:
+  - Query per iteration (PERF002) - a database retrieve, a delete, or a REST, web service, OData or
+      database connector call inside a loop: one round trip per item
   - In-memory aggregation (PERF003) - an aggregate over a database retrieve inside a loop, or a loop over a
       database retrieve that only adds values up
+  - Nested loop join (PERF004) - a loop over a list inside a loop over another, matching the two items
+      with a decision (N×M); FIND or FILTER does the lookup
 
 Custom Starlark rules in .claude/lint-rules/*.star are loaded automatically.
 
@@ -688,7 +693,9 @@ func builtinLintRules() []linter.Rule {
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
+		rules.NewQueryPerIterationRule(),             // PERF002 - a round trip per loop item (N+1)
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
+		rules.NewNestedLoopJoinRule(),                // PERF004 - two lists matched with nested loops
 		rules.NewMultiContextModuleRule(),            // ARCH004 - a module spread over several reference-graph clusters
 		rules.NewMarketplaceInternalUseRule(),        // ARCH005 - an app document using a Marketplace module's internals
 		rules.NewIrreducibleFlowGraphRule(),          // MDL-FLOW01 - graph structure vs MDL nesting

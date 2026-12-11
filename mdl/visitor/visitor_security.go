@@ -762,7 +762,7 @@ func parseEntityAccessRight(ctx parser.IEntityAccessRightContext) ast.EntityAcce
 		}
 		right := ast.EntityAccessRight{Type: ast.EntityAccessReadMembers}
 		for _, m := range earCtx.AllEntityMemberName() {
-			right.Members = append(right.Members, unquoteIdentifier(m.GetText()))
+			right.Members = append(right.Members, unquoteQualifiedName(m.GetText()))
 		}
 		return right
 	}
@@ -772,7 +772,7 @@ func parseEntityAccessRight(ctx parser.IEntityAccessRightContext) ast.EntityAcce
 		}
 		right := ast.EntityAccessRight{Type: ast.EntityAccessWriteMembers}
 		for _, m := range earCtx.AllEntityMemberName() {
-			right.Members = append(right.Members, unquoteIdentifier(m.GetText()))
+			right.Members = append(right.Members, unquoteQualifiedName(m.GetText()))
 		}
 		return right
 	}

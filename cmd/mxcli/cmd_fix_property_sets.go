@@ -93,7 +93,15 @@ func runFixPropertySets(cmd *cobra.Command, _ []string) error {
 	if _, err := os.Stat(mprPath); err != nil {
 		return fmt.Errorf("project not found: %s", mprPath)
 	}
-	err := fixPropertySets(mprPath, dryRun, cmd.OutOrStdout())
+	var err error
+	if dryRun {
+		err = fixPropertySets(mprPath, dryRun, cmd.OutOrStdout())
+	} else {
+		// A repair rewrites units: under the write lock (ako/mxcli#2999).
+		err = withProjectWriteLock(mprPath, "fix property-sets", cmd.ErrOrStderr(), func() error {
+			return fixPropertySets(mprPath, dryRun, cmd.OutOrStdout())
+		})
+	}
 	if errors.Is(err, errPropertySetsRemain) {
 		os.Exit(1)
 	}

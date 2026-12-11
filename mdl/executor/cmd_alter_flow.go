@@ -228,6 +228,12 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		// Lines from stored notes are drawn once the fragment is in place
 		// (ako/mxcli#1695).
 		noteLines := a.takeStoredNoteLines(frag)
+		if op.Op == ast.AlterFlowReplace && !op.ReplaceNotes {
+			// The stored activity's notes stay on the replacement, so a
+			// fragment note that reads the same is that note, not a second
+			// one: re-running the replace must write nothing (ako/mxcli#2962).
+			a.dropRestatedNotes(target.ID, frag)
+		}
 		if op.Op == ast.AlterFlowReplace {
 			// An activity with a custom error handler, replaced by one that
 			// states the same handler, keeps the stored one (mendixlabs/mxcli#1489).
@@ -331,6 +337,12 @@ type alterFlowContext struct {
 	cands          []mfmutator.Candidate
 	entityNames    map[model.ID]string
 	microflowNames map[model.ID]string
+
+	// undeclaredRead is set when a fragment or condition reads a variable
+	// not declared on its path: the script's own error, which a whole-flow
+	// rebuild would write as it stands rather than refuse
+	// (rebuildLosesNothingDrawn is not asked).
+	undeclaredRead bool
 
 	// What the statement's earlier operations did to the variables, so a later
 	// one is checked against the flow as it will be written, not as stored:
@@ -867,6 +879,7 @@ func (a *alterFlowContext) splitCondition(ctx *ExecContext, op *ast.AlterFlowOpe
 		return "", "", fmt.Errorf("the condition has errors:\n  - %s", strings.Join(errs, "\n  - "))
 	}
 	if missing := a.unscopedRefs(expr, target.ID); len(missing) > 0 {
+		a.undeclaredRead = true
 		return "", "", fmt.Errorf("the condition uses %s, which is not declared on the path to the decision", strings.Join(missing, ", "))
 	}
 	// The `if` states the condition as describe prints it, which is the stored
@@ -1587,6 +1600,7 @@ func (a *alterFlowContext) checkFragmentScope(ctx *ExecContext, op *ast.AlterFlo
 		if op.Op == ast.AlterFlowInsertAfter {
 			where = "after " + op.Target
 		}
+		a.undeclaredRead = true
 		return fmt.Errorf("the fragment uses %s, which is not declared on the path %s", strings.Join(missing, ", "), where)
 	}
 	return nil

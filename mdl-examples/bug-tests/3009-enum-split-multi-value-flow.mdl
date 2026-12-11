@@ -1,0 +1,34 @@
+mdl 1;
+-- ============================================================================
+-- #3009 — an enumeration split whose outgoing flow carries several values
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it, and a second
+-- `exec` must leave each value on ONE outgoing flow.
+--
+-- Studio Pro draws a flow with several values selected as one flow whose
+-- CaseValues list holds a case per value; mxcli draws this script as a flow
+-- per value into a merge. Describe printed only the first value of a Studio
+-- Pro flow, and restating `when A, B` added a second flow for B. This script
+-- covers mxcli's own shape; the Studio Pro shape is covered by
+-- mdl/executor/enum_split_multi_value_3009_pedapp_test.go, which redraws the
+-- unit into it.
+--
+-- To verify by hand on a Studio Pro app: draw a decision on an enumeration
+-- with one flow carrying two values, `describe microflow` it (both values
+-- print), re-exec that output, and `bson dump` the unit: the split keeps one
+-- flow per Studio Pro flow, each value once.
+
+CREATE MODULE Bug3009;
+
+CREATE OR MODIFY ENUMERATION Bug3009.Kind (A 'A', B 'B', C 'C');
+
+CREATE OR MODIFY MICROFLOW Bug3009.Pick ($k: enum Bug3009.Kind)
+BEGIN
+  case $k
+    when A, B then
+      log info 'ab';
+    when C, (empty) then
+      log info 'c';
+  end case;
+END;

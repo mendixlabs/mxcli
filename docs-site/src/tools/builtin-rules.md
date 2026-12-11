@@ -77,7 +77,29 @@ author's intent, not something Mendix enforces, so the rule is info
 
 | Rule | Description |
 |------|-------------|
+| **PERF002** | Query per iteration -- A database retrieve, a delete, or a REST, web service, OData or database connector call inside a loop: one round trip per item, the N+1 shape ([details](#perf002-details)) |
 | **PERF003** | In-memory aggregation -- An aggregation the microflow does instead of the database: inside a loop, a database retrieve whose list an Aggregate list activity reads (one query per item), or a loop over a database-retrieved list whose body only updates variables declared before it from their own value (every row loaded to compute one number) ([details](#perf003-details)) |
+| **PERF004** | Nested loop join -- Two lists matched with nested loops: a loop over a list inside a loop over another, with a decision comparing the two items, N×M comparisons where FIND or FILTER does the lookup ([details](#perf004-details)) |
+
+### PERF002 details {#perf002-details}
+
+A loop over a thousand orders with a retrieve inside it runs a thousand
+queries; with a REST call inside it, a thousand HTTP requests the user waits
+for (ako/mxcli#1263). The rule reports, inside a loop at any depth, each
+database retrieve (of a list or of one object), each delete, and each call to
+a REST operation or endpoint, a web service, an OData action, an external
+object send or delete, or a database connector query.
+
+Retrieve once before the loop, every row the loop needs, and look each one up
+with `FIND` or `FILTER` inside it; collect the objects to delete in a list and
+delete the list once after the loop; for a service, use a batch operation if
+it has one, or move the calls to a task queue.
+
+Not reported: a retrieve whose list an aggregate in the same loop reads, which
+PERF003 reports with a grouped-query suggestion; a commit, or a create or
+change with commit, which CONV011 reports; an association retrieve, which reads
+objects already in memory when they are there; and a microflow call, whose
+body is checked on its own.
 
 ### PERF003 details {#perf003-details}
 
@@ -101,6 +123,22 @@ microflow needs anyway (the loop also changes, commits or passes on the
 objects), where a running total costs nothing extra; a retrieve of the first
 object or of a fixed number of rows; association retrieves; and aggregates
 over a list retrieved once before the loop.
+
+### PERF004 details {#perf004-details}
+
+For every imported row, walk every existing customer to find the one with the
+same code: with a thousand of each, a million comparisons, all in the
+microflow (ako/mxcli#1263). The rule reports a loop over a list, anywhere
+inside a loop over another list, whose body has a decision comparing the inner
+loop's item with the outer loop's. Drop the inner loop and look the match up
+with one list operation per outer item: `$Match = find $Customers by Code =
+$Row/Code;`, or `filter … by` for several.
+
+The inner list must come from outside the outer loop. A list the outer loop
+retrieves, builds or changes per item, such as an order's lines retrieved over
+the association, is iterating children rather than joining and is not
+reported; neither is a nested loop with no decision comparing the two items,
+which processes every pair on purpose.
 
 ## Security Rules
 
@@ -130,7 +168,7 @@ over a list retrieved once before the loop.
 | **CONV025** | Scattered commits (**off by default**) -- An entry point (a microflow run from the UI, a published service or a scheduled event, or named `ACT_`) whose call tree commits the same entity in more than one microflow ([details](#conv025-details)) |
 | **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
-| **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load ([details](#conv028-details)) |
+| **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load. Also a nested data view whose microflow only fetches what the enclosing object reaches over an association, or that object itself ([details](#conv028-details)) |
 | **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
@@ -333,12 +371,33 @@ the selected object, keep one list and have the other listen to its selection.
 
 Only widgets in the same data context are compared: two lists inside the same
 data view are, but a list inside one data view and a list inside another are
-not, because `[%CurrentObject%]` means each one's own object. Not reported yet:
-a nested data view that re-retrieves, by XPath or microflow, an object the
-enclosing one already reaches over an association; the same source in two
-snippets placed on one page; and nanoflow sources, which run on the client. Two
-widgets that are never visible together still count, since one source can feed
-both.
+not, because `[%CurrentObject%]` means each one's own object. Two widgets that
+are never visible together still count, since one source can feed both.
+
+The rule also reports a **nested data view that re-fetches** what the enclosing
+widget's object already reaches: its data-source microflow receives that object
+(by widget, by the page or snippet parameter the enclosing data view shows, or
+as `$currentObject`) and does nothing but follow one association from it, by an
+association retrieve or a "first" database retrieve whose XPath is only an
+association path back to the parameter, and return the result. That is a
+microflow call and a query on every page load, per row inside a list, where an
+association source on the data view reads the object over the association. A
+microflow that returns the object it was given is reported too: the page
+already has it. A microflow that does anything else (a decision, a second
+retrieve, a log line, a change) is left alone, since an association source
+cannot do that work. A data view cannot take a database source, so a microflow
+is the only way it re-retrieves; a list inside a data view with
+`[Assoc = '[%CurrentObject%]']` is one query either way and is not reported.
+
+A **snippet** placed on the page is read into the data context it is placed
+in, so the same source on the page and in the snippet, in two snippets, or in
+one snippet placed twice is reported; a widget from a snippet is named
+`<Snippet>.<widget>`. A snippet given arguments gets a context of its own per
+distinct set of arguments, since its sources can name its parameters. A
+duplicate wholly inside one snippet is reported on the snippet, not again on
+every page that places it.
+
+Not reported yet: nanoflow sources, which run on the client.
 
 ### CONV029 details {#conv029-details}
 

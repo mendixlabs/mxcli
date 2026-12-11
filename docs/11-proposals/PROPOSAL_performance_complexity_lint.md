@@ -56,10 +56,15 @@ A `PERF` lint-rule series (built-in Go rules + the metrics above), surfaced thre
 ways — all reading existing/added catalog data, no new BSON writes:
 
 - **`mxcli lint`** — new rules, e.g.:
-  - `PERF001` retrieve without index (best-effort until expression edges land)
-  - `PERF002` unbounded retrieve feeding a loop
+  - `PERF001` retrieve without index (best-effort until expression edges land).
+    Already shipped as `MPR019` (UnindexedConstraint); no separate PERF rule.
+  - `PERF002` a round trip per loop item: a database retrieve, delete, or REST /
+    web service / OData / database connector call inside a loop (N+1). As shipped
+    it does not report an unbounded retrieve that feeds a loop, the shape first
+    listed here: loading a list in order to process it is the normal case.
   - `PERF003` aggregate/count computed by looping in a microflow (suggest OQL/aggregate)
-  - `PERF004` nested loops doing a list-join (O(N²); suggest a keyed retrieve)
+  - `PERF004` nested loops doing a list-join (O(N²); as shipped it suggests FIND /
+    FILTER, the in-memory keyed lookup, since the inner list is already loaded)
   - `PERF005` change/commit inside a loop (suggest batch commit)
   - `QUAL/PERF` complexity: `Complexity > 10`, `ActivityCount > 25`
   - `PERF006` NPE overuse (ratio of non-persistable entities, large NPEs)

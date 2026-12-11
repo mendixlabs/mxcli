@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +66,7 @@ type Journal struct {
 	// Rollback is rolled back by the next one (RecoverJournals).
 	durable bool
 	started time.Time
+	project string // the project folder of a durable journal, absolute
 }
 
 type dbBackup struct {
@@ -117,7 +119,12 @@ func BeginJournalIn(projectDir string) (*Journal, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open write journal: %w", err)
 	}
-	j := &Journal{dir: dir, dbs: map[string][]dbBackup{}, files: map[string]string{}, durable: true, started: time.Now()}
+	project, err := filepath.Abs(projectDir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("open write journal: %w", err)
+	}
+	j := &Journal{dir: dir, dbs: map[string][]dbBackup{}, files: map[string]string{}, durable: true, started: time.Now(), project: project}
 	if err := j.saveManifest(); err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("open write journal: %w", err)
@@ -128,6 +135,13 @@ func BeginJournalIn(projectDir string) (*Journal, error) {
 
 // journalManifest is what a durable journal records on disk: whose run it is,
 // and every before-image Rollback would put back.
+//
+// Every path in it is relative: a file of the project relative to the project
+// folder, a before-image by its name in the run's journal folder, so a journal
+// is recovered against the project it is found in — a copied project restores
+// the copy. Recovery resolves each path against that project and refuses one
+// that leaves it (validateManifest): a rollback only ever touches the project
+// it is rolling back. Version 1 held absolute paths and is not recovered.
 type journalManifest struct {
 	Version int                         `json:"version"`
 	PID     int                         `json:"pid"`
@@ -137,6 +151,10 @@ type journalManifest struct {
 	Dirs    []string                    `json:"dirs"`  // directories the run created, innermost last
 	DBs     map[string][]manifestBackup `json:"dbs"`   // .mpr -> its database files
 }
+
+// journalManifestVersion is the manifest format this build writes and the only
+// one it recovers.
+const journalManifestVersion = 2
 
 type manifestBackup struct {
 	Path string `json:"path"`
@@ -150,11 +168,33 @@ const journalManifestName = "manifest.json"
 // or the new one, never half of one. The caller holds j.mu, or owns j alone.
 func (j *Journal) saveManifest() error {
 	host, _ := os.Hostname()
-	m := journalManifest{Version: 1, PID: os.Getpid(), Host: host, Started: j.started,
-		Files: j.files, Dirs: j.dirs, DBs: map[string][]manifestBackup{}}
+	m := journalManifest{Version: journalManifestVersion, PID: os.Getpid(), Host: host, Started: j.started,
+		Files: map[string]string{}, DBs: map[string][]manifestBackup{}}
+	for p, c := range j.files {
+		rel, err := j.relProject(p)
+		if err != nil {
+			return err
+		}
+		m.Files[rel] = j.relCopy(c)
+	}
+	for _, d := range j.dirs {
+		rel, err := j.relProject(d)
+		if err != nil {
+			return err
+		}
+		m.Dirs = append(m.Dirs, rel)
+	}
 	for p, bs := range j.dbs {
+		relDB, err := j.relProject(p)
+		if err != nil {
+			return err
+		}
 		for _, b := range bs {
-			m.DBs[p] = append(m.DBs[p], manifestBackup{Path: b.path, Copy: b.copy})
+			rel, err := j.relProject(b.path)
+			if err != nil {
+				return err
+			}
+			m.DBs[relDB] = append(m.DBs[relDB], manifestBackup{Path: rel, Copy: j.relCopy(b.copy)})
 		}
 	}
 	data, err := json.Marshal(m)
@@ -180,6 +220,26 @@ func (j *Journal) saveManifest() error {
 	return os.Rename(tmp, filepath.Join(j.dir, journalManifestName))
 }
 
+// relProject is path relative to the journal's project folder. A path outside
+// it cannot be put in the manifest — recovery would refuse it — so the write
+// that needs it is refused instead: going on would change a file a crash could
+// not put back.
+func (j *Journal) relProject(path string) (string, error) {
+	rel, err := filepath.Rel(j.project, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%s is outside the project %s, so a crashed run could not put it back", path, j.project)
+	}
+	return rel, nil
+}
+
+// relCopy is a before-image's name in the journal folder, "" for none.
+func (j *Journal) relCopy(copy string) string {
+	if copy == "" {
+		return ""
+	}
+	return filepath.Base(copy)
+}
+
 // RecoveredRun is a run that died with its journal open and was rolled back.
 type RecoveredRun struct {
 	PID     int
@@ -201,11 +261,19 @@ func RecoverJournals(projectDir string) ([]RecoveredRun, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read write journals: %w", err)
 	}
-	host, _ := os.Hostname()
-	var open string
-	if j := currentJournal(); j != nil {
-		open = j.dir
+	project, err := resolvedProjectDir(projectDir)
+	if err != nil {
+		return nil, fmt.Errorf("read write journals: %w", err)
 	}
+	// The journal folders must be the project's own, not links to elsewhere:
+	// a before-image is read from them.
+	for _, d := range []string{filepath.Join(project, ".mxcli"), filepath.Join(project, ".mxcli", "journal")} {
+		if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
+			return nil, fmt.Errorf("read write journals: %s is not a folder of the project; refusing to recover from it", d)
+		}
+	}
+	root = filepath.Join(project, ".mxcli", "journal")
+	host, _ := os.Hostname()
 	var recovered []RecoveredRun
 	var errs []error
 	for _, e := range entries {
@@ -213,7 +281,7 @@ func RecoverJournals(projectDir string) ([]RecoveredRun, error) {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
-		if dir == open {
+		if isOpenJournal(dir) {
 			continue
 		}
 		data, rerr := os.ReadFile(filepath.Join(dir, journalManifestName))
@@ -235,13 +303,12 @@ func RecoverJournals(projectDir string) ([]RecoveredRun, error) {
 		if m.Host == host && m.PID != os.Getpid() && procalive.Alive(m.PID) {
 			continue
 		}
-		dbs := map[string][]dbBackup{}
-		for p, bs := range m.DBs {
-			for _, b := range bs {
-				dbs[p] = append(dbs[p], dbBackup{path: b.Path, copy: b.Copy})
-			}
+		files, dirs, dbs, verr := validateManifest(project, dir, &m)
+		if verr != nil {
+			errs = append(errs, fmt.Errorf("refusing to roll back the interrupted run in %s: %w", dir, verr))
+			continue
 		}
-		if rerrs := restoreAll(m.Files, m.Dirs, dbs); len(rerrs) > 0 {
+		if rerrs := restoreAll(files, dirs, dbs); len(rerrs) > 0 {
 			errs = append(errs, fmt.Errorf("roll back the interrupted run in %s: %w", dir, errors.Join(rerrs...)))
 			continue
 		}
@@ -249,6 +316,143 @@ func RecoverJournals(projectDir string) ([]RecoveredRun, error) {
 		recovered = append(recovered, RecoveredRun{PID: m.PID, Started: m.Started})
 	}
 	return recovered, errors.Join(errs...)
+}
+
+// JournalsPending reports whether projectDir holds a write journal that
+// RecoverJournals might roll back, so a caller can check what must hold before
+// recovery (Studio Pro not having the project open) only when there is one.
+func JournalsPending(projectDir string) bool {
+	entries, err := os.ReadDir(filepath.Join(projectDir, ".mxcli", "journal"))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.IsDir() && !isOpenJournal(filepath.Join(projectDir, ".mxcli", "journal", e.Name())) {
+			return true
+		}
+	}
+	return false
+}
+
+// isOpenJournal reports whether dir is the journal this process has open. It
+// compares the folders themselves, not their paths: the project may be named
+// by a relative path or through a symbolic link, and recovery resolves it.
+func isOpenJournal(dir string) bool {
+	j := currentJournal()
+	if j == nil {
+		return false
+	}
+	a, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	b, err := os.Stat(j.dir)
+	return err == nil && os.SameFile(a, b)
+}
+
+// resolvedProjectDir is projectDir absolute and with its symbolic links
+// resolved: the folder every journaled path must stay inside.
+func resolvedProjectDir(projectDir string) (string, error) {
+	abs, err := filepath.Abs(projectDir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+// validateManifest turns a manifest read from disk into the absolute paths
+// restoreAll acts on, or refuses it whole. Every file and directory must be
+// a relative path that stays inside project, reached through no symbolic link,
+// and every before-image must be a plain file directly in the run's journal
+// folder runDir. One entry that is not refuses the run — nothing is restored —
+// rather than putting back part of it.
+func validateManifest(project, runDir string, m *journalManifest) (files map[string]string, dirs []string, dbs map[string][]dbBackup, err error) {
+	if m.Version != journalManifestVersion {
+		return nil, nil, nil, fmt.Errorf("its manifest is format %d, which this mxcli does not recover (it recovers format %d); "+
+			"check the project against version control, then delete the journal folder", m.Version, journalManifestVersion)
+	}
+	files = map[string]string{}
+	for rel, c := range m.Files {
+		p, err := projectPath(project, rel)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if files[p], err = journalCopy(runDir, c); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	for _, rel := range m.Dirs {
+		p, err := projectPath(project, rel)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		dirs = append(dirs, p)
+	}
+	dbs = map[string][]dbBackup{}
+	for relDB, bs := range m.DBs {
+		if _, err := projectPath(project, relDB); err != nil {
+			return nil, nil, nil, err
+		}
+		for _, b := range bs {
+			p, err := projectPath(project, b.Path)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			c, err := journalCopy(runDir, b.Copy)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			dbs[relDB] = append(dbs[relDB], dbBackup{path: p, copy: c})
+		}
+	}
+	return files, dirs, dbs, nil
+}
+
+// projectPath resolves a manifest's relative path against project. It refuses
+// a path that is absolute or climbs out of project, and one that passes
+// through a symbolic link — or is one — since a link inside the project can
+// point anywhere. Components that do not exist yet are fine: a restore creates
+// them, inside project.
+func projectPath(project, rel string) (string, error) {
+	if rel == "" || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%q is not a path inside the project", rel)
+	}
+	p := project
+	for _, part := range strings.Split(filepath.Clean(rel), string(filepath.Separator)) {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", fmt.Errorf("check %s: %w", p, err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s is a symbolic link; a rollback does not follow one", p)
+		}
+	}
+	return filepath.Join(project, rel), nil
+}
+
+// journalCopy resolves a manifest's before-image name against the run's
+// journal folder: a bare file name, naming a regular file there. "" — the file
+// did not exist before the run — stays "".
+func journalCopy(runDir, name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	if name != filepath.Base(name) || !filepath.IsLocal(name) {
+		return "", fmt.Errorf("before-image %q is not a file of the journal", name)
+	}
+	p := filepath.Join(runDir, name)
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return "", fmt.Errorf("before-image %s: %w", p, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return "", fmt.Errorf("before-image %s is not a regular file", p)
+	}
+	return p, nil
 }
 
 func currentJournal() *Journal {

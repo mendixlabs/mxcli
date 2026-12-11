@@ -208,6 +208,9 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 		if grantStmt, ok := stmt.(*ast.GrantEntityAccessStmt); ok {
 			violations = append(violations, ValidateGrantEntityAccess(grantStmt)...)
 		}
+		if revokeStmt, ok := stmt.(*ast.RevokeEntityAccessStmt); ok {
+			violations = append(violations, ValidateRevokeEntityAccess(revokeStmt)...)
+		}
 		// Check typed ALTER SETTINGS / CREATE CONFIGURATION property values
 		if setStmt, ok := stmt.(*ast.AlterSettingsStmt); ok {
 			violations = append(violations, ValidateSettings(setStmt)...)
@@ -304,6 +307,11 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// `[Total > @Mod.C]` with CE0161 whether or not the constant exists, so this
 	// needs no project (ako/mxcli#1685).
 	violations = append(violations, validateXPathConstants(prog)...)
+
+	// A function XPath does not have in a data source, access rule, targeting
+	// or offline sync constraint (MDL091) — CE0161; the retrieve slot is the
+	// microflow validator's.
+	violations = append(violations, validateXPathFunctionNames(prog)...)
 
 	// An association between a persistable and a non-persistable entity must
 	// start in the non-persistable one and have owner Default — CE0001
