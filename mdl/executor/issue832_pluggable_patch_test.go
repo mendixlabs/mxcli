@@ -262,9 +262,16 @@ func TestIssue832_LayoutRewriteKeepsItsPluggableWidgets(t *testing.T) {
 	bsonnav.DSet(widgetProp(t, namedDoc(t, doc, "imgLogo"), "onClick"), "Action", openUserTask())
 	writeUnitDoc(t, exec, id, doc)
 
+	// The statement names the click as describe prints it. Before
+	// ako/mxcli#3010 describe printed no click for an image at all, so a
+	// statement omitting it agreed with describe; now that describe prints
+	// `open user task`, a statement that omits it says "no action", and the
+	// statement wins (the #832 rule for a property describe prints).
+	layout := strings.Replace(issue832Layout, "logo.png')", "logo.png', OnClick: open user task)", 1)
+
 	// Unchanged: the stored widget is kept, so nothing is written.
 	out.Reset()
-	run(t, exec, issue832Layout)
+	run(t, exec, layout)
 	if !strings.Contains(out.String(), "Unchanged layout") {
 		t.Errorf("re-running the layout unchanged rewrote it:\n%s", out.String())
 	}
@@ -273,7 +280,7 @@ func TestIssue832_LayoutRewriteKeepsItsPluggableWidgets(t *testing.T) {
 	}
 
 	// Changed: the property it names is written, the one it does not is kept.
-	run(t, exec, strings.Replace(issue832Layout, "logo.png", "logo2.png", 1))
+	run(t, exec, strings.Replace(layout, "logo.png", "logo2.png", 1))
 	if !storedHas(t, exec, id, "logo2.png") {
 		t.Fatal("the rewrite did not land, so it shows nothing about the patch")
 	}

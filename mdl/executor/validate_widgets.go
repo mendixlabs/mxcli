@@ -181,6 +181,7 @@ func validateWidgetPropertiesOf(stmt ast.Statement, registry *WidgetRegistry) []
 			case *ast.SetPropertyOp:
 				out = append(out, validateAlterSetLegacyExpressionText(o, "alter "+s.PageName.String())...)
 				out = append(out, validateAlterSetColumnVisibleScope(o, "alter "+s.PageName.String())...)
+				out = append(out, validateAlterSetVisibleInListExpression(o, "alter "+s.PageName.String())...)
 			}
 		}
 		return out
@@ -282,6 +283,8 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 		out = append(out, validateLegacyExpressionText(w, locationPrefix)...)
 		// A column's Visible has no row object (MDL-WIDGET43, CE0117).
 		out = append(out, validateColumnVisibleScope(w, locationPrefix)...)
+		// DESCRIBE's attribute condition pasted as expression text (#3011).
+		out = append(out, validateVisibleInListExpression(w, locationPrefix)...)
 		// …and a layout-grid column's Visible has nowhere to be stored (#1461).
 		out = append(out, validateLayoutGridColumnVisible(w, locationPrefix)...)
 		// #1062: an action slot holding something that is not an action, which
@@ -1023,6 +1026,26 @@ func lookupWidgetProp(w *ast.WidgetV3, name string) (string, bool) {
 	return "", false
 }
 
+// editorIconType is an `Icon:` value as a widget's editorConfig sees it: the
+// `type` Studio Pro passes for an icon property — "glyph", "image", or "icon"
+// for an icon-collection icon. The Image widget hides `iconSize` unless that
+// type is glyph or icon; formatting the AST value instead hid it for every icon
+// image (ako/mxcli#3010).
+func editorIconType(icon *ast.WidgetIcon) string {
+	if icon == nil {
+		return ""
+	}
+	switch icon.Kind {
+	case types.MenuIconGlyph:
+		return "glyph"
+	case types.MenuIconImage:
+		return "image"
+	case types.MenuIconCollection:
+		return "icon"
+	}
+	return ""
+}
+
 // stringifyPropValue renders an MDL property value as a plain string for
 // condition evaluation (strings, bools, ints).
 func stringifyPropValue(v any) string {
@@ -1042,6 +1065,8 @@ func stringifyPropValue(v any) string {
 		return fmt.Sprintf("%g", x)
 	case nil:
 		return ""
+	case *ast.WidgetIcon:
+		return editorIconType(x)
 	default:
 		return fmt.Sprintf("%v", x)
 	}
@@ -1337,7 +1362,7 @@ var staticWidgetKnownProps = func() map[string]bool {
 		// vocabulary describe page emits (native widgets + datagrid columns)
 		"Alignment", "AlternativeText", "ColumnClass", "ColumnWidth", "DesktopColumns",
 		"DisplayAs", "Draggable", "DynamicCellClass", "HeightUnit", "Hidable", "ImageType",
-		"ImageUrl", "LabelPosition", "RenderHorizontal", "PageSize", "Pagination", "PagingPosition",
+		"IconSize", "ImageUrl", "LabelPosition", "RenderHorizontal", "PageSize", "Pagination", "PagingPosition",
 		"PhoneColumns", "ReadOnlyStyle", "Resizable", "Responsive", "ShowPagingButtons",
 		"Size", "Sortable", "TabletColumns", "WidthUnit", "WrapText", "Name",
 		// input-widget properties describe page emits (ako/mxcli#550): a text
