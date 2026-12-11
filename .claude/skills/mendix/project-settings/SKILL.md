@@ -11,10 +11,10 @@ description: "Read and change project settings in MDL — database configuration
 | lines | section |
 |---|---|
 | 22-32 | When to Use This Skill |
-| 33-366 | Commands |
-| 367-394 | Common Patterns |
-| 395-403 | Checklist |
-| 404-408 | AfterStartupMicroflow Must Return Boolean |
+| 33-368 | Commands |
+| 369-396 | Common Patterns |
+| 397-405 | Checklist |
+| 406-410 | AfterStartupMicroflow Must Return Boolean |
 
 <!-- /skill-index -->
 # Project Settings
@@ -220,7 +220,9 @@ alter settings drop custom 'EventBroker.Space' in configuration 'Default';
 ```
 
 `describe settings` prints each one as the `alter settings custom` line that sets
-it, after its configuration's constant overrides.
+it, after its configuration's constant overrides. `mxcli run --local` passes the
+running configuration's custom settings to the runtime at boot; a
+`--runtime-setting` for the same name wins.
 
 ### Create / Drop Configurations
 
