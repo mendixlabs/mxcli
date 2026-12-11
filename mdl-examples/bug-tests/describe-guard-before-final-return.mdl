@@ -1,0 +1,17 @@
+mdl 1;
+-- A guard directly before the final return. Before the fix, describe printed
+-- it as `if … else` with both ends and an @anchor pinned, and
+-- `mxcli layout flows --dry-run` reported 2 objects and 2 flows moved.
+--
+-- After executing this script:
+--   mxcli -p app.mpr -c "describe microflow MyFirstModule.BugGuardFinalReturn"
+--     prints the guard as written: no else, no @position, no @anchor.
+--   mxcli layout flows --dry-run -p app.mpr --module MyFirstModule
+--     reports MyFirstModule.BugGuardFinalReturn as already laid out.
+create or modify microflow MyFirstModule.BugGuardFinalReturn ($Q: String) returns String
+begin
+  if $Q = '' then
+    return 'empty';
+  end if;
+  return 'full';
+end;
