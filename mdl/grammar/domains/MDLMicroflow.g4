@@ -921,7 +921,8 @@ restCallStatement
     ;
 
 // ( Key: value, … ) — the activity's dialog settings (ADR-0013, R2/R3/R11).
-// The keys are checked by the visitor: Headers, Authentication, Body, Timeout.
+// The keys are checked by the visitor: Headers, Authentication, Body, Timeout,
+// and for `returns mapping` Commit and Parameter.
 restCallSettings
     : LPAREN restCallSetting (COMMA restCallSetting)* COMMA? RPAREN
     ;
