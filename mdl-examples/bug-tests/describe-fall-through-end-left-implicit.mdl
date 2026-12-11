@@ -1,0 +1,18 @@
+mdl 1;
+-- A void flow written without a trailing return. Before the fix, describe
+-- printed its end as `return;` pinned with @position, and
+-- `mxcli layout flows --dry-run` reported 1 object would move on every such
+-- flow mxcli had written itself.
+--
+-- After executing this script:
+--   mxcli -p app.mpr -c "describe microflow MyFirstModule.BugFallThroughEnd"
+--     prints no @position and no trailing `return;`.
+--   mxcli layout flows --dry-run -p app.mpr --module MyFirstModule
+--     reports MyFirstModule.BugFallThroughEnd as already laid out.
+create or modify microflow MyFirstModule.BugFallThroughEnd ($Q: String)
+begin
+  if $Q = '' then
+    log info node 'Bug' 'empty';
+  end if;
+  log info node 'Bug' 'done';
+end;

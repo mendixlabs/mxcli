@@ -1782,6 +1782,11 @@ func traverseFlow(
 		return
 	}
 
+	// The end the body falls through to, left implicit (flowLayoutKeep.implicitEnd).
+	if annotationsByTarget.layoutKeep().leavesImplicit(currentID) {
+		return
+	}
+
 	// Regular activity
 	startLine := len(*lines) + headerLineCount
 	normalFlows := findNormalFlows(flowsByOrigin[currentID])
@@ -1996,6 +2001,11 @@ func traverseFlowUntilMerge(
 		for _, flow := range flows {
 			traverseFlowUntilMerge(ctx, flow.DestinationID, mergeID, activityMap, flowsByOrigin, flowsByDest, splitMergeMap, visited, entityNames, microflowNames, lines, indent, sourceMap, headerLineCount, annotationsByTarget, labels)
 		}
+		return
+	}
+
+	// The end the body falls through to, left implicit (flowLayoutKeep.implicitEnd).
+	if annotationsByTarget.layoutKeep().leavesImplicit(currentID) {
 		return
 	}
 
