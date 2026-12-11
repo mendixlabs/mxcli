@@ -148,6 +148,10 @@ func TestCreateOrModify_NotesOnADecisionOrEndEvent(t *testing.T) {
 		if err := agreeExec(t, exec, "mdl 1;\ndrop microflow MyFirstModule.NodeNotes;\n"+strings.TrimPrefix(shared, "mdl 1;\n")); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
+		// On a flow drawn by hand: one in mxcli's own layout is rebuilt
+		// instead, with the note changed in both places as stated
+		// (ako/mxcli#1399).
+		driftStoredLayout(t, exec, "NodeNotes")
 		reworded := strings.Replace(shared, "text: 'shared'", "text: 'shared, reworded'", 1)
 		if err := agreeExec(t, exec, reworded); err == nil {
 			t.Fatal("want a refusal for a reworded shared note")

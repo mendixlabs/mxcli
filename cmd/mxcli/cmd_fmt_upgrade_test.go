@@ -280,7 +280,10 @@ func TestFmtUpgrade_HeaderDeclinedWhereExecWouldRefuse(t *testing.T) {
 		"  loop $U in $Items\n  begin\n    set $Out = $Out + ',';\n    if $U/Name != empty then\n      set $Out = $Out + $U/Name;\n    end if;\n  end loop;\n  return $Out;\nend;\n"
 	exe := executor.New(io.Discard)
 	exe.SetBackendFactory(newBackendFactory())
-	prog, errs := visitor.Build(fmt.Sprintf("connect local '%s';\n%s", visitor.QuoteString(mpr), stub))
+	// The return moved by hand, as in Studio Pro: a flow still in mxcli's
+	// own layout is rebuilt under mdl 1 rather than refused (ako/mxcli#1399).
+	drawn := strings.Replace(stub, "  return $Out;\nend;", "  @position(900, 320)\n  return $Out;\nend;", 1)
+	prog, errs := visitor.Build(fmt.Sprintf("connect local '%s';\n%s\n%s", visitor.QuoteString(mpr), stub, drawn))
 	if len(errs) > 0 {
 		t.Fatal(errs[0])
 	}

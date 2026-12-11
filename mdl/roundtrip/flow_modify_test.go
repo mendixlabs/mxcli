@@ -347,6 +347,11 @@ end;`
 	if inLoop == described {
 		t.Fatalf("describe output has no 'in the loop':\n%s", described)
 	}
+	// Moved by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	if err := h.exec("mdl 1;\n" + drawnByHand(t, described)); err != nil {
+		t.Fatalf("move the return: %v", err)
+	}
 	before := h.flowUnit(t, "LoopFlow")
 
 	err := h.exec("mdl 1;\n" + inLoop)

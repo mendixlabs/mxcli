@@ -147,6 +147,9 @@ func TestImportMappingEmptyStoredEntityIsNotUnchanged1418(t *testing.T) {
 		}
 	}
 
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt under
+	// mdl 1 too, which heals it as mdl 0 does (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "MF_D")
 	corrupt()
 	out.Reset()
 	err := agreeExec(t, exec, "mdl 1;\n"+imm1418Microflow)

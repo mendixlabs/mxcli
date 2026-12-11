@@ -211,6 +211,11 @@ end;
 	if err := h.exec("mdl 1;\n" + flow); err != nil {
 		t.Fatalf("create: %v\n%s", err, h.out.String())
 	}
+	// Moved by hand: a flow still in mxcli's own layout is rebuilt instead
+	// (ako/mxcli#1399).
+	if err := h.exec("mdl 1;\n" + drawnByHand(t, flow)); err != nil {
+		t.Fatalf("move by hand: %v\n%s", err, h.out.String())
+	}
 	before := h.snapshot()
 	grown := strings.Replace(flow, "'a';\n", "'a';\n    if $N > 9 then\n      return;\n    end if;\n", 1)
 	err := h.exec("mdl 1;\n" + grown)

@@ -55,6 +55,8 @@ func TestExecPreflightRefusesModifyCallingFlowTheScriptCreates(t *testing.T) {
 		}
 		return prog
 	}
+	// 'done' is placed by hand, as in Studio Pro: a flow still in mxcli's own
+	// layout is rebuilt rather than refused (ako/mxcli#1399).
 	if err := exec.ExecuteProgram(parse(`mdl 1;
 create microflow MyFirstModule.VerdictAct ($F: FeedbackModule.Feedback, $Items: List of FeedbackModule.Feedback)
 begin
@@ -63,6 +65,7 @@ begin
   begin
     commit $It;
   end loop;
+  @position(1400, 350)
   log info node 'X' 'done';
 end;`)); err != nil {
 		t.Fatalf("setup: %v", err)

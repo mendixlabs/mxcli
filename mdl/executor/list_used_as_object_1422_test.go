@@ -103,6 +103,9 @@ func TestChangeOverListStoredMemberIsNotKept1422(t *testing.T) {
 	if err := agreeExec(t, exec, "mdl 1;\n"+lao1422Entity+lao1422Flow("first")); err != nil {
 		t.Fatal(err)
 	}
+	// Drawn by hand: a flow still in mxcli's own layout is rebuilt under
+	// mdl 1 too, which heals it as mdl 0 does (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "MF_L1422")
 	id, raw := mfUnitByName(t, exec, "MyFirstModule", "MF_L1422")
 	var d bson.D
 	if err := bson.Unmarshal(raw, &d); err != nil {

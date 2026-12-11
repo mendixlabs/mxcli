@@ -1,6 +1,6 @@
 # ADR-0012: MDL-first and data-first editing share one syntax and one patch engine
 
-- **Status**: Accepted
+- **Status**: Accepted; decision 3 amended in part by [ADR-0017](0017-rebuild-flows-still-in-mxcli-layout.md) (Proposed)
 - **Date**: 2026-09-26
 - **Related**: builds on [ADR-0008](0008-identity-and-idempotence.md); [ADR-0010](0010-mdl-canonical-syntax-rules.md) (R1, R2, R12); [PROPOSAL_mdl_beta_syntax_freeze.md](../11-proposals/PROPOSAL_mdl_beta_syntax_freeze.md) §8, §9, §10; PR ako/mxcli#702
 

@@ -110,6 +110,7 @@ This preserves the audit trail.
 | [0014](0014-incremental-catalog-builds.md) | Catalog rows belong to a unit, and a refresh rebuilds only the changed units | Accepted |
 | [0015](0015-content-keyed-unit-caches.md) | What mxcli keeps of a unit is keyed by the unit's content | Proposed |
 | [0016](0016-run-widget-editorconfig.md) | Which widget properties are hidden is answered by running the widget's editorConfig | Proposed |
+| [0017](0017-rebuild-flows-still-in-mxcli-layout.md) | A flow still in mxcli's own layout is rebuilt where the splice cannot place a change (amends 0012 decision 3) | Proposed |
 
 ## Candidates to back-fill
 

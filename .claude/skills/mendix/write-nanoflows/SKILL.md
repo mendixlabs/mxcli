@@ -11,21 +11,21 @@ description: "Nanoflow syntax in MDL — shared with microflows, but client-side
 | lines | section |
 |---|---|
 | 35-44 | When to Use This Skill |
-| 45-83 | Changing an Existing Nanoflow |
-| 84-102 | When to Use a Nanoflow vs a Microflow |
-| 103-117 | Key Differences from Microflows |
-| 118-141 | Nanoflow Structure |
-| 142-150 | Naming Convention |
-| 151-219 | Supported Activities |
-| 220-489 | Real-World Patterns |
-| 490-560 | NanoflowCommons JavaScript Actions Reference |
-| 561-599 | Disallowed Activities |
-| 600-603 | Return Type Restrictions |
-| 604-648 | Error Handling in Nanoflows |
-| 649-656 | Security (GRANT/REVOKE) |
-| 657-669 | Management Commands |
-| 670-680 | Common Mistakes |
-| 681-695 | Validation Checklist |
+| 45-84 | Changing an Existing Nanoflow |
+| 85-103 | When to Use a Nanoflow vs a Microflow |
+| 104-118 | Key Differences from Microflows |
+| 119-142 | Nanoflow Structure |
+| 143-151 | Naming Convention |
+| 152-220 | Supported Activities |
+| 221-490 | Real-World Patterns |
+| 491-561 | NanoflowCommons JavaScript Actions Reference |
+| 562-600 | Disallowed Activities |
+| 601-604 | Return Type Restrictions |
+| 605-649 | Error Handling in Nanoflows |
+| 650-657 | Security (GRANT/REVOKE) |
+| 658-670 | Management Commands |
+| 671-681 | Common Mistakes |
+| 682-696 | Validation Checklist |
 
 <!-- /skill-index -->
 # Mendix Nanoflow Skill
@@ -66,8 +66,9 @@ Choose the mode by who owns the nanoflow ([choose-edit-mode](../choose-edit-mode
   `@merge` off the statements after them. A change it cannot patch — anything inside a loop body
   or error handler, a redrawn `@anchor`/`@curve`, any other `return` added or taken away —
   rebuilds the whole nanoflow under mdl 0
-  (warning `MDL-V1-REBUILD`: element IDs renumbered, merges removed, curves reset) and
-  is refused under `mdl 1;`.
+  (warning `MDL-V1-REBUILD`: element IDs renumbered, merges removed, curves reset). Under
+  `mdl 1;` it is rebuilt too when the stored nanoflow is still exactly mxcli's own layout
+  (`Replaced nanoflow: X (rebuilt: <why>)`), and refused when anything was moved by hand.
 - **Rebuilding deliberately: `drop nanoflow X;` and `create nanoflow X …` in ONE script.**
   The drop's module-role grants (and the unit's ID and folder) carry only to a create later in
   the same script or REPL session; a drop in one run and a create in the next loses every

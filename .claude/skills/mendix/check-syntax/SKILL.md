@@ -11,15 +11,15 @@ description: "Validate MDL with `mxcli check` before presenting or executing it,
 | lines | section |
 |---|---|
 | 29-35 | When to Use This Skill |
-| 36-298 | `exec` refuses what `check` rejects |
-| 299-434 | Pre-Flight Validation Checklist |
-| 435-470 | Two rules that only real validation used to catch |
-| 471-517 | Validation Workflow |
-| 518-539 | Script Execution Behavior |
-| 540-600 | Script Organization |
-| 601-662 | Troubleshooting Parse Errors |
-| 663-670 | Studio Pro MCP — Verification Only |
-| 671-676 | Related Skills |
+| 36-300 | `exec` refuses what `check` rejects |
+| 301-436 | Pre-Flight Validation Checklist |
+| 437-472 | Two rules that only real validation used to catch |
+| 473-519 | Validation Workflow |
+| 520-541 | Script Execution Behavior |
+| 542-602 | Script Organization |
+| 603-664 | Troubleshooting Parse Errors |
+| 665-672 | Studio Pro MCP — Verification Only |
+| 673-678 | Related Skills |
 
 <!-- /skill-index -->
 # MDL Syntax Validation Skill
@@ -178,12 +178,14 @@ members that are not attributes — the four audit system fields and an omitted
 
 `create or modify microflow|nanoflow` on a stored flow is a patch. A change the
 patch cannot make (inside a loop body or error handler, a redrawn connector, a
-`return` added) is refused by `exec` under `mdl 1;`, and rebuilt (IDs, merges and
-curves lost) without the header. With `-p`, `check` runs the same verdict `exec`
-and `diff` run: an **MDL-V1-REBUILD** error quoting exec's refusal under `mdl 1`,
-the MDL-V1-REBUILD warning without the header, and **MDL090** for an `alter
-microflow|nanoflow` exec would refuse. Use `alter` for the change, or drop and
-create the flow. A flow an earlier statement of the script touches is not
+`return` added) is rebuilt (IDs, merges and curves lost) without the header; under
+`mdl 1;` it is rebuilt when the stored flow is still exactly mxcli's own layout (nothing
+drawn by hand to lose) and refused by `exec` otherwise. With `-p`, `check` runs the same
+verdict `exec` and `diff` run: an **MDL-V1-REBUILD** error quoting exec's refusal under
+`mdl 1`, an MDL-V1-REBUILD info note for a rebuild of mxcli's own layout, the warning
+without the header, and **MDL090** for an `alter microflow|nanoflow` exec would refuse.
+The refusal names the route: `alter … replace body of` a loop for a change inside one;
+otherwise the rebuild from a script without the header. A flow an earlier statement of the script touches is not
 predicted (exec sees that statement's result), and `fmt --upgrade --header -p`
 keeps the header off a file it would make refuse (ako/mxcli#876).
 

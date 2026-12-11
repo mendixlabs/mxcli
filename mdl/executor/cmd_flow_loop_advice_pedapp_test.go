@@ -87,6 +87,9 @@ func TestFlowLoopRefusals_PointAtReplaceBody(t *testing.T) {
 	if err := agreeExec(t, exec, loopAdviceFlow); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
+	// Moved as a hand in Studio Pro would: a flow still in mxcli's own
+	// layout is rebuilt rather than refused (ako/mxcli#1399).
+	driftStoredLayout(t, exec, "LoopAdvice")
 	stored := loopAdviceUnit(t, exec)
 
 	t.Run("create or modify names alter replace body", func(t *testing.T) {
@@ -108,9 +111,10 @@ func TestFlowLoopRefusals_PointAtReplaceBody(t *testing.T) {
 			t.Errorf("the refusal does not say what is out of reach: %s", msg)
 		}
 		// mendixlabs/mxcli#1517: the deliberate rebuild is named too, as
-		// every other splice refusal names it.
-		if !strings.Contains(msg, "drop the microflow and create it in the same script") {
-			t.Errorf("the refusal does not name the drop-and-recreate route: %s", msg)
+		// every other splice refusal names it — the mdl 0 rebuild, which
+		// keeps more than drop + create (ako/mxcli#1399).
+		if !strings.Contains(msg, "without the `mdl 1;` header (mdl 0)") || strings.Contains(msg, "drop the microflow") {
+			t.Errorf("the refusal does not name the deliberate rebuild: %s", msg)
 		}
 		// The generic advice is what sent the reader into alter's own
 		// in-loop refusal.

@@ -227,6 +227,12 @@ end;
 	if err := h.exec("mdl 1;\n" + flow); err != nil {
 		t.Fatalf("create: %v\n%s", err, h.out.String())
 	}
+	// Moved by hand, 10px off where the layout draws 'b' (520, 200), so
+	// the handler still has no room: a flow still in mxcli's own layout is
+	// rebuilt instead (ako/mxcli#1399).
+	if err := h.exec("mdl 1;\n" + drawnByHandAt(t, flow, "530, 200")); err != nil {
+		t.Fatalf("move by hand: %v\n%s", err, h.out.String())
+	}
 	grown := strings.Replace(flow, "  log info node 'R' 'b';\n",
 		"  $Ok = call microflow MyFirstModule.EH_Helper() on error begin\n    log error node 'R' 'failed';\n    return;\n  end error;\n  log info node 'R' 'b';\n", 1)
 	v := h.verdictsOf("mdl 1;\n" + handlerHelper + grown)

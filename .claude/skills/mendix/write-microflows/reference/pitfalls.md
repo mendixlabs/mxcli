@@ -473,13 +473,17 @@ alter microflow MyModule.ACT_Order {
 Any other decision is refused, by `check` and `exec` alike, naming the part of the
 shape that is out of reach — "its true path ends in a return", "its false path holds a
 decision", "… on its true path has an error handler", "3 flows join at its merge", "it
-has 3 paths". Those change where the flow's paths end or meet; rebuild the flow
-deliberately (drop the microflow and create it in the same script) or edit it in Studio
-Pro. Inside a loop body a decision is the loop's to replace (§11).
+has 3 paths". Those change where the flow's paths end or meet. A flow still laid out
+exactly as mxcli draws it is rebuilt by `create or modify` under `mdl 1` (reported
+`rebuilt: …`); a hand-drawn one is refused, and is rebuilt deliberately by running the
+`create or modify` from a script without the `mdl 1;` header (or edited in Studio Pro).
+Inside a loop body a decision is the loop's to replace (§11).
 
-Make that rebuild a **one-time run**, not part of the script you re-run: a drop + create
-rewrites the flow every time it runs. Run it once, then keep the flow's final
-`create or modify` in the project script — the second run of that finds it unchanged.
+Make a deliberate rebuild a **one-time run**, not part of the script you re-run: run it
+once, then keep the flow's final `create or modify` in the project script, under
+`mdl 1;` — the second run of that finds it unchanged. (A drop + create would rewrite the
+flow every time it runs, and keeps less: no documentation, and grants only within one
+script.)
 A refusal that says there is no room for new statements has a re-runnable fix of its
 own: leave out the `@position` of what comes after them, so it moves along.
 
