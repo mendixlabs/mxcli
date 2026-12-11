@@ -110,8 +110,32 @@ func (e *Executor) ListFlowNames(moduleName string) (mfs []string, nfs []string,
 	return mfs, nfs, nil
 }
 
+// layoutFlow lays the flow out from the spelling of its end that moves less.
+// The stored graph does not say whether a body ended with `return;` or fell
+// through to its end, and the builder draws the two half a step apart, so a
+// flow written without the return read as moved on every run (describe
+// leaves such an end implicit for the same reason, flowLayoutKeep.implicitEnd).
+// The spellings differ only in that end, so the one that moves less is the one
+// that keeps it where it is.
 func layoutFlow(ctx *ExecContext, kind string, name ast.QualifiedName, dryRun bool) (FlowLayoutResult, error) {
-	return layoutFlowSpelled(ctx, kind, name, dryRun, false)
+	explicit, err := layoutFlowSpelled(ctx, kind, name, true, false)
+	if err != nil {
+		return explicit, err
+	}
+	implicitEnd := false
+	if explicit.Refused == "" && (explicit.Moved > 0 || explicit.Flows > 0) {
+		implicit, err := layoutFlowSpelled(ctx, kind, name, true, true)
+		if err == nil && implicit.Refused == "" && implicit.Moved+implicit.Flows < explicit.Moved+explicit.Flows {
+			implicitEnd = true
+			if dryRun {
+				return implicit, nil
+			}
+		}
+	}
+	if dryRun {
+		return explicit, nil
+	}
+	return layoutFlowSpelled(ctx, kind, name, false, implicitEnd)
 }
 
 // layoutFlowSpelled is layoutFlow, with implicitEnd building the description
@@ -272,12 +296,12 @@ func rebuildFlowLayout(ctx *ExecContext, kind string, name ast.QualifiedName, im
 
 // dropImplicitEnd returns body without its last statement when that is a
 // top-level `return;` (a void flow) or `return $V;` of the flow's `returns …
-// as $V` variable: the end a body falling through to its end gets. Describe
-// prints that end as an explicit return, and the builder draws an explicit
-// return a full step after the last activity where it draws the implicit end
-// half a step after it, so a flow written without the return does not lay out
+// as $V` variable: the end a body falling through to its end gets. The
+// full-layout description this pass rebuilds from prints that end as an
+// explicit return, and the builder draws an explicit return and a fall-through
+// end half a step apart, so a flow written without the return does not lay out
 // again from its description as it was written (ako/mxcli#1399). The graph
-// is the same either way.
+// is the same either way; layoutFlow takes the spelling that moves less.
 func dropImplicitEnd(body []ast.MicroflowStatement, rt *ast.MicroflowReturnType) []ast.MicroflowStatement {
 	if len(body) == 0 {
 		return body
