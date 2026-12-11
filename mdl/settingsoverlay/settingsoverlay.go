@@ -141,6 +141,13 @@ func ServerConfiguration(cfg *model.ServerConfiguration, raw map[string]any, sib
 	raw["MaxJavaHeapSize"] = SafeInt64(cfg.MaxJavaHeapSize)
 	raw["ExtraJvmParameters"] = cfg.ExtraJvmParameters
 	raw["ConstantValues"] = ConstantValues(cfg.ConstantValues, raw["ConstantValues"])
+	// nil is "not modelled" — keep the stored list exactly; a configuration built
+	// by hand must not wipe what Studio Pro wrote. Otherwise written only where the
+	// document carries the list or there is something to put in it: never invent
+	// a property the stored shape does not have.
+	if _, has := raw["CustomSettings"]; cfg.CustomSettings != nil && (has || len(cfg.CustomSettings) > 0) {
+		raw["CustomSettings"] = CustomSettings(cfg.CustomSettings, raw["CustomSettings"])
+	}
 	return raw
 }
 
@@ -481,6 +488,34 @@ func constantValue(cv *model.ConstantValue, raw map[string]any) map[string]any {
 	// Legacy flat-only shape: keep it flat rather than change the stored shape.
 	raw["Value"] = cv.Value
 	return raw
+}
+
+// CustomSettings rebuilds a configuration's CustomSettings list
+// (Settings$CustomSetting), overlaying each modelled setting onto the stored
+// document of the same name so its $ID and any key this reader does not model
+// survive. A setting with no stored counterpart gets a fresh document in the
+// shape Studio Pro writes: $ID, $Type, Name, Value (ako/mxcli#2947).
+func CustomSettings(settings []*model.CustomSetting, raw any) bson.A {
+	byName := make(map[string]map[string]any)
+	for _, rcs := range ArrayElements(raw) {
+		if name, _ := rcs["Name"].(string); name != "" {
+			byName[name] = rcs
+		}
+	}
+	out := bson.A{ArrayMarker(raw, DefaultListMarker)}
+	for _, cs := range settings {
+		doc := byName[cs.Name]
+		if doc == nil {
+			doc = map[string]any{
+				"$ID":   elementID(cs.ID),
+				"$Type": "Settings$CustomSetting",
+			}
+		}
+		doc["Name"] = cs.Name
+		doc["Value"] = cs.Value
+		out = append(out, doc)
+	}
+	return out
 }
 
 // ArrayMarker returns the leading version marker of a stored versioned array,
