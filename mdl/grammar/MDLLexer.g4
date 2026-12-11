@@ -888,6 +888,7 @@ HANDLER: H A N D L E R;
 SUBSCRIBE: S U B S C R I B E;
 SETTINGS: S E T T I N G S;
 CONFIGURATION: C O N F I G U R A T I O N;
+CUSTOM: C U S T O M; // `alter settings custom 'Name' value …` (ako/mxcli#2947); a name too, see the keyword rule
 
 // =============================================================================
 // VERSION FEATURE REGISTRY KEYWORDS

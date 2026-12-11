@@ -364,6 +364,9 @@ odataAuthType
     | GUEST
     | MICROFLOW qualifiedName?
     | IDENTIFIER  // For custom types like 'Custom'
+    // CUSTOM became a token for `alter settings custom` (ako/mxcli#2947); the
+    // authentication method named Custom must still parse here.
+    | CUSTOM
     ;
 
 publishEntityBlock

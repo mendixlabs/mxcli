@@ -4,6 +4,7 @@ package executor
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -788,6 +789,9 @@ func alterSettings(ctx *ExecContext, stmt *ast.AlterSettingsStmt) error {
 	case "constant":
 		return alterSettingsConstant(ctx, ps, stmt)
 
+	case "custom":
+		return alterSettingsCustom(ctx, ps, stmt)
+
 	default:
 		return unknownSettingsSection(section)
 	}
@@ -1043,6 +1047,62 @@ func alterSettingsConstant(ctx *ExecContext, ps *model.ProjectSettings, stmt *as
 
 	ctx.reportWrite(fmt.Sprintf("constant '%s' in configuration '%s'", stmt.ConstantId, targetConfig),
 		"Updated constant '%s' = '%s' in configuration '%s'", stmt.ConstantId, value, targetConfig)
+	return nil
+}
+
+// alterSettingsCustom sets or removes one custom runtime setting of a
+// configuration (Settings$CustomSetting), Studio Pro's Configuration ▸ Custom tab:
+// a Name/Value pair the runtime receives verbatim, such as
+// Kafka.BootstrapServers for entity change data capture (ako/mxcli#2947). A
+// setting is identified by its name, exactly as stored — the runtime matches
+// the name case-sensitively, so `kafka.bootstrapservers` is a different setting.
+// Without IN CONFIGURATION the first configuration is the target, as for a
+// constant override.
+func alterSettingsCustom(ctx *ExecContext, ps *model.ProjectSettings, stmt *ast.AlterSettingsStmt) error {
+	if ps.Configuration == nil {
+		return mdlerrors.NewNotFound("settings section", "configuration")
+	}
+	targetConfig := stmt.ConfigName
+	if targetConfig == "" {
+		if len(ps.Configuration.Configurations) == 0 {
+			return mdlerrors.NewValidation("no configurations found")
+		}
+		targetConfig = ps.Configuration.Configurations[0].Name
+	}
+	cfg, _, err := findConfigurationByName(ps, targetConfig)
+	if err != nil {
+		return err
+	}
+
+	idx := slices.IndexFunc(cfg.CustomSettings, func(c *model.CustomSetting) bool { return c.Name == stmt.CustomName })
+	if stmt.DropCustom {
+		if idx < 0 {
+			return mdlerrors.NewNotFoundMsg("custom setting", stmt.CustomName,
+				fmt.Sprintf("custom setting '%s' not found in configuration '%s'", stmt.CustomName, targetConfig))
+		}
+		// Non-nil even when it empties: nil would mean "not modelled" and the
+		// overlay would keep the stored list, undoing the drop.
+		cfg.CustomSettings = append([]*model.CustomSetting{}, slices.Delete(cfg.CustomSettings, idx, idx+1)...)
+		if err := ctx.Backend.UpdateProjectSettings(ps); err != nil {
+			return mdlerrors.NewBackend("update project settings", err)
+		}
+		ctx.reportWrite(fmt.Sprintf("custom setting '%s' in configuration '%s'", stmt.CustomName, targetConfig),
+			"Dropped custom setting '%s' from configuration '%s'", stmt.CustomName, targetConfig)
+		return nil
+	}
+
+	if idx >= 0 {
+		cfg.CustomSettings[idx].Value = stmt.Value
+	} else {
+		cs := &model.CustomSetting{Name: stmt.CustomName, Value: stmt.Value}
+		cs.TypeName = "Settings$CustomSetting"
+		cfg.CustomSettings = append(cfg.CustomSettings, cs)
+	}
+	if err := ctx.Backend.UpdateProjectSettings(ps); err != nil {
+		return mdlerrors.NewBackend("update project settings", err)
+	}
+	ctx.reportWrite(fmt.Sprintf("custom setting '%s' in configuration '%s'", stmt.CustomName, targetConfig),
+		"Updated custom setting '%s' = '%s' in configuration '%s'", stmt.CustomName, stmt.Value, targetConfig)
 	return nil
 }
 
@@ -1303,6 +1363,13 @@ func writeSettingsConfiguration(ctx *ExecContext, cfg *model.ServerConfiguration
 		}
 		fmt.Fprintf(ctx.Output, "alter settings constant %s value %s\n  in configuration %s;\n\n",
 			mdlQuoted(cv.ConstantId), value, mdlQuoted(cfg.Name))
+	}
+
+	// Custom runtime settings (ako/mxcli#2947), in stored order, as the
+	// statement that sets each one, so a described project replays them.
+	for _, c := range cfg.CustomSettings {
+		fmt.Fprintf(ctx.Output, "alter settings custom %s value %s\n  in configuration %s;\n\n",
+			mdlQuoted(c.Name), mdlQuoted(c.Value), mdlQuoted(cfg.Name))
 	}
 }
 
