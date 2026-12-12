@@ -1161,6 +1161,7 @@ importMappingSetting
 importMappingRange
     : ALL
     | FIRST
+    | SINGLE   // Studio Pro's Force single occurrence: All, bound as ONE object (ako/mxcli#3002)
     | LIMIT limitExpr=expression (OFFSET offsetExpr=expression)?
     ;
 

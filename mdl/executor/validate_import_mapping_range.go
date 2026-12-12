@@ -88,7 +88,7 @@ func importRangeUses(prog *ast.Program) []importRangeUse {
 		var walk func([]ast.MicroflowStatement)
 		walk = func(stmts []ast.MicroflowStatement) {
 			forEachMicroflowStatement(stmts, func(s ast.MicroflowStatement) {
-				if im, ok := s.(*ast.ImportFromMappingStmt); ok && (im.First || im.OffsetExpr != nil) {
+				if im, ok := s.(*ast.ImportFromMappingStmt); ok && (im.First || im.Single || im.OffsetExpr != nil) {
 					out = append(out, importRangeUse{flowKind: kind, flow: name, stmt: im})
 				}
 				if h := getErrorHandlerBody(s); len(h) > 0 {
@@ -112,12 +112,17 @@ func importRangeUses(prog *ast.Program) []importRangeUse {
 func importRangeViolation(u importRangeUse) linter.Violation {
 	mapping := u.stmt.Mapping.String()
 	var msg, fix string
-	if u.stmt.First {
-		msg = fmt.Sprintf("`import from mapping %s(…) first`: %s is object-rooted — it already returns "+
-			"one object, and `first` narrows a LIST. exec and mx check accept it (0 errors), and the "+
+	if u.stmt.First || u.stmt.Single {
+		word := "first"
+		if u.stmt.Single {
+			// `single` stores the same ForceSingleOccurrence (ako/mxcli#3002).
+			word = "single"
+		}
+		msg = fmt.Sprintf("`import from mapping %s(…) "+word+"`: %s is object-rooted — it already returns "+
+			"one object, and `"+word+"` narrows a LIST. exec and mx check accept it (0 errors), and the "+
 			"activity then throws when it runs (key not found: Path(QName(None,),None,))",
 			mapping, mapping)
-		fix = fmt.Sprintf("Drop `first` (or write `all`): an object-rooted mapping binds an object under "+
+		fix = fmt.Sprintf("Drop `"+word+"` (or write `all`): an object-rooted mapping binds an object under "+
 			"every range — `$%s = import from mapping %s($%s);`",
 			orDefault(u.stmt.OutputVariable, "Result"), mapping, orDefault(u.stmt.SourceVariable, "Json"))
 	} else {

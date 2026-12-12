@@ -1203,6 +1203,8 @@ func init() {
 			"<range> — Studio Pro's Range on the import activity:\n" +
 			"  ALL                          bind the whole result\n" +
 			"  FIRST                        bind ONE object (not a one-element list)\n" +
+			"  SINGLE                       Force single occurrence: range All, bound as\n" +
+			"                               ONE object even from a list-rooted mapping\n" +
 			"  LIMIT <expr> [OFFSET <expr>] a bounded list\n\n" +
 			"Omit it and the cardinality is inferred from the mapping's root shape.\n" +
 			"The range does not change WHAT the mapping returns: an object-rooted\n" +
@@ -1211,9 +1213,13 @@ func init() {
 			"an object-rooted mapping builds clean and throws at runtime — mxcli\n" +
 			"check refuses both as MDL-MAP04, and mxcli lint reports an activity\n" +
 			"already in the model that stores FIRST on such a mapping under the\n" +
-			"same ID. Drop the range on such a mapping.",
+			"same ID. Drop the range on such a mapping.\n" +
+			"With no range a list-rooted mapping binds a LIST; `check -p` reports a\n" +
+			"later `$Var/Attr` on it (CE0117 otherwise). DESCRIBE prints SINGLE for\n" +
+			"an activity saved in Studio Pro with Force single occurrence.",
 		Example: "$Pets  = import from mapping Shop.IMM_Pets($Json) all;\n" +
 			"$Pet   = import from mapping Shop.IMM_Pets($Json) first;\n" +
+			"$Event = import from mapping Shop.IMM_Events($Json) single;\n" +
 			"$Page  = import from mapping Shop.IMM_Pets($Json) limit 10 offset 5;\n" +
 			"import from mapping Shop.IMM_Embed($Json) (Parameter: $Collection, Commit: Yes);\n" +
 			"$Json2 = export to mapping Shop.EMM_Pet($Pet);",

@@ -681,6 +681,7 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// Reference gives from its FROM end — a self-reference always — as a list
 	// is MDL-RETRIEVE01, CE0013 / CE0097 / CE0100 (ako/mxcli#1793).
 	errors = append(errors, validateAssociationRetrieveListUse(ctx, prog, sc)...)
+	errors = append(errors, validateImportListUse(ctx, prog, sc)...)
 	// Resolve the MEMBERS inside a widget's XPath constraint. The entity in
 	// `database from Mod.Entity` was resolved and the `where […]` was not, so a
 	// member that does not exist reached mxbuild as CE1613

@@ -1926,6 +1926,12 @@ func formatImportMappingRange(h *microflows.ResultHandlingMapping) string {
 	if microflows.RangeSingleObjectOf(h) {
 		return " first"
 	}
+	// Force single occurrence against an object variable: bare would be
+	// re-inferred from the mapping, and a list-rooted mapping writes a list —
+	// every `$Var/Attr` then CE0117 (ako/mxcli#3002).
+	if h.SingleObject && h.ForceSingleOccurrence != nil && *h.ForceSingleOccurrence {
+		return " single"
+	}
 	if h.SingleObject {
 		return ""
 	}

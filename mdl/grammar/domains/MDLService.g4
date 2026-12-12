@@ -231,8 +231,10 @@ publishedRestResource
     : RESOURCE STRING_LITERAL LBRACE publishedRestOperation* RBRACE
     ;
 
+// HEAD is a published operation only (ako/mxcli#3061): Studio Pro stores it,
+// and DESCRIBE printed `head …` that the grammar then refused.
 publishedRestOperation
-    : restHttpMethod publishedRestOpPath?
+    : (restHttpMethod | HEAD) publishedRestOpPath?
       MICROFLOW qualifiedName
       (DEPRECATED)?
       (IMPORT MAPPING qualifiedName)?
