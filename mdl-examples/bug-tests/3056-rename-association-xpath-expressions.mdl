@@ -14,7 +14,7 @@ create module role BugTest3056.User;
 create persistent entity BugTest3056.Customer (Name: String(100));
 create persistent entity BugTest3056.Order (Title: String(100));
 create association BugTest3056.Order_Customer from BugTest3056.Order to BugTest3056.Customer type Reference;
-grant BugTest3056.User on BugTest3056.Order (read *) where '[BugTest3056.Order_Customer/BugTest3056.Customer/Name != empty]';
+grant read * on entity BugTest3056.Order to BugTest3056.User where [BugTest3056.Order_Customer/BugTest3056.Customer/Name != empty];
 create microflow BugTest3056.SUB_OrdersOf ($Customer: BugTest3056.Customer) returns List of BugTest3056.Order as $Orders
 begin
   retrieve $Orders from BugTest3056.Order where [BugTest3056.Order_Customer = $Customer];

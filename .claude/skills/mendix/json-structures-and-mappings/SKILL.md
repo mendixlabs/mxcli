@@ -17,13 +17,13 @@ description: "Create and manage JSON structures, import mappings and export mapp
 | 235-400 | Import Mappings |
 | 401-498 | Export Mappings |
 | 499-516 | Starting a Mapping Below the Payload Root |
-| 517-607 | Microflow Actions |
-| 608-620 | Browse |
-| 621-668 | Export Workflow: PE → NPE → JSON |
-| 669-675 | Realistic Example: Countries REST API |
-| 676-699 | Placing Documents in Folders |
-| 700-715 | Documentation |
-| 716-731 | Common Mistakes |
+| 517-600 | Microflow Actions |
+| 601-613 | Browse |
+| 614-661 | Export Workflow: PE → NPE → JSON |
+| 662-668 | Realistic Example: Countries REST API |
+| 669-692 | Placing Documents in Folders |
+| 693-708 | Documentation |
+| 709-724 | Common Mistakes |
 
 <!-- /skill-index -->
 # JSON Structures, Import Mappings & Export Mappings
@@ -551,20 +551,13 @@ activity.
 
 ```sql
 $Pets = import from mapping Module.IMM_Pets($Json) all;            -- All (the default)
-$Pet  = import from mapping Module.IMM_Pets($Json) first;          -- First: ONE object
-$Pet  = import from mapping Module.IMM_Pets($Json) single;         -- Force single occurrence: ONE object
+$Pet  = import from mapping Module.IMM_Pets($Json) first;          -- First: ONE object; `single` = Studio Pro's Force single occurrence (keep it on a rebuild, #3002)
 $Page = import from mapping Module.IMM_Pets($Json) limit 10;       -- Custom
 $Page = import from mapping Module.IMM_Pets($Json) limit 10 offset 5;
 ```
 
 `first` is a separate word from `limit 1` on purpose: `limit 1` is a *list* of
 one, `first` binds a single *object*, so the result variable's type differs.
-
-`single` is Studio Pro's **Force single occurrence**: the range stays All and the
-variable is one object. DESCRIBE prints it for an activity saved that way; keep
-it when you rebuild a flow from DESCRIBE text — without it a list-rooted mapping
-binds a **list**, and every `$Var/Attr` is CE0117 (ako/mxcli#3002). `check -p`
-reports a bare import of a stored list-rooted mapping read as one object.
 
 Two things the range does **not** do:
 
