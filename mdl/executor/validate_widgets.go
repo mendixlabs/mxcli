@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/linter"
@@ -42,7 +43,18 @@ var extraUniversalWidgetProperties = map[string]bool{
 // project-installed widgets get validated too; otherwise only built-in
 // definitions are consulted.
 func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Violation {
-	registry := LoadWidgetRegistry(projectPath)
+	return validateWidgetPropertiesWith(prog, func() *WidgetRegistry { return LoadWidgetRegistry(projectPath) })
+}
+
+// validateWidgetPropertiesWith is ValidateWidgetProperties over a registry
+// asked for only when the script has a document whose widgets these rules
+// read. Loading one, with a project, reads the installed .mpk files, which a
+// script without a page, snippet, layout or alter page must not pay for.
+func validateWidgetPropertiesWith(prog *ast.Program, loadRegistry func() *WidgetRegistry) []linter.Violation {
+	if prog == nil || !programHasWidgetDocument(prog) {
+		return nil
+	}
+	registry := loadRegistry()
 	if registry == nil {
 		return nil
 	}
@@ -58,6 +70,7 @@ func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Vi
 // files. Returns nil if registry initialization fails. The LSP uses this to
 // load the registry once per session rather than per validation pass.
 func LoadWidgetRegistry(projectPath string) *WidgetRegistry {
+	widgetRegistryLoads.Add(1)
 	registry, err := NewWidgetRegistry()
 	if err != nil || registry == nil {
 		return nil
@@ -2600,4 +2613,39 @@ func validateWidgetExpressionRoles(w *ast.WidgetV3, locationPrefix string) []lin
 		})
 	}
 	return out
+}
+
+// widgetRegistryLoads counts LoadWidgetRegistry calls, process-wide. With a
+// project, a load reads the installed .mpk files and may rewrite the widget
+// definitions, so a check of a script without a page, snippet or layout must
+// not make one (ako/mxcli#2984's class). Tests assert the count.
+var widgetRegistryLoads atomic.Int64
+
+// programHasWidgetDocument reports whether any statement is one
+// validateWidgetPropertiesOf reads: a page, a snippet, a layout or an alter
+// page. For every other statement it returns nothing.
+func programHasWidgetDocument(prog *ast.Program) bool {
+	for _, stmt := range prog.Statements {
+		switch stmt.(type) {
+		case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3, *ast.CreateLayoutStmt, *ast.AlterPageStmt:
+			return true
+		}
+	}
+	return false
+}
+
+// lazyWidgetRegistry loads the registry for projectPath at most once, on first
+// use, so the validators of one check share it rather than each loading its
+// own. Not safe for concurrent use; ValidateProgram calls it from one
+// goroutine.
+func lazyWidgetRegistry(projectPath string) func() *WidgetRegistry {
+	var registry *WidgetRegistry
+	loaded := false
+	return func() *WidgetRegistry {
+		if !loaded {
+			loaded = true
+			registry = LoadWidgetRegistry(projectPath)
+		}
+		return registry
+	}
 }

@@ -114,16 +114,37 @@ func validateIconRefs(ctx *ExecContext, prog *ast.Program) []error {
 	if !ctx.Connected() {
 		return nil
 	}
+	// The script's references first: the icon index reads the project and the
+	// widget registry reads its packages, and a script that names no icon
+	// needs neither (ako/mxcli#2984's class). The registry only excepts a
+	// reference that sits on a widget, so it is loaded only when one does.
+	refsByStmt := make([][]iconRef, len(prog.Statements))
+	anyRef, anyOnWidget := false, false
+	for i, stmt := range prog.Statements {
+		refsByStmt[i] = iconRefsInStatement(stmt)
+		for _, ref := range refsByStmt[i] {
+			anyRef = true
+			if ref.widget != nil {
+				anyOnWidget = true
+			}
+		}
+	}
+	if !anyRef {
+		return nil
+	}
 	idx := buildIconIndex(ctx)
 	if idx == nil {
 		return nil
 	}
 	idx.addScriptImages(prog)
 
-	registry := ctx.GetWidgetRegistry()
+	var registry *WidgetRegistry
+	if anyOnWidget {
+		registry = ctx.GetWidgetRegistry()
+	}
 	var errs []error
-	for i, stmt := range prog.Statements {
-		for _, ref := range iconRefsToResolve(stmt, registry) {
+	for i := range prog.Statements {
+		for _, ref := range withoutWidgetOwnedIcons(refsByStmt[i], registry) {
 			// A glyph names no document. MDL078 checks its code against the
 			// font's own table; there is nothing for this pass to resolve.
 			if ref.kind == types.MenuIconGlyph {
@@ -193,7 +214,12 @@ type iconRef struct {
 // "not a qualified reference" refused a widget mx check accepts
 // (ako/mxcli#2180). registry may be nil; then nothing is excepted.
 func iconRefsToResolve(stmt ast.Statement, registry *WidgetRegistry) []iconRef {
-	refs := iconRefsInStatement(stmt)
+	return withoutWidgetOwnedIcons(iconRefsInStatement(stmt), registry)
+}
+
+// withoutWidgetOwnedIcons drops from refs the `icon:` values that are a
+// pluggable widget's own property, as iconRefsToResolve describes.
+func withoutWidgetOwnedIcons(refs []iconRef, registry *WidgetRegistry) []iconRef {
 	if registry == nil {
 		return refs
 	}

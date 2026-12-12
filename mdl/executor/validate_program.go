@@ -281,7 +281,11 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// catches typos in property keys before MxBuild does. Uses built-in
 	// definitions alone when no project is given; with --project, also
 	// loads project-installed .def.json files for full coverage.
-	violations = append(violations, withoutWebOnlyNotesOnNativePages(ValidateWidgetProperties(prog, projectPath), prog, project)...)
+	// One registry for the check, loaded on first use: the property and the
+	// platform rules each loaded their own, for every script (ako/mxcli#2984's
+	// class).
+	widgetRegistry := lazyWidgetRegistry(projectPath)
+	violations = append(violations, withoutWebOnlyNotesOnNativePages(validateWidgetPropertiesWith(prog, widgetRegistry), prog, project)...)
 
 	// Warn (MPR010) when an edit/new form (a parameter-bound DataView) is not
 	// wrapped in a layout grid — its label/input widths only render correctly
@@ -294,7 +298,7 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// A pluggable widget whose package declares the other platform than its
 	// page's — a web combobox on a native page, a native slider on a web one
 	// (MDL-WIDGET55). Judged only where both platforms are known.
-	violations = append(violations, ValidateWidgetPlatforms(prog, projectPath, project)...)
+	violations = append(violations, validateWidgetPlatformsWith(prog, widgetRegistry, projectPath, project)...)
 
 	// A layout-grid row whose desktop widths do not add up to 12, in a project
 	// whose mxbuild still requires it (MDL-GRID01, CE0535).

@@ -4,6 +4,7 @@ package executor
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/exprcatalog"
@@ -34,6 +35,13 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	if prog == nil || e == nil {
 		return nil
 	}
+	// Every finding below comes from a microflow or nanoflow the script
+	// creates; the other statements only declare types for them. Without one
+	// there is nothing to report, and the catalog it would load is a catalog
+	// build on a cold project.
+	if !programCreatesFlow(prog) {
+		return nil
+	}
 	ctx := e.newExecContext(context.Background())
 	defer ctx.releaseCatalog()
 	if !ctx.Connected() {
@@ -44,6 +52,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	// parameters are all built in it. Only permissions, references, strings and
 	// XPath need a full build, and none of them feed a type lookup — so a check
 	// never pays for a full catalog.
+	typeCheckCatalogLoads.Add(1)
 	if err := ensureCatalog(ctx, false); err != nil {
 		return nil
 	}
@@ -375,3 +384,22 @@ func javaActionParamKind(pt any) (exprcheck.TypeKind, bool) {
 	}
 	return exprcheck.KindUnknown, false
 }
+
+// programCreatesFlow reports whether any statement creates a microflow or a
+// nanoflow: the only statements TypeCheckProgram reports on (CheckMicroflow,
+// CheckNanoflow, and enumSplitValueViolations over the same flows).
+func programCreatesFlow(prog *ast.Program) bool {
+	for _, stmt := range prog.Statements {
+		switch stmt.(type) {
+		case *ast.CreateMicroflowStmt, *ast.CreateNanoflowStmt:
+			return true
+		}
+	}
+	return false
+}
+
+// typeCheckCatalogLoads counts the catalogs TypeCheckProgram has asked for,
+// process-wide. On a cold project that is a catalog build, the largest single
+// cost of a check, so a script with nothing to type-check must not pay for one
+// (ako/mxcli#2984's class). Tests assert the count.
+var typeCheckCatalogLoads atomic.Int64

@@ -36,7 +36,27 @@ const widgetPlatformRule = "MDL-WIDGET55"
 // script, or held by the project — and a widget only when its platform is:
 // from its embedded template, or the project's installed package.
 func ValidateWidgetPlatforms(prog *ast.Program, projectPath string, project func() backend.FullBackend) []linter.Violation {
-	return validateWidgetPlatforms(prog, LoadWidgetRegistry(projectPath), projectPath, project)
+	return validateWidgetPlatformsWith(prog, func() *WidgetRegistry { return LoadWidgetRegistry(projectPath) }, projectPath, project)
+}
+
+// validateWidgetPlatformsWith asks for the registry only when the script has a
+// page with a layout, the only statement this rule judges.
+func validateWidgetPlatformsWith(prog *ast.Program, loadRegistry func() *WidgetRegistry, projectPath string, project func() backend.FullBackend) []linter.Violation {
+	if prog == nil || !programHasPageWithLayout(prog) {
+		return nil
+	}
+	return validateWidgetPlatforms(prog, loadRegistry(), projectPath, project)
+}
+
+// programHasPageWithLayout reports whether any statement creates a page that
+// names its layout: validateWidgetPlatforms skips every other statement.
+func programHasPageWithLayout(prog *ast.Program) bool {
+	for _, stmt := range prog.Statements {
+		if page, ok := stmt.(*ast.CreatePageStmtV3); ok && page.Layout != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func validateWidgetPlatforms(prog *ast.Program, registry *WidgetRegistry, projectPath string, project func() backend.FullBackend) []linter.Violation {
