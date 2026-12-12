@@ -592,6 +592,11 @@ alterPageAssignment
     // R5 (ako/mxcli#753): the condition is a bare expression; the bracketed
     // form is the deprecated alias. The plain value keeps its reading, ahead of
     // the expression, as in widgetPropertyV3.
+    // "Based on attribute value", in the spelling CREATE PAGE takes and DESCRIBE
+    // prints (ako/mxcli#3011): without it the text fell to the expression
+    // alternative and was stored as the invalid expression `Status in (…)`
+    // (CE0117). Ahead of the expression alternatives, as in widgetPropertyV3.
+    | (VISIBLE | EDITABLE) alterAssignOp (qualifiedName | widgetAttributeRefV3) IN LPAREN visibleValueV3 (COMMA visibleValueV3)* RPAREN  // Visible: Status in (Running, empty)
     | VISIBLE alterAssignOp xpathConstraint /* @alias MDL-DEPR081 */  // Visible: [Name != ''] (conditional visibility)
     | EDITABLE alterAssignOp xpathConstraint /* @alias MDL-DEPR081 */ // Editable: [Status = 'Open'] (conditional editability)
     | (VISIBLE | EDITABLE) alterAssignOp propertyValueV3      // Visible: false, Editable: Never

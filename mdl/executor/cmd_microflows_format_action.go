@@ -1598,6 +1598,18 @@ func formatRestCallAction(ctx *ExecContext, a *microflows.RestCallAction) string
 		settings = append(settings, "Timeout: "+a.TimeoutExpression)
 	}
 
+	// The response mapping's settings, as `import from mapping … (…)` prints
+	// them: a describe without them was rebuilt as YesWithoutEvents
+	// (ako/mxcli#3019).
+	if h, ok := a.ResultHandling.(*microflows.ResultHandlingMapping); ok && h != nil {
+		if h.Commit != "" && h.Commit != "YesWithoutEvents" {
+			settings = append(settings, "Commit: "+h.Commit)
+		}
+		if h.ParameterVariable != "" {
+			settings = append(settings, "Parameter: $"+h.ParameterVariable)
+		}
+	}
+
 	if len(settings) > 0 {
 		sb.WriteString(" (")
 		for _, setting := range settings {

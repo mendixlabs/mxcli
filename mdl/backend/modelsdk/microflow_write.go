@@ -2000,11 +2000,14 @@ func restResultHandlingToGen(rh microflows.ResultHandling, outputVar string) ele
 			forceSingle = *h.ForceSingleOccurrence
 		}
 		imc := newElem("Microflows$ImportMappingCall", "")
-		addStr(imc, "Commit", "YesWithoutEvents")
+		// Both were constants, so any rewrite reset a Studio Pro-authored
+		// Commit = No to YesWithoutEvents (ako/mxcli#3019) and a mapping with
+		// an input object could not be called (CE0244).
+		addStr(imc, "Commit", orDefault(h.Commit, "YesWithoutEvents"))
 		addStr(imc, "ContentType", orDefault(h.ContentType, "Json"))
 		addBool(imc, "ForceSingleOccurrence", forceSingle)
 		addStr(imc, "ObjectHandlingBackup", "Create")
-		addStr(imc, "ParameterVariableName", "")
+		addStr(imc, "ParameterVariableName", h.ParameterVariable)
 		addPart(imc, "Range", importMappingRangeToGen(h))
 		addStr(imc, "ReturnValueMapping", string(h.MappingID))
 		addPart(e, "ImportMappingCall", imc)

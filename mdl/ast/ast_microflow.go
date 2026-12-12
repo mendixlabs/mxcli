@@ -1399,6 +1399,13 @@ type RestResult struct {
 	// import mapping is list-typed: the same mapping can yield either a
 	// single object or a list depending on this flag.
 	IsList bool
+	// Commit and Parameter are the mapping call's settings
+	// (Microflows$ImportMappingCall.Commit / ParameterVariableName), written in
+	// the REST call's settings list as `import from mapping … (…)` writes them
+	// (ako/mxcli#3019). Commit is "" for the default, YesWithoutEvents;
+	// Parameter is the variable name without `$`.
+	Commit    string
+	Parameter string
 }
 
 // RestCallStmt represents: $Var = REST CALL METHOD url [HEADER ...] [AUTH ...] [BODY ...] [TIMEOUT ...] RETURNS ...

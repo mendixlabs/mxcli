@@ -521,6 +521,12 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 				"`set %s = <action>` needs a pluggable widget target: `set '%s' = … on <widgetName>`",
 				propName, propName)
 		}
+		if vw, ok := value.(*ast.VisibleWhenV3); ok {
+			if err := setAttributeCondition(ctx, mutator, op.Target, propName, vw, moduleName, moduleID); err != nil {
+				return err
+			}
+			continue
+		}
 		if params, ok := value.([]ast.ParamAssignmentV3); ok && isTemplateParamsKey(propName) {
 			if err := setTemplateParameters(ctx, mutator, op.Target, propName, params, moduleName, moduleID); err != nil {
 				return err
@@ -1604,6 +1610,41 @@ func newAlterPageBuilder(ctx *ExecContext, moduleName string, moduleID model.ID,
 		isDocumentWidget: alterDocumentWidgets(mutator, nil),
 		isSnippet:        mutator.ContainerType() == backend.ContainerSnippet,
 	}
+}
+
+// attributeConditionSetter is the page mutator capability behind
+// `set (Visible: Attr in (…))` / `set (Editable: Attr in (…))`.
+type attributeConditionSetter interface {
+	SetWidgetAttributeCondition(widgetRef string, editable bool, attribute string,
+		conditions []pages.ValueCondition, source *pages.WidgetVariable) error
+}
+
+// setAttributeCondition writes "Visible / Editable: based on attribute value"
+// on a stored widget, resolved by the builder CREATE PAGE uses against the
+// entity of the data container the widget sits in — so the line DESCRIBE prints
+// means the same on another widget. Before ako/mxcli#3011 the text reached the
+// expression setter and was stored as `Status in (Running)`: CE0117.
+func setAttributeCondition(ctx *ExecContext, mutator backend.PageMutator, target ast.WidgetRef, propName string,
+	vw *ast.VisibleWhenV3, moduleName string, moduleID model.ID) error {
+	kind := "Visible"
+	if propName == "EditableWhen" {
+		kind = "Editable"
+	}
+	setter, ok := mutator.(attributeConditionSetter)
+	if !ok || target.Widget == "" || target.IsColumn() || target.Item != nil {
+		return mdlerrors.NewUnsupported(fmt.Sprintf(
+			"alter page set %s: %s in (…) is supported on a widget — use `replace <widget> with …` here", kind, vw.Attribute))
+	}
+	entity, _ := alterEntityContext(ctx, mutator, target.Widget, false, moduleName, moduleID)
+	pb := newAlterPageBuilder(ctx, moduleName, moduleID, entity, mutator)
+	attrQN, conds, source, err := pb.attributeConditions(&ast.WidgetV3{Type: "widget", Name: target.Widget}, vw, kind)
+	if err != nil {
+		return err
+	}
+	if err := setter.SetWidgetAttributeCondition(target.Widget, kind == "Editable", attrQN, conds, source); err != nil {
+		return mdlerrors.NewBackend("set "+kind+" on "+target.Name(), err)
+	}
+	return nil
 }
 
 // templateParameterSetter is the page mutator capability behind

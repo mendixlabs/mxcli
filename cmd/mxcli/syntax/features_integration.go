@@ -268,6 +268,7 @@ func init() {
 			"file document", "filedocument", "download", "httpresponse",
 			"body binary", "binary", "upload", "post binary",
 			"headers", "authentication", "basic auth", "timeout", "request body", "template",
+			"commit", "mapping commit", "mapping parameter",
 		},
 		Syntax: "[$Var =] CALL REST SERVICE GET|POST|PUT|PATCH|DELETE ('<url>' [WITH ({1} = expr, ...)] | <expr>) [(\n" +
 			"  Headers: ('Name': expr, ...),\n" +
@@ -277,7 +278,13 @@ func init() {
 			"      | BINARY <expr>\n" +
 			"      | <expr>,\n" +
 			"  Timeout: <seconds>,\n" +
+			"  Commit: Yes | YesWithoutEvents | No,   -- RETURNS MAPPING only\n" +
+			"  Parameter: $Obj,                       -- RETURNS MAPPING only\n" +
 			")] RETURNS <one of> [ON ERROR ...];\n\n" +
+			"-- Commit and Parameter configure the response's import mapping, as in\n" +
+			"-- `import from mapping … (Parameter: $Obj, Commit: No)`. Commit defaults\n" +
+			"-- to YesWithoutEvents (describe prints any other value); Parameter is the\n" +
+			"-- mapping's input object, required exactly when the mapping declares one.\n\n" +
 			"-- The method, URL, RETURNS and ON ERROR are words; the settings of the\n" +
 			"-- activity's dialog are one property list after the URL (ADR-0013),\n" +
 			"-- keyed as the consumed REST service names them. Every key is optional.\n" +

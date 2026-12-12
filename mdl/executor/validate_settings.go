@@ -86,7 +86,7 @@ var settingsKeyNoun = map[string]string{
 // `model` is its deprecated alias.
 func unknownSettingsSection(section string) error {
 	return mdlerrors.NewUnsupported(fmt.Sprintf(
-		"unknown settings section: %s (expected runtime, configuration, constant, language, workflows, or webui)",
+		"unknown settings section: %s (expected runtime, configuration, constant, custom, language, workflows, or webui)",
 		section))
 }
 
@@ -138,6 +138,14 @@ func settingsStatementErrors(stmt *ast.AlterSettingsStmt) []error {
 	}
 	if section == "constant" {
 		return nil // a clause the grammar fixes, not a key list
+	}
+	if section == "custom" {
+		// The name is the setting's identity and what the runtime reads; Studio
+		// Pro refuses an empty one.
+		if strings.TrimSpace(stmt.CustomName) == "" {
+			return []error{mdlerrors.NewValidation("a custom setting needs a name, e.g. alter settings custom 'Kafka.BootstrapServers' value '…'")}
+		}
+		return nil
 	}
 	if _, ok := settingsSectionKeys[section]; !ok {
 		return []error{unknownSettingsSection(section)}

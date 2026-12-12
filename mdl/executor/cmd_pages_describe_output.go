@@ -2344,6 +2344,11 @@ func describeImageWidgetProps(ctx *ExecContext, w rawWidget) []string {
 	if w.Responsive != "" && w.Responsive != "true" {
 		props = append(props, fmt.Sprintf("Responsive: %s", w.Responsive))
 	}
+	// Shown by Studio Pro for an icon image only; a copy made from describe
+	// had the default 14 (ako/mxcli#3010).
+	if w.ImageType == "icon" && w.IconSize != "" && w.IconSize != "14" {
+		props = append(props, fmt.Sprintf("IconSize: %s", w.IconSize))
+	}
 	if w.OnClickType == "enlarge" {
 		props = append(props, "OnClickType: enlarge")
 	}

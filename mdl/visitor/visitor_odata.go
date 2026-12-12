@@ -374,12 +374,25 @@ func parseODataAuthTypes(methods []parser.IOdataAuthTypeContext) (types []string
 			if qn := at.QualifiedName(); qn != nil {
 				microflow = buildQualifiedName(qn).String()
 			}
-		} else if at.IDENTIFIER() != nil {
-			types = append(types, at.IDENTIFIER().GetText())
+		} else if name, ok := odataAuthTypeName(at); ok {
+			types = append(types, name)
 		}
 	}
 
 	return types, microflow
+}
+
+// odataAuthTypeName returns the bare name of an authentication method that is
+// not one of the keywords (e.g. `Custom`), as written. CUSTOM is a token of its
+// own (ako/mxcli#2947), so it arrives as one rather than as an IDENTIFIER.
+func odataAuthTypeName(at *parser.OdataAuthTypeContext) (string, bool) {
+	if id := at.IDENTIFIER(); id != nil {
+		return id.GetText(), true
+	}
+	if c := at.CUSTOM(); c != nil {
+		return c.GetText(), true
+	}
+	return "", false
 }
 
 // parsePublishEntityBlock converts a PUBLISH ENTITY parse context into an AST node.
@@ -573,9 +586,9 @@ func (b *Builder) odataAuthenticationProperty(prop *parser.OdataPropertyAssignme
 	seen := map[string]bool{}
 	for _, atCtx := range prop.AllOdataAuthType() {
 		at := atCtx.(*parser.OdataAuthTypeContext)
-		if at.IDENTIFIER() != nil {
+		if name, ok := odataAuthTypeName(at); ok {
 			b.addError(fmt.Errorf("line %d: '%s' is not an authentication method: write basic, session, guest "+
-				"or microflow Module.Name", at.GetStart().GetLine(), at.IDENTIFIER().GetText()))
+				"or microflow Module.Name", at.GetStart().GetLine(), name))
 			return nil, "", false
 		}
 		t, mf := parseODataAuthTypes([]parser.IOdataAuthTypeContext{at})
@@ -625,8 +638,8 @@ func odataAuthenticationClauseFix(ctx *parser.CreateODataServiceStatementContext
 	var items []string
 	for _, atCtx := range clause.AllOdataAuthType() {
 		at := atCtx.(*parser.OdataAuthTypeContext)
-		if at.IDENTIFIER() != nil {
-			return nil, "'" + at.IDENTIFIER().GetText() + "' is not an authentication method MDL has a keyword for"
+		if name, ok := odataAuthTypeName(at); ok {
+			return nil, "'" + name + "' is not an authentication method MDL has a keyword for"
 		}
 		items = append(items, in.GetText(at.GetStart().GetStart(), at.GetStop().GetStop()))
 	}
