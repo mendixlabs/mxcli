@@ -29,6 +29,10 @@ func execCreateAssociation(ctx *ExecContext, s *ast.CreateAssociationStmt) error
 	if vs := ValidateAssociationModules(s); len(vs) > 0 {
 		return mdlerrors.NewValidationf("%s\n    %s", vs[0].Message, vs[0].Suggestion)
 	}
+	// A changed FROM or TO end is refused, not ignored (ako/mxcli#3045).
+	if err := associationEndsMoved(ctx, s); err != nil {
+		return err
+	}
 
 	// The association's name becomes a member of its FROM entity (and of its
 	// TO entity under owner Both), which must be unique along that entity's

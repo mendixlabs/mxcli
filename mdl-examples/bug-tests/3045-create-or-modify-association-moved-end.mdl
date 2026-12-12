@@ -1,0 +1,27 @@
+-- ako/mxcli#3045 (mendixlabs/mxcli#2117): `create or modify association` with a
+-- different FROM entity reported "already in sync" and changed nothing.
+--
+-- Run:   mxcli exec 3045-create-or-modify-association-moved-end.mdl -p app.mpr
+-- Expect: the script executes; describe association BugTest3045.task_target
+--         shows `from BugTest3045.SimpleTask` (moved by drop + create).
+--         Uncomment the refused statement and check -p and exec refuse it:
+--         "create or modify cannot move its FROM end from BugTest3045.Task to
+--         BugTest3045.SimpleTask … drop association …". Before the fix both
+--         passed and the FROM clause was ignored. mx check: 0 errors.
+mdl 1;
+create module BugTest3045;
+create persistent entity BugTest3045.Task (Description: String(200));
+create persistent entity BugTest3045.SimpleTask extends BugTest3045.Task (Note: String(200));
+create persistent entity BugTest3045.Target (Name: String(100));
+create association BugTest3045.task_target
+from BugTest3045.Task to BugTest3045.Target
+on delete cascade;
+-- Refused (kept commented so the script checks clean):
+-- create or modify association BugTest3045.task_target
+-- from BugTest3045.SimpleTask to BugTest3045.Target
+-- on delete cascade;
+-- The supported way to move an end:
+drop association BugTest3045.task_target;
+create association BugTest3045.task_target
+from BugTest3045.SimpleTask to BugTest3045.Target
+on delete cascade;
