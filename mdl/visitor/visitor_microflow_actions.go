@@ -1797,6 +1797,9 @@ func buildRestCallStatement(ctx parser.IRestCallStatementContext) *ast.RestCallS
 			result.ResultEntity = buildQualifiedName(qns[0])
 		}
 
+		// The settings list already read the mapping's Commit and Parameter
+		// (ako/mxcli#3019); keep them.
+		result.Commit, result.Parameter = stmt.Result.Commit, stmt.Result.Parameter
 		stmt.Result = result
 	}
 

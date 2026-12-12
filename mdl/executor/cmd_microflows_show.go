@@ -1641,7 +1641,12 @@ func describeRule(ctx *ExecContext, name ast.QualifiedName) error {
 	}()
 
 	if target.ObjectCollection != nil && len(target.ObjectCollection.Objects) > 0 {
-		for _, line := range formatMicroflowActivities(ctx, wrapperMf, entityNames, microflowNames) {
+		activityLines := formatMicroflowActivities(ctx, wrapperMf, entityNames, microflowNames)
+		// A rule's canvas holds free notes as a microflow's does; without this
+		// the rule describer printed none, and a rule rebuilt from its
+		// description lost them (ako/mxcli#3047).
+		activityLines = prependFreeAnnotationLines(ctx, target.ObjectCollection, activityLines)
+		for _, line := range activityLines {
 			lines = append(lines, "  "+line)
 		}
 	} else {

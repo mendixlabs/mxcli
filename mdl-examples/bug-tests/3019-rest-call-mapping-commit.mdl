@@ -1,0 +1,30 @@
+-- ako/mxcli#3019 (mendixlabs/mxcli#2113): a REST call's `returns mapping` takes
+-- the import mapping's Commit (and Parameter) in its settings list.
+--
+-- Run:   mxcli check 3019-rest-call-mapping-commit.mdl -p app.mpr --references
+--        mxcli exec  3019-rest-call-mapping-commit.mdl -p app.mpr
+-- Then:  mxcli -p app.mpr -c "describe microflow BugTest3019.MF_GetCard"
+-- Expect: describe prints `Commit: No,` in the REST call's settings; editing only
+--         the Timeout and re-running the description keeps ImportMappingCall.Commit
+--         = No (bson dump); before the fix every rewrite stored YesWithoutEvents.
+--         mx check: 0 errors.
+mdl 1;
+create module BugTest3019;
+create persistent entity BugTest3019.Card (
+  CardNo: String(50)
+);
+create json structure BugTest3019.JSON_Card sample $${"CardNo": "A1"}$$;
+create import mapping BugTest3019.IMM_Card with json structure BugTest3019.JSON_Card {
+  create BugTest3019.Card { CardNo = CardNo }
+};
+create microflow BugTest3019.MF_GetCard ($Url: String)
+returns BugTest3019.Card
+begin
+  $Card = call rest service get '{1}' with ({1} = $Url) (
+    Timeout: 30,
+    Commit: No,
+  ) returns mapping BugTest3019.IMM_Card as BugTest3019.Card on error without rollback begin
+    return empty;
+  end error;
+  return $Card;
+end;

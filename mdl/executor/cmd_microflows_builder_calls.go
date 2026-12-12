@@ -2056,6 +2056,16 @@ func (fb *flowBuilder) addRestCallAction(s *ast.RestCallStmt) model.ID {
 					fso = fb.mappingRootIsList(im)
 				}
 				contentType = importMappingContentType(im)
+				// The mapping's input object, as `import from mapping` checks it
+				// (ako/mxcli#1681): mxbuild refuses either mismatch.
+				switch {
+				case im.ParameterEntity != "" && s.Result.Parameter == "":
+					fb.addError("call rest service: mapping %s takes an input object of %s; pass it with `Parameter: $Obj` (mxbuild refuses the call without one: CE0244)",
+						s.Result.MappingName.String(), im.ParameterEntity)
+				case im.ParameterEntity == "" && s.Result.Parameter != "":
+					fb.addError("call rest service: mapping %s declares no input object, so `Parameter: $%s` has nothing to bind (mxbuild CE0246)",
+						s.Result.MappingName.String(), s.Result.Parameter)
+				}
 			}
 		}
 		rangeAll := false
@@ -2068,6 +2078,9 @@ func (fb *flowBuilder) addRestCallAction(s *ast.RestCallStmt) model.ID {
 			ForceSingleOccurrence: &fso,
 			RangeSingleObject:     &rangeAll,
 			ContentType:           contentType,
+			// The settings list (ako/mxcli#3019); "" writes YesWithoutEvents.
+			Commit:            s.Result.Commit,
+			ParameterVariable: s.Result.Parameter,
 		}
 	case ast.RestResultNone:
 		resultHandling = &microflows.ResultHandlingNone{
