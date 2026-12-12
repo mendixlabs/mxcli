@@ -128,7 +128,7 @@ func describePublishedRestService(ctx *ExecContext, name ast.QualifiedName) erro
 		}
 		if hasAuth {
 			for _, note := range publishedRestAuthParameterNotes(svc) {
-				fmt.Fprintf(ctx.Output, "-- %s\n", note)
+				fmt.Fprintf(ctx.Output, "-- %s\n", commentLine(note))
 			}
 		}
 
@@ -147,7 +147,7 @@ func describePublishedRestService(ctx *ExecContext, name ast.QualifiedName) erro
 					}
 					summary := ""
 					if op.Summary != "" {
-						summary = fmt.Sprintf(" -- %s", op.Summary)
+						summary = fmt.Sprintf(" -- %s", commentLine(op.Summary))
 					}
 					opPath := ""
 					if op.Path != "" {
@@ -156,7 +156,7 @@ func describePublishedRestService(ctx *ExecContext, name ast.QualifiedName) erro
 					fmt.Fprintf(ctx.Output, "    %s%s%s%s%s;%s\n",
 						strings.ToLower(op.HTTPMethod), opPath, mf, deprecated, publishedRestBindingClauses(op), summary)
 					for _, note := range publishedRestParameterNotes(op) {
-						fmt.Fprintf(ctx.Output, "    -- %s\n", note)
+						fmt.Fprintf(ctx.Output, "    -- %s\n", commentLine(note))
 					}
 				}
 				fmt.Fprintln(ctx.Output, "  }")
@@ -504,7 +504,7 @@ func publishedRestParameterNotes(op *model.PublishedRestOperation) []string {
 			why = append(why, fmt.Sprintf("bound to $%s", bound))
 		}
 		if p.Description != "" {
-			why = append(why, "description "+mdlQuoted(strings.ReplaceAll(p.Description, "\n", " ")))
+			why = append(why, "description "+mdlQuoted(commentLine(p.Description)))
 		}
 		if len(why) > 0 {
 			notes = append(notes, fmt.Sprintf("parameter %s: %s (not expressible in MDL; kept by create or modify on this project)",
