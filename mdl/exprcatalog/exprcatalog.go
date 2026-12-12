@@ -64,6 +64,11 @@ type Reader struct {
 	mfParamRef map[string]string
 	// assoc maps an association's qualified name to its two ends, FROM first.
 	assoc map[string][2]string
+	// parent maps an entity to the entity it extends. An attribute is stored
+	// on the entity that declares it, so a path through a specialization —
+	// `$Note/Sticky` with Sticky on Log — typed Unknown without it, and every
+	// kind rule stayed silent there (ako/mxcli#3057).
+	parent map[string]string
 }
 
 var _ exprcheck.CatalogReader = (*Reader)(nil)
@@ -86,10 +91,11 @@ func Load(db Querier) (*Reader, error) {
 		mfParam:    map[string]exprcheck.TypeKind{},
 		mfParamRef: map[string]string{},
 		assoc:      map[string][2]string{},
+		parent:     map[string]string{},
 	}
 	for _, load := range []func(Querier) error{
 		r.loadAttributes, r.loadEnumValues, r.loadMicroflows, r.loadParameters,
-		r.loadAssociations,
+		r.loadAssociations, r.loadGeneralizations,
 	} {
 		if err := load(db); err != nil {
 			return nil, err
@@ -210,6 +216,49 @@ func (r *Reader) loadAssociations(db Querier) error {
 		r.assoc[qn.String] = [2]string{from.String, to.String}
 	}
 	return rows.Err()
+}
+
+func (r *Reader) loadGeneralizations(db Querier) error {
+	rows, err := db.Query(`SELECT QualifiedName, Generalization FROM entities_data`)
+	if err != nil {
+		return missingTableOK(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var qn, gen sql.NullString
+		if err := rows.Scan(&qn, &gen); err != nil {
+			return err
+		}
+		if qn.String != "" && gen.String != "" {
+			r.parent[qn.String] = gen.String
+		}
+	}
+	return rows.Err()
+}
+
+// DeclareGeneralization records the entity a script-created entity extends,
+// replacing what the catalog held; an empty parent removes it.
+func (r *Reader) DeclareGeneralization(entityQN, parentQN string) {
+	if entityQN == "" {
+		return
+	}
+	if parentQN == "" {
+		delete(r.parent, entityQN)
+		return
+	}
+	r.parent[entityQN] = parentQN
+}
+
+// lineage returns entityQN followed by the entities it extends, nearest first.
+// A cycle — impossible in a valid model, possible mid-script — ends the walk.
+func (r *Reader) lineage(entityQN string) []string {
+	out := []string{entityQN}
+	seen := map[string]bool{entityQN: true}
+	for qn := r.parent[entityQN]; qn != "" && !seen[qn]; qn = r.parent[qn] {
+		seen[qn] = true
+		out = append(out, qn)
+	}
+	return out
 }
 
 // DeclareEnumeration records an enumeration a script creates, replacing what
@@ -345,14 +394,22 @@ func (r *Reader) AssociationTarget(assocQN, fromEntityQN string) (string, bool) 
 
 // AttributeKind returns the kind of Module.Entity.Attr.
 func (r *Reader) AttributeKind(entityQN, attrName string) (exprcheck.TypeKind, bool) {
-	k, ok := r.attrKind[entityQN+"."+attrName]
-	return k, ok
+	for _, qn := range r.lineage(entityQN) {
+		if k, ok := r.attrKind[qn+"."+attrName]; ok {
+			return k, true
+		}
+	}
+	return exprcheck.KindUnknown, false
 }
 
 // AttributeEnumQN returns which enumeration an enumeration-typed attribute uses.
 func (r *Reader) AttributeEnumQN(entityQN, attrName string) (string, bool) {
-	qn, ok := r.attrEnum[entityQN+"."+attrName]
-	return qn, ok
+	for _, e := range r.lineage(entityQN) {
+		if qn, ok := r.attrEnum[e+"."+attrName]; ok {
+			return qn, true
+		}
+	}
+	return "", false
 }
 
 // EnumCases returns an enumeration's value names in model order.

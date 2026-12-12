@@ -628,6 +628,9 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 		}
 	}
 	errors = append(errors, validateForwardPageRefs(ctx, prog)...)
+	// A create or modify that moves a stored association's end, which exec
+	// refuses (ako/mxcli#3045).
+	errors = append(errors, validateMovedAssociationEnds(ctx, prog)...)
 	// A rewrite exec would refuse for the widgets MDL cannot author that it
 	// deletes (mendixlabs/mxcli#1622).
 	errors = append(errors, validateUnauthorableRewrites(ctx, prog)...)
@@ -2835,7 +2838,9 @@ func missingFlowCallArgs(call flowCallRef, sig *flowSignature) []string {
 	}
 	var missing []string
 	for _, p := range sig.Params {
-		if !given[strings.ToLower(p.Name)] {
+		// An optional parameter may be left out: the flow gets its default
+		// (ako/mxcli#3046).
+		if !given[strings.ToLower(p.Name)] && !p.Optional {
 			missing = append(missing, p.Name)
 		}
 	}

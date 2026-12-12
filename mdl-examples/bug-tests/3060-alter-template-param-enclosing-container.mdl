@@ -1,0 +1,27 @@
+-- ako/mxcli#3060 (mendixlabs/mxcli#2131): a text parameter `{1} = $dvProject.Title`
+-- set by alter page on a text inside a gallery lost `$dvProject` and bound
+-- Title on the gallery's entity (CE1613).
+--
+-- Run:   mxcli exec 3060-alter-template-param-enclosing-container.mdl -p app.mpr
+--        mxcli -p app.mpr -c "describe page BugTest3060.ProjectPage"
+-- Expect: txtTask prints ContentParams: ({1} = $dvProject.Title); mx check: 0
+--         errors. Before the fix describe printed ({1} = Title) and mx check
+--         reported CE1613 "The selected attribute 'BugTest3060.Task.Title' no
+--         longer exists". A `$name` that is no parameter and no container
+--         around the widget is now refused instead.
+mdl 1;
+create module BugTest3060;
+create persistent entity BugTest3060.Project (Title: String(100));
+create persistent entity BugTest3060.Task (Name: String(100));
+create association BugTest3060.Task_Project from BugTest3060.Task to BugTest3060.Project type Reference;
+create page BugTest3060.ProjectPage (Title: 'Project', Layout: Atlas_Core.Atlas_Default, Params: ($Project: BugTest3060.Project)) {
+  dataview dvProject (DataSource: $Project) {
+    dynamictext txtTitle (Content: 'Project {1}', ContentParams: ({1} = Title))
+    gallery galTasks (DataSource: $currentObject/BugTest3060.Task_Project) {
+      dynamictext txtTask (Content: 'Task {1}', ContentParams: ({1} = Name))
+    }
+  }
+};
+alter page BugTest3060.ProjectPage {
+  set (ContentParams: ({1} = $dvProject.Title)) on txtTask;
+};

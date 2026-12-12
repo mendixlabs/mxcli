@@ -96,6 +96,11 @@ func declareScriptTypes(reader *exprcatalog.Reader, prog *ast.Program) {
 			}
 			reader.DeclareEnumeration(s.Name.String(), cases)
 		case *ast.CreateEntityStmt:
+			parent := ""
+			if s.Generalization != nil {
+				parent = s.Generalization.String()
+			}
+			reader.DeclareGeneralization(s.Name.String(), parent)
 			for i := range s.Attributes {
 				declareScriptAttribute(reader, s.Name.String(), s.Attributes[i].Name, s.Attributes[i].Type)
 			}

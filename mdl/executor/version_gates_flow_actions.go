@@ -236,6 +236,15 @@ func writesListExpressionOperation(st ast.MicroflowStatement) bool {
 func flowGates(params []ast.MicroflowParam, body []ast.MicroflowStatement) []versionGate {
 	stringVars := stringVariables(params, body)
 	var gates []versionGate
+	// An optional parameter is IsRequired = false, a 10.17 property; below it
+	// every parameter is required (ako/mxcli#3046).
+	for _, p := range params {
+		if p.Optional {
+			gates = append(gates, versionGate{"microflows", "parameter_optional", "an optional parameter ($" + p.Name + ": … optional)",
+				"declare the parameter without optional, or upgrade the project to 10.17+"})
+			break
+		}
+	}
 	for _, g := range flowActionGates {
 		match := g.match
 		if g.name == "list_find_filter_by_expression" {

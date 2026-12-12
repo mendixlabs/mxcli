@@ -34,6 +34,11 @@ func TestComparisonKinds(t *testing.T) {
 		{"$S = 'x'", false},
 		{"$B = false", false},
 		{"$D = empty", false},
+		// ako/mxcli#3057: a Boolean is never empty; CE0117 on MxBuild 11.12.8.
+		{"$B = empty", true},
+		{"$B != empty", true},
+		{"empty = $B", true},
+		{"$S = empty", false},
 		{"$Unknown = 'x'", false},
 	}
 	for _, c := range cases {

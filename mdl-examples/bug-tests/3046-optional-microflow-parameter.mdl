@@ -1,0 +1,21 @@
+-- ako/mxcli#3046 (mendixlabs/mxcli#2119): an optional microflow parameter
+-- (IsRequired = false with a default) was lost on describe → drop + create.
+--
+-- Run:   mxcli exec 3046-optional-microflow-parameter.mdl -p app.mpr
+--        mxcli -p app.mpr -c "describe microflow BugTest3046.ACT_Check"
+-- Expect: describe prints `$syntaxOnly: Boolean optional default false`; the
+--         caller leaves the argument out and mx check reports 0 errors.
+--         Before the fix MDL could not declare it, describe printed a plain
+--         `$syntaxOnly: Boolean`, and a rebuild made it required (CE0127 on
+--         every caller that leaves it out).
+mdl 1;
+create module BugTest3046;
+create microflow BugTest3046.ACT_Check ($script: String, $syntaxOnly: Boolean optional default false) returns Boolean
+begin
+  return $syntaxOnly;
+end;
+create microflow BugTest3046.ACT_Caller () returns Boolean
+begin
+  $R = call microflow BugTest3046.ACT_Check(script = 'x');
+  return $R;
+end;

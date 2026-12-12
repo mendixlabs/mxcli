@@ -38,6 +38,10 @@ type MicroflowParam struct {
 	Name     string    // Parameter name (without $ prefix)
 	Type     DataType  // Parameter type
 	Position *Position // @position(x, y) on the parameter; nil to let the layout place it
+	// Optional is `optional`: a caller may leave the argument out (IsRequired
+	// false); DefaultValue is the `default` expression then used (ako/mxcli#3046).
+	Optional     bool
+	DefaultValue string
 	// UnknownAnnotations holds annotation names written on the parameter that
 	// mxcli does not implement there. Collected rather than dropped so MDL059
 	// can refuse them: an annotation that parses and does nothing loses whatever

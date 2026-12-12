@@ -5,8 +5,10 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/visitor"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/microflows"
 )
@@ -67,7 +69,26 @@ func describeMicroflowParameters(params []*microflows.MicroflowParameter, format
 		if i == len(params)-1 {
 			comma = ""
 		}
-		lines = append(lines, fmt.Sprintf("  $%s: %s%s", param.Name, paramType, comma))
+		if param.Optional && param.DefaultValue != "" && !visitor.ParameterDefaultReadsBack(param.DefaultValue) {
+			// A default MDL cannot spell as an expression: said, not dropped silently.
+			lines = append(lines, fmt.Sprintf("  -- WARNING: the default of $%s (%s) cannot be written in MDL; a rebuild from this output leaves it empty",
+				param.Name, strings.ReplaceAll(param.DefaultValue, "\n", " ")))
+		}
+		lines = append(lines, fmt.Sprintf("  $%s: %s%s%s", param.Name, paramType, optionalParameterMDL(param), comma))
 	}
 	return lines
+}
+
+// optionalParameterMDL is a parameter's ` optional [default <expression>]`
+// clause, or "" for a required one (ako/mxcli#3046). Leaving it out made every
+// rebuild from describe make the parameter required and break the callers that
+// leave the argument out (CE0127).
+func optionalParameterMDL(p *microflows.MicroflowParameter) string {
+	if !p.Optional {
+		return ""
+	}
+	if p.DefaultValue == "" || !visitor.ParameterDefaultReadsBack(p.DefaultValue) {
+		return " optional"
+	}
+	return " optional default " + p.DefaultValue
 }

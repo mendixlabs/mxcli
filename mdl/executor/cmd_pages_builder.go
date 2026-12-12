@@ -47,6 +47,14 @@ type pageBuilder struct {
 	themeRegistry    *ThemeRegistry                     // Theme design property definitions (may be nil)
 	widgetBackend    backend.WidgetBuilderBackend       // Backend for pluggable widget construction
 
+	// enclosingVariable, set by an ALTER, answers which stored data container
+	// around the widget being built a `$name.Attr` binding reads through, and
+	// its entity (ako/mxcli#3060); unresolvedSources collects the `$name` of a
+	// binding nothing answered, which the ALTER refuses instead of binding the
+	// attribute on the nearest entity.
+	enclosingVariable func(name string) (pages.WidgetVariable, string, bool)
+	unresolvedSources []string
+
 	// selfPage is the page being built, by qualified name, and selfPageID the
 	// ID it will be stored under. A page that shows itself (a list of peers,
 	// each opening the same page) resolves its own name before the page is
