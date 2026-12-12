@@ -21,6 +21,8 @@ import (
 //     bare CR ended the comment and the rest parsed as MDL —
 //     "line 46:174 extraneous input 'An'". The operation summary was not
 //     folded at all.
+//   - ako/mxcli#3061 (mendixlabs/mxcli#2132): a HEAD operation, which DESCRIBE
+//     prints as `head 'ping' microflow …;` and the grammar refused.
 func describePRS(t *testing.T, svc *model.PublishedRestService) string {
 	t.Helper()
 	mod := mkModule("M")
@@ -58,6 +60,9 @@ func TestDescribePublishedRestParses(t *testing.T) {
 		{"SummaryWithLineBreaks", &model.PublishedRestOperation{
 			HTTPMethod: "GET", Path: "", Microflow: "M.PRS_List", Summary: "Lists bookings.\r\nPaged.\rNewest first.",
 		}, "-- Lists bookings.⏎Paged.⏎Newest first."},
+		{"HeadOperation", &model.PublishedRestOperation{
+			HTTPMethod: "HEAD", Path: "ping", Microflow: "M.PRS_Ping_Head",
+		}, "head 'ping' microflow M.PRS_Ping_Head;"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -67,9 +72,15 @@ func TestDescribePublishedRestParses(t *testing.T) {
 			if !strings.Contains(out, c.want) {
 				t.Errorf("describe lacks %q:\n%s", c.want, out)
 			}
-			_, errs := visitor.Build(out)
+			prog, errs := visitor.Build(out)
 			if len(errs) > 0 {
 				t.Fatalf("describe output does not parse: %v\n%s", errs[0], out)
+			}
+			if c.op.HTTPMethod == "HEAD" {
+				stmt := prog.Statements[0].(*ast.CreatePublishedRestServiceStmt)
+				if got := stmt.Resources[0].Operations[0].HTTPMethod; got != "HEAD" {
+					t.Errorf("parsed method = %q, want HEAD", got)
+				}
 			}
 		})
 	}

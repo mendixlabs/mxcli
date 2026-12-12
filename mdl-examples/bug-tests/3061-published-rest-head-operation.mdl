@@ -1,0 +1,27 @@
+-- ako/mxcli#3061 (mendixlabs/mxcli#2132): DESCRIBE of a published REST service
+-- with a HEAD operation printed a `head …` line the parser refused, so the
+-- service could not be changed through MDL.
+--
+-- Run:   mxcli exec 3061-published-rest-head-operation.mdl -p app.mpr
+-- Expect: the service is created with a HEAD operation; its DESCRIBE text
+--         parses and re-executes as "Unchanged". Before the fix `head` was a
+--         parse error. mx check: 0 errors.
+--
+-- ako/mxcli#3054 (a parameter description with a line break) needs a
+-- description MDL cannot write; the unit test covers it.
+mdl 1;
+create module BugTest3061;
+create microflow BugTest3061.PRS_Ping_Head ($httpRequest: System.HttpRequest, $httpResponse: System.HttpResponse)
+begin
+  change $httpResponse (StatusCode = 200);
+end;
+create microflow BugTest3061.PRS_Ping_Get ($httpRequest: System.HttpRequest, $httpResponse: System.HttpResponse) returns String
+begin
+  return 'pong';
+end;
+create published rest service BugTest3061.PingApi (Path: 'rest/ping3061/v1', Version: '1.0.0', ServiceName: 'PingApi') {
+  resource 'ping' {
+    get microflow BugTest3061.PRS_Ping_Get;
+    head microflow BugTest3061.PRS_Ping_Head;
+  }
+};

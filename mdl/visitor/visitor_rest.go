@@ -557,6 +557,8 @@ func buildPublishedRestOperationDef(oc *parser.PublishedRestOperationContext) *a
 	// HTTP method
 	if mCtx := oc.RestHttpMethod(); mCtx != nil {
 		opDef.HTTPMethod = strings.ToUpper(mCtx.GetText())
+	} else if oc.HEAD() != nil {
+		opDef.HTTPMethod = "HEAD"
 	}
 
 	// Operation path — strip leading/trailing slashes (CE6550/CE6551)
