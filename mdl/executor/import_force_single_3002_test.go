@@ -61,7 +61,7 @@ func importCallOf(t *testing.T, exec *Executor, name string) (force, rangeSingle
 }
 
 func import3002Flow(name, rng string) string {
-		return "create microflow Sync3002." + name + ` ($Json: String)
+	return "create microflow Sync3002." + name + ` ($Json: String)
 begin
   $WebhookEvent = import from mapping Sync3002.IMM_WebhookEvent($Json)` + rng + `;
   if $WebhookEvent/Event = 'created' then

@@ -17,13 +17,13 @@ description: "Create and manage JSON structures, import mappings and export mapp
 | 235-400 | Import Mappings |
 | 401-498 | Export Mappings |
 | 499-516 | Starting a Mapping Below the Payload Root |
-| 517-600 | Microflow Actions |
-| 601-613 | Browse |
-| 614-661 | Export Workflow: PE → NPE → JSON |
-| 662-668 | Realistic Example: Countries REST API |
-| 669-692 | Placing Documents in Folders |
-| 693-708 | Documentation |
-| 709-724 | Common Mistakes |
+| 517-607 | Microflow Actions |
+| 608-620 | Browse |
+| 621-668 | Export Workflow: PE → NPE → JSON |
+| 669-675 | Realistic Example: Countries REST API |
+| 676-699 | Placing Documents in Folders |
+| 700-715 | Documentation |
+| 716-731 | Common Mistakes |
 
 <!-- /skill-index -->
 # JSON Structures, Import Mappings & Export Mappings

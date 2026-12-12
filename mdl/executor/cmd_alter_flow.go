@@ -1509,7 +1509,7 @@ func (d storedDependents) typeOf(fb *flowBuilder, dep *storedDependent, varTypes
 var systemVariables = map[string]bool{
 	"currentUser": true, "currentSession": true, "currentObject": true, "currentDeviceType": true,
 	"currentResult": true,
-	"latestError": true, "latestHttpResponse": true, "latestSoapFault": true,
+	"latestError":   true, "latestHttpResponse": true, "latestSoapFault": true,
 }
 
 var variableRef = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)
