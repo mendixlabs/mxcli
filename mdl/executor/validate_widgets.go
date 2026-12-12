@@ -43,18 +43,14 @@ var extraUniversalWidgetProperties = map[string]bool{
 // project-installed widgets get validated too; otherwise only built-in
 // definitions are consulted.
 func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Violation {
-	return validateWidgetPropertiesWith(prog, func() *WidgetRegistry { return LoadWidgetRegistry(projectPath) })
-}
-
-// validateWidgetPropertiesWith is ValidateWidgetProperties over a registry
-// asked for only when the script has a document whose widgets these rules
-// read. Loading one, with a project, reads the installed .mpk files, which a
-// script without a page, snippet, layout or alter page must not pay for.
-func validateWidgetPropertiesWith(prog *ast.Program, loadRegistry func() *WidgetRegistry) []linter.Violation {
+	// The registry is loaded only when the script has a document whose
+	// widgets these rules read. With a project a load reads the installed .mpk
+	// files, which a script without a page, snippet, layout or alter page must
+	// not pay for (ako/mxcli#2984's class).
 	if prog == nil || !programHasWidgetDocument(prog) {
 		return nil
 	}
-	registry := loadRegistry()
+	registry := LoadWidgetRegistry(projectPath)
 	if registry == nil {
 		return nil
 	}
@@ -2632,20 +2628,4 @@ func programHasWidgetDocument(prog *ast.Program) bool {
 		}
 	}
 	return false
-}
-
-// lazyWidgetRegistry loads the registry for projectPath at most once, on first
-// use, so the validators of one check share it rather than each loading its
-// own. Not safe for concurrent use; ValidateProgram calls it from one
-// goroutine.
-func lazyWidgetRegistry(projectPath string) func() *WidgetRegistry {
-	var registry *WidgetRegistry
-	loaded := false
-	return func() *WidgetRegistry {
-		if !loaded {
-			loaded = true
-			registry = LoadWidgetRegistry(projectPath)
-		}
-		return registry
-	}
 }

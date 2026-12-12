@@ -66,10 +66,13 @@ func TestWidgetRulesLoadTheRegistryOnlyForAWidgetDocument(t *testing.T) {
 		// No page, snippet, layout or alter page: nothing the widget rules read.
 		{"no widget document", `create module Zz;
 create microflow MyFirstModule.ACT_X () begin log info 'x'; end;`, 0, ""},
-		// A property the widget does not take is reported, as before.
+		// A property the widget does not take is reported, as before. A page
+		// with a layout is judged by the property rules and by the platform rule
+		// (MDL-WIDGET55), which each load their own registry, as they did before
+		// the gate: sharing one is a separate change.
 		{"page", `create page MyFirstModule.P (title: 'P', layout: Atlas_Core.Atlas_Default) {
   textbox tb (label: 'L', attribute: Name, noSuchProperty: 'x')
-}`, 1, "MDL-WIDGET"},
+}`, 2, "MDL-WIDGET"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			prog, errs := visitor.Build(c.src)
