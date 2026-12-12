@@ -147,27 +147,8 @@ func describePage(ctx *ExecContext, name ast.QualifiedName) error {
 		props = append(props, fmt.Sprintf("Params: ( %s )", strings.Join(params, ", ")))
 	}
 	// Output page variables from raw BSON
-	if rawData != nil {
-		vars := getBsonArrayMaps(rawData["Variables"])
-		if len(vars) > 0 {
-			varParts := []string{}
-			for _, v := range vars {
-				varName, _ := v["Name"].(string)
-				defaultVal, _ := v["DefaultValue"].(string)
-				varTypeName := "Unknown"
-				if vt, ok := v["VariableType"].(map[string]any); ok {
-					if vtType, ok := vt["$Type"].(string); ok {
-						// An enumeration carries the name it points at, so it has to
-						// be read alongside the $Type or DESCRIBE loses the type again
-						// at the far end of the round trip (#977).
-						enumQN, _ := vt["Enumeration"].(string)
-						varTypeName = pageVariableMDLType(vtType, enumQN)
-					}
-				}
-				varParts = append(varParts, pageVariableMDL(ctx, varName, varTypeName, defaultVal))
-			}
-			props = append(props, fmt.Sprintf("Variables: ( %s )", strings.Join(varParts, ", ")))
-		}
+	if v := documentVariablesMDL(ctx, rawData); v != "" {
+		props = append(props, v)
 	}
 
 	// Output widgets from raw page data, grouped by layout placeholder. A single
@@ -289,16 +270,21 @@ func describeSnippet(ctx *ExecContext, name ast.QualifiedName) error {
 	if folderPath := h.BuildFolderPath(foundSnippet.ContainerID); folderPath != "" {
 		fmt.Fprintf(ctx.Output, " folder %s", mdlQuote(ctx, folderPath))
 	}
+	snippetProps := []string{}
 	if len(params) > 0 {
-		snippetProps := []string{}
-		if len(params) > 0 {
-			paramParts := []string{}
-			for _, p := range params {
-				paramName, _ := p["Name"].(string)
-				paramParts = append(paramParts, fmt.Sprintf("$%s: %s", paramName, snippetParamTypeMDL(p["ParameterType"])))
-			}
-			snippetProps = append(snippetProps, fmt.Sprintf("Params: ( %s )", strings.Join(paramParts, ", ")))
+		paramParts := []string{}
+		for _, p := range params {
+			paramName, _ := p["Name"].(string)
+			paramParts = append(paramParts, fmt.Sprintf("$%s: %s", paramName, snippetParamTypeMDL(p["ParameterType"])))
 		}
+		snippetProps = append(snippetProps, fmt.Sprintf("Params: ( %s )", strings.Join(paramParts, ", ")))
+	}
+	// A snippet's own variables, as a page's: leaving them out made the
+	// describe → create or modify round trip drop them (ako/mxcli#3059).
+	if v := documentVariablesMDL(ctx, rawData); v != "" {
+		snippetProps = append(snippetProps, v)
+	}
+	if len(snippetProps) > 0 {
 		fmt.Fprintf(ctx.Output, " (%s)", strings.Join(snippetProps, ", "))
 	}
 
@@ -319,6 +305,35 @@ func describeSnippet(ctx *ExecContext, name ast.QualifiedName) error {
 
 	fmt.Fprint(ctx.Output, "\n")
 	return nil
+}
+
+// documentVariablesMDL renders a page's or snippet's stored Variables list as
+// its `Variables: ( … )` clause, or "" when it has none.
+func documentVariablesMDL(ctx *ExecContext, rawData map[string]any) string {
+	if rawData == nil {
+		return ""
+	}
+	vars := getBsonArrayMaps(rawData["Variables"])
+	if len(vars) == 0 {
+		return ""
+	}
+	varParts := []string{}
+	for _, v := range vars {
+		varName, _ := v["Name"].(string)
+		defaultVal, _ := v["DefaultValue"].(string)
+		varTypeName := "Unknown"
+		if vt, ok := v["VariableType"].(map[string]any); ok {
+			if vtType, ok := vt["$Type"].(string); ok {
+				// An enumeration carries the name it points at, so it has to
+				// be read alongside the $Type or DESCRIBE loses the type again
+				// at the far end of the round trip (#977).
+				enumQN, _ := vt["Enumeration"].(string)
+				varTypeName = pageVariableMDLType(vtType, enumQN)
+			}
+		}
+		varParts = append(varParts, pageVariableMDL(ctx, varName, varTypeName, defaultVal))
+	}
+	return fmt.Sprintf("Variables: ( %s )", strings.Join(varParts, ", "))
 }
 
 // describeLayout handles DESCRIBE LAYOUT command - outputs MDL-style representation.
