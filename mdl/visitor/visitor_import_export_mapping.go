@@ -309,6 +309,9 @@ func buildImportFromMappingStatement(ctx antlr.ParserRuleContext) ast.MicroflowS
 		if rc.FIRST() != nil {
 			stmt.First = true
 		}
+		if rc.SINGLE() != nil {
+			stmt.Single = true
+		}
 		if e := rc.GetLimitExpr(); e != nil {
 			stmt.LimitExpr = buildExpression(e)
 		}

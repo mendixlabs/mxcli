@@ -1602,8 +1602,13 @@ type ImportFromMappingStmt struct {
 	// inferring cardinality from the mapping's own root shape, as it always has.
 	// DESCRIBE always emits one of All/First/Limit so a round trip cannot fall
 	// back on that inference and change the activity's meaning.
-	All        bool       // ALL   — bind the whole list, explicitly
-	First      bool       // FIRST — bind ONE object rather than a list
+	All   bool // ALL   — bind the whole list, explicitly
+	First bool // FIRST — bind ONE object rather than a list
+	// SINGLE — Studio Pro's "Force single occurrence": the range stays All,
+	// ForceSingleOccurrence is set and the variable is ONE object. A
+	// list-rooted mapping saved that way in Studio Pro described as a bare
+	// import, which writes a list (ako/mxcli#3002).
+	Single     bool
 	LimitExpr  Expression // LIMIT <expr>  — Custom range
 	OffsetExpr Expression // OFFSET <expr> — Custom range
 

@@ -552,6 +552,7 @@ activity.
 ```sql
 $Pets = import from mapping Module.IMM_Pets($Json) all;            -- All (the default)
 $Pet  = import from mapping Module.IMM_Pets($Json) first;          -- First: ONE object
+$Pet  = import from mapping Module.IMM_Pets($Json) single;         -- Force single occurrence: ONE object
 $Page = import from mapping Module.IMM_Pets($Json) limit 10;       -- Custom
 $Page = import from mapping Module.IMM_Pets($Json) limit 10 offset 5;
 ```
@@ -559,16 +560,22 @@ $Page = import from mapping Module.IMM_Pets($Json) limit 10 offset 5;
 `first` is a separate word from `limit 1` on purpose: `limit 1` is a *list* of
 one, `first` binds a single *object*, so the result variable's type differs.
 
+`single` is Studio Pro's **Force single occurrence**: the range stays All and the
+variable is one object. DESCRIBE prints it for an activity saved that way; keep
+it when you rebuild a flow from DESCRIBE text — without it a list-rooted mapping
+binds a **list**, and every `$Var/Attr` is CE0117 (ako/mxcli#3002). `check -p`
+reports a bare import of a stored list-rooted mapping read as one object.
+
 Two things the range does **not** do:
 
 - **It does not change what the mapping returns.** An object-rooted mapping
   binds an object under every range — `all` on one is Studio Pro's own default,
   and the blank app ships one (`FeedbackModule.SUB_Feedback_PostToAppInsights`).
-  Only `first` narrows a list mapping to a single object.
+  Only `first` and `single` narrow a list mapping to a single object.
 - **`offset` is not accepted everywhere.** Mendix rejects it with
   **CE6100** ("This entity does not support offset") unless the mapping's root
   is a list; `limit` alone is fine either way. Verified on mxbuild 11.6.6.
-- **`first` is not for an object-rooted mapping.** It narrows a list; on a
+- **`first` (and `single`) is not for an object-rooted mapping.** It narrows a list; on a
   mapping that already returns one object it builds clean (`mx check`: 0
   errors) and the activity **throws at runtime**. `mxcli check` refuses it,
   and `offset` on such a mapping, as **MDL-MAP04** — drop the range.

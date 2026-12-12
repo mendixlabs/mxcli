@@ -2547,6 +2547,14 @@ func (fb *flowBuilder) addImportFromMappingAction(s *ast.ImportFromMappingStmt) 
 		resultHandling.SingleObject = true
 		resultHandling.RangeSingleObject = &t
 		resultHandling.ForceSingleOccurrence = &t
+	} else if s.Single {
+		// Studio Pro's Force single occurrence (ako/mxcli#3002): the range is
+		// All, the flag forces one occurrence, and the variable is an object —
+		// whatever the mapping's root shape.
+		f, t := false, true
+		resultHandling.SingleObject = true
+		resultHandling.RangeSingleObject = &f
+		resultHandling.ForceSingleOccurrence = &t
 	} else if s.LimitExpr != nil || s.OffsetExpr != nil {
 		f := false
 		resultHandling.ForceSingleOccurrence = &f
@@ -2575,7 +2583,7 @@ func (fb *flowBuilder) addImportFromMappingAction(s *ast.ImportFromMappingStmt) 
 	// Only FIRST overrides the mapping's cardinality; saying nothing leaves both
 	// axes to the inference, which is what keeps existing scripts writing what
 	// they always did.
-	rangeAuthored := s.First
+	rangeAuthored := s.First || s.Single
 
 	// Determine single vs list and result entity from the import mapping.
 	// JSON structure check covers JSON-backed mappings; for XML schema or
