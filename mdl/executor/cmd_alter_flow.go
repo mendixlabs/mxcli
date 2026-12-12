@@ -87,6 +87,11 @@ func (a *alterFlowContext) apply(ctx *ExecContext, ops []*ast.AlterFlowOperation
 	if err != nil {
 		return nil, mdlerrors.NewBackend("open "+a.stmt.Kind()+" for alter", err)
 	}
+	// A replaced activity keeps its custom caption unless the fragment states
+	// one (ako/mxcli#3052); the create or modify splice does not.
+	if k, ok := mut.(interface{ KeepUnstatedCaptions() }); ok {
+		k.KeepUnstatedCaptions()
+	}
 	if err := a.applyTo(ctx, mut, ops, targets); err != nil {
 		return nil, err
 	}

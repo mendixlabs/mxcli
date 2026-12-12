@@ -4,6 +4,7 @@ package modelsdkbackend
 
 import (
 	"fmt"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -26,15 +27,24 @@ func init() {
 }
 
 // encodeSnippet builds and serializes a Forms$Snippet for a project of this
-// version. Snippet.Variables shares the Forms$Page floor (10.17.0), and a
-// snippet never populates the list — so the only thing that could reach a
-// pre-10.17 project is the empty marker the defaults registry adds. Both
-// CreateSnippet and UpdateSnippet go through here so the guard cannot be applied
-// on one path and forgotten on the other.
+// version. Snippet.Variables shares the Forms$Page floor (10.17.0): on an older
+// project the empty marker the defaults registry adds is left out, and declared
+// variables are refused, as encodePage does. Both CreateSnippet and
+// UpdateSnippet go through here so the guard cannot be applied on one path and
+// forgotten on the other.
 //
 // carry, when non-nil, runs against the built document before it is encoded —
 // UpdateSnippet uses it for carryStoredSnippetHeader, as UpdatePage does.
 func encodeSnippet(snippet *pages.Snippet, pv *types.ProjectVersion, carry func(*genPg.Snippet)) ([]byte, error) {
+	if len(snippet.Variables) > 0 && !pageSupportsVariables(pv) {
+		names := make([]string, 0, len(snippet.Variables))
+		for _, v := range snippet.Variables {
+			names = append(names, v.Name)
+		}
+		return nil, fmt.Errorf(
+			"snippet %q declares variable(s) %s, which Mendix introduced in %d.%d (project is %s)",
+			snippet.Name, strings.Join(names, ", "), pageVariablesMajor, pageVariablesMinor, versionLabel(pv))
+	}
 	g, err := snippetToGen(snippet)
 	if err != nil {
 		return nil, err
@@ -178,6 +188,11 @@ func snippetToGen(s *pages.Snippet) (*genPg.Snippet, error) {
 			return nil, err
 		}
 		out.AddWidgets(wg)
+	}
+	// The snippet's `Variables:` entries; they were built and never written,
+	// so the stored list was always empty (ako/mxcli#3059).
+	for _, v := range s.Variables {
+		out.AddVariables(localVariableToGen(v))
 	}
 	return out, nil
 }

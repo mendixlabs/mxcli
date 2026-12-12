@@ -64,6 +64,9 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateMicroflowOperandEntities(prog, project)...)
 	// A calculated attribute exec refuses, or an index on one (CE0083).
 	violations = append(violations, ValidateCalculatedAttributes(prog, project)...)
+	// An entity-type action parameter given an expression: a project that
+	// cannot be loaded (MDL-JA04, ako/mxcli#3055).
+	violations = append(violations, ValidateEntityTypeArguments(prog)...)
 	for _, stmt := range prog.Statements {
 		// Check enumeration values for reserved words
 		if enumStmt, ok := stmt.(*ast.CreateEnumerationStmt); ok {
