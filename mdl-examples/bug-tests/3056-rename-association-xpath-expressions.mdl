@@ -1,0 +1,29 @@
+-- ako/mxcli#3056 (mendixlabs/mxcli#2127): `rename association` reported
+-- success and left the uses inside XPath constraints and expressions on the
+-- old name; mx check CE1613 "The selected association … no longer exists."
+--
+-- Run:   mxcli exec 3056-rename-association-xpath-expressions.mdl -p app.mpr
+-- Expect: "Updated 3 XPath constraint(s) and expression(s) in 3 document(s)";
+--         describe shows Order_Client in the retrieve, the end event and the
+--         access rule, while the string literal and the documentation keep
+--         Order_Customer. Before the fix all three uses kept the old name.
+--         mx check: 0 errors.
+mdl 1;
+create module BugTest3056;
+create module role BugTest3056.User;
+create persistent entity BugTest3056.Customer (Name: String(100));
+create persistent entity BugTest3056.Order (Title: String(100));
+create association BugTest3056.Order_Customer from BugTest3056.Order to BugTest3056.Customer type Reference;
+grant BugTest3056.User on BugTest3056.Order (read *) where '[BugTest3056.Order_Customer/BugTest3056.Customer/Name != empty]';
+create microflow BugTest3056.SUB_OrdersOf ($Customer: BugTest3056.Customer) returns List of BugTest3056.Order as $Orders
+begin
+  retrieve $Orders from BugTest3056.Order where [BugTest3056.Order_Customer = $Customer];
+  return $Orders;
+end;
+/** Reads BugTest3056.Order_Customer. */
+create microflow BugTest3056.SUB_HasCustomer ($Order: BugTest3056.Order) returns Boolean
+begin
+  declare $Label String = 'BugTest3056.Order_Customer';
+  return $Order/BugTest3056.Order_Customer != empty;
+end;
+rename association BugTest3056.Order_Customer to Order_Client;

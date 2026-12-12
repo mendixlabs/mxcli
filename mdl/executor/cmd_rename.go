@@ -10,6 +10,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 	"github.com/mendixlabs/mxcli/mdl/types"
+	"github.com/mendixlabs/mxcli/mdl/xpathrefs"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/domainmodel"
 )
@@ -503,13 +504,24 @@ func execRenameAssociation(ctx *ExecContext, s *ast.RenameStmt) error {
 	if err != nil {
 		return mdlerrors.NewBackend("scan references", err)
 	}
+	// The sweep replaces whole strings; an XPath constraint or an expression
+	// holds the association as one token among others (ako/mxcli#3056).
+	inline, err := xpathrefs.RenameQualifiedName(ctx.Backend, oldQualifiedName, newQualifiedName, s.DryRun)
+	if err != nil {
+		return mdlerrors.NewBackend("rewrite XPath and expression uses", err)
+	}
 
 	if s.DryRun {
 		printRenameReport(ctx, oldQualifiedName, newQualifiedName, hits)
+		if inline.Strings > 0 {
+			fmt.Fprintf(ctx.Output, "Would update %d XPath constraint(s) and expression(s) in %d document(s)\n",
+				inline.Strings, inline.Units)
+		}
 		return nil
 	}
 
-	// Re-read after the sweep, for the same reason as execRenameEntity (#817).
+	// Re-read after the sweeps, for the same reason as execRenameEntity (#817):
+	// an access rule's XPath lives in this very unit.
 	dm, err = ctx.Backend.GetDomainModel(module.ID)
 	if err != nil {
 		return mdlerrors.NewBackend("re-read domain model", err)
@@ -545,6 +557,10 @@ func execRenameAssociation(ctx *ExecContext, s *ast.RenameStmt) error {
 	fmt.Fprintf(ctx.Output, "Renamed association: %s → %s\n", oldQualifiedName, newQualifiedName)
 	if len(hits) > 0 {
 		fmt.Fprintf(ctx.Output, "Updated %d reference(s) in %d document(s)\n", totalRefCount(hits), len(hits))
+	}
+	if inline.Strings > 0 {
+		fmt.Fprintf(ctx.Output, "Updated %d XPath constraint(s) and expression(s) in %d document(s)\n",
+			inline.Strings, inline.Units)
 	}
 	return nil
 }
