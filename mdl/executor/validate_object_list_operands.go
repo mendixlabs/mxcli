@@ -110,3 +110,49 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 			fmt.Sprintf("Give %s the object (or list) the value belongs to.", action))
 	})
 }
+
+// rollbackOfListRule is the rule ID for "a list given to rollback".
+const rollbackOfListRule = "MDL132"
+
+// checkRollbackOfList reports `rollback $List` (ako/mxcli#3058). The Rollback
+// object activity takes one object, where commit and delete take a list too;
+// measured on MxBuild 11.12.8, a retrieved list is CE0856 "Variable 'Notes' is of
+// type List of MyFirstModule.Note, but should be of type Object." The flow
+// builder refuses it as exec runs; this is the same verdict for check, which
+// does not build new flows.
+//
+// The lists known here are the flow's list parameters, `create list` and a
+// database retrieve without `first`. An association retrieve is left out — it
+// is a list or one object depending on the association — and a name bound again
+// by a later statement is forgotten at that statement.
+func (v *microflowValidator) checkRollbackOfList(params []ast.MicroflowParam, body []ast.MicroflowStatement) {
+	lists := map[string]bool{}
+	for _, p := range params {
+		if p.Type.Kind == ast.TypeListOf {
+			lists[p.Name] = true
+		}
+	}
+	forEachMicroflowStatement(body, func(s ast.MicroflowStatement) {
+		if r, ok := s.(*ast.RollbackStmt); ok {
+			name := strings.TrimPrefix(r.Variable, "$")
+			if lists[name] {
+				v.addViolation(rollbackOfListRule, linter.SeverityError,
+					fmt.Sprintf("`rollback $%s`: $%s is a list, and rollback takes one object — mxbuild "+
+						"rejects this with CE0856 \"Variable '%s' is of type List of …, but should be of type Object.\"",
+						name, name, name),
+					fmt.Sprintf("Roll back each object in a loop: loop $Item in $%s begin rollback $Item; end loop;", name))
+			}
+		}
+		for _, p := range statementProducedVars(s) {
+			delete(lists, p.name)
+		}
+		switch st := s.(type) {
+		case *ast.CreateListStmt:
+			lists[st.Variable] = true
+		case *ast.RetrieveStmt:
+			if st.StartVariable == "" && !st.First {
+				lists[st.Variable] = true
+			}
+		}
+	})
+}

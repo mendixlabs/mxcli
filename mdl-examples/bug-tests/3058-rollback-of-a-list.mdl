@@ -1,0 +1,26 @@
+-- ako/mxcli#3058 (mendixlabs/mxcli#2129): `rollback $Notes` on a retrieved
+-- list passed check and exec; mx check rejected it with CE0856 "Variable
+-- 'Notes' is of type List of …, but should be of type Object." The Rollback
+-- object activity takes one object (commit and delete take a list too).
+--
+-- Run:   mxcli exec 3058-rollback-of-a-list.mdl -p app.mpr
+-- Expect: the script executes. Uncomment the refused flow and check -p and
+--         exec refuse it (MDL132 / "rollback takes one object"), pointing to
+--         a loop. Before the fix both passed. mx check: 0 errors.
+mdl 1;
+create module BugTest3058;
+create persistent entity BugTest3058.Note (Text: String(200), Sticky: Boolean);
+-- Refused (kept commented so the script checks clean):
+-- create microflow BugTest3058.SUB_Undo ()
+-- begin
+--   retrieve $Notes from BugTest3058.Note where [Sticky = true];
+--   rollback $Notes;
+-- end;
+-- The supported way: one object at a time.
+create microflow BugTest3058.SUB_UndoLoop ()
+begin
+  retrieve $Notes from BugTest3058.Note where [Sticky = true];
+  loop $Note in $Notes begin
+    rollback $Note;
+  end loop;
+end;
