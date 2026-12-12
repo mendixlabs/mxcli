@@ -66,16 +66,16 @@ func associationEndsMoved(ctx *ExecContext, s *ast.CreateAssociationStmt) error 
 		if a.Name != s.Name.Name {
 			continue
 		}
-		if parentOK && a.ParentID != parentID {
+		if parentOK && a.ParentID != "" && a.ParentID != parentID {
 			return refuse("FROM", a.ParentID, parentName)
 		}
-		if childOK && a.ChildID != childID {
+		if childOK && a.ChildID != "" && a.ChildID != childID {
 			return refuse("TO", a.ChildID, childName)
 		}
 		return nil
 	}
 	for _, ca := range dm.CrossAssociations {
-		if ca.Name == s.Name.Name && parentOK && ca.ParentID != parentID {
+		if ca.Name == s.Name.Name && parentOK && ca.ParentID != "" && ca.ParentID != parentID {
 			return refuse("FROM", ca.ParentID, parentName)
 		}
 	}
