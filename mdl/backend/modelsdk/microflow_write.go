@@ -1680,8 +1680,11 @@ func microflowParameterToGen(p *microflows.MicroflowParameter, idx int, params [
 	g.SetRelativeMiddlePoint(fmt.Sprintf("%d;%d", pos.X, pos.Y))
 	g.SetSize("30;30")
 	if v.hasParameterDefaults() {
-		g.SetDefaultValue("")
-		g.SetIsRequired(true)
+		// An optional parameter and its default (ako/mxcli#3046); writing
+		// required and "" unconditionally made every rebuild break the callers
+		// that leave the argument out (CE0127).
+		g.SetDefaultValue(p.DefaultValue)
+		g.SetIsRequired(!p.Optional)
 	}
 	g.SetParameterType(microflowDataTypeToGen(p.Type))
 	return g

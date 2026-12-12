@@ -346,10 +346,12 @@ func buildMicroflowFromStmt(ctx *ExecContext, s *ast.CreateMicroflowStmt, opts b
 			BaseElement: model.BaseElement{
 				ID: model.ID(types.GenerateID()),
 			},
-			ContainerID: mf.ID,
-			Name:        p.Name,
-			Type:        convertASTToMicroflowDataType(p.Type, entityResolver),
-			Position:    positionFromAST(p.Position),
+			ContainerID:  mf.ID,
+			Name:         p.Name,
+			Type:         convertASTToMicroflowDataType(p.Type, entityResolver),
+			Position:     positionFromAST(p.Position),
+			Optional:     p.Optional,
+			DefaultValue: p.DefaultValue,
 		}
 		mf.Parameters = append(mf.Parameters, param)
 	}
@@ -662,10 +664,12 @@ func buildNanoflowFromStmt(ctx *ExecContext, s *ast.CreateNanoflowStmt, opts bui
 			BaseElement: model.BaseElement{
 				ID: model.ID(types.GenerateID()),
 			},
-			ContainerID: nf.ID,
-			Name:        p.Name,
-			Type:        convertASTToMicroflowDataType(p.Type, entityResolver),
-			Position:    positionFromAST(p.Position),
+			ContainerID:  nf.ID,
+			Name:         p.Name,
+			Type:         convertASTToMicroflowDataType(p.Type, entityResolver),
+			Position:     positionFromAST(p.Position),
+			Optional:     p.Optional,
+			DefaultValue: p.DefaultValue,
 		}
 		nf.Parameters = append(nf.Parameters, param)
 	}

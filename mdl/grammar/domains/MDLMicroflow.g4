@@ -166,8 +166,11 @@ microflowParameterList
 // Annotations on a parameter: `@position(x, y)` places the parameter box on the
 // canvas. Parameters are stored nodes with real geometry, so this is the same
 // annotation the statements below it take, attached to the thing it positions.
+// `optional` is MicroflowParameterObject.IsRequired = false (Mendix 10.17+): a
+// caller may leave the argument out, and `default <expression>` is the value
+// the flow then gets (ako/mxcli#3046).
 microflowParameter
-    : annotation* (parameterName | VARIABLE) COLON dataType
+    : annotation* (parameterName | VARIABLE) COLON dataType (OPTIONAL (DEFAULT expression)?)?
     ;
 
 // Allow reserved keywords as parameter names (similar to attributeName)

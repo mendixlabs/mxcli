@@ -543,7 +543,8 @@ func splitFlowObjects(coll element.Element) ([]*microflows.MicroflowParameter, [
 	var objs []microflows.MicroflowObject
 	for _, el := range mc.ObjectsItems() {
 		if po, ok := el.(*genMf.MicroflowParameter); ok {
-			p := &microflows.MicroflowParameter{Name: po.Name(), Type: dataTypeFromGen(po.ParameterType())}
+			p := &microflows.MicroflowParameter{Name: po.Name(), Type: dataTypeFromGen(po.ParameterType()),
+				Optional: parameterIsOptional(po), DefaultValue: po.DefaultValue()}
 			p.ID = model.ID(el.ID())
 			// Carry the parameter's canvas position, but only when it is not the
 			// one the layout would derive for this index — a parameter sitting on
@@ -782,4 +783,16 @@ func dataTypeFromGen(el element.Element) microflows.DataType {
 	default:
 		return nil
 	}
+}
+
+// parameterIsOptional reports a stored IsRequired = false (ako/mxcli#3046).
+// Before 10.17 the property does not exist, and an absent key is required,
+// not the false a decode of it gives.
+func parameterIsOptional(po *genMf.MicroflowParameter) bool {
+	if raw := po.Raw(); raw != nil {
+		if _, err := raw.LookupErr("IsRequired"); err != nil {
+			return false
+		}
+	}
+	return !po.IsRequired()
 }

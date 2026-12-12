@@ -157,15 +157,15 @@ func init() {
 
 	Register(SyntaxFeature{
 		Path:     "microflow.create",
-		Features: []string{"microflows/deep_link_url"},
+		Features: []string{"microflows/deep_link_url", "microflows/parameter_optional"},
 		Summary:  "Create a microflow with parameters, return type, and body",
 		Keywords: []string{
 			"create microflow", "new microflow", "define microflow",
-			"parameters", "returns", "folder",
+			"parameters", "optional parameter", "default value", "returns", "folder",
 			"exposed as", "expose as microflow action", "expose as workflow action",
 			"toolbox", "icon", "image",
 		},
-		Syntax: "CREATE MICROFLOW Module.Name ($P1: String, $P2: Integer)\n  RETURNS Type AS $Result\n  [FOLDER 'FolderPath']\n  [EXPOSED AS MICROFLOW ACTION 'Caption' IN 'Category'\n     [ICON 'icon.png'] [ICON DARK 'icon-dark.png']\n     [IMAGE 'image.png'] [IMAGE DARK 'image-dark.png']]\n  [EXPOSED AS WORKFLOW ACTION 'Caption' IN 'Category']\n  [NOT EXPOSED AS MICROFLOW|WORKFLOW ACTION]\nBEGIN\n  <statements>\nEND;\n\nEXPOSED AS puts the microflow in Studio Pro's toolbox, so whoever drags it in\ndoes not need to know it is a microflow. There are two toolboxes — the\nmicroflow editor's and the workflow editor's — so the clause names which.\nThe icon is a 64x64 PNG and the image a 256x192 PNG, read from disk relative\nto the .mdl file's own directory. An OMITTED clause preserves what is stored, so\nremoving an entry is NOT EXPOSED and clearing one bitmap is DROP ICON/IMAGE.\n\n" +
+		Syntax: "CREATE MICROFLOW Module.Name ($P1: String, $P2: Integer [OPTIONAL [DEFAULT expression]])\n  RETURNS Type AS $Result\n  [FOLDER 'FolderPath']\n  [EXPOSED AS MICROFLOW ACTION 'Caption' IN 'Category'\n     [ICON 'icon.png'] [ICON DARK 'icon-dark.png']\n     [IMAGE 'image.png'] [IMAGE DARK 'image-dark.png']]\n  [EXPOSED AS WORKFLOW ACTION 'Caption' IN 'Category']\n  [NOT EXPOSED AS MICROFLOW|WORKFLOW ACTION]\nBEGIN\n  <statements>\nEND;\n\nOPTIONAL lets a caller leave the argument out (Studio Pro's unticked\n\"Required\", Mendix 10.17+); DEFAULT is the expression the flow then gets.\nDESCRIBE prints both, so a rebuild keeps them; a call may omit an optional\nparameter. Nanoflow parameters take the same clause.\n\nEXPOSED AS puts the microflow in Studio Pro's toolbox, so whoever drags it in\ndoes not need to know it is a microflow. There are two toolboxes — the\nmicroflow editor's and the workflow editor's — so the clause names which.\nThe icon is a 64x64 PNG and the image a 256x192 PNG, read from disk relative\nto the .mdl file's own directory. An OMITTED clause preserves what is stored, so\nremoving an entry is NOT EXPOSED and clearing one bitmap is DROP ICON/IMAGE.\n\n" +
 			"Three document properties have their own header clauses:\n\n" +
 			"  URL 'item/{Key}'                 the deep link (Mendix 10.6+)\n" +
 			"  URL SEARCH PARAMETERS ($Filter)  parameters passed as query arguments\n" +

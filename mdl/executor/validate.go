@@ -2838,7 +2838,9 @@ func missingFlowCallArgs(call flowCallRef, sig *flowSignature) []string {
 	}
 	var missing []string
 	for _, p := range sig.Params {
-		if !given[strings.ToLower(p.Name)] {
+		// An optional parameter may be left out: the flow gets its default
+		// (ako/mxcli#3046).
+		if !given[strings.ToLower(p.Name)] && !p.Optional {
 			missing = append(missing, p.Name)
 		}
 	}

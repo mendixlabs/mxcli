@@ -55,6 +55,13 @@ features:
       notes: "Measured, not taken from release notes (they agree: OQL comments are listed as introduced in 11.7.0). The same view entities, each with one comment between clauses, at the end of a line or as a block: mx check 10.24.25 and 11.6.6 report CE0174 \"Error(s) in OQL query: The '-' part is incomplete or incorrect\" on every one, with the comment-free control at 0 errors; 11.7.0 and 11.13.0 report 0 errors. UseOQLVersion2 was true on all four, so the setting is not the discriminator. ako/mxcli#1632"
 
   microflows:
+    parameter_optional:
+      # Studio Pro's "Required" checkbox on a microflow/nanoflow parameter,
+      # unticked: MicroflowParameterObject.IsRequired = false with its
+      # DefaultValue. Both properties are 10.17.0 (modelsdk/gen/microflows/
+      # version.go); below it every parameter is required (ako/mxcli#3046).
+      min_version: "11.0.0"
+      mdl: "CREATE MICROFLOW Module.Name ($P: Boolean optional default false) ..."
     basic:
       min_version: "10.0.0"
       mdl: "CREATE MICROFLOW Module.Name (...) BEGIN ... END"
