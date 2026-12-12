@@ -326,7 +326,7 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// rejects those with CE6206 on any page an offline profile can reach, and
 	// the error appears far from the statement that caused it — adding the
 	// PROFILE is what invalidates pages written earlier.
-	violations = append(violations, ValidateOfflineAttributePaths(prog, projectPath)...)
+	violations = append(violations, ValidateOfflineAttributePaths(prog, project)...)
 
 	// Warn (MDL-WORKFLOW10) when a microflow completes a user task it never
 	// assigned. TARGETING decides who may SEE a task; it does not assign it, and

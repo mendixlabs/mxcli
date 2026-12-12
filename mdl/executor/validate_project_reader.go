@@ -20,6 +20,8 @@ package executor
 // while Studio Pro may have it open.
 
 import (
+	"sync/atomic"
+
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	modelsdkbackend "github.com/mendixlabs/mxcli/mdl/backend/modelsdk"
 )
@@ -34,9 +36,17 @@ func openProjectForValidation(projectPath string) backend.FullBackend {
 	if projectPath == "" {
 		return nil
 	}
+	validationProjectOpens.Add(1)
 	b := modelsdkbackend.New()
 	if err := b.ConnectReadOnly(projectPath); err != nil {
 		return nil
 	}
 	return b
 }
+
+// validationProjectOpens counts the connections openProjectForValidation has
+// made, process-wide. A connection is the expensive part of a check on a cold
+// project, so a validator that opens one for a script it has nothing to say
+// about makes every check cost the project (ako/mxcli#2984). Tests assert the
+// count, which is exact where a wall-clock assertion is not.
+var validationProjectOpens atomic.Int64

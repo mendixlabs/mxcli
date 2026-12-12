@@ -28,9 +28,12 @@ const layoutGridRowWeightsRule = "MDL-GRID01"
 // Bare columns are counted as the builder shares them (shareBareColumnWeights),
 // so a row of bare columns that divides into twelfths passes.
 func ValidateLayoutGridRowWeights(prog *ast.Program, project func() backend.FullBackend) []linter.Violation {
-	if prog == nil || project == nil {
+	if prog == nil || project == nil || !programHasLayoutGridRow(prog) {
 		return nil
 	}
+	// The version is read only once the script has a row to check: asking
+	// for it opens the project, which a script without one must not pay for
+	// (ako/mxcli#2984).
 	b := project()
 	if b == nil || !b.IsConnected() {
 		return nil
@@ -85,4 +88,21 @@ func ValidateLayoutGridRowWeights(prog *ast.Program, project func() backend.Full
 		})
 	}
 	return out
+}
+
+// programHasLayoutGridRow reports whether any statement authors a layout-grid
+// row, the only widget MDL-GRID01 looks at.
+func programHasLayoutGridRow(prog *ast.Program) bool {
+	found := false
+	for _, stmt := range prog.Statements {
+		forEachWidget(stmt, func(w *ast.WidgetV3, _ string) {
+			if strings.EqualFold(w.Type, "row") {
+				found = true
+			}
+		})
+		if found {
+			return true
+		}
+	}
+	return false
 }
