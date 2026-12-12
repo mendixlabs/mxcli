@@ -90,6 +90,8 @@ type Mutator struct {
 	// splice_edit.go); edited are the stored activities a Replace edited so.
 	carried map[string][]byte
 	edited  map[string]bool
+	// keepCaptions is set by KeepUnstatedCaptions (splice_edit.go).
+	keepCaptions bool
 }
 
 var _ backend.MicroflowMutator = (*Mutator)(nil)
