@@ -1,0 +1,36 @@
+-- ako/mxcli#3055 (mendixlabs/mxcli#2126): an expression passed to a Java
+-- action's entity-type parameter made the project unloadable.
+--
+-- Run:   mxcli check 3055-java-action-entity-type-expression.mdl -p app.mpr --references
+-- Expect: the script checks and executes clean. Uncommented, check (and exec)
+--         refuse MF_OneCall: "parameter EntityType takes an
+--         entity … not if $UseLog then …". Before the fix both passed, and
+--         mx check / Studio Pro then failed to load the project
+--         ("… is not a valid EntityIdentifier").
+--         mx check: 0 errors.
+mdl 1;
+create module BugTest3055;
+create persistent entity BugTest3055.Log (Value: String(200));
+create persistent entity BugTest3055.Note (Value: String(200));
+create java action BugTest3055.JA_Count (EntityType: entity <pEntity> not null) returns Integer as $$
+return 0L;
+$$;
+-- The supported spelling: one call per entity.
+create microflow BugTest3055.MF_CountLog () returns Integer as $N
+begin
+  $N = call java action BugTest3055.JA_Count(EntityType = 'BugTest3055.Log');
+  return $N;
+end;
+create microflow BugTest3055.MF_CountNote () returns Integer as $N
+begin
+  $N = call java action BugTest3055.JA_Count(EntityType = 'BugTest3055.Note');
+  return $N;
+end;
+-- Refused (MDL-JA04, and by exec) — uncomment to see it; kept commented so
+-- the script itself checks clean (check-mdl). The refusal is covered by
+-- TestJavaActionEntityTypeExpressionRefused and TestEntityTypeArgumentRule.
+-- create microflow BugTest3055.MF_OneCall ($UseLog: Boolean) returns Integer as $N
+-- begin
+--   $N = call java action BugTest3055.JA_Count(EntityType = if $UseLog then 'BugTest3055.Log' else 'BugTest3055.Note');
+--   return $N;
+-- end;

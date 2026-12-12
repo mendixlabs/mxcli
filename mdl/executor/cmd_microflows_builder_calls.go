@@ -413,7 +413,7 @@ func (fb *flowBuilder) addCallJavaActionAction(s *ast.CallJavaActionStmt) model.
 			// When the argument is a variable like $Email, resolve its entity type from varTypes.
 			value = &microflows.EntityTypeCodeActionParameterValue{
 				BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())},
-				Entity:      fb.entityTypeArgument(arg.Value),
+				Entity:      fb.checkedEntityTypeArgument("call java action "+actionQN, arg),
 			}
 		} else if isEmptyJavaActionArgument(arg.Value) {
 			if microflowTypeParams[arg.Name] {
@@ -749,7 +749,7 @@ func (fb *flowBuilder) addCallJavaScriptActionAction(s *ast.CallJavaScriptAction
 		if entityTypeParams[arg.Name] {
 			value = &microflows.EntityTypeCodeActionParameterValue{
 				BaseElement: model.BaseElement{ID: model.ID(types.GenerateID())},
-				Entity:      fb.entityTypeArgument(arg.Value),
+				Entity:      fb.checkedEntityTypeArgument("call javascript action "+actionQN, arg),
 			}
 		} else if nanoflowParams[arg.Name] {
 			name := ""
@@ -825,6 +825,50 @@ func (fb *flowBuilder) entityTypeArgument(expr ast.Expression) string {
 		}
 	}
 	return entityName
+}
+
+// checkedEntityTypeArgument is entityTypeArgument for a value that is
+// stored: the parameter value's Entity is an EntityIdentifier, so anything
+// but a qualified entity name — an `if … then … else`, a concatenation, an
+// attribute path — makes the project impossible to LOAD in mx check and Studio
+// Pro (StorageLoadException "… is not a valid EntityIdentifier",
+// ako/mxcli#3055). Such a value is refused and nothing is stored. `empty`
+// stores the unset value "", which describe leaves out.
+func (fb *flowBuilder) checkedEntityTypeArgument(what string, arg ast.CallArgument) string {
+	if isEmptyJavaActionArgument(arg.Value) {
+		return ""
+	}
+	name := fb.entityTypeArgument(arg.Value)
+	if !isEntityQualifiedName(name) {
+		fb.addError("%s: parameter %s takes an entity — a qualified name like 'Module.Entity', or a variable "+
+			"holding an object of it — not %s; to call it for more than one entity, use one call per entity "+
+			"(Studio Pro cannot load the project with any other value)",
+			what, arg.Name, strings.TrimSpace(fb.exprToString(arg.Value)))
+		return ""
+	}
+	return name
+}
+
+// isEntityQualifiedName reports whether s is Module.Entity: two identifiers
+// joined by one dot.
+func isEntityQualifiedName(s string) bool {
+	module, entity, ok := strings.Cut(s, ".")
+	return ok && isPlainIdentifier(module) && isPlainIdentifier(entity)
+}
+
+func isPlainIdentifier(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r == '_', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func isEmptyJavaActionArgument(expr ast.Expression) bool {
