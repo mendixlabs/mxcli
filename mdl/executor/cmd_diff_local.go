@@ -122,10 +122,27 @@ func diffLocal(ctx *ExecContext, ref string, opts DiffOptions) error {
 }
 
 // DiffLocal is a method wrapper for external callers.
+//
+// It runs outside Execute, which resets the output guard per statement and
+// reads whether it cut the output. Without both, the guard kept the limit of
+// the statement before (CONNECT, 10,000 lines) and the diff stopped there
+// mid-document with exit 0: 477 of 800 new microflows shown
+// (ako/mxcli#3005). A diff is bounded by the change set, as a module dump is
+// by its module, so it has no default limit; an explicit
+// MXCLI_OUTPUT_LINE_LIMIT that cuts it is an error.
 func (e *Executor) DiffLocal(ref string, opts DiffOptions) error {
+	if e.guard != nil {
+		e.guard.reset(outputLineLimit(true))
+	}
 	ctx := e.newExecContext(context.Background())
 	defer ctx.releaseCatalog()
-	return diffLocal(ctx, ref, opts)
+	if err := diffLocal(ctx, ref, opts); err != nil {
+		return err
+	}
+	if e.guard != nil {
+		return e.guard.exceededError()
+	}
+	return nil
 }
 
 // gitChange represents a file change from git
