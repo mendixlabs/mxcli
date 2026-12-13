@@ -1,0 +1,36 @@
+-- ako/mxcli#3072 (mendixlabs/mxcli#2136): two expressions that check passed
+-- and mxbuild rejects with CE0117 (measured 11.12.8).
+--
+--   A. `<>` is OQL; a Mendix expression spells inequality `!=` (MDL091).
+--   B. An unparenthesised if-expression operand inside an alter fragment
+--      (MDL-IFOPERAND01), which ran on create bodies only.
+--
+-- Run: mxcli check 3072-not-equals-and-alter-if-operand.mdl   -> passes
+--      uncomment a refused line: check reports MDL091 / MDL-IFOPERAND01
+--      mxcli exec … -p app.mpr && mxcli docker check -p app.mpr -> 0 errors
+mdl 1;
+
+create module BugTest3072;
+
+-- Refused (MDL091): if $Q <> 1 then return true; end if;
+create or modify microflow BugTest3072.NotEqual ($Q: Decimal) returns Boolean
+begin
+  if $Q != 1 then
+    return true;
+  end if;
+  return false;
+end;
+
+create or modify microflow BugTest3072.Step ($Q: Decimal) returns Decimal
+begin
+  declare $N Decimal = $Q + 1;
+  return $N;
+end;
+
+-- Refused (MDL-IFOPERAND01):
+-- alter microflow BugTest3072.Step { replace $N with begin declare $N Decimal = $Q + if $Q > 0 then $Q else 1; end; };
+alter microflow BugTest3072.Step {
+  replace $N with begin
+    declare $N Decimal = $Q + (if $Q > 0 then $Q else 1);
+  end;
+};

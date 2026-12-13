@@ -12,7 +12,8 @@ import (
 )
 
 // ValidateAlterFlow runs the annotation rules (MDL059, MDL060, MDL079, MDL092),
-// the template rules and the duplicate-name rule (MDL063) over the fragments an
+// the template rules, the duplicate-name rule (MDL063) and the expression
+// rules that need no flow context over the fragments an
 // `alter microflow|nanoflow` inserts or replaces.
 //
 // A fragment is built by the same flowBuilder as a create body, which drops an
@@ -46,6 +47,11 @@ func ValidateAlterFlow(s *ast.AlterFlowStmt) []linter.Violation {
 		// declared passed check and exec (mendixlabs/mxcli#1914). A clash with
 		// a stored activity is exec's refusal (checkBodyUnclashed).
 		v.checkDuplicateVariableNames(nil, op.Body)
+		// The expression rules that read the expression alone (MDL044,
+		// MDL091, MDL-IFOPERAND01): a fragment's `$Q + if …` is CE0117 as in
+		// a create body, whatever the stored flow holds (ako/mxcli#3072).
+		// checkExprFunctions skips the rules that need the flow's variables.
+		v.walkExprFunctions(op.Body)
 	}
 	return v.violations
 }
