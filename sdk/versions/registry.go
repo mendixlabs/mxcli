@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 )
@@ -128,8 +130,26 @@ func (v SemVer) AtLeast(other SemVer) bool {
 	return v.Patch >= other.Patch
 }
 
-// Load reads all embedded YAML files and returns a populated Registry.
+// Load returns the registry of the embedded YAML files, parsed once per
+// process. The executor's version gates call it for every gated statement, and
+// parsing on each call was 1.55 s of a 22 s script creating 600 pages
+// (ako/mxcli#2160). The data is embedded, so the answer cannot change, and the
+// shared Registry is safe to hand out: nothing writes to one after load, and
+// its methods build new result slices.
 func Load() (*Registry, error) {
+	loadOnce.Do(func() { loaded, loadErr = parseRegistry() })
+	return loaded, loadErr
+}
+
+var (
+	loadOnce sync.Once
+	loaded   *Registry
+	loadErr  error
+)
+
+// parseRegistry reads all embedded YAML files and returns a populated Registry.
+func parseRegistry() (*Registry, error) {
+	registryParses.Add(1)
 	files := []string{"mendix-9.yaml", "mendix-10.yaml", "mendix-11.yaml"}
 	r := &Registry{
 		index: make(map[string][]FeatureEntry),
@@ -166,6 +186,10 @@ func Load() (*Registry, error) {
 
 	return r, nil
 }
+
+// registryParses counts the parses of the embedded YAML, process-wide. For
+// tests.
+var registryParses atomic.Int64
 
 func toEntry(area, name string, f Feature) (FeatureEntry, error) {
 	minV, err := ParseSemVer(f.MinVersion)
