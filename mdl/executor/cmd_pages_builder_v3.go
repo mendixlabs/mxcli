@@ -1719,6 +1719,19 @@ func (pb *pageBuilder) getMicroflowReturnEntityName(qualifiedName string) string
 	moduleName := parts[0]
 	mfName := strings.Join(parts[1:], ".")
 
+	if hd, found, decided, err := pb.microflowHeaderNamed(moduleName, mfName); err != nil {
+		return ""
+	} else if decided {
+		if !found {
+			return ""
+		}
+		mf, err := pb.backend.GetMicroflow(hd.ID)
+		if err != nil || mf == nil {
+			return ""
+		}
+		return extractEntityFromReturnType(mf.ReturnType)
+	}
+
 	// Get microflows from backend
 	mfs, err := pb.getMicroflows()
 	if err != nil {
