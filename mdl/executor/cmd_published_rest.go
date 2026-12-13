@@ -599,6 +599,16 @@ func execCreatePublishedRestService(ctx *ExecContext, s *ast.CreatePublishedRest
 		svc.AuthenticationTypes = existing.AuthenticationTypes
 		svc.AuthenticationMicroflow = existing.AuthenticationMicroflow
 		svc.Parameters = existing.Parameters
+		// An unstated ServiceName keeps the stored one: clearing it is
+		// CE0339 (ako/mxcli#3070).
+		if svc.ServiceName == "" {
+			svc.ServiceName = existing.ServiceName
+		}
+	}
+	if svc.ServiceName == "" {
+		// Studio Pro names a new service after its document; an empty
+		// ServiceName is CE0339 (ako/mxcli#3070).
+		svc.ServiceName = svc.Name
 	}
 	if err := applyPublishedRestAuthentication(ctx, svc, s.Authentication); err != nil {
 		return err

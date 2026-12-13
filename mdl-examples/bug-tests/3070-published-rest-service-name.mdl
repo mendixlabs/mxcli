@@ -1,0 +1,28 @@
+-- ako/mxcli#3070: a published REST service created without ServiceName was
+-- written with an empty one (CE0339). It now defaults to the document name,
+-- and create or modify without ServiceName keeps the stored one.
+--
+-- Run: mxcli exec 3070-published-rest-service-name.mdl -p app.mpr
+--      mxcli -p app.mpr -c "describe published rest service BugTest3070.PingApi"
+--        -> ServiceName: 'PingApi'
+--      mxcli docker check -p app.mpr   -> 0 errors (CE0339 before the fix)
+mdl 1;
+
+create module BugTest3070;
+
+create microflow BugTest3070.Ping () returns String
+begin
+  return 'pong';
+end;
+
+-- No ServiceName: stored as 'PingApi'.
+create published rest service BugTest3070.PingApi (Path: 'rest/ping3070/v1', Version: '1.0.0') {
+  resource 'ping' { get '' microflow BugTest3070.Ping; }
+};
+
+-- Rename it, then rewrite without ServiceName: 'PingService' is kept.
+alter published rest service BugTest3070.PingApi set ServiceName = 'PingService';
+
+create or modify published rest service BugTest3070.PingApi (Path: 'rest/ping3070/v1', Version: '1.0.0') {
+  resource 'ping' { get '' microflow BugTest3070.Ping; }
+};
