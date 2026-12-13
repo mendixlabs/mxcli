@@ -90,7 +90,21 @@ func JSONL(path string) (Sink, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &writerSink{w: f}, nil
+	return &fileSink{writerSink{w: f}, f}, nil
+}
+
+// fileSink is a writerSink over a file it owns, and can close it.
+type fileSink struct {
+	writerSink
+	f *os.File
+}
+
+// Close closes the audit file. The hub keeps it open for its lifetime; a test
+// closes it before removing its directory, which Windows refuses while open.
+func (s *fileSink) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.f.Close()
 }
 
 // New resolves an --audit-log spec into a sink: "" or "-" disables (NoOp),
