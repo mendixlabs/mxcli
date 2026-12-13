@@ -269,13 +269,19 @@ func isModuleDump(stmt ast.Statement) bool {
 // limit — applies to every statement, as MXCLI_EXEC_TIMEOUT does; otherwise a
 // module dump has no limit and everything else the default.
 func effectiveOutputLineLimit(stmt ast.Statement) int {
+	return outputLineLimit(isModuleDump(stmt))
+}
+
+// outputLineLimit is effectiveOutputLineLimit for output that is bounded
+// (a module dump, a diff of a change set) or not.
+func outputLineLimit(bounded bool) int {
 	if raw := os.Getenv("MXCLI_OUTPUT_LINE_LIMIT"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 			return n
 		}
 		return maxOutputLines
 	}
-	if isModuleDump(stmt) {
+	if bounded {
 		return 0
 	}
 	return maxOutputLines

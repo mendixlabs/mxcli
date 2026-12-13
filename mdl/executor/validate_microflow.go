@@ -683,7 +683,11 @@ func (v *microflowValidator) checkExprFunctions(label string, expr ast.Expressio
 	if src == "" {
 		return
 	}
-	v.checkUndefinedVariables(label, src)
+	if !v.fragment {
+		// An alter fragment's variables are declared by the stored flow,
+		// which the fragment cannot see (ako/mxcli#3072).
+		v.checkUndefinedVariables(label, src)
+	}
 	for _, u := range exprcheck.UnknownFunctionCalls(src) {
 		var suggestion string
 		if mendixAggregateFuncs[strings.ToLower(u.Name)] {
@@ -718,8 +722,11 @@ func (v *microflowValidator) checkExprFunctions(label string, expr ast.Expressio
 	// parameters, declared variables — need no project. The codes are
 	// exprcheck's own, as on the catalog tier; that tier only runs on a script
 	// this one passed, so the two never report the same call.
-	for _, h := range exprcheck.BuiltinCallHints(src, v.varKinds) {
-		v.addViolation(h.Code, linter.SeverityError, label+": "+h.Problem, h.Fix)
+	if !v.fragment {
+		// The kinds come from the flow's parameters and declares.
+		for _, h := range exprcheck.BuiltinCallHints(src, v.varKinds) {
+			v.addViolation(h.Code, linter.SeverityError, label+": "+h.Problem, h.Fix)
+		}
 	}
 	v.checkRegexTrailingBackslash(label, src)
 }

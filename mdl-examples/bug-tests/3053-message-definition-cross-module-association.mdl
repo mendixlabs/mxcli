@@ -1,0 +1,27 @@
+-- ako/mxcli#3053 (mendixlabs/mxcli#2124): a message definition member over an
+-- association to an entity in another module was refused at exec ("the
+-- association … does not exist") after check passed.
+--
+-- Run: mxcli exec 3053-message-definition-cross-module-association.mdl -p app.mpr
+--      mxcli docker check -p app.mpr   -> 0 errors (measured 11.12.8)
+mdl 1;
+
+create module BugTest3053Other;
+create module BugTest3053;
+
+create persistent entity BugTest3053.Order (Number: String(50));
+create persistent entity BugTest3053Other.Customer (Name: String(100));
+create association BugTest3053.Order_Customer from BugTest3053.Order to BugTest3053Other.Customer type Reference;
+
+create message definition collection BugTest3053.MD_Cross {
+  -- forward: a single object
+  definition OrderMsg for BugTest3053.Order {
+    Number,
+    BugTest3053.Order_Customer/BugTest3053Other.Customer { Name }
+  }
+  -- reverse: a list
+  definition CustomerMsg for BugTest3053Other.Customer {
+    Name,
+    BugTest3053.Order_Customer/BugTest3053.Order { Number }
+  }
+};
