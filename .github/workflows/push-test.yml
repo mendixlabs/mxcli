@@ -123,10 +123,8 @@ jobs:
           go-version: '1.27.5'
       - name: Test the Windows process helpers
         shell: bash
-        # Scoped with -run: the rest of the docker package's tests assert POSIX
-        # file modes and shell out to `sh`, so the full package does not pass on
-        # Windows (tracked in #897). The test binary is still COMPILED for this
-        # platform, so a Windows build break in the package is caught too.
+        # Scoped with -run so the count below names these tests; the next step
+        # runs the whole package.
         #
         # -run can pass vacuously if the tests are renamed or deleted, so assert
         # that the expected number actually ran.
@@ -153,6 +151,16 @@ jobs:
             echo "      alive() tests, or the Windows local-boot regression is unguarded."
             exit 1
           fi
+      - name: Test the Windows-sensitive packages in full
+        shell: bash
+        # The packages whose tests start processes, assert file modes or replace
+        # files another handle holds open: they had never run in full here, and
+        # five tests failed once someone ran them (ako/mxcli#1275), with more
+        # since (#2979, #2980, #2981, #2983). The executor is too large to run
+        # whole on this runner, so only its file-replacement tests run.
+        run: |
+          go test -timeout 20m -count=1 ./cmd/mxcli/docker/... ./cmd/mxcli/tunnelhub/... ./cmd/mxcli/testrunner/
+          go test -timeout 10m -count=1 -run 'Issue2121|TestWriteDefinitionFile|TestWidgetDefinitionRefreshNeverExposesATornFile' ./mdl/executor/
 
   build-and-test:
     needs: quick-checks
@@ -183,6 +191,10 @@ jobs:
         # Before Test, which takes ~12 min. gofmt runs in quick-checks; vet
         # needs the generated parser, so it is the first thing after the build.
         run: make vet
+      - name: Check test packages compile for Windows
+        # This job never builds a _test.go for another OS; a POSIX-only call in
+        # a test broke the whole package on Windows unseen (ako/mxcli#2979).
+        run: make check-windows-test-build
       - name: Test
         run: make test
       - name: Check tunnel stays Linux-only
