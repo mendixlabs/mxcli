@@ -1114,6 +1114,24 @@ type ServerConfiguration struct {
 	OpenAdminPort                 bool             `json:"openAdminPort"`
 	OpenHttpPort                  bool             `json:"openHttpPort"`
 	ConstantValues                []*ConstantValue `json:"constantValues,omitempty"`
+	// CustomSettings are the configuration's custom runtime settings
+	// (Settings$CustomSetting): Studio Pro's Configuration ▸ Custom tab, a
+	// Name/Value pair passed to the runtime verbatim, e.g.
+	// Kafka.BootstrapServers for entity change data capture (ako/mxcli#2947).
+	//
+	// nil means "not modelled": the write leaves the stored list as it is, so a
+	// configuration built without reading them cannot wipe them. A non-nil empty
+	// slice means "none" and clears the stored list.
+	CustomSettings []*CustomSetting `json:"customSettings,omitempty"`
+}
+
+// CustomSetting represents Settings$CustomSetting, one custom runtime setting of
+// a configuration. The name is its identity: Studio Pro refuses two settings
+// with the same name in one configuration.
+type CustomSetting struct {
+	BaseElement
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // ConstantValue represents Settings$ConstantValue (constant override per configuration).

@@ -157,15 +157,15 @@ func init() {
 
 	Register(SyntaxFeature{
 		Path:     "microflow.create",
-		Features: []string{"microflows/deep_link_url"},
+		Features: []string{"microflows/deep_link_url", "microflows/parameter_optional"},
 		Summary:  "Create a microflow with parameters, return type, and body",
 		Keywords: []string{
 			"create microflow", "new microflow", "define microflow",
-			"parameters", "returns", "folder",
+			"parameters", "optional parameter", "default value", "returns", "folder",
 			"exposed as", "expose as microflow action", "expose as workflow action",
 			"toolbox", "icon", "image",
 		},
-		Syntax: "CREATE MICROFLOW Module.Name ($P1: String, $P2: Integer)\n  RETURNS Type AS $Result\n  [FOLDER 'FolderPath']\n  [EXPOSED AS MICROFLOW ACTION 'Caption' IN 'Category'\n     [ICON 'icon.png'] [ICON DARK 'icon-dark.png']\n     [IMAGE 'image.png'] [IMAGE DARK 'image-dark.png']]\n  [EXPOSED AS WORKFLOW ACTION 'Caption' IN 'Category']\n  [NOT EXPOSED AS MICROFLOW|WORKFLOW ACTION]\nBEGIN\n  <statements>\nEND;\n\nEXPOSED AS puts the microflow in Studio Pro's toolbox, so whoever drags it in\ndoes not need to know it is a microflow. There are two toolboxes — the\nmicroflow editor's and the workflow editor's — so the clause names which.\nThe icon is a 64x64 PNG and the image a 256x192 PNG, read from disk relative\nto the .mdl file's own directory. An OMITTED clause preserves what is stored, so\nremoving an entry is NOT EXPOSED and clearing one bitmap is DROP ICON/IMAGE.\n\n" +
+		Syntax: "CREATE MICROFLOW Module.Name ($P1: String, $P2: Integer [OPTIONAL [DEFAULT expression]])\n  RETURNS Type AS $Result\n  [FOLDER 'FolderPath']\n  [EXPOSED AS MICROFLOW ACTION 'Caption' IN 'Category'\n     [ICON 'icon.png'] [ICON DARK 'icon-dark.png']\n     [IMAGE 'image.png'] [IMAGE DARK 'image-dark.png']]\n  [EXPOSED AS WORKFLOW ACTION 'Caption' IN 'Category']\n  [NOT EXPOSED AS MICROFLOW|WORKFLOW ACTION]\nBEGIN\n  <statements>\nEND;\n\nOPTIONAL lets a caller leave the argument out (Studio Pro's unticked\n\"Required\", Mendix 10.17+); DEFAULT is the expression the flow then gets.\nDESCRIBE prints both, so a rebuild keeps them; a call may omit an optional\nparameter. Nanoflow parameters take the same clause.\n\nEXPOSED AS puts the microflow in Studio Pro's toolbox, so whoever drags it in\ndoes not need to know it is a microflow. There are two toolboxes — the\nmicroflow editor's and the workflow editor's — so the clause names which.\nThe icon is a 64x64 PNG and the image a 256x192 PNG, read from disk relative\nto the .mdl file's own directory. An OMITTED clause preserves what is stored, so\nremoving an entry is NOT EXPOSED and clearing one bitmap is DROP ICON/IMAGE.\n\n" +
 			"Three document properties have their own header clauses:\n\n" +
 			"  URL 'item/{Key}'                 the deep link (Mendix 10.6+)\n" +
 			"  URL SEARCH PARAMETERS ($Filter)  parameters passed as query arguments\n" +
@@ -1203,6 +1203,8 @@ func init() {
 			"<range> — Studio Pro's Range on the import activity:\n" +
 			"  ALL                          bind the whole result\n" +
 			"  FIRST                        bind ONE object (not a one-element list)\n" +
+			"  SINGLE                       Force single occurrence: range All, bound as\n" +
+			"                               ONE object even from a list-rooted mapping\n" +
 			"  LIMIT <expr> [OFFSET <expr>] a bounded list\n\n" +
 			"Omit it and the cardinality is inferred from the mapping's root shape.\n" +
 			"The range does not change WHAT the mapping returns: an object-rooted\n" +
@@ -1211,9 +1213,13 @@ func init() {
 			"an object-rooted mapping builds clean and throws at runtime — mxcli\n" +
 			"check refuses both as MDL-MAP04, and mxcli lint reports an activity\n" +
 			"already in the model that stores FIRST on such a mapping under the\n" +
-			"same ID. Drop the range on such a mapping.",
+			"same ID. Drop the range on such a mapping.\n" +
+			"With no range a list-rooted mapping binds a LIST; `check -p` reports a\n" +
+			"later `$Var/Attr` on it (CE0117 otherwise). DESCRIBE prints SINGLE for\n" +
+			"an activity saved in Studio Pro with Force single occurrence.",
 		Example: "$Pets  = import from mapping Shop.IMM_Pets($Json) all;\n" +
 			"$Pet   = import from mapping Shop.IMM_Pets($Json) first;\n" +
+			"$Event = import from mapping Shop.IMM_Events($Json) single;\n" +
 			"$Page  = import from mapping Shop.IMM_Pets($Json) limit 10 offset 5;\n" +
 			"import from mapping Shop.IMM_Embed($Json) (Parameter: $Collection, Commit: Yes);\n" +
 			"$Json2 = export to mapping Shop.EMM_Pet($Pet);",

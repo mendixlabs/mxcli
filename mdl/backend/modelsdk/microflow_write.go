@@ -1680,8 +1680,11 @@ func microflowParameterToGen(p *microflows.MicroflowParameter, idx int, params [
 	g.SetRelativeMiddlePoint(fmt.Sprintf("%d;%d", pos.X, pos.Y))
 	g.SetSize("30;30")
 	if v.hasParameterDefaults() {
-		g.SetDefaultValue("")
-		g.SetIsRequired(true)
+		// An optional parameter and its default (ako/mxcli#3046); writing
+		// required and "" unconditionally made every rebuild break the callers
+		// that leave the argument out (CE0127).
+		g.SetDefaultValue(p.DefaultValue)
+		g.SetIsRequired(!p.Optional)
 	}
 	g.SetParameterType(microflowDataTypeToGen(p.Type))
 	return g
@@ -2000,11 +2003,14 @@ func restResultHandlingToGen(rh microflows.ResultHandling, outputVar string) ele
 			forceSingle = *h.ForceSingleOccurrence
 		}
 		imc := newElem("Microflows$ImportMappingCall", "")
-		addStr(imc, "Commit", "YesWithoutEvents")
+		// Both were constants, so any rewrite reset a Studio Pro-authored
+		// Commit = No to YesWithoutEvents (ako/mxcli#3019) and a mapping with
+		// an input object could not be called (CE0244).
+		addStr(imc, "Commit", orDefault(h.Commit, "YesWithoutEvents"))
 		addStr(imc, "ContentType", orDefault(h.ContentType, "Json"))
 		addBool(imc, "ForceSingleOccurrence", forceSingle)
 		addStr(imc, "ObjectHandlingBackup", "Create")
-		addStr(imc, "ParameterVariableName", "")
+		addStr(imc, "ParameterVariableName", h.ParameterVariable)
 		addPart(imc, "Range", importMappingRangeToGen(h))
 		addStr(imc, "ReturnValueMapping", string(h.MappingID))
 		addPart(e, "ImportMappingCall", imc)

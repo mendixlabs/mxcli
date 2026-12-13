@@ -1,0 +1,23 @@
+mdl 1;
+-- ============================================================================
+-- #3011 — `set (Visible: Attr in (…))` was stored as an expression (CE0117)
+-- ============================================================================
+--
+-- POSITIVE TEST: `mxcli check` and `exec` MUST accept it, the widget MUST
+-- store the attribute condition (describe prints `Visible: "Status" in
+-- (Running)`, not `Visible: [ … ]`), and mx check MUST report 0 errors.
+-- Quoted — `set (Visible: '"Status" in (Running)')` — check refuses it
+-- (MDL-WIDGET58), as that is an expression and has no `in` operator.
+--
+-- Usage: mxcli -p app.mpr exec mdl-examples/bug-tests/3011-alter-set-visible-attribute-condition.mdl
+
+create module BugTest3011;
+create page BugTest3011.Events_Page (title: 'E', layout: Atlas_Core.Atlas_Default) {
+  datagrid dg1 (DataSource: database System.ScheduledEventInformation) {
+    column (Attribute: Name, Caption: 'Name')
+    column (ShowContentAs: customContent, Caption: 'Status') {
+      dynamictext txtRunning (Content: 'Running')
+    }
+  }
+};
+alter page BugTest3011.Events_Page { set (Visible: "Status" in (Running)) on txtRunning; };

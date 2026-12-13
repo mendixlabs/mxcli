@@ -21,7 +21,39 @@ import (
 // The list is new syntax, so an unknown key, a repeated key or a value of the
 // wrong shape is an error under every language version (R11).
 
-var restCallSettingKeys = []string{"Headers", "Authentication", "Body", "Timeout"}
+var restCallSettingKeys = []string{"Headers", "Authentication", "Body", "Timeout", "Commit", "Parameter"}
+
+// restCallMappingKeys are the keys that configure the response's import
+// mapping call, with the meaning `import from mapping … (…)` gives them
+// (ako/mxcli#3019); they apply only to `returns mapping`.
+var restCallMappingKeys = map[string]bool{"Commit": true, "Parameter": true}
+
+// restCallVariableValue is a setting value that is a bare variable, `$Obj`,
+// without its `$`; "" for any other value.
+func restCallVariableValue(vc *parser.RestCallSettingValueContext) string {
+	if vc.Expression() == nil || vc.LPAREN() != nil || vc.BINARY_TYPE() != nil || vc.TemplateParams() != nil {
+		return ""
+	}
+	text := strings.TrimSpace(nodeText(vc.Expression()))
+	name := strings.TrimPrefix(text, "$")
+	if name == text || name == "" {
+		return ""
+	}
+	for _, r := range name {
+		if !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return ""
+		}
+	}
+	return name
+}
+
+// restCallCommitValue is a `Commit:` value in its canonical spelling, or "".
+func restCallCommitValue(vc *parser.RestCallSettingValueContext) string {
+	if vc.Expression() == nil || vc.LPAREN() != nil || vc.BINARY_TYPE() != nil || vc.TemplateParams() != nil {
+		return ""
+	}
+	return canonicalKey(strings.TrimSpace(nodeText(vc.Expression())), importMappingCommitValues)
+}
 
 var restCallCredentialKeys = []string{"Username", "Password"}
 
@@ -79,6 +111,10 @@ func restCallSettingsInto(stmt *ast.RestCallStmt, settings *parser.RestCallSetti
 			if vc.Expression() != nil && vc.BINARY_TYPE() == nil && vc.TemplateParams() == nil {
 				stmt.Timeout = buildSourceExpression(vc.Expression())
 			}
+		case "Commit":
+			stmt.Result.Commit = restCallCommitValue(vc)
+		case "Parameter":
+			stmt.Result.Parameter = restCallVariableValue(vc)
 		}
 	}
 }
@@ -121,7 +157,11 @@ func restCallBodyValue(vc *parser.RestCallSettingValueContext) *ast.RestBody {
 // form, records MDL-DEPR720 with the rewrite `fmt --upgrade` applies.
 func (b *Builder) ExitRestCallStatement(ctx *parser.RestCallStatementContext) {
 	if settings, ok := ctx.RestCallSettings().(*parser.RestCallSettingsContext); ok && settings != nil {
-		b.checkRestCallSettings(settings)
+		returnsMapping := false
+		if rc, ok := ctx.RestCallReturnsClause().(*parser.RestCallReturnsClauseContext); ok && rc != nil {
+			returnsMapping = rc.MAPPING() != nil
+		}
+		b.checkRestCallSettings(settings, returnsMapping)
 		return
 	}
 	first := restCallFirstClauseToken(ctx)
@@ -134,7 +174,7 @@ func (b *Builder) ExitRestCallStatement(ctx *parser.RestCallStatementContext) {
 
 // checkRestCallSettings reports an unknown or repeated key, and a value whose
 // shape is not the key's.
-func (b *Builder) checkRestCallSettings(settings *parser.RestCallSettingsContext) {
+func (b *Builder) checkRestCallSettings(settings *parser.RestCallSettingsContext, returnsMapping bool) {
 	const what = "call rest service"
 	seen := map[string]bool{}
 	for _, s := range settings.AllRestCallSetting() {
@@ -159,7 +199,21 @@ func (b *Builder) checkRestCallSettings(settings *parser.RestCallSettingsContext
 			continue
 		}
 		value := nodeText(vc)
+		if restCallMappingKeys[canonical] && !returnsMapping {
+			b.addError(fmt.Errorf("line %d: %s: %s configures the response's import mapping, so it applies only to `returns mapping …`",
+				line, what, canonical))
+			continue
+		}
 		switch canonical {
+		case "Commit":
+			if restCallCommitValue(vc) == "" {
+				b.addError(fmt.Errorf("line %d: %s: Commit is Yes, YesWithoutEvents or No, not %s", line, what, value))
+			}
+		case "Parameter":
+			if restCallVariableValue(vc) == "" {
+				b.addError(fmt.Errorf("line %d: %s: Parameter is a variable holding the mapping's input object, like $Obj, not %s",
+					line, what, value))
+			}
 		case "Headers":
 			if vc.LPAREN() == nil || vc.BASIC() != nil {
 				b.addError(fmt.Errorf("line %d: %s: Headers takes a map of header names to values, "+

@@ -1537,6 +1537,7 @@ func extractImageProperties(ctx *ExecContext, w map[string]any, widget *rawWidge
 	widget.Responsive = extractCustomWidgetPropertyString(ctx, w, "responsive")
 	widget.OnClickType = extractCustomWidgetPropertyString(ctx, w, "onClickType")
 	widget.Action = extractCustomWidgetPropertyAction(ctx, w, "onClick")
+	widget.IconSize = extractCustomWidgetPropertyString(ctx, w, "iconSize")
 }
 
 // extractCustomWidgetPropertyTextTemplate extracts the text of a TextTemplate
@@ -1685,29 +1686,12 @@ func extractCustomWidgetPropertyAction(ctx *ExecContext, w map[string]any, prope
 		if !ok || action == nil {
 			continue
 		}
-		actionType := extractString(action["$Type"])
-		switch actionType {
-		case "Forms$MicroflowAction", "Pages$MicroflowClientAction":
-			if settings, ok := action["MicroflowSettings"].(map[string]any); ok {
-				if mf := extractString(settings["Microflow"]); mf != "" {
-					return "call microflow " + mf
-				}
-			}
-		case "Forms$CallNanoflowClientAction", "Pages$CallNanoflowClientAction":
-			if settings, ok := action["NanoflowSettings"].(map[string]any); ok {
-				if nf := extractString(settings["Nanoflow"]); nf != "" {
-					return "call nanoflow " + nf
-				}
-			}
-		case "Forms$FormAction", "Pages$FormAction":
-			if settings, ok := action["PageSettings"].(map[string]any); ok {
-				if page := extractString(settings["Page"]); page != "" {
-					return "show page " + page
-				}
-			}
-		case "Forms$NoAction", "Pages$NoAction":
-			return ""
-		}
+		// The shared client-action renderer reads every stored shape — a page
+		// in FormSettings.Form as well as PageSettings.Page, parameters, the
+		// `with ( … )` settings. A private switch here looked only in
+		// PageSettings, so an Image's show-page click action, stored in
+		// FormSettings, described as nothing (ako/mxcli#3010).
+		return renderClientActionMDL(ctx, action)
 	}
 	return ""
 }

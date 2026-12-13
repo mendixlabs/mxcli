@@ -7,6 +7,11 @@ package catalog
 //
 // History:
 //
+//	59 (ako/mxcli#3021): activities_data gains idx_activities_microflow_name
+//	    (MicroflowQualifiedName, Sequence). No data changes, but a cached
+//	    catalog at the current version is opened without createTables, so
+//	    without the bump the large catalogs the index is for would never get
+//	    it, and CONV022–CONV024 would keep scanning the table once per flow.
 //	58 (ako/mxcli#2971): consumed_rest_services gains BaseUrlDynamic, set
 //	    when Studio Pro's Base URL dialog has Dynamic on (the service's
 //	    BaseUrlParameter): each Send REST request activity sets the base URL
@@ -310,7 +315,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "58"
+const CatalogSchemaVersion = "59"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -2001,6 +2006,10 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_layouts_module ON layouts_data(ModuleName)`,
 		`CREATE INDEX IF NOT EXISTS idx_activities_microflow ON activities_data(MicroflowId)`,
 		`CREATE INDEX IF NOT EXISTS idx_activities_type ON activities_data(ActivityType)`,
+		// A flow's activities by name, in order: LintContext.ActivitiesIn, once per
+		// flow in CONV022–CONV024 and activities_for(). Without it every call
+		// scanned the table and sorted (ako/mxcli#3021).
+		`CREATE INDEX IF NOT EXISTS idx_activities_microflow_name ON activities_data(MicroflowQualifiedName, Sequence)`,
 		`CREATE INDEX IF NOT EXISTS idx_flows_microflow ON flows_data(MicroflowQualifiedName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_container ON widgets_data(ContainerId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,

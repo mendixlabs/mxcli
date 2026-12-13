@@ -231,8 +231,10 @@ publishedRestResource
     : RESOURCE STRING_LITERAL LBRACE publishedRestOperation* RBRACE
     ;
 
+// HEAD is a published operation only (ako/mxcli#3061): Studio Pro stores it,
+// and DESCRIBE printed `head …` that the grammar then refused.
 publishedRestOperation
-    : restHttpMethod publishedRestOpPath?
+    : (restHttpMethod | HEAD) publishedRestOpPath?
       MICROFLOW qualifiedName
       (DEPRECATED)?
       (IMPORT MAPPING qualifiedName)?
@@ -364,6 +366,9 @@ odataAuthType
     | GUEST
     | MICROFLOW qualifiedName?
     | IDENTIFIER  // For custom types like 'Custom'
+    // CUSTOM became a token for `alter settings custom` (ako/mxcli#2947); the
+    // authentication method named Custom must still parse here.
+    | CUSTOM
     ;
 
 publishEntityBlock

@@ -14,6 +14,8 @@ options { tokenVocab = MDLLexer; }
  * ALTER SETTINGS RUNTIME ( Key: Value, ... );   (MODEL is a deprecated alias)
  * ALTER SETTINGS CONFIGURATION 'name' ( Key: Value, ... );
  * ALTER SETTINGS CONSTANT @Module.Name VALUE 'value' [IN CONFIGURATION 'name'];
+ * ALTER SETTINGS CUSTOM 'Kafka.BootstrapServers' VALUE 'value' [IN CONFIGURATION 'name'];
+ * ALTER SETTINGS DROP CUSTOM 'Kafka.BootstrapServers' [IN CONFIGURATION 'name'];
  * ALTER SETTINGS LANGUAGE ( Key: Value, ... );
  * ALTER SETTINGS LANGUAGE ADD [OR MODIFY] 'ar_SD' [(Key: Value, ...)];
  * ALTER SETTINGS LANGUAGE MODIFY 'ar_SD' (Key: Value, ...);
@@ -52,6 +54,12 @@ alterSettingsClause
     | settingsSection settingsAssignment (COMMA settingsAssignment)*        // old spelling (MDL-DEPR060)
     | CONSTANT settingsConstantRef (VALUE settingsValue | DROP) (IN CONFIGURATION STRING_LITERAL)?
     | DROP CONSTANT settingsConstantRef (IN CONFIGURATION STRING_LITERAL)?
+    // A configuration's custom runtime settings (Settings$CustomSetting), Studio
+    // Pro's Configuration ▸ Custom tab (ako/mxcli#2947). The same shape as a
+    // constant override: a setting is identified by its name within one
+    // configuration, and omitting IN CONFIGURATION targets the first one.
+    | CUSTOM STRING_LITERAL (VALUE settingsValue | DROP) (IN CONFIGURATION STRING_LITERAL)?
+    | DROP CUSTOM STRING_LITERAL (IN CONFIGURATION STRING_LITERAL)?
     | CONFIGURATION STRING_LITERAL settingsItemOptions                      // configuration 'X' ( Key: value, … )
     | CONFIGURATION STRING_LITERAL settingsAssignment (COMMA settingsAssignment)*  // old spelling (MDL-DEPR060)
     ;
@@ -799,6 +807,10 @@ keyword
     // `call ml model` (ako/mxcli#2623). ML stays a name: `ML` is a plausible
     // module, entity or attribute name.
     | ML
+    // `alter settings custom 'Kafka.BootstrapServers' value …` (ako/mxcli#2947).
+    // CUSTOM stays a name: it is an ordinary word for a module, entity or
+    // attribute.
+    | CUSTOM
 
     // HTTP methods
     | GET | POST | PUT | PATCH

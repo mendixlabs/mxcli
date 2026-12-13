@@ -831,11 +831,14 @@ create or modify translations in Administration for nl_NL (
 			"workflow group", "workflow groups", "add group", "task assignment",
 			"web ui", "webui", "react client", "optimized client", "classic client", "theme module order", "theme order", "jvm parameters", "proxy",
 			"string behavior", "new string behavior", "cw0700",
+			"custom setting", "custom settings", "custom runtime setting", "kafka", "bootstrap servers", "cdc",
 		},
 		Syntax: `ALTER SETTINGS RUNTIME (<key>: <value>, ...);
 ALTER SETTINGS CONFIGURATION '<name>' (<key>: <value>, ...);
 ALTER SETTINGS CONSTANT @<qualifiedName> VALUE '<value>' IN CONFIGURATION '<name>';
 ALTER SETTINGS DROP CONSTANT @<qualifiedName> IN CONFIGURATION '<name>';
+ALTER SETTINGS CUSTOM '<setting>' VALUE '<value>' [IN CONFIGURATION '<name>'];
+ALTER SETTINGS DROP CUSTOM '<setting>' [IN CONFIGURATION '<name>'];
 ALTER SETTINGS LANGUAGE (DefaultLanguageCode: '<code>');
 ALTER SETTINGS LANGUAGE ADD '<code>' [(CheckCompleteness: true, CustomDateFormat: '<fmt>')];
 ALTER SETTINGS LANGUAGE ADD OR MODIFY '<code>' [(...)];
@@ -862,6 +865,11 @@ ALTER SETTINGS CONFIGURATION 'Default' (
   DatabaseName: 'mydb'
 );
 ALTER SETTINGS CONSTANT @BusinessEvents.ServerUrl VALUE 'kafka:9092'
+  IN CONFIGURATION 'Default';
+-- Configuration > Custom: a runtime setting passed through by name, e.g. the
+-- Kafka brokers entity change data capture publishes to. Without IN
+-- CONFIGURATION the first configuration is changed.
+ALTER SETTINGS CUSTOM 'Kafka.BootstrapServers' VALUE 'localhost:9092'
   IN CONFIGURATION 'Default';
 CREATE CONFIGURATION 'Production' (
   DatabaseType: 'PostgreSql',

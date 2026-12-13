@@ -277,6 +277,8 @@ Examples:
 		}
 		reportConstantChain(os.Stdout, overrides)
 		reportJVMArgs(os.Stdout, overrides)
+		runtimeSettings, appliedCustom, overriddenCustom := configurationRuntimeSettings(overrides, runtimeSettings)
+		reportCustomSettings(os.Stdout, overrides.Configuration, appliedCustom, overriddenCustom)
 		appPort, adminPort = runPorts(os.Stdout, appPort, adminPort, overrides)
 
 		opts := docker.LocalRunOptions{
@@ -475,7 +477,7 @@ func init() {
 	runCmd.Flags().Bool("debug", false, "Enable the microflow debugger at boot and start a session, so 'mxcli debug break/paused/…' works from another terminal (no breakpoints = no behaviour change)")
 	runCmd.Flags().String("debug-pass", "", "Debugger password when --debug is set (default \"mxdebug\")"+secretRefHelp)
 	runCmd.Flags().Bool("metrics", false, "Register a Prometheus meter registry at boot; the runtime serves metrics at http://127.0.0.1:<admin-port>/prometheus")
-	runCmd.Flags().StringArray("runtime-setting", nil, "Extra runtime setting Key=Value merged into the boot configuration (Value parsed as JSON when possible), e.g. --runtime-setting 'OpenTelemetry._RuntimeSpanFilters=[\"Loop\",\"Gateway\"]'. Repeatable.")
+	runCmd.Flags().StringArray("runtime-setting", nil, "Extra runtime setting Key=Value merged into the boot configuration (Value parsed as JSON when possible), e.g. --runtime-setting 'OpenTelemetry._RuntimeSpanFilters=[\"Loop\",\"Gateway\"]'. Repeatable. Wins over the configuration's custom setting of the same name, which is otherwise passed too.")
 	runCmd.Flags().Bool("trace", false, "Enable OpenTelemetry tracing: attach the bundled agent (console exporter → the runtime log) and apply default span filters (unfiltered tracing is ~10x slower)")
 	runCmd.Flags().String("trace-service", "", "OTEL_SERVICE_NAME under --trace (default: the .mpr name)")
 	runCmd.Flags().String("trace-otlp", "", "Export traces to this OTLP collector endpoint (e.g. http://127.0.0.1:4318) instead of the console — needed for flame charts (the console exporter omits timestamps/parent IDs). Implies --trace")

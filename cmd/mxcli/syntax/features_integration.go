@@ -268,6 +268,7 @@ func init() {
 			"file document", "filedocument", "download", "httpresponse",
 			"body binary", "binary", "upload", "post binary",
 			"headers", "authentication", "basic auth", "timeout", "request body", "template",
+			"commit", "mapping commit", "mapping parameter",
 		},
 		Syntax: "[$Var =] CALL REST SERVICE GET|POST|PUT|PATCH|DELETE ('<url>' [WITH ({1} = expr, ...)] | <expr>) [(\n" +
 			"  Headers: ('Name': expr, ...),\n" +
@@ -277,7 +278,13 @@ func init() {
 			"      | BINARY <expr>\n" +
 			"      | <expr>,\n" +
 			"  Timeout: <seconds>,\n" +
+			"  Commit: Yes | YesWithoutEvents | No,   -- RETURNS MAPPING only\n" +
+			"  Parameter: $Obj,                       -- RETURNS MAPPING only\n" +
 			")] RETURNS <one of> [ON ERROR ...];\n\n" +
+			"-- Commit and Parameter configure the response's import mapping, as in\n" +
+			"-- `import from mapping … (Parameter: $Obj, Commit: No)`. Commit defaults\n" +
+			"-- to YesWithoutEvents (describe prints any other value); Parameter is the\n" +
+			"-- mapping's input object, required exactly when the mapping declares one.\n\n" +
 			"-- The method, URL, RETURNS and ON ERROR are words; the settings of the\n" +
 			"-- activity's dialog are one property list after the URL (ADR-0013),\n" +
 			"-- keyed as the consumed REST service names them. Every key is optional.\n" +
@@ -414,7 +421,7 @@ func init() {
 			"basic authentication", "active session", "authentication microflow",
 			"authentication parameter", "header parameter", "api key", "token",
 		},
-		Syntax: "[/** documentation */]\nCREATE [OR MODIFY] PUBLISHED REST SERVICE Module.Name (\n  Path: 'rest/api/v1',\n  Version: '1.0.0',\n  ServiceName: 'My API',\n  [Authentication: none | ( basic, session, microflow Module.Authenticate [( $Param: query|header ['HttpName'] [description '...'], ... )] )]\n)\n{\n  RESOURCE 'name' {\n    GET '' MICROFLOW Module.GetAll;\n    GET '{id}' MICROFLOW Module.GetById;\n    POST '' MICROFLOW Module.Create\n      [IMPORT MAPPING Module.IMM] [EXPORT MAPPING Module.EMM]\n      [COMMIT Yes | YesWithoutEvents | No];   -- no COMMIT clause: Yes\n  }\n};\n\n" +
+		Syntax: "[/** documentation */]\nCREATE [OR MODIFY] PUBLISHED REST SERVICE Module.Name (\n  Path: 'rest/api/v1',\n  Version: '1.0.0',\n  [ServiceName: 'My API',]   -- left out: CREATE names it after the document,\n                             -- CREATE OR MODIFY keeps the stored one\n  [Authentication: none | ( basic, session, microflow Module.Authenticate [( $Param: query|header ['HttpName'] [description '...'], ... )] )]\n)\n{\n  RESOURCE 'name' {\n    GET '' MICROFLOW Module.GetAll;\n    GET '{id}' MICROFLOW Module.GetById;\n    POST '' MICROFLOW Module.Create\n      [IMPORT MAPPING Module.IMM] [EXPORT MAPPING Module.EMM]\n      [COMMIT Yes | YesWithoutEvents | No];   -- no COMMIT clause: Yes\n  }\n};\n\n" +
 			"-- Operation parameters come from the microflow, as Studio Pro derives them:\n" +
 			"--   a parameter named in the path ('{id}')  -> path parameter\n" +
 			"--   an object or a list                     -> the body\n" +

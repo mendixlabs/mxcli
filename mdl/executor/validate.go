@@ -628,6 +628,9 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 		}
 	}
 	errors = append(errors, validateForwardPageRefs(ctx, prog)...)
+	// A create or modify that moves a stored association's end, which exec
+	// refuses (ako/mxcli#3045).
+	errors = append(errors, validateMovedAssociationEnds(ctx, prog)...)
 	// A rewrite exec would refuse for the widgets MDL cannot author that it
 	// deletes (mendixlabs/mxcli#1622).
 	errors = append(errors, validateUnauthorableRewrites(ctx, prog)...)
@@ -678,6 +681,7 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// Reference gives from its FROM end — a self-reference always — as a list
 	// is MDL-RETRIEVE01, CE0013 / CE0097 / CE0100 (ako/mxcli#1793).
 	errors = append(errors, validateAssociationRetrieveListUse(ctx, prog, sc)...)
+	errors = append(errors, validateImportListUse(ctx, prog, sc)...)
 	// Resolve the MEMBERS inside a widget's XPath constraint. The entity in
 	// `database from Mod.Entity` was resolved and the `where […]` was not, so a
 	// member that does not exist reached mxbuild as CE1613
@@ -2835,7 +2839,9 @@ func missingFlowCallArgs(call flowCallRef, sig *flowSignature) []string {
 	}
 	var missing []string
 	for _, p := range sig.Params {
-		if !given[strings.ToLower(p.Name)] {
+		// An optional parameter may be left out: the flow gets its default
+		// (ako/mxcli#3046).
+		if !given[strings.ToLower(p.Name)] && !p.Optional {
 			missing = append(missing, p.Name)
 		}
 	}

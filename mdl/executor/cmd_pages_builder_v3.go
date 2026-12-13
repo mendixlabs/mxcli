@@ -2557,6 +2557,13 @@ func (pb *pageBuilder) resolveTemplateAttributePathFull(attrRef string, param *p
 				param.AttributeRef = entityName + "." + attrName
 				return
 			}
+			// In an ALTER, a `$name` that is no parameter and no data container
+			// around the widget is refused: the fallback below binds the
+			// attribute on the nearest entity without the variable
+			// (ako/mxcli#3060).
+			if pb.enclosingVariable != nil && !strings.EqualFold(paramName, "currentObject") {
+				pb.unresolvedSources = append(pb.unresolvedSources, paramName)
+			}
 		}
 	}
 
@@ -3089,6 +3096,19 @@ func (pb *pageBuilder) widgetVariableFor(name string) (pages.WidgetVariable, boo
 	}
 	if _, ok := pb.paramEntityNames[name]; ok {
 		return pages.WidgetVariable{Widget: name}, true
+	}
+	// An ALTER builds inside a stored document: a data container around the
+	// widget is found there (ako/mxcli#3060).
+	if pb.enclosingVariable != nil {
+		if wv, entity, ok := pb.enclosingVariable(name); ok {
+			names := make(map[string]string, len(pb.paramEntityNames)+1)
+			for k, v := range pb.paramEntityNames {
+				names[k] = v
+			}
+			names[name] = entity
+			pb.paramEntityNames = names
+			return wv, true
+		}
 	}
 	return pages.WidgetVariable{}, false
 }

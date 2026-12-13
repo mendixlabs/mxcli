@@ -1,0 +1,28 @@
+-- ako/mxcli#3002 (mendixlabs/mxcli#2102): an import that Studio Pro saved
+-- with Force single occurrence (ForceSingleOccurrence=true, Range All, object
+-- variable) described as a bare import; drop + create from that text bound a
+-- list and every `$WebhookEvent/Attr` became CE0117.
+--
+-- Run:   mxcli exec 3002-import-force-single-occurrence.mdl -p app.mpr
+-- Expect: describe microflow BugTest3002.IVK_WebhookEvent prints the import
+--         with `single`; bson dump shows ForceSingleOccurrence true,
+--         Range.SingleObject false and DataTypes$ObjectType. Re-running the
+--         describe text after `drop microflow` stores the same. With the
+--         range left off, `check -p` (the mapping stored) reports "an import
+--         that binds a list is used as one object". mx check: 0 errors.
+mdl 1;
+create module BugTest3002;
+create non-persistent entity BugTest3002.WebhookEvent (ObjectID: String(100), Event: String(100));
+create message definition collection BugTest3002.MD_Webhook {
+  definition WebhookEventMsg for BugTest3002.WebhookEvent { ObjectID, Event }
+};
+create import mapping BugTest3002.IMM_WebhookEvent with message definition BugTest3002.MD_Webhook.WebhookEventMsg {
+  create BugTest3002.WebhookEvent { ObjectID = ObjectID, Event = Event }
+};
+create microflow BugTest3002.IVK_WebhookEvent ($Json: String)
+begin
+  $WebhookEvent = import from mapping BugTest3002.IMM_WebhookEvent($Json) single;
+  if $WebhookEvent/Event = 'created' then
+    log info node 'Sync' 'created: ' + $WebhookEvent/ObjectID;
+  end if;
+end;

@@ -591,6 +591,7 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "SUBSCRIBE", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "SETTINGS", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "CONFIGURATION", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
+	{Label: "CUSTOM", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "FEATURES", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "ADDED", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "SINCE", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},

@@ -1,0 +1,26 @@
+-- ako/mxcli#3052 (mendixlabs/mxcli#2123): `alter microflow … replace` dropped
+-- the replaced activity's custom caption.
+--
+-- Run:   mxcli exec 3052-alter-replace-keeps-caption.mdl -p app.mpr
+--        mxcli -p app.mpr -c "describe microflow BugTest3052.ACT_E3"
+-- Expect: the filter is still captioned @caption 'Open orders', with the new
+--         condition (Amount > 10). Before the fix the caption was gone and
+--         the activity showed a generated one. mx check: 0 errors.
+mdl 1;
+create module BugTest3052;
+create persistent entity BugTest3052.Order (Number: String(50), Amount: Decimal, Paid: Boolean);
+create microflow BugTest3052.ACT_E3 ($Orders: list of BugTest3052.Order)
+returns integer
+begin
+  @caption 'Open orders'
+  $Open = filter $Orders where $currentObject/Paid = false
+    and $currentObject/Amount > 0;
+  $Count = count $Open;
+  return $Count;
+end;
+alter microflow BugTest3052.ACT_E3 {
+  replace $Open with begin
+    $Open = filter $Orders where $currentObject/Paid = false
+      and $currentObject/Amount > 10;
+  end;
+};

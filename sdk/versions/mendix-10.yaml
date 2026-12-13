@@ -56,6 +56,13 @@ features:
       notes: "Measured with mx check: 10.24.21 CE0174 \"Unknown function 'string_agg'\", 10.24.22 and 10.24.24 0 errors. The column is a String(200) whatever it aggregates. ako/mxcli#1650"
 
   microflows:
+    parameter_optional:
+      # Studio Pro's "Required" checkbox on a microflow/nanoflow parameter,
+      # unticked: MicroflowParameterObject.IsRequired = false with its
+      # DefaultValue. Both properties are 10.17.0 (modelsdk/gen/microflows/
+      # version.go); below it every parameter is required (ako/mxcli#3046).
+      min_version: "10.17.0"
+      mdl: "CREATE MICROFLOW Module.Name ($P: Boolean optional default false) ..."
     basic:
       min_version: "10.0.0"
       mdl: "CREATE MICROFLOW Module.Name (...) BEGIN ... END"

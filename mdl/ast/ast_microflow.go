@@ -38,6 +38,10 @@ type MicroflowParam struct {
 	Name     string    // Parameter name (without $ prefix)
 	Type     DataType  // Parameter type
 	Position *Position // @position(x, y) on the parameter; nil to let the layout place it
+	// Optional is `optional`: a caller may leave the argument out (IsRequired
+	// false); DefaultValue is the `default` expression then used (ako/mxcli#3046).
+	Optional     bool
+	DefaultValue string
 	// UnknownAnnotations holds annotation names written on the parameter that
 	// mxcli does not implement there. Collected rather than dropped so MDL059
 	// can refuse them: an annotation that parses and does nothing loses whatever
@@ -1399,6 +1403,13 @@ type RestResult struct {
 	// import mapping is list-typed: the same mapping can yield either a
 	// single object or a list depending on this flag.
 	IsList bool
+	// Commit and Parameter are the mapping call's settings
+	// (Microflows$ImportMappingCall.Commit / ParameterVariableName), written in
+	// the REST call's settings list as `import from mapping … (…)` writes them
+	// (ako/mxcli#3019). Commit is "" for the default, YesWithoutEvents;
+	// Parameter is the variable name without `$`.
+	Commit    string
+	Parameter string
 }
 
 // RestCallStmt represents: $Var = REST CALL METHOD url [HEADER ...] [AUTH ...] [BODY ...] [TIMEOUT ...] RETURNS ...
@@ -1591,8 +1602,13 @@ type ImportFromMappingStmt struct {
 	// inferring cardinality from the mapping's own root shape, as it always has.
 	// DESCRIBE always emits one of All/First/Limit so a round trip cannot fall
 	// back on that inference and change the activity's meaning.
-	All        bool       // ALL   — bind the whole list, explicitly
-	First      bool       // FIRST — bind ONE object rather than a list
+	All   bool // ALL   — bind the whole list, explicitly
+	First bool // FIRST — bind ONE object rather than a list
+	// SINGLE — Studio Pro's "Force single occurrence": the range stays All,
+	// ForceSingleOccurrence is set and the variable is ONE object. A
+	// list-rooted mapping saved that way in Studio Pro described as a bare
+	// import, which writes a list (ako/mxcli#3002).
+	Single     bool
 	LimitExpr  Expression // LIMIT <expr>  — Custom range
 	OffsetExpr Expression // OFFSET <expr> — Custom range
 

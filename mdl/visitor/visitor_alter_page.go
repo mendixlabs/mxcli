@@ -214,6 +214,25 @@ func (b *Builder) buildAlterPageAssignment(ctx *parser.AlterPageAssignmentContex
 		return "Action", buildActionV3(acCtx)
 	}
 
+	// Visible: Attr in (v1, …) / Editable: Attr in (…) — "based on attribute
+	// value", read exactly as CREATE PAGE reads it, so the line DESCRIBE prints
+	// can be set on another widget (ako/mxcli#3011).
+	if ctx.IN() != nil && (ctx.VISIBLE() != nil || ctx.EDITABLE() != nil) {
+		vw := &ast.VisibleWhenV3{}
+		if refCtx := ctx.WidgetAttributeRefV3(); refCtx != nil {
+			vw.Attribute = buildWidgetAttributeRefV3(refCtx)
+		} else {
+			vw.Attribute = getQualifiedNameText(ctx.QualifiedName())
+		}
+		for _, v := range ctx.AllVisibleValueV3() {
+			vw.Values = append(vw.Values, unquoteIdentifier(v.GetText()))
+		}
+		if ctx.VISIBLE() != nil {
+			return "VisibleWhen", vw
+		}
+		return "EditableWhen", vw
+	}
+
 	// Visible = [expr] / Editable = [expr] — conditional visibility/editability.
 	// Same context-rooting as CREATE PAGE (issue #627): bare attributes become
 	// $currentObject/Attr. Routed to VisibleIf/EditableIf so the mutator builds a

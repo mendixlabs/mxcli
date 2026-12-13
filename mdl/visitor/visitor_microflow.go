@@ -409,6 +409,11 @@ func buildMicroflowParameters(ctx parser.IMicroflowParameterListContext) []ast.M
 			param.Type = buildMicroflowDataType(dt)
 		}
 
+		param.Optional = p.OPTIONAL() != nil
+		if e := p.Expression(); e != nil {
+			param.DefaultValue = bareArgumentText(e)
+		}
+
 		applyParameterAnnotations(&param, p.AllAnnotation())
 
 		params = append(params, param)

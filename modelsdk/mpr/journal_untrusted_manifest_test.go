@@ -258,3 +258,35 @@ func TestRecoverJournalsLeavesTheOpenJournalAloneThroughALink(t *testing.T) {
 	}
 	mustBeIntact(t, f.unit, "the unit before")
 }
+
+// mendixlabs/mxcli#2118: under a relative -p the writer journals relative unit
+// paths. They are recorded, and a crashed run is recovered, from the project
+// named the same relative way.
+func TestDurableJournalWithARelativeProjectPath(t *testing.T) {
+	f := newDurableFixture(t)
+	before := projectFiles(t, f.dir)
+	t.Chdir(filepath.Dir(f.dir))
+	base := filepath.Base(f.dir)
+	rel := durableFixture{
+		dir:     base,
+		mpr:     filepath.Join(base, "App.mpr"),
+		unit:    filepath.Join(base, "mprcontents", "ab", "cd", "unit.mxunit"),
+		created: filepath.Join(base, "mprcontents", "ef", "01", "new.mxunit"),
+	}
+	j, err := BeginJournalIn(rel.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeThroughJournal(t, rel) // fails here when a relative path is refused
+	abandon(j)
+	if sameFiles(before, projectFiles(t, f.dir)) {
+		t.Fatal("the run changed nothing; the test proves nothing")
+	}
+	runs, err := RecoverJournals(rel.dir)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("recover: runs %v, err %v", runs, err)
+	}
+	if after := projectFiles(t, f.dir); !sameFiles(before, after) {
+		t.Errorf("not restored:\nbefore %v\nafter  %v", before, after)
+	}
+}

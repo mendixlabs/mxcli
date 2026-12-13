@@ -1,0 +1,28 @@
+-- ako/mxcli#3057 (mendixlabs/mxcli#2128): a Boolean compared with `empty`
+-- passed `mxcli check --references` and mx check rejected it with CE0117
+-- "Error(s) in expression." — a Boolean is always true or false, never empty.
+--
+-- Run:   mxcli check 3057-boolean-compared-with-empty.mdl -p app.mpr --references
+-- Expect: check passes. Uncomment the refused flow and check reports E018
+--         "Comparing a Boolean with empty" — on an inherited attribute
+--         (Sticky is declared on Log) as well as on a variable. Before the
+--         fix check passed it. The String comparison is the control:
+--         `$Note/Text != empty` is clean in mx check. mx check: 0 errors.
+mdl 1;
+create module BugTest3057;
+create persistent entity BugTest3057.Log (Date: DateTime, Sticky: Boolean);
+create persistent entity BugTest3057.Note extends BugTest3057.Log (Text: String(200));
+-- Refused (kept commented so the script checks clean):
+-- create microflow BugTest3057.SUB_IsSet ($Note: BugTest3057.Note) returns Boolean
+-- begin
+--   return $Note/Sticky != empty;
+-- end;
+-- Control, and the way to read a Boolean:
+create microflow BugTest3057.SUB_HasText ($Note: BugTest3057.Note) returns Boolean
+begin
+  return $Note/Text != empty;
+end;
+create microflow BugTest3057.SUB_IsSticky ($Note: BugTest3057.Note) returns Boolean
+begin
+  return $Note/Sticky;
+end;

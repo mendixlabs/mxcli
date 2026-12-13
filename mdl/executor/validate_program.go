@@ -64,6 +64,9 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateMicroflowOperandEntities(prog, project)...)
 	// A calculated attribute exec refuses, or an index on one (CE0083).
 	violations = append(violations, ValidateCalculatedAttributes(prog, project)...)
+	// An entity-type action parameter given an expression: a project that
+	// cannot be loaded (MDL-JA04, ako/mxcli#3055).
+	violations = append(violations, ValidateEntityTypeArguments(prog)...)
 	for _, stmt := range prog.Statements {
 		// Check enumeration values for reserved words
 		if enumStmt, ok := stmt.(*ast.CreateEnumerationStmt); ok {
@@ -323,7 +326,7 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// rejects those with CE6206 on any page an offline profile can reach, and
 	// the error appears far from the statement that caused it — adding the
 	// PROFILE is what invalidates pages written earlier.
-	violations = append(violations, ValidateOfflineAttributePaths(prog, projectPath)...)
+	violations = append(violations, ValidateOfflineAttributePaths(prog, project)...)
 
 	// Warn (MDL-WORKFLOW10) when a microflow completes a user task it never
 	// assigned. TARGETING decides who may SEE a task; it does not assign it, and

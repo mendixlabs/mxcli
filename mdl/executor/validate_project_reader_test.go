@@ -100,7 +100,7 @@ func TestOfflineProfilesIn_FindsASeededOfflineProfile(t *testing.T) {
 
 	// Control first: the stock fixture has no offline profile, so a reader that
 	// invented one would be caught here rather than passing the assertion below.
-	if got := offlineProfilesIn(p); len(got) != 0 {
+	if got := offlineProfilesAt(t, p); len(got) != 0 {
 		t.Fatalf("stock fixture reports offline profiles %v, want none", got)
 	}
 
@@ -109,12 +109,24 @@ func TestOfflineProfilesIn_FindsASeededOfflineProfile(t *testing.T) {
 	execAgainst(t, p, `create or replace navigation "PhoneOffline"
   home page "MyFirstModule"."Home_Web";`)
 
-	got := offlineProfilesIn(p)
+	got := offlineProfilesAt(t, p)
 	if len(got) != 1 || got[0] != "PhoneOffline" {
 		t.Fatalf("offline profiles = %v, want [PhoneOffline] — with this empty, "+
 			"MDL-OFFLINE01 is disabled and a broken reader is indistinguishable "+
 			"from a project that has no offline profile", got)
 	}
+}
+
+// offlineProfilesAt opens the project at p, as a check would, and reads its
+// offline profiles.
+func offlineProfilesAt(t *testing.T, p string) []string {
+	t.Helper()
+	b := openProjectForValidation(p)
+	if b == nil {
+		t.Fatalf("open %s", p)
+	}
+	defer func() { _ = b.Disconnect() }()
+	return offlineProfilesIn(b)
 }
 
 func containsDot(s string) bool {

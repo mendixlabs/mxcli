@@ -80,6 +80,9 @@ func (m *Mutator) swapKeeping(g *graph, x *node, oc, d bson.D, id model.ID) erro
 		// The carried translations are the stored elements, still in the unit.
 		m.unmarkRemoved(d)
 		m.carryUnstated(d, x.doc)
+		if m.keepCaptions {
+			carryCaption(d, x.doc)
+		}
 		carryPairs(d, x.doc, m.carried)
 		m.edited[x.id] = true
 	}
@@ -151,6 +154,28 @@ func (m *Mutator) carryUnstated(d, stored bson.D) {
 	if na, sa := dDoc(d, "Action"), dDoc(stored, "Action"); na != nil && sa != nil {
 		carry(na, sa)
 	}
+}
+
+// carryCaption keeps stored's own caption on d, the serialized replacement of
+// stored, when the statement stated none: an activity the builder draws
+// without @caption is written with a generated caption, so `replace` of a
+// captioned activity cleared the caption a developer had given it
+// (ako/mxcli#3052) while keeping its $ID and position. A stated @caption
+// (AutoGenerateCaption false on d) is the statement's and is written.
+func carryCaption(d, stored bson.D) {
+	auto, ok := dGet(d, "AutoGenerateCaption").(bool)
+	if !ok || !auto {
+		return
+	}
+	if storedAuto, ok := dGet(stored, "AutoGenerateCaption").(bool); !ok || storedAuto {
+		return
+	}
+	caption, ok := dGet(stored, "Caption").(string)
+	if !ok || caption == "" {
+		return
+	}
+	dSet(d, "Caption", caption)
+	dSet(d, "AutoGenerateCaption", false)
 }
 
 // hasKey reports whether d has key, whatever its value (null included).
@@ -434,3 +459,11 @@ func substituteIDs(v any, sub map[string][]byte) {
 		}
 	}
 }
+
+// KeepUnstatedCaptions makes a same-kind Replace keep the stored activity's
+// custom caption when the fragment states none (ako/mxcli#3052). `alter …
+// replace` sets it: its fragment is a statement, and leaving @caption out of
+// it is not a request to drop the caption. A create or modify splice does not:
+// there the whole flow is restated, describe prints @caption, and an omitted
+// one is a caption taken away.
+func (m *Mutator) KeepUnstatedCaptions() { m.keepCaptions = true }

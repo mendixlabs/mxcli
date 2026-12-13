@@ -334,6 +334,15 @@ func (fb *flowBuilder) addExternalObjectAction(s *ast.ExternalObjectStmt) model.
 
 // addRollbackAction creates a ROLLBACK statement.
 func (fb *flowBuilder) addRollbackAction(s *ast.RollbackStmt) model.ID {
+	// The Rollback object activity takes one object, where commit and delete
+	// take a list too: a list is CE0856 "Variable 'X' is of type List of …,
+	// but should be of type Object." (ako/mxcli#3058, MxBuild 11.12.8).
+	if fb.isListVariable(s.Variable) {
+		name := strings.TrimPrefix(s.Variable, "$")
+		fb.addError("`rollback $%s`: $%s is a %s, and rollback takes one object — mxbuild rejects this "+
+			"with CE0856. Roll back each object in a loop: loop $Item in $%s begin rollback $Item; end loop;",
+			name, name, fb.varTypes[name], name)
+	}
 	activityX := fb.posX
 	action := &microflows.RollbackObjectAction{
 		BaseElement:      model.BaseElement{ID: model.ID(types.GenerateID())},

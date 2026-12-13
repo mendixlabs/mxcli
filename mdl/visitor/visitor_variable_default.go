@@ -81,3 +81,20 @@ func isLoneStringLiteral(s string) bool {
 	ctx, ok := parseRule(s, func(p *parser.MDLParser) antlr.ParserRuleContext { return p.Expression() })
 	return ok && loneLiteralToken(ctx) != nil
 }
+
+// ParameterDefaultReadsBack reports whether `$v: Boolean optional default
+// <expr>` stores exactly expr as the parameter's default (ako/mxcli#3046).
+// describe asks it before printing a default a rebuild could not read back.
+func ParameterDefaultReadsBack(expr string) bool {
+	if expr == "" {
+		return false
+	}
+	ctx, ok := parseRule("$v: Boolean optional default "+expr, func(p *parser.MDLParser) antlr.ParserRuleContext {
+		return p.MicroflowParameter()
+	})
+	if !ok {
+		return false
+	}
+	e := ctx.(*parser.MicroflowParameterContext).Expression()
+	return e != nil && bareArgumentText(e) == expr
+}

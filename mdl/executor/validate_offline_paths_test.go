@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/types"
 )
 
@@ -65,6 +66,17 @@ func TestOfflineProfileNames(t *testing.T) {
 
 func widget(t string, props map[string]any, children ...*ast.WidgetV3) *ast.WidgetV3 {
 	return &ast.WidgetV3{Type: t, Name: "w", Properties: props, Children: children}
+}
+
+// offlinePathViolations is the rule for one document, as these tests knew it
+// before the path scan and the diagnostic were split so the rule could look for
+// a path before it opens the project (ako/mxcli#2984).
+func offlinePathViolations(label string, widgets []*ast.WidgetV3, profiles []string) []linter.Violation {
+	paths := multiStepPaths(widgets)
+	if len(paths) == 0 {
+		return nil
+	}
+	return []linter.Violation{offlinePathViolation(label, paths, profiles)}
 }
 
 func TestOfflinePathViolationsFlagsOnlyTwoOrMoreHops(t *testing.T) {

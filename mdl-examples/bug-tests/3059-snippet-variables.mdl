@@ -1,0 +1,18 @@
+-- ako/mxcli#3059 (mendixlabs/mxcli#2130): snippet variables were not written,
+-- not printed by describe, and dropped by a describe → create or modify
+-- round trip.
+--
+-- Run:   mxcli exec 3059-snippet-variables.mdl -p app.mpr
+--        mxcli -p app.mpr -c "describe snippet BugTest3059.SNIP_Photos"
+-- Expect: describe prints
+--         (Variables: ( $PhotoCount: Integer = 0, $ViewPhotoID: Integer = 0 ));
+--         executing that output reports "Unchanged snippet"; mx check: 0 errors.
+--         Before the fix the stored Variables list was empty, describe
+--         printed none, and mx check reported CE0117 on container cPhotos.
+mdl 1;
+create module BugTest3059;
+create snippet BugTest3059.SNIP_Photos (Variables: ( $PhotoCount: Integer = 0, $ViewPhotoID: Integer = 0 )) {
+  container cPhotos (Visible: '$PhotoCount > 0') {
+    dynamictext txtCount (Content: 'Photos')
+  }
+};

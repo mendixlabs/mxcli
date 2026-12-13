@@ -12,6 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/backend"
 	mdlmodelsdk "github.com/mendixlabs/mxcli/mdl/backend/modelsdk"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
@@ -341,7 +342,13 @@ func TestPlaceholderContent_OfflinePathsSeeIt(t *testing.T) {
 			t.Fatalf("parse: %v", errs)
 		}
 		var got []string
-		for _, v := range ValidateOfflineAttributePaths(prog, p) {
+		b := openProjectForValidation(p)
+		if b == nil {
+			t.Fatalf("open %s", p)
+		}
+		violations := ValidateOfflineAttributePaths(prog, func() backend.FullBackend { return b })
+		_ = b.Disconnect()
+		for _, v := range violations {
 			got = append(got, diagnosticKey(v))
 		}
 		runs = append(runs, strings.Join(got, "\n"))

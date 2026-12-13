@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/types"
 )
@@ -108,19 +109,25 @@ func multiStepBindingsInWidget(w *ast.WidgetV3) []string {
 
 // ValidateOfflineAttributePaths reports multi-step attribute paths in the pages
 // and snippets a script authors, when the project has an offline navigation
-// profile (MDL-OFFLINE01). Needs --project: without one there is no way to know
+// profile (MDL-OFFLINE01). Needs a project: without one there is no way to know
 // whether an offline profile exists, and the rule stays silent rather than
 // warning every project in case.
-func ValidateOfflineAttributePaths(prog *ast.Program, projectPath string) []linter.Violation {
-	if prog == nil || projectPath == "" {
-		return nil
-	}
-	profiles := offlineProfilesIn(projectPath)
-	if len(profiles) == 0 {
+//
+// The script is read first and the project only when it binds a multi-step
+// path, through the check's shared connection. Opening the project is the
+// expensive part of a check on a cold project, and this rule used to open its
+// own connection for every script, with or without such a path
+// (ako/mxcli#2984).
+func ValidateOfflineAttributePaths(prog *ast.Program, project func() backend.FullBackend) []linter.Violation {
+	if prog == nil || project == nil {
 		return nil
 	}
 
-	var out []linter.Violation
+	type document struct {
+		label string
+		paths []string
+	}
+	var docs []document
 	for _, stmt := range prog.Statements {
 		var label string
 		var widgets []*ast.WidgetV3
@@ -140,31 +147,43 @@ func ValidateOfflineAttributePaths(prog *ast.Program, projectPath string) []lint
 		default:
 			continue
 		}
-		if v := offlinePathViolations(label, widgets, profiles); v != nil {
-			out = append(out, v...)
+		if paths := multiStepPaths(widgets); len(paths) > 0 {
+			docs = append(docs, document{label, paths})
 		}
+	}
+	if len(docs) == 0 {
+		return nil
+	}
+
+	profiles := offlineProfilesIn(project())
+	if len(profiles) == 0 {
+		return nil
+	}
+	var out []linter.Violation
+	for _, d := range docs {
+		out = append(out, offlinePathViolation(d.label, d.paths, profiles))
 	}
 	return out
 }
 
 // offlineProfilesIn reads the project's offline navigation profiles. A project
-// that cannot be opened reports none, so an unreadable model silences the rule
-// instead of failing the check on something it could not inspect.
-func offlineProfilesIn(projectPath string) []string {
-	reader := openProjectForValidation(projectPath)
-	if reader == nil {
+// that could not be opened (nil) reports none, so an unreadable model silences
+// the rule instead of failing the check on something it could not inspect. The
+// connection is the caller's: this does not disconnect it.
+func offlineProfilesIn(b backend.FullBackend) []string {
+	if b == nil {
 		return nil
 	}
-	defer func() { _ = reader.Disconnect() }()
-	nav, err := reader.GetNavigation()
+	nav, err := b.GetNavigation()
 	if err != nil {
 		return nil
 	}
 	return offlineProfileNames(nav)
 }
 
-// offlinePathViolations builds the diagnostic for one document.
-func offlinePathViolations(docLabel string, widgets []*ast.WidgetV3, profiles []string) []linter.Violation {
+// multiStepPaths collects, sorted and without duplicates, the attribute paths
+// that a document's widgets, at any depth, bind across two or more hops.
+func multiStepPaths(widgets []*ast.WidgetV3) []string {
 	var paths []string
 	var walk func(ws []*ast.WidgetV3)
 	walk = func(ws []*ast.WidgetV3) {
@@ -181,9 +200,12 @@ func offlinePathViolations(docLabel string, widgets []*ast.WidgetV3, profiles []
 		return nil
 	}
 	sort.Strings(paths)
-	paths = dedupeStrings(paths)
+	return dedupeStrings(paths)
+}
 
-	return []linter.Violation{{
+// offlinePathViolation builds the diagnostic for one document.
+func offlinePathViolation(docLabel string, paths []string, profiles []string) linter.Violation {
+	return linter.Violation{
 		RuleID:   "MDL-OFFLINE01",
 		Severity: linter.SeverityWarning,
 		Message: fmt.Sprintf(
@@ -194,5 +216,5 @@ func offlinePathViolations(docLabel string, widgets []*ast.WidgetV3, profiles []
 		Suggestion: "If this page is reachable from that profile, bind one hop and carry the rest — " +
 			"add an attribute to the intermediate entity and keep it in step, or keep the page off the " +
 			"offline profile. mxcli does not compute reachability, so this is a warning: Studio Pro decides.",
-	}}
+	}
 }

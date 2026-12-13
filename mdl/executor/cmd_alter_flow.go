@@ -87,6 +87,11 @@ func (a *alterFlowContext) apply(ctx *ExecContext, ops []*ast.AlterFlowOperation
 	if err != nil {
 		return nil, mdlerrors.NewBackend("open "+a.stmt.Kind()+" for alter", err)
 	}
+	// A replaced activity keeps its custom caption unless the fragment states
+	// one (ako/mxcli#3052); the create or modify splice does not.
+	if k, ok := mut.(interface{ KeepUnstatedCaptions() }); ok {
+		k.KeepUnstatedCaptions()
+	}
 	if err := a.applyTo(ctx, mut, ops, targets); err != nil {
 		return nil, err
 	}
@@ -1499,9 +1504,12 @@ func (d storedDependents) typeOf(fb *flowBuilder, dep *storedDependent, varTypes
 
 // systemVariables are in scope everywhere they exist at all; the platform
 // reports a misuse (a $latestError outside an error handler) itself.
+// currentResult is a Reduce expression's running total, as currentObject is
+// its item: never declared on the flow (ako/mxcli#3051).
 var systemVariables = map[string]bool{
 	"currentUser": true, "currentSession": true, "currentObject": true, "currentDeviceType": true,
-	"latestError": true, "latestHttpResponse": true, "latestSoapFault": true,
+	"currentResult": true,
+	"latestError":   true, "latestHttpResponse": true, "latestSoapFault": true,
 }
 
 var variableRef = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)

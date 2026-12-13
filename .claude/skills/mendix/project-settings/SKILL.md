@@ -11,10 +11,10 @@ description: "Read and change project settings in MDL — database configuration
 | lines | section |
 |---|---|
 | 22-32 | When to Use This Skill |
-| 33-346 | Commands |
-| 347-374 | Common Patterns |
-| 375-383 | Checklist |
-| 384-388 | AfterStartupMicroflow Must Return Boolean |
+| 33-368 | Commands |
+| 369-396 | Common Patterns |
+| 397-405 | Checklist |
+| 406-410 | AfterStartupMicroflow Must Return Boolean |
 
 <!-- /skill-index -->
 # Project Settings
@@ -201,6 +201,28 @@ on shared values only:
   shared one and break the developer's local binding.
 - `alter settings drop constant ...` **is** allowed: it removes the whole override,
   private marker included, which is what was asked for.
+
+### Custom Runtime Settings
+
+Studio Pro's Configuration ▸ **Custom** tab: name/value pairs the runtime receives
+verbatim, for settings no other field covers — e.g. the Kafka brokers entity change
+data capture publishes to. A setting is identified by its exact (case-sensitive)
+name within one configuration; setting an existing name changes its value.
+
+```sql
+mdl 1;
+alter settings custom 'Kafka.BootstrapServers' value 'localhost:9092'
+  in configuration 'Default';
+-- Without IN CONFIGURATION the first configuration is changed
+alter settings custom 'EventBroker.Space' value 'space1';
+-- Remove one (an error if the configuration does not have it)
+alter settings drop custom 'EventBroker.Space' in configuration 'Default';
+```
+
+`describe settings` prints each one as the `alter settings custom` line that sets
+it, after its configuration's constant overrides. `mxcli run --local` passes the
+running configuration's custom settings to the runtime at boot; a
+`--runtime-setting` for the same name wins.
 
 ### Create / Drop Configurations
 

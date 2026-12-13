@@ -131,9 +131,9 @@ end;`,
 		advice:  "mdl 0",
 	},
 	{
-		// No return at the end: describe prints one, which the builder
-		// draws a half step further on than the end it draws for a body
-		// that falls through, so the layout test allows both spellings.
+		// No return at the end: the builder draws a fall-through end half a
+		// step from where it draws an explicit return, so the layout test
+		// takes the spelling that keeps the end where it is (layoutFlow).
 		name: "a guard's return taken out of a flow with an implicit end",
 		flow: "Rb1399_Void",
 		before: `mdl 1;

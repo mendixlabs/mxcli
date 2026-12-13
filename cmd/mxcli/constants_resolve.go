@@ -52,6 +52,9 @@ type constantChain struct {
 	// where it sets none; the --app-port and --admin-port flags override them
 	// (ako/mxcli#2365).
 	AppPort, AdminPort int
+	// CustomSettings are the same configuration's custom runtime settings
+	// (Configuration ▸ Custom), passed to the runtime at boot (runcustom.go).
+	CustomSettings []*model.CustomSetting
 }
 
 // parseConstantFlags turns repeated `--constant Module.Name=value` into a map.
@@ -236,6 +239,7 @@ func resolveConstantChain(ps *model.ProjectSettings, want string, flags, machine
 		}
 		chain.JVMArgs = args
 		chain.AppPort, chain.AdminPort = chosen.HttpPortNumber, chosen.ServerPortNumber
+		chain.CustomSettings = chosen.CustomSettings
 	}
 
 	var unknown []string

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -53,6 +54,15 @@ type flowLayoutKeep struct {
 	// split's closing merge whose side the description states, as that
 	// branch's `merge:` (ako/mxcli#2851). Keyed by the stored flow.
 	mergeEntry map[model.ID]bool
+	// implicitEnd is the end event a description leaves implicit: the end a
+	// body falls through to, which the builder draws half a step away from
+	// where it draws an explicit `return` — so printed as one it needed an @position,
+	// and `layout flows`, rebuilding from the description, moved it. The
+	// derivation tries it on a misplaced end and keeps it only when the
+	// rebuild then reproduces that end; explicitEnd holds the ends it was
+	// tried on and did not.
+	implicitEnd model.ID
+	explicitEnd map[model.ID]bool
 	// all keeps every annotation, as a nil set does, and states every
 	// branch's `merge:` too — the full-layout description create or modify
 	// diffs a script against (describedFlowStmt), which must hold whatever a
@@ -78,8 +88,16 @@ func newFlowLayoutKeep() *flowLayoutKeep {
 		anchor:   map[model.ID]bool{},
 		curve:    map[model.ID]bool{},
 
-		mergeEntry: map[model.ID]bool{},
+		mergeEntry:  map[model.ID]bool{},
+		explicitEnd: map[model.ID]bool{},
 	}
+}
+
+// leavesImplicit reports whether a description leaves the end event id out,
+// as the end its body falls through to. A full-layout description never does:
+// it states every node, and its diff against a script reads the end it prints.
+func (k *flowLayoutKeep) leavesImplicit(id model.ID) bool {
+	return k != nil && !k.all && id != "" && k.implicitEnd == id
 }
 
 func (k *flowLayoutKeep) keepsPosition(id model.ID) bool { return k.keepsAll() || k.position[id] }
@@ -183,22 +201,35 @@ func derivedFlowLayout(ctx *ExecContext, flowType string, mf *microflows.Microfl
 		ctx.describeLayout = keep
 		src := renderMicroflowMDL(ctx, flowType, mf, name, entityNames, microflowNames, nil)
 		rebuilt, err := rebuildDescribedFlow(ctx, flowType, src)
+		var p *flowPairing
+		if err == nil {
+			p = &flowPairing{
+				stored:  stored,
+				rebuilt: indexFlowGraph(rebuilt),
+				objects: map[model.ID]model.ID{},
+				flows:   map[model.ID]model.ID{},
+			}
+			err = p.walk()
+		}
+		// An end left implicit that does not rebuild as the stored one is
+		// printed after all; that is a choice of the derivation's, so it is
+		// undone rather than taken for a flow it cannot describe.
+		if keep.implicitEnd != "" && (err != nil || !implicitEndReproduced(p, keep.implicitEnd)) {
+			keep.explicitEnd[keep.implicitEnd] = true
+			keep.implicitEnd = ""
+			continue
+		}
 		if err != nil {
-			return nil
-		}
-		p := &flowPairing{
-			stored:  stored,
-			rebuilt: indexFlowGraph(rebuilt),
-			objects: map[model.ID]model.ID{},
-			flows:   map[model.ID]model.ID{},
-		}
-		if err := p.walk(); err != nil {
 			return nil
 		}
 
 		// Positions first: an anchor or the start is judged against settled
 		// positions, since both are placed relative to their neighbours.
 		if misplaced := misplacedObjects(p, keep); len(misplaced) > 0 {
+			if end := fallThroughEndCandidate(p, keep, misplaced); end != "" {
+				keep.implicitEnd = end
+				continue
+			}
 			pin := misplaced
 			if round < gatedLayoutRounds {
 				if first := firstOfRuns(misplaced, successors); len(first) > 0 {
@@ -215,6 +246,43 @@ func derivedFlowLayout(ctx *ExecContext, flowType string, mf *microflows.Microfl
 		}
 	}
 	return nil
+}
+
+// fallThroughEndCandidate is a misplaced end event the derivation has not yet
+// tried leaving implicit, when none is being tried. Only one end can be the
+// end a body falls through to, and a wrong guess does not rebuild as stored,
+// so the guess is checked by the next round rather than here.
+func fallThroughEndCandidate(p *flowPairing, keep *flowLayoutKeep, misplaced []model.ID) model.ID {
+	if keep.implicitEnd != "" {
+		return ""
+	}
+	for _, id := range misplaced {
+		if _, ok := p.stored.object[id].(*microflows.EndEvent); ok && !keep.explicitEnd[id] {
+			return id
+		}
+	}
+	return ""
+}
+
+// implicitEndReproduced reports whether the rebuild of a description that
+// leaves end implicit has the stored end: the same node where it was, returning
+// the same value. Leaving it out of a `returns T as $V` flow returns $V, which
+// only the end that already returned $V may do.
+func implicitEndReproduced(p *flowPairing, end model.ID) bool {
+	bid, ok := p.objects[end]
+	if !ok {
+		return false
+	}
+	stored, ok := p.stored.object[end].(*microflows.EndEvent)
+	if !ok {
+		return false
+	}
+	rebuilt, ok := p.rebuilt.object[bid].(*microflows.EndEvent)
+	if !ok {
+		return false
+	}
+	return stored.GetPosition() == rebuilt.GetPosition() &&
+		strings.TrimPrefix(stored.ReturnValue, "$") == strings.TrimPrefix(rebuilt.ReturnValue, "$")
 }
 
 // derivedLayoutRounds counts the derivation's rounds, and splitMergeAnalyses

@@ -143,16 +143,10 @@ func rebuildLosesNothingDrawn(ctx *ExecContext, d *flowDecl) bool {
 	if types := storedFlowUnsupportedActions(ctx, d.kind(), d.name.String()); len(types) > 0 {
 		return false
 	}
-	// Either spelling of the end mxcli writes: describe prints the end of a
-	// body that falls through as an explicit return, which the builder draws
-	// elsewhere, so a flow written without one reads as moved otherwise.
-	for _, implicitEnd := range []bool{false, true} {
-		res, err := layoutFlowSpelled(ctx, d.kind(), d.name, true, implicitEnd)
-		if err == nil && res.Refused == "" && res.Moved == 0 && res.Flows == 0 {
-			return true
-		}
-	}
-	return false
+	// layoutFlow takes either spelling of the end mxcli writes: an explicit
+	// return, or a body falling through to its end.
+	res, err := layoutFlow(ctx, d.kind(), d.name, true)
+	return err == nil && res.Refused == "" && res.Moved == 0 && res.Flows == 0
 }
 
 // replaceBodyAdvice is what `create or modify` and `alter` both say about a

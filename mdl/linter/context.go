@@ -1666,16 +1666,11 @@ func (ctx *LintContext) ActivitiesFor(microflowQualifiedName string) iter.Seq[Ac
 	return ctx.ActivitiesIn(microflowQualifiedName, false)
 }
 
-// ActivitiesIn returns an iterator over the activities of a flow, in pre-order
-// (a loop, then its body). With nested=false only the top level is returned:
-// the default of activities_for(), so the bundled rules keep their counts.
-//
-// Every column the catalog added after the table's first version goes through
-// COALESCE, so a row written without it scans as the zero value rather than
-// failing the whole query.
-func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool) iter.Seq[Activity] {
-	return func(yield func(Activity) bool) {
-		rows, err := ctx.db.Query(`
+// activitiesInQuery is the query behind ActivitiesIn, a constant so a test can
+// read its plan. It runs once per flow in CONV022–CONV024 and Starlark's
+// activities_for(), so it must be an index search on MicroflowQualifiedName:
+// a scan made those rules flows × activities (ako/mxcli#3021).
+const activitiesInQuery = `
 			SELECT Id, Name, Caption, ActivityType, ActionType,
 			       MicroflowId, MicroflowQualifiedName, ModuleName, EntityRef,
 			       ServiceRef, ActionRef,
@@ -1692,7 +1687,18 @@ func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool)
 			WHERE MicroflowQualifiedName = ?
 			  AND (? OR COALESCE(ParentLoopId, '') = '')
 			ORDER BY Sequence
-		`, microflowQualifiedName, nested)
+		`
+
+// ActivitiesIn returns an iterator over the activities of a flow, in pre-order
+// (a loop, then its body). With nested=false only the top level is returned:
+// the default of activities_for(), so the bundled rules keep their counts.
+//
+// Every column the catalog added after the table's first version goes through
+// COALESCE, so a row written without it scans as the zero value rather than
+// failing the whole query.
+func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool) iter.Seq[Activity] {
+	return func(yield func(Activity) bool) {
+		rows, err := ctx.db.Query(activitiesInQuery, microflowQualifiedName, nested)
 		if err != nil {
 			ctx.recordQueryError("ActivitiesFor", err)
 			return

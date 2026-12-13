@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/linter"
@@ -42,6 +43,13 @@ var extraUniversalWidgetProperties = map[string]bool{
 // project-installed widgets get validated too; otherwise only built-in
 // definitions are consulted.
 func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Violation {
+	// The registry is loaded only when the script has a document whose
+	// widgets these rules read. With a project a load reads the installed .mpk
+	// files, which a script without a page, snippet, layout or alter page must
+	// not pay for (ako/mxcli#2984's class).
+	if prog == nil || !programHasWidgetDocument(prog) {
+		return nil
+	}
 	registry := LoadWidgetRegistry(projectPath)
 	if registry == nil {
 		return nil
@@ -58,6 +66,7 @@ func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Vi
 // files. Returns nil if registry initialization fails. The LSP uses this to
 // load the registry once per session rather than per validation pass.
 func LoadWidgetRegistry(projectPath string) *WidgetRegistry {
+	widgetRegistryLoads.Add(1)
 	registry, err := NewWidgetRegistry()
 	if err != nil || registry == nil {
 		return nil
@@ -181,6 +190,7 @@ func validateWidgetPropertiesOf(stmt ast.Statement, registry *WidgetRegistry) []
 			case *ast.SetPropertyOp:
 				out = append(out, validateAlterSetLegacyExpressionText(o, "alter "+s.PageName.String())...)
 				out = append(out, validateAlterSetColumnVisibleScope(o, "alter "+s.PageName.String())...)
+				out = append(out, validateAlterSetVisibleInListExpression(o, "alter "+s.PageName.String())...)
 			}
 		}
 		return out
@@ -282,6 +292,8 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 		out = append(out, validateLegacyExpressionText(w, locationPrefix)...)
 		// A column's Visible has no row object (MDL-WIDGET43, CE0117).
 		out = append(out, validateColumnVisibleScope(w, locationPrefix)...)
+		// DESCRIBE's attribute condition pasted as expression text (#3011).
+		out = append(out, validateVisibleInListExpression(w, locationPrefix)...)
 		// …and a layout-grid column's Visible has nowhere to be stored (#1461).
 		out = append(out, validateLayoutGridColumnVisible(w, locationPrefix)...)
 		// #1062: an action slot holding something that is not an action, which
@@ -1023,6 +1035,26 @@ func lookupWidgetProp(w *ast.WidgetV3, name string) (string, bool) {
 	return "", false
 }
 
+// editorIconType is an `Icon:` value as a widget's editorConfig sees it: the
+// `type` Studio Pro passes for an icon property — "glyph", "image", or "icon"
+// for an icon-collection icon. The Image widget hides `iconSize` unless that
+// type is glyph or icon; formatting the AST value instead hid it for every icon
+// image (ako/mxcli#3010).
+func editorIconType(icon *ast.WidgetIcon) string {
+	if icon == nil {
+		return ""
+	}
+	switch icon.Kind {
+	case types.MenuIconGlyph:
+		return "glyph"
+	case types.MenuIconImage:
+		return "image"
+	case types.MenuIconCollection:
+		return "icon"
+	}
+	return ""
+}
+
 // stringifyPropValue renders an MDL property value as a plain string for
 // condition evaluation (strings, bools, ints).
 func stringifyPropValue(v any) string {
@@ -1042,6 +1074,8 @@ func stringifyPropValue(v any) string {
 		return fmt.Sprintf("%g", x)
 	case nil:
 		return ""
+	case *ast.WidgetIcon:
+		return editorIconType(x)
 	default:
 		return fmt.Sprintf("%v", x)
 	}
@@ -1337,7 +1371,7 @@ var staticWidgetKnownProps = func() map[string]bool {
 		// vocabulary describe page emits (native widgets + datagrid columns)
 		"Alignment", "AlternativeText", "ColumnClass", "ColumnWidth", "DesktopColumns",
 		"DisplayAs", "Draggable", "DynamicCellClass", "HeightUnit", "Hidable", "ImageType",
-		"ImageUrl", "LabelPosition", "RenderHorizontal", "PageSize", "Pagination", "PagingPosition",
+		"IconSize", "ImageUrl", "LabelPosition", "RenderHorizontal", "PageSize", "Pagination", "PagingPosition",
 		"PhoneColumns", "ReadOnlyStyle", "Resizable", "Responsive", "ShowPagingButtons",
 		"Size", "Sortable", "TabletColumns", "WidthUnit", "WrapText", "Name",
 		// input-widget properties describe page emits (ako/mxcli#550): a text
@@ -2575,4 +2609,23 @@ func validateWidgetExpressionRoles(w *ast.WidgetV3, locationPrefix string) []lin
 		})
 	}
 	return out
+}
+
+// widgetRegistryLoads counts LoadWidgetRegistry calls, process-wide. With a
+// project, a load reads the installed .mpk files and may rewrite the widget
+// definitions, so a check of a script without a page, snippet or layout must
+// not make one (ako/mxcli#2984's class). Tests assert the count.
+var widgetRegistryLoads atomic.Int64
+
+// programHasWidgetDocument reports whether any statement is one
+// validateWidgetPropertiesOf reads: a page, a snippet, a layout or an alter
+// page. For every other statement it returns nothing.
+func programHasWidgetDocument(prog *ast.Program) bool {
+	for _, stmt := range prog.Statements {
+		switch stmt.(type) {
+		case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3, *ast.CreateLayoutStmt, *ast.AlterPageStmt:
+			return true
+		}
+	}
+	return false
 }

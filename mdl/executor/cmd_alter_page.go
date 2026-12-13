@@ -521,6 +521,12 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 				"`set %s = <action>` needs a pluggable widget target: `set '%s' = … on <widgetName>`",
 				propName, propName)
 		}
+		if vw, ok := value.(*ast.VisibleWhenV3); ok {
+			if err := setAttributeCondition(ctx, mutator, op.Target, propName, vw, moduleName, moduleID); err != nil {
+				return err
+			}
+			continue
+		}
 		if params, ok := value.([]ast.ParamAssignmentV3); ok && isTemplateParamsKey(propName) {
 			if err := setTemplateParameters(ctx, mutator, op.Target, propName, params, moduleName, moduleID); err != nil {
 				return err
@@ -906,7 +912,8 @@ func applyInsertWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op 
 	}
 
 	// Build new widgets from AST
-	widgets, err := buildWidgetsFromAST(ctx, op.Widgets, moduleName, moduleID, entityCtx, mutator)
+	widgets, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget, into: strings.EqualFold(op.Position, "INTO")},
+		op.Widgets, moduleName, moduleID, entityCtx, mutator)
 	if err != nil {
 		return mdlerrors.NewBackend("build widgets", err)
 	}
@@ -1025,7 +1032,7 @@ func applyReplaceWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op
 			"mixing `item` blocks with ordinary widgets in one REPLACE is not supported: " +
 				"items go in a navigation list's list of items, widgets inside an item")
 	}
-	widgets, err := buildWidgetsFromAST(ctx, op.NewWidgets, moduleName, moduleID, entityCtx, mutator, exclude...)
+	widgets, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget}, op.NewWidgets, moduleName, moduleID, entityCtx, mutator, exclude...)
 	if err != nil {
 		return mdlerrors.NewBackend("build replacement widgets", err)
 	}
@@ -1083,7 +1090,7 @@ func pluggableReplaceBaseline(ctx *ExecContext, mutator backend.PageMutator, op 
 	if stored == nil || !strings.EqualFold(stored.Type, op.NewWidgets[0].Type) {
 		return nil, false
 	}
-	baseline, err := buildWidgetsFromAST(ctx, []*ast.WidgetV3{replaceBaseline(stored, op.NewWidgets[0])}, moduleName, moduleID, entityCtx, mutator, exclude...)
+	baseline, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget}, []*ast.WidgetV3{replaceBaseline(stored, op.NewWidgets[0])}, moduleName, moduleID, entityCtx, mutator, exclude...)
 	if err != nil || len(baseline) != 1 {
 		return nil, false
 	}
@@ -1120,7 +1127,7 @@ func refuseStaleContentReplace(ctx *ExecContext, mutator backend.PageMutator, op
 	for n := range replacedWidgetNames(mutator, op.Target) {
 		exclude = append(exclude, n)
 	}
-	widgets, err := buildWidgetsFromAST(ctx, op.NewWidgets, moduleName, moduleID, entityCtx, mutator, exclude...)
+	widgets, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget}, op.NewWidgets, moduleName, moduleID, entityCtx, mutator, exclude...)
 	if err != nil {
 		return nil
 	}
@@ -1425,11 +1432,30 @@ func resolveDataSourceFlowEntity(ctx *ExecContext, moduleName string, moduleID m
 // excludeFromScope removes named widgets from the duplicate-detection scope,
 // used when replacing a widget so the new one may reuse the target's name.
 func buildWidgetsFromAST(ctx *ExecContext, widgets []*ast.WidgetV3, moduleName string, moduleID model.ID, entityContext string, mutator backend.PageMutator, excludeFromScope ...string) ([]pages.Widget, error) {
+	return buildWidgetsFromASTAt(ctx, alterAnchor{}, widgets, moduleName, moduleID, entityContext, mutator, excludeFromScope...)
+}
+
+// alterAnchor is the stored widget an INSERT or REPLACE builds against:
+// replaced or placed beside (the containers around it enclose the new
+// widgets), or inserted into (it encloses them too).
+type alterAnchor struct {
+	widget string
+	into   bool
+}
+
+// buildWidgetsFromASTAt is buildWidgetsFromAST with the anchor known, so a
+// `$container.Attr` binding in the new widgets resolves against the data
+// containers around it (ako/mxcli#3060).
+func buildWidgetsFromASTAt(ctx *ExecContext, anchor alterAnchor, widgets []*ast.WidgetV3, moduleName string, moduleID model.ID, entityContext string, mutator backend.PageMutator, excludeFromScope ...string) ([]pages.Widget, error) {
 	if err := refuseWebWidgetsOnNativeDocument(ctx, mutator, widgets); err != nil {
 		return nil, err
 	}
 	pb := newAlterPageBuilder(ctx, moduleName, moduleID, entityContext, mutator, excludeFromScope...)
 	pb.isDocumentWidget = alterDocumentWidgets(mutator, widgets)
+	if anchor.widget != "" {
+		pb.anchorAt(mutator, anchor.widget, anchor.into)
+		defer func() { pb.enclosingVariable = nil }()
+	}
 
 	var result []pages.Widget
 	for _, w := range widgets {
@@ -1442,7 +1468,49 @@ func buildWidgetsFromAST(ctx *ExecContext, widgets []*ast.WidgetV3, moduleName s
 		}
 		result = append(result, widget)
 	}
+	if err := pb.unresolvedSourceError("the new widgets"); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+// enclosingContainerResolver is the page mutator capability behind
+// pageBuilder.anchorAt.
+type enclosingContainerResolver interface {
+	EnclosingContainerVariable(anchor, container string, includeAnchor bool) (pages.WidgetVariable, string, bool)
+}
+
+// anchorAt lets the builder resolve `$container.Attr` against the stored data
+// containers around anchor (ako/mxcli#3060). A mutator without the capability
+// leaves the builder as it was.
+func (pb *pageBuilder) anchorAt(mutator backend.PageMutator, anchor string, into bool) {
+	r, ok := mutator.(enclosingContainerResolver)
+	if !ok || anchor == "" {
+		return
+	}
+	pb.enclosingVariable = func(name string) (pages.WidgetVariable, string, bool) {
+		return r.EnclosingContainerVariable(anchor, name, into)
+	}
+}
+
+// unresolvedSourceError refuses the `$name.Attr` bindings no parameter or
+// enclosing data container answered, which would otherwise be stored on the
+// nearest entity without their variable (ako/mxcli#3060).
+func (pb *pageBuilder) unresolvedSourceError(what string) error {
+	if len(pb.unresolvedSources) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(pb.unresolvedSources))
+	seen := map[string]bool{}
+	for _, n := range pb.unresolvedSources {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, "$"+n)
+		}
+	}
+	return mdlerrors.NewValidationf("%s: %s is neither a parameter of the document nor a data container "+
+		"around the widget, so `%s.Attr` has nothing to read from — name an enclosing data view, list view or "+
+		"gallery, or a parameter, or write the expression form ($Param/Attr)", what, strings.Join(names, ", "), names[0])
 }
 
 // buildTabPagesFromAST builds the tab pages an INSERT adds to a tab container,
@@ -1606,6 +1674,41 @@ func newAlterPageBuilder(ctx *ExecContext, moduleName string, moduleID model.ID,
 	}
 }
 
+// attributeConditionSetter is the page mutator capability behind
+// `set (Visible: Attr in (…))` / `set (Editable: Attr in (…))`.
+type attributeConditionSetter interface {
+	SetWidgetAttributeCondition(widgetRef string, editable bool, attribute string,
+		conditions []pages.ValueCondition, source *pages.WidgetVariable) error
+}
+
+// setAttributeCondition writes "Visible / Editable: based on attribute value"
+// on a stored widget, resolved by the builder CREATE PAGE uses against the
+// entity of the data container the widget sits in — so the line DESCRIBE prints
+// means the same on another widget. Before ako/mxcli#3011 the text reached the
+// expression setter and was stored as `Status in (Running)`: CE0117.
+func setAttributeCondition(ctx *ExecContext, mutator backend.PageMutator, target ast.WidgetRef, propName string,
+	vw *ast.VisibleWhenV3, moduleName string, moduleID model.ID) error {
+	kind := "Visible"
+	if propName == "EditableWhen" {
+		kind = "Editable"
+	}
+	setter, ok := mutator.(attributeConditionSetter)
+	if !ok || target.Widget == "" || target.IsColumn() || target.Item != nil {
+		return mdlerrors.NewUnsupported(fmt.Sprintf(
+			"alter page set %s: %s in (…) is supported on a widget — use `replace <widget> with …` here", kind, vw.Attribute))
+	}
+	entity, _ := alterEntityContext(ctx, mutator, target.Widget, false, moduleName, moduleID)
+	pb := newAlterPageBuilder(ctx, moduleName, moduleID, entity, mutator)
+	attrQN, conds, source, err := pb.attributeConditions(&ast.WidgetV3{Type: "widget", Name: target.Widget}, vw, kind)
+	if err != nil {
+		return err
+	}
+	if err := setter.SetWidgetAttributeCondition(target.Widget, kind == "Editable", attrQN, conds, source); err != nil {
+		return mdlerrors.NewBackend("set "+kind+" on "+target.Name(), err)
+	}
+	return nil
+}
+
 // templateParameterSetter is the page mutator capability behind
 // `set (CaptionParams: …)` / `set (ContentParams: …)`.
 type templateParameterSetter interface {
@@ -1628,7 +1731,11 @@ func setTemplateParameters(ctx *ExecContext, mutator backend.PageMutator, target
 			"alter page set %s is supported on a button or a dynamic text — use `replace <widget> with …` here", prop))
 	}
 	pb := newAlterPageBuilder(ctx, moduleName, moduleID, mutator.EnclosingEntity(target.Widget), mutator)
+	pb.anchorAt(mutator, target.Widget, false)
 	resolved := pb.buildClientTemplateParams(params)
+	if err := pb.unresolvedSourceError("set " + prop + " on " + target.Name()); err != nil {
+		return err
+	}
 	if err := setter.SetWidgetTemplateParameters(target.Widget, prop, resolved); err != nil {
 		return mdlerrors.NewBackend("set "+prop+" on "+target.Name(), err)
 	}

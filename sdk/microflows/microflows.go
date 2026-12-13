@@ -210,6 +210,11 @@ type MicroflowParameter struct {
 	// 0;0 is a position a person can choose, and two flows in the reference
 	// project use it.
 	Position *model.Point `json:"position,omitempty"`
+
+	// Optional is IsRequired = false: a caller may leave the argument out, and
+	// the flow gets DefaultValue, an expression (Mendix 10.17+, ako/mxcli#3046).
+	Optional     bool   `json:"optional,omitempty"`
+	DefaultValue string `json:"defaultValue,omitempty"`
 }
 
 // DerivedParameterPosition returns where mxcli's own layout puts the parameter

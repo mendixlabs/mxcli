@@ -15,13 +15,29 @@ func (b *Builder) ExitAlterSettingsClause(ctx *parser.AlterSettingsClauseContext
 		Properties: make(map[string]any),
 	}
 
-	if ctx.DROP() != nil && ctx.CONSTANT() != nil {
+	if ctx.CUSTOM() != nil {
+		// ALTER SETTINGS CUSTOM 'name' (VALUE v | DROP) [IN CONFIGURATION 'cfg']
+		// ALTER SETTINGS DROP CUSTOM 'name' [IN CONFIGURATION 'cfg']
+		stmt.Section = "custom"
+		lits := ctx.AllSTRING_LITERAL()
+		if len(lits) > 0 {
+			stmt.CustomName = unquoteStringLit(lits[0])
+		}
+		if len(lits) > 1 {
+			stmt.ConfigName = unquoteStringLit(lits[1])
+		}
+		if ctx.DROP() != nil {
+			stmt.DropCustom = true
+		} else if ctx.SettingsValue() != nil {
+			stmt.Value = settingsValueText(ctx.SettingsValue().(*parser.SettingsValueContext))
+		}
+	} else if ctx.DROP() != nil && ctx.CONSTANT() != nil {
 		// ALTER SETTINGS DROP CONSTANT @name [IN CONFIGURATION 'cfg']
 		stmt.Section = "constant"
 		stmt.DropConstant = true
 		stmt.ConstantId = settingsConstantRefText(ctx.SettingsConstantRef())
-		if ctx.IN() != nil && ctx.CONFIGURATION() != nil && ctx.STRING_LITERAL() != nil {
-			stmt.ConfigName = unquoteStringLit(ctx.STRING_LITERAL())
+		if ctx.IN() != nil && ctx.CONFIGURATION() != nil && ctx.STRING_LITERAL(0) != nil {
+			stmt.ConfigName = unquoteStringLit(ctx.STRING_LITERAL(0))
 		}
 	} else if ctx.CONSTANT() != nil {
 		// ALTER SETTINGS CONSTANT @name (VALUE 'value' | DROP) [IN CONFIGURATION 'cfg']
@@ -33,13 +49,13 @@ func (b *Builder) ExitAlterSettingsClause(ctx *parser.AlterSettingsClauseContext
 			stmt.Value = settingsValueText(ctx.SettingsValue().(*parser.SettingsValueContext))
 		}
 		// Check for IN CONFIGURATION 'name'
-		if ctx.IN() != nil && ctx.CONFIGURATION() != nil && ctx.STRING_LITERAL() != nil {
-			stmt.ConfigName = unquoteStringLit(ctx.STRING_LITERAL())
+		if ctx.IN() != nil && ctx.CONFIGURATION() != nil && ctx.STRING_LITERAL(0) != nil {
+			stmt.ConfigName = unquoteStringLit(ctx.STRING_LITERAL(0))
 		}
 	} else if ctx.CONFIGURATION() != nil {
 		// ALTER SETTINGS CONFIGURATION 'name' Key = Value, ...
 		stmt.Section = "configuration"
-		if lit := ctx.STRING_LITERAL(); lit != nil {
+		if lit := ctx.STRING_LITERAL(0); lit != nil {
 			stmt.ConfigName = unquoteStringLit(lit)
 		}
 		eachSettingsProperty(ctx.SettingsItemOptions(), ctx.AllSettingsAssignment(), func(key string, sv *parser.SettingsValueContext) {
@@ -54,7 +70,7 @@ func (b *Builder) ExitAlterSettingsClause(ctx *parser.AlterSettingsClauseContext
 		stmt.AddGroup = ctx.ADD() != nil && !stmt.UpsertGroup
 		stmt.ModifyGroup = ctx.MODIFY() != nil && !stmt.UpsertGroup
 		stmt.RemoveGroup = ctx.DROP() != nil || ctx.REMOVE() != nil
-		if lit := ctx.STRING_LITERAL(); lit != nil {
+		if lit := ctx.STRING_LITERAL(0); lit != nil {
 			stmt.GroupName = unquoteStringLit(lit)
 		}
 		collectSettingsItemOptions(ctx.SettingsItemOptions(), stmt.Properties)
@@ -67,7 +83,7 @@ func (b *Builder) ExitAlterSettingsClause(ctx *parser.AlterSettingsClauseContext
 		stmt.AddLanguage = ctx.ADD() != nil && !stmt.UpsertLanguage
 		stmt.ModifyLanguage = ctx.MODIFY() != nil && !stmt.UpsertLanguage
 		stmt.RemoveLanguage = ctx.DROP() != nil || ctx.REMOVE() != nil
-		if lit := ctx.STRING_LITERAL(); lit != nil {
+		if lit := ctx.STRING_LITERAL(0); lit != nil {
 			stmt.LanguageCode = unquoteStringLit(lit)
 		}
 		collectSettingsItemOptions(ctx.SettingsItemOptions(), stmt.Properties)

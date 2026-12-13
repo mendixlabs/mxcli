@@ -288,6 +288,9 @@ func comparisonClass(k TypeKind) string {
 // reported. An enumeration against a string literal is E001's.
 func checkComparisonKinds(left, right RobustExpr, op string, ctx Context, opTok Token) []Hint {
 	lk, rk := argKind(left, ctx), argKind(right, ctx)
+	if h := booleanComparedWithEmpty(lk, rk, op, ctx, opTok); h != nil {
+		return h
+	}
 	lc, rc := comparisonClass(lk), comparisonClass(rk)
 	if lc == "" || rc == "" || lc == rc {
 		return nil
@@ -302,6 +305,33 @@ func checkComparisonKinds(left, right RobustExpr, op string, ctx Context, opTok 
 			"(any two numbers count as one kind), and mxbuild rejects this with CE0117 \"Error(s) in expression.\"",
 		Fix: "Compare like with like: convert one side (toString(), parseInteger(), parseDateTime()) " +
 			"or compare with a value of the right kind.",
+	}}
+}
+
+// booleanComparedWithEmpty reports a Boolean compared with `empty`
+// (ako/mxcli#3057). A Boolean variable or attribute is always true or false —
+// Mendix has no empty Boolean — and MxBuild rejects `$Obj/Flag != empty` and
+// `$Flag = empty` with CE0117 "Error(s) in expression.", where `empty` against
+// any other kind (a DateTime, a String, an object) is clean. Same code as the
+// other comparisons MxBuild cannot make, so every tier that reports E018 reports
+// this too.
+func booleanComparedWithEmpty(lk, rk TypeKind, op string, ctx Context, opTok Token) []Hint {
+	if op != "=" && op != "!=" {
+		return nil
+	}
+	if !(lk == KindBoolean && rk == KindEmpty) && !(lk == KindEmpty && rk == KindBoolean) {
+		return nil
+	}
+	return []Hint{{
+		Code:     "E018",
+		Slug:     "comparison-kind-mismatch",
+		Severity: hints.SeverityError,
+		Where:    hintsLocation(ctx, opTok.Pos),
+		YouWrote: op + " empty",
+		Problem: "Comparing a Boolean with empty: a Boolean is always true or false, never empty, " +
+			"and mxbuild rejects this with CE0117 \"Error(s) in expression.\"",
+		Fix: "Compare with true or false, or use the Boolean itself as the condition " +
+			"(write $Flag, or not($Flag), instead of $Flag != empty).",
 	}}
 }
 

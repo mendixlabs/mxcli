@@ -558,18 +558,21 @@ func journalDB(mprPath string) error {
 // The journal covered only the model, so a rolled-back exec left a code
 // action's source written, renamed or deleted while it reported the project
 // as it was (ako/mxcli#2829). Without an open journal it does nothing.
-func JournalFile(path string) error {
-	if abs, err := filepath.Abs(path); err == nil {
-		path = abs
-	}
-	return journalFile(path)
-}
+func JournalFile(path string) error { return journalFile(path) }
 
 // journalFile records a unit file's state before the run first changes it.
+//
+// The path is made absolute here, for every caller: the writer builds unit
+// paths from the project path as given, which is relative under a relative -p,
+// and a durable journal records them relative to its absolute project folder
+// (mendixlabs/mxcli#2118).
 func journalFile(path string) error {
 	j := currentJournal()
 	if j == nil {
 		return nil
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()

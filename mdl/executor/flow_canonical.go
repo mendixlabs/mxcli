@@ -17,9 +17,11 @@ import "github.com/mendixlabs/mxcli/mdl/ast"
 //   - A guard clause and an if/else whose then-branch ends the path.
 //     `if c then …return; end if; rest` and `if c then …return; else rest end if`
 //     build the same split: the then-branch ends, so there is no merge, and the
-//     false flow leads to rest. describe prints the else form when the false
-//     flow goes straight to an end event (a guard directly before the final
-//     return) and the guard form otherwise. The canonical form is the guard
+//     false flow leads to rest. describe tells them apart by the layout
+//     (flowLooksLikeGuardContinuation): the guard form when the false flow
+//     goes straight on from the split as a guard's continuation is drawn,
+//     even into the final end event, and the else form otherwise. Either can
+//     be stored for either spelling, so the canonical form is the guard
 //     form: the else statements follow the if in the enclosing list, where
 //     each is still located by its @position and stays addressable.
 //

@@ -166,8 +166,11 @@ microflowParameterList
 // Annotations on a parameter: `@position(x, y)` places the parameter box on the
 // canvas. Parameters are stored nodes with real geometry, so this is the same
 // annotation the statements below it take, attached to the thing it positions.
+// `optional` is MicroflowParameterObject.IsRequired = false (Mendix 10.17+): a
+// caller may leave the argument out, and `default <expression>` is the value
+// the flow then gets (ako/mxcli#3046).
 microflowParameter
-    : annotation* (parameterName | VARIABLE) COLON dataType
+    : annotation* (parameterName | VARIABLE) COLON dataType (OPTIONAL (DEFAULT expression)?)?
     ;
 
 // Allow reserved keywords as parameter names (similar to attributeName)
@@ -921,7 +924,8 @@ restCallStatement
     ;
 
 // ( Key: value, … ) — the activity's dialog settings (ADR-0013, R2/R3/R11).
-// The keys are checked by the visitor: Headers, Authentication, Body, Timeout.
+// The keys are checked by the visitor: Headers, Authentication, Body, Timeout,
+// and for `returns mapping` Commit and Parameter.
 restCallSettings
     : LPAREN restCallSetting (COMMA restCallSetting)* COMMA? RPAREN
     ;
@@ -1157,6 +1161,7 @@ importMappingSetting
 importMappingRange
     : ALL
     | FIRST
+    | SINGLE   // Studio Pro's Force single occurrence: All, bound as ONE object (ako/mxcli#3002)
     | LIMIT limitExpr=expression (OFFSET offsetExpr=expression)?
     ;
 

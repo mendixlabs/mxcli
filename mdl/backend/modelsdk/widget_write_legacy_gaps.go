@@ -328,7 +328,11 @@ func init() {
 	codec.RegisterListMarker("Forms$ImageViewer", 2)
 
 	// EntityRef is the attribute path the image comes from — null when unbound.
+	// SourceVariable is null when the image binds $currentObject: Studio Pro
+	// 10.24.28 writes the key on every image source, and its merge throws "do
+	// not have the same properties" against a revision without it
+	// (ako/mxcli#3062).
 	codec.RegisterTypeDefaults("Forms$ImageViewerSource", codec.TypeDefaults{
-		NullFields: []string{"EntityRef"},
+		NullFields: []string{"EntityRef", "SourceVariable"},
 	})
 }

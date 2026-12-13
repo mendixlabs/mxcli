@@ -1,0 +1,28 @@
+-- ako/mxcli#3051 (mendixlabs/mxcli#2122): `alter microflow … replace` and
+-- `insert` of a reduce were refused with MDL090 "the fragment uses
+-- $currentResult, which is not declared on the path". $currentResult is the
+-- Reduce expression's running total, never a flow variable.
+--
+-- Run:   mxcli exec 3051-alter-reduce-current-result.mdl -p app.mpr
+-- Expect: both alters print "Altered microflow"; describe shows the new reduce
+--         and $Max. Before the fix both were refused. mx check: 0 errors.
+mdl 1;
+create module BugTest3051;
+create persistent entity BugTest3051.Item (Name: String(100), Count: Integer);
+create microflow BugTest3051.ACT_E2 ($Items: list of BugTest3051.Item)
+returns integer
+begin
+  $Total = reduce $Items from 0 as Integer using $currentResult + $currentObject/Count;
+  log info node 'E2' 'total computed';
+  return $Total;
+end;
+alter microflow BugTest3051.ACT_E2 {
+  replace $Total with begin
+    $Total = reduce $Items from 100 as Integer using $currentResult + $currentObject/Count * 2;
+  end;
+};
+alter microflow BugTest3051.ACT_E2 {
+  insert after $Total begin
+    $Max = reduce $Items from 0 as Integer using if $currentObject/Count > $currentResult then $currentObject/Count else $currentResult;
+  end;
+};

@@ -111,6 +111,9 @@ type flowParam struct {
 	// Kind is a primitive parameter's type as MDL spells it ("String",
 	// "Integer", …), "" for an object, a list or a type not read here.
 	Kind string
+	// Optional is a parameter a caller may leave out (IsRequired false,
+	// ako/mxcli#3046).
+	Optional bool
 }
 
 // flowSignature is a flow's parameters plus the entity it returns — the return
@@ -696,11 +699,12 @@ func sdkFlowSignature(params []*microflows.MicroflowParameter, ret microflows.Da
 			kind = primitiveParamKind(p.Type.GetTypeName())
 		}
 		sig.Params = append(sig.Params, flowParam{
-			Name:   p.Name,
-			Entity: entity,
-			Object: entity != "",
-			List:   isSDKListType(p.Type),
-			Kind:   kind,
+			Name:     p.Name,
+			Entity:   entity,
+			Object:   entity != "",
+			List:     isSDKListType(p.Type),
+			Kind:     kind,
+			Optional: p.Optional,
 		})
 	}
 	return sig
@@ -767,11 +771,12 @@ func astFlowSignature(params []ast.MicroflowParam, ret *ast.MicroflowReturnType)
 			kind = primitiveParamKind(p.Type.Kind.String())
 		}
 		sig.Params = append(sig.Params, flowParam{
-			Name:   p.Name,
-			Entity: entity,
-			Object: entity != "",
-			List:   p.Type.Kind == ast.TypeListOf,
-			Kind:   kind,
+			Name:     p.Name,
+			Entity:   entity,
+			Object:   entity != "",
+			List:     p.Type.Kind == ast.TypeListOf,
+			Kind:     kind,
+			Optional: p.Optional,
 		})
 	}
 	return sig

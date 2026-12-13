@@ -205,6 +205,7 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	// CE0023: a primitive where UNION/INTERSECT/SUBTRACT/EQUALS/CONTAINS need an object or list.
 	v.checkListOperandKinds(body)
 	v.checkObjectUsedAsList(v.params, body)
+	v.checkRollbackOfList(v.params, body)
 	v.checkPrimitiveObjectAction(body)
 	// CE0771: a value two branches of one enumeration split both name.
 	v.checkEnumSplitDuplicateValues(body)
