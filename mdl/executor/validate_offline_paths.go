@@ -115,10 +115,13 @@ func ValidateOfflineAttributePaths(prog *ast.Program, projectPath string) []lint
 	if prog == nil || projectPath == "" {
 		return nil
 	}
-	profiles := offlineProfilesIn(projectPath)
-	if len(profiles) == 0 {
-		return nil
-	}
+	// The project is opened only once a document of the script binds a
+	// multi-step path: opening it is what builds the unit index on a cold
+	// project (every unit file opened), and a script with no such path has
+	// nothing to report whatever the profiles are. Same output as reading
+	// the profiles first (validate_offline_paths_lazy_test.go).
+	var profiles []string
+	loaded := false
 
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
@@ -139,6 +142,16 @@ func ValidateOfflineAttributePaths(prog *ast.Program, projectPath string) []lint
 			}
 		default:
 			continue
+		}
+		if len(offlinePathsOf(widgets)) == 0 {
+			continue
+		}
+		if !loaded {
+			loaded = true
+			profiles = offlineProfilesIn(projectPath)
+		}
+		if len(profiles) == 0 {
+			return nil
 		}
 		if v := offlinePathViolations(label, widgets, profiles); v != nil {
 			out = append(out, v...)
@@ -165,6 +178,17 @@ func offlineProfilesIn(projectPath string) []string {
 
 // offlinePathViolations builds the diagnostic for one document.
 func offlinePathViolations(docLabel string, widgets []*ast.WidgetV3, profiles []string) []linter.Violation {
+	paths := offlinePathsOf(widgets)
+	if len(paths) == 0 {
+		return nil
+	}
+	sort.Strings(paths)
+	paths = dedupeStrings(paths)
+	return offlinePathDiagnostic(docLabel, paths, profiles)
+}
+
+// offlinePathsOf collects the multi-step bindings of a widget tree.
+func offlinePathsOf(widgets []*ast.WidgetV3) []string {
 	var paths []string
 	var walk func(ws []*ast.WidgetV3)
 	walk = func(ws []*ast.WidgetV3) {
@@ -177,12 +201,10 @@ func offlinePathViolations(docLabel string, widgets []*ast.WidgetV3, profiles []
 		}
 	}
 	walk(widgets)
-	if len(paths) == 0 {
-		return nil
-	}
-	sort.Strings(paths)
-	paths = dedupeStrings(paths)
+	return paths
+}
 
+func offlinePathDiagnostic(docLabel string, paths, profiles []string) []linter.Violation {
 	return []linter.Violation{{
 		RuleID:   "MDL-OFFLINE01",
 		Severity: linter.SeverityWarning,
