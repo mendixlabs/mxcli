@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/sdk/widgets/mpk"
@@ -417,7 +418,10 @@ func saveWidgetState(projectDir string) {
 //
 // The temporary file does not end in .def.json, so a directory scan never
 // reads it. Where the rename cannot replace the file (Windows, while a reader
-// holds it open), it falls back to the plain write.
+// holds it open) the rename is retried for a moment, because a reader holds the
+// file for the few milliseconds it takes to read it; only a reader that does not
+// let go falls back to the plain write, which truncates in place and can show
+// that reader a torn file.
 func writeDefinitionFile(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -428,13 +432,36 @@ func writeDefinitionFile(path string, data []byte) error {
 	cerr := tmp.Close()
 	if werr == nil && cerr == nil {
 		if err := os.Chmod(tmpPath, 0644); err == nil {
-			if err := os.Rename(tmpPath, path); err == nil {
+			if renameWithRetry(tmpPath, path) == nil {
 				return nil
 			}
 		}
 	}
 	_ = os.Remove(tmpPath)
 	return os.WriteFile(path, data, 0644)
+}
+
+// definitionRenameWait bounds how long writeDefinitionFile waits for a reader
+// to let go of the file it is replacing.
+var definitionRenameWait = 2 * time.Second
+
+// renameWithRetry is os.Rename that, on a failure, tries again every few
+// milliseconds until definitionRenameWait has passed. On Linux and macOS a
+// rename over a file that is open succeeds the first time; on Windows it is
+// refused while any reader holds the file, and the reader is brief.
+func renameWithRetry(from, to string) error {
+	deadline := time.Now().Add(definitionRenameWait)
+	delay := time.Millisecond
+	for {
+		err := os.Rename(from, to)
+		if err == nil || !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(delay)
+		if delay < 25*time.Millisecond {
+			delay *= 2
+		}
+	}
 }
 
 // RefreshStaleWidgetDefinitions makes a project's `.mxcli/widgets/*.def.json`
