@@ -666,6 +666,92 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 			}
 		}
 		v.checkExprFunctions("call rest service timeout", stmt.Timeout)
+	// ako/mxcli#3091: none of the statements below was walked, so an
+	// undefined variable or an unknown function in a call argument, a page
+	// parameter, a split or while condition, an e-mail or a metric passed
+	// check — the build reports CE0109 / CE0117 at the activity.
+	// TestEveryStatementExpressionIsChecked fails when a slot is missed.
+	case *ast.CallMicroflowStmt:
+		v.checkCallArgExprFunctions("call microflow "+stmt.MicroflowName.String(), stmt.Arguments)
+	case *ast.CallNanoflowStmt:
+		v.checkCallArgExprFunctions("call nanoflow "+stmt.NanoflowName.String(), stmt.Arguments)
+	case *ast.CallJavaActionStmt:
+		v.checkCallArgExprFunctions("call java action "+stmt.ActionName.String(), stmt.Arguments)
+	case *ast.CallJavaScriptActionStmt:
+		v.checkCallArgExprFunctions("call javascript action "+stmt.ActionName.String(), stmt.Arguments)
+	case *ast.CallExternalActionStmt:
+		v.checkCallArgExprFunctions("call external action "+stmt.ServiceName.String()+"."+stmt.ActionName, stmt.Arguments)
+	case *ast.CallWorkflowStmt:
+		v.checkCallArgExprFunctions("call workflow "+stmt.Workflow.String(), stmt.Arguments)
+	case *ast.CallWebServiceStmt:
+		v.checkCallArgExprFunctions("call web service "+stmt.OperationName, stmt.Arguments)
+		v.checkExprFunctions("call web service timeout", stmt.Timeout)
+	case *ast.ExecuteDatabaseQueryStmt:
+		v.checkCallArgExprFunctions("execute database query "+stmt.QueryName, stmt.Arguments)
+		v.checkCallArgExprFunctions("execute database query "+stmt.QueryName+" connection", stmt.ConnectionArguments)
+	case *ast.ShowPageStmt:
+		for _, a := range stmt.Arguments {
+			v.checkExprFunctions(fmt.Sprintf("show page %s parameter '$%s'", stmt.PageName.String(), a.ParamName), a.Value)
+		}
+		v.checkExprFunctions("show page NumberOfPagesToClose", stmt.NumberOfPagesToClose)
+	case *ast.EnumSplitStmt:
+		v.checkExprFunctions("split condition", stmt.Condition)
+	case *ast.WhileStmt:
+		v.checkExprFunctions("while condition", stmt.Condition)
+	case *ast.AddToListStmt:
+		v.checkExprFunctions(fmt.Sprintf("add to '$%s'", stmt.List), stmt.Value)
+	case *ast.ImportFromMappingStmt:
+		v.checkExprFunctions("import from mapping limit", stmt.LimitExpr)
+		v.checkExprFunctions("import from mapping offset", stmt.OffsetExpr)
+	case *ast.WorkflowOperationStmt:
+		v.checkExprFunctions("workflow operation reason", stmt.Reason)
+	case *ast.SendEmailStmt:
+		for _, e := range stmt.Expressions() {
+			v.checkExprFunctions("send email", e)
+		}
+	case *ast.IncrementCounterStmt:
+		for _, e := range stmt.Expressions() {
+			v.checkExprFunctions("increment counter", e)
+		}
+	case *ast.SetGaugeStmt:
+		for _, e := range stmt.Expressions() {
+			v.checkExprFunctions("set gauge", e)
+		}
+	case *ast.ListOperationStmt:
+		// ako/mxcli#3080: a find / filter predicate and a range's bounds were
+		// never walked, so an undefined variable or an unknown function there
+		// passed check. $currentObject is implicit (implicitVariables); an
+		// undefined path base is MDL-LISTOP01's, which runs first.
+		op := strings.ToLower(stmt.Operation.String())
+		v.checkExprFunctions(fmt.Sprintf("%s $%s condition", op, stmt.InputVariable), stmt.Condition)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s offset", op, stmt.InputVariable), stmt.OffsetExpr)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s limit", op, stmt.InputVariable), stmt.LimitExpr)
+	case *ast.AggregateListStmt:
+		// ako/mxcli#3080: ANY/ALL WHERE, SUM … OF and REDUCE … USING.
+		op := strings.ToLower(stmt.Operation.String())
+		v.checkExprFunctions(fmt.Sprintf("%s $%s expression", op, stmt.InputVariable), stmt.Expression)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s initial value", op, stmt.InputVariable), stmt.InitialValue)
+	case *ast.SendRestRequestStmt:
+		// The parameter values are expressions held as text.
+		for _, p := range stmt.Parameters {
+			if strings.TrimSpace(p.Expression) == "" {
+				continue
+			}
+			v.checkExprFunctions(fmt.Sprintf("send rest request %s parameter '$%s'", stmt.Operation.String(), p.Name),
+				&ast.SourceExpr{Source: p.Expression})
+		}
+	}
+}
+
+// checkCallArgExprFunctions walks a call's argument values and the template
+// parameters a text-template argument fills.
+func (v *microflowValidator) checkCallArgExprFunctions(call string, args []ast.CallArgument) {
+	for _, a := range args {
+		label := fmt.Sprintf("%s argument '%s'", call, a.Name)
+		v.checkExprFunctions(label, a.Value)
+		for _, p := range a.TemplateParams {
+			v.checkExprFunctions(fmt.Sprintf("%s template {%d}", label, p.Index), p.Value)
+		}
 	}
 }
 

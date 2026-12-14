@@ -355,9 +355,22 @@ func extractMicroflowAnnotations(annotations []parser.IAnnotationContext) *ast.A
 				// (ako/mxcli#1695).
 				//
 				// `free:` states it outright, whatever follows (ako/mxcli#2826).
-				free := note.Existing == "" && !seenActivityMetadata && hasLaterActivityAnnotation(annotations, i+1)
+				//
+				// @caption, @color and @excluded make it free only for a note
+				// that spells its own position: that is the form describe
+				// printed free notes in, and over a derived layout there was
+				// no @position after it. A bare `@annotation 'text'` before a
+				// decision's @caption is the decision's own note
+				// (ako/mxcli#3094).
+				before := ""
+				if note.Existing == "" && !seenActivityMetadata {
+					before = laterLayoutAnnotation(annotations, i+1, note.Position != nil)
+				}
+				free := before != ""
 				if note.Free != nil {
 					free = *note.Free
+				} else if free {
+					note.FreeBefore = before
 				}
 				if free {
 					result.FreeNotes = append(result.FreeNotes, note)
@@ -582,15 +595,23 @@ func parseNoteAnnotation(ann *parser.AnnotationContext, result *ast.ActivityAnno
 	return note, true
 }
 
-func hasLaterActivityAnnotation(annotations []parser.IAnnotationContext, start int) bool {
+// laterLayoutAnnotation returns the first layout annotation after start that
+// makes a note written before it a free one ("@position", …), or "".
+// @position and @anchor always do; @caption, @color and @excluded only for a
+// note with its own position (positioned), describe's free-note form.
+func laterLayoutAnnotation(annotations []parser.IAnnotationContext, start int, positioned bool) string {
 	for _, annCtx := range annotations[start:] {
 		ann := annCtx.(*parser.AnnotationContext)
-		switch strings.ToLower(ann.AnnotationName().GetText()) {
-		case "position", "caption", "color", "excluded", "anchor":
-			return true
+		switch name := strings.ToLower(ann.AnnotationName().GetText()); name {
+		case "position", "anchor":
+			return "@" + name
+		case "caption", "color", "excluded":
+			if positioned {
+				return "@" + name
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 // parseAnchorAnnotation populates Anchor / TrueBranchAnchor / FalseBranchAnchor /

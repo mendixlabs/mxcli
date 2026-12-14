@@ -125,11 +125,54 @@ func CheckSource(content, path string) (CheckedSource, error) {
 		if callerAppliesEntityAccess(tc) {
 			wrapper = applyEntityAccessAnnotation + " " + wrapper
 		}
+		// The run calls each @setup microflow — the header's, then the test's
+		// own — before the body (writeSetupBlock, writeSetupCalls), so check
+		// resolves them as the calls they are: a misspelt setup flow passed
+		// check and failed only the run (ako/mxcli#3089). They go on the
+		// wrapper's line, so no body line moves.
+		for _, flow := range tc.Setups {
+			wrapper += fmt.Sprintf(" CALL MICROFLOW %s();", flow)
+		}
 		place(out, first-1, wrapper)
-		place(out, first+len(body), "END;")
+		place(out, first+len(body), expectChecks(tc)+"END;")
 	}
 
 	return CheckedSource{MDL: strings.Join(out, "\n"), Problems: problems}, nil
+}
+
+// expectChecks renders a test's @expect conditions as the run evaluates them:
+// after the body, the list aggregates first (as writeExpectAggregates), then each
+// condition. ParseExpect only reads an assertion's shape; the names and types in
+// it were resolved by nothing before the build, so a misspelt variable, a
+// misspelt enumeration value or a Boolean compared with a number passed check
+// (ako/mxcli#3088). As a Boolean declare each condition is checked by the same
+// rules as the body — MDL098 for an undefined variable, E018 for a mismatched
+// comparison, the reference pass for an enumeration value. It shares the line
+// of the closing END, the separator's, so the body keeps its lines.
+//
+// The variables are named for what they are, since a diagnostic quotes the
+// declare: "declare '$MxTestExpect1'" points at the first @expect.
+func expectChecks(tc TestCase) string {
+	if len(tc.Expects) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	seen := map[string]bool{}
+	for _, exp := range tc.Expects {
+		for _, agg := range exp.Aggregates {
+			if !seen[agg.Var] {
+				seen[agg.Var] = true
+				// The statement form, which is canonical under every language
+				// version: the call form writeExpectAggregates emits is
+				// MDL-DEPR004, and this text is checked as the author's.
+				fmt.Fprintf(&b, "%s = %s %s; ", agg.Var, agg.Op, agg.List)
+			}
+		}
+	}
+	for i, exp := range tc.Expects {
+		fmt.Fprintf(&b, "DECLARE $MxTestExpect%d Boolean = (%s); ", i+1, exp.Condition)
+	}
+	return b.String()
 }
 
 // checkFlowName names the wrapper after the test, because that name is what a

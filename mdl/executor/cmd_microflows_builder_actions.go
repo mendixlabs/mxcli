@@ -3269,8 +3269,7 @@ func (fb *flowBuilder) qualifyIteratorAttributes(cond ast.Expression, listVariab
 			segment, ok := fb.iteratorMemberPath(entityQN, n.Name)
 			if !ok {
 				if !isMendixExpressionKeyword(n.Name) {
-					fb.addError("%s($%s, …): %q is not an attribute or association of %s — a %s predicate is evaluated once per item, so a bare name must be a member of the list's entity (mxbuild reports CE0117 otherwise)",
-						opLabel, listVariable, n.Name, entityQN, opLabel)
+					fb.addError("%s", iteratorBareMemberRefusal(opLabel, listVariable, n.Name, entityQN))
 				}
 				return n
 			}

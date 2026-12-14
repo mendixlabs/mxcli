@@ -497,49 +497,98 @@ func neverEmptyCallAgainstEmpty(side, other RobustExpr) *CallExpr {
 // nothing else. A comparison has no slot: the only thing that says "this is an
 // enumeration" is the other operand, which means resolving an attribute path.
 // It is the shape the proposal opens with (`if $Order/Status = 'Open'`) and the
-// one a person actually writes.
+// one a person actually writes. An enumeration variable or parameter
+// (`if $Status = 'Open'`) is the same defect and is resolved the same way.
 //
 // Same code and message as the slot form on purpose: one defect should not have
 // two names depending on where it was spotted.
 func checkEnumComparedToString(left, right RobustExpr, ctx Context, opTok Token) []Hint {
-	lit, path := pairEnumPathWithStringLit(left, right)
-	if lit == nil || path == nil {
+	lit, other := pairStringLitWithOperand(left, right)
+	if lit == nil {
 		return nil
 	}
-	enumQN, ok := attributePathEnumQN(path, ctx)
-	if !ok {
+	var enumQN, attrName, what string
+	switch n := other.(type) {
+	case *AttributePathExpr:
+		qn, ok := attributePathEnumQN(n, ctx)
+		if !ok {
+			return nil
+		}
+		enumQN, attrName, what = qn, n.Path[len(n.Path)-1], "attribute"
+	case *VariableExpr:
+		// An enumeration variable or parameter against a literal is the same
+		// CE0117 (measured on 11.14.0, ako/mxcli#3092); only the attribute
+		// path was paired before.
+		qn, ok := variableEnumQN(n, ctx)
+		if !ok {
+			return nil
+		}
+		enumQN, what = qn, "variable"
+	default:
 		return nil
 	}
-	vals, _ := ctx.Catalog.EnumCases(enumQN)
+	var vals []string
+	fix := "Write the value as <Module>.<Enumeration>." + lit.Value
+	if enumQN != "" {
+		vals, _ = ctx.Catalog.EnumCases(enumQN)
+		fix = enumQN + "." + lit.Value
+	}
 	return []Hint{{
 		Code:     "E001",
 		Slug:     "enum-string-mismatch",
 		Severity: hints.SeverityError,
 		Where:    hintsLocation(ctx, opTok.Pos),
 		YouWrote: "'" + lit.Value + "'",
-		Problem: "Comparing or assigning an Enumeration attribute against " +
+		Problem: "Comparing or assigning an Enumeration " + what + " against " +
 			"a string literal. In Mendix expressions, enumeration values " +
 			"must be written as Module.Enum.Value, never as a quoted string.",
-		Fix: enumQN + "." + lit.Value,
+		Fix: fix,
 		Reference: &hints.Reference{
 			Enum:          enumQN,
 			EnumValues:    vals,
-			AttributeName: path.Path[len(path.Path)-1],
+			AttributeName: attrName,
 		},
 	}}
 }
 
-// pairEnumPathWithStringLit returns the operands when one side is a string
-// literal and the other an attribute path, in either order.
-func pairEnumPathWithStringLit(left, right RobustExpr) (*StringLit, *AttributePathExpr) {
-	if lit, ok := left.(*StringLit); ok {
-		if path, ok := right.(*AttributePathExpr); ok {
-			return lit, path
+// variableEnumQN reports whether a variable holds an enumeration, and which
+// one when that is known. A parameter declared `enum M.E` is recorded in the
+// entity scope by its enumeration's name and resolved through the catalog
+// (exprEnumQN); a variable the kind scope calls an Enumeration — a DECLARE
+// written `enum M.E` — is one even when the catalog does not know M.E yet,
+// because the script creates it.
+func variableEnumQN(v *VariableExpr, ctx Context) (string, bool) {
+	if qn := exprEnumQN(v, ctx); qn != "" {
+		return qn, true
+	}
+	if ctx.Scope == nil {
+		return "", false
+	}
+	if k, ok := ctx.Scope.Lookup(v.Name); !ok || k != KindEnumeration {
+		return "", false
+	}
+	if ctx.Entities != nil && ctx.Catalog != nil {
+		if qn, ok := ctx.Entities.VariableEntity(v.Name); ok {
+			if _, known := ctx.Catalog.EnumCases(qn); known {
+				return qn, true
+			}
 		}
 	}
-	if lit, ok := right.(*StringLit); ok {
-		if path, ok := left.(*AttributePathExpr); ok {
-			return lit, path
+	return "", true
+}
+
+// pairStringLitWithOperand returns the string literal and the other operand
+// when exactly one side is a string literal, in either order.
+func pairStringLitWithOperand(left, right RobustExpr) (*StringLit, RobustExpr) {
+	l, r := unwrapParens(left), unwrapParens(right)
+	if lit, ok := l.(*StringLit); ok {
+		if _, both := r.(*StringLit); !both {
+			return lit, r
+		}
+	}
+	if lit, ok := r.(*StringLit); ok {
+		if _, both := l.(*StringLit); !both {
+			return lit, l
 		}
 	}
 	return nil, nil

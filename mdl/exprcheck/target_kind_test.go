@@ -71,10 +71,12 @@ func TestTargetKindMatrix(t *testing.T) {
 }
 
 // A target that is not one of the six primitives, or no target at all, checks
-// nothing: an enumeration, an object or a list needs the catalog, and a position
-// with no declared type has nothing to compare against.
+// nothing: an object or a list needs the catalog, and a position with no
+// declared type has nothing to compare against. An enumeration target is
+// checked since ako/mxcli#3092 (the adapter sets it only when the type is known
+// to be an enumeration): see TestEnumTargetAndValue_Issue3092.
 func TestTargetKindSilentWithoutPrimitiveTarget(t *testing.T) {
-	for _, k := range []TypeKind{KindUnknown, KindAny, KindEnumeration, KindObject, KindList, KindBinary} {
+	for _, k := range []TypeKind{KindUnknown, KindAny, KindObject, KindList, KindBinary} {
 		_, hs := (&parserImpl{}).Parse("'a'", Context{SlotPath: "DeclareStmt.InitialValue", Target: k})
 		for _, h := range hs {
 			if h.Code == "E009" {

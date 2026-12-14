@@ -310,10 +310,10 @@ func resolveSchemaRoot(idx *jsonSchemaIndex, path string) (*types.JsonElement, e
 		if next == nil {
 			known := idx.memberNames(current.Path)
 			if len(known) == 0 {
-				return nil, fmt.Errorf("root %q: %q is not a member of the schema at %s, "+
+				return nil, schemaPathErrorf("root %q: %q is not a member of the schema at %s, "+
 					"which has no members there", path, seg, current.Path)
 			}
-			return nil, fmt.Errorf("root %q: %q is not a member of the schema at %s; available: %s",
+			return nil, schemaPathErrorf("root %q: %q is not a member of the schema at %s; available: %s",
 				path, seg, current.Path, strings.Join(known, ", "))
 		}
 		current = next

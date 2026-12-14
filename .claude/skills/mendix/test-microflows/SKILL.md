@@ -10,20 +10,20 @@ description: "Write and run MDL-based microflow tests with `mxcli test` — anno
 
 | lines | section |
 |---|---|
-| 33-39 | Reference files |
-| 40-50 | When to Use This Skill |
-| 51-189 | Prerequisites |
-| 190-232 | Test File Formats |
-| 233-248 | string Operations |
-| 249-272 | Running Tests |
-| 273-471 | How It Works |
-| 472-510 | Check a test file before you run it |
-| 511-633 | Writing Good Tests |
-| 634-648 | Test File Organization |
-| 649-661 | Interpreting Failures |
-| 662-683 | CI Integration |
-| 684-690 | Related Skills |
-| 691-695 | Warm test loop (`mxcli test --local [--watch]`, `--attach`, `run --local --test-endpoint`) |
+| 33-40 | Reference files |
+| 41-51 | When to Use This Skill |
+| 52-190 | Prerequisites |
+| 191-233 | Test File Formats |
+| 234-249 | string Operations |
+| 250-273 | Running Tests |
+| 274-472 | How It Works |
+| 473-511 | Check a test file before you run it |
+| 512-634 | Writing Good Tests |
+| 635-649 | Test File Organization |
+| 650-662 | Interpreting Failures |
+| 663-684 | CI Integration |
+| 685-691 | Related Skills |
+| 692-696 | Warm test loop (`mxcli test --local [--watch]`, `--attach`, `run --local --test-endpoint`) |
 
 <!-- /skill-index -->
 # Test Microflows Skill
@@ -33,9 +33,10 @@ This skill guides you through writing and running MDL-based microflow tests usin
 ## Reference files
 
 - [`reference/annotations.md`](reference/annotations.md) — every test annotation:
-  `@test`, `@setup`, `@teardown`, `@cleanup`, `@skip`, parameters and expected
-  values, with what each one does and the exact spelling. **Check an annotation
-  here rather than guessing** — an unknown one is a parse error, not a warning.
+  `@test`, `@expect`, `@verify`, `@throws`, `@setup` and `@cleanup` (there is
+  no `@teardown` and no `@skip`), with what each one does and the exact
+  spelling. **Check an annotation here rather than guessing** — an unknown one
+  makes the test an ERROR, and `mxcli check` reports it as MDL-TEST01.
 
 ## When to Use This Skill
 

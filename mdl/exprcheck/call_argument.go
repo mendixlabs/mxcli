@@ -222,8 +222,8 @@ func callArgFix(want TypeKind, wantRef string, got TypeKind) string {
 // a call argument does: Integer into Decimal or Long, the same enumeration,
 // `empty` anywhere; Integer into String, String into Integer, Decimal into
 // Integer, a number into Boolean and another enumeration are CE0117 — so the
-// call-argument predicate decides. An enumeration given a string literal is
-// E001's case and is left to it.
+// call-argument predicate decides. An enumeration given a string LITERAL is
+// E001's case and is left to it; a String variable is reported here.
 func checkMemberKind(expr RobustExpr, ctx Context) []Hint {
 	if ctx.Catalog == nil {
 		return nil
@@ -246,8 +246,12 @@ func checkMemberKind(expr RobustExpr, ctx Context) []Hint {
 	if gotEnum != "" {
 		got = KindEnumeration
 	}
-	if want == KindEnumeration && got == KindString {
-		return nil // E001 reports a string given to an enumeration
+	if want == KindEnumeration && got == KindString && valueIsStringLit(expr) {
+		// A literal in the value position is E001's (checkValueLiterals); a
+		// bare one is even rewritten by exec to the qualified value. A String
+		// variable or expression is not, and is CE0117 (measured on 11.14.0,
+		// ako/mxcli#3092), so only the literal is left to E001.
+		return nil
 	}
 	if callArgAccepted(want, wantRef, got, gotEnum) {
 		return nil
@@ -266,4 +270,19 @@ func checkMemberKind(expr RobustExpr, ctx Context) []Hint {
 			"CE0117 \"Error(s) in expression\" at the activity.",
 		Fix: callArgFix(want, wantRef, got),
 	}}
+}
+
+// valueIsStringLit reports whether expr is, in the value position, a string
+// literal: the literal itself, a parenthesised one, or an if whose result
+// branch is one — the shapes checkValueLiterals reports as E001.
+func valueIsStringLit(expr RobustExpr) bool {
+	switch n := expr.(type) {
+	case *StringLit:
+		return true
+	case *ParenExpr:
+		return valueIsStringLit(n.Inner)
+	case *IfThenElseExpr:
+		return (n.Then != nil && valueIsStringLit(n.Then)) || (n.Else != nil && valueIsStringLit(n.Else))
+	}
+	return false
 }

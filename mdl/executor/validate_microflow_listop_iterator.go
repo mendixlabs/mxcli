@@ -65,6 +65,11 @@ func (v *microflowValidator) checkListOperationIterator(body []ast.MicroflowStat
 		}
 		sort.Strings(names)
 		for _, name := range names {
+			// MDL098 walks the same predicate later (ako/mxcli#3080); this
+			// report is the more specific one, so it is the only one.
+			if v.undefinedReported != nil {
+				v.undefinedReported[strings.ToLower(name)] = true
+			}
 			v.addViolation("MDL-LISTOP01", linter.SeverityError,
 				fmt.Sprintf("%s($%s, …): '$%s' is not defined in this microflow. A %s predicate is "+
 					"evaluated once per item and Mendix binds the item to '$currentObject' — no other "+

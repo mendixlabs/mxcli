@@ -171,30 +171,12 @@ func associationTargetFrom(ctx *ExecContext, assocQN, fromEntityQN string) (stri
 // associations. That is Mendix's semantics rather than a guess, which is why it
 // is chased here and reported honestly when the chain runs out.
 func resolveAssociationFrom(ctx *ExecContext, assocQN, fromEntityQN string) (string, assocResolution) {
-	if assocQN == "" || fromEntityQN == "" {
+	if fromEntityQN == "" {
 		return "", assocUnknown
 	}
-	b, ok := ctx.Backend.(entityLookupBackend)
-	if !ok {
-		return "", assocUnknown
-	}
-	parts := strings.SplitN(assocQN, ".", 2)
-	if len(parts) != 2 {
-		return "", assocUnknown
-	}
-	mod, err := b.GetModuleByName(parts[0])
-	if err != nil || mod == nil {
-		// The module the name points at is not in the project, so no association
-		// of this name exists anywhere. That is the shape #1049 reported.
-		return "", assocMissing
-	}
-	dm, err := b.GetDomainModel(mod.ID)
-	if err != nil || dm == nil {
-		return "", assocUnknown
-	}
-	from, to, found := associationEndsByName(ctx, dm, parts[1])
-	if !found {
-		return "", assocMissing
+	from, to, res := lookupStoredAssociation(ctx, assocQN)
+	if res != assocResolved {
+		return "", res
 	}
 	if from == "" || to == "" {
 		// An end that cannot be named (an external entity, a broken reference)
@@ -217,6 +199,40 @@ func resolveAssociationFrom(ctx *ExecContext, assocQN, fromEntityQN string) (str
 		return "", assocUnknown
 	}
 	return "", assocNotAnEnd
+}
+
+// lookupStoredAssociation finds a qualified association in the project,
+// whatever entity a hop would start from: assocResolved with its ends (either
+// may be "" when it cannot be named), assocMissing when the module named was
+// read and has no association of that name (or is not in the project at all),
+// assocUnknown when the question could not be answered.
+func lookupStoredAssociation(ctx *ExecContext, assocQN string) (from, to string, res assocResolution) {
+	if assocQN == "" {
+		return "", "", assocUnknown
+	}
+	b, ok := ctx.Backend.(entityLookupBackend)
+	if !ok {
+		return "", "", assocUnknown
+	}
+	parts := strings.SplitN(assocQN, ".", 2)
+	if len(parts) != 2 {
+		return "", "", assocUnknown
+	}
+	mod, err := b.GetModuleByName(parts[0])
+	if err != nil || mod == nil {
+		// The module the name points at is not in the project, so no association
+		// of this name exists anywhere. That is the shape #1049 reported.
+		return "", "", assocMissing
+	}
+	dm, err := b.GetDomainModel(mod.ID)
+	if err != nil || dm == nil {
+		return "", "", assocUnknown
+	}
+	from, to, found := associationEndsByName(ctx, dm, parts[1])
+	if !found {
+		return "", "", assocMissing
+	}
+	return from, to, assocResolved
 }
 
 // associationEndsByName names the two entities the association called name

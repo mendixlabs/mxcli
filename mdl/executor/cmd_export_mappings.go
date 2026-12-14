@@ -588,10 +588,10 @@ func buildExportMappingElementModel(moduleName string, def *ast.ExportMappingEle
 	if jsElem == nil && !isRoot && idx.resolvable() {
 		known := idx.memberNames(parentPath)
 		if len(known) == 0 {
-			return nil, fmt.Errorf("%q is not a member of the JSON structure at %s, which has no members there",
+			return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s, which has no members there",
 				def.JsonName, parentPath)
 		}
-		return nil, fmt.Errorf("%q is not a member of the JSON structure at %s; available: %s",
+		return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s; available: %s",
 			def.JsonName, parentPath, strings.Join(known, ", "))
 	}
 	if jsElem != nil {

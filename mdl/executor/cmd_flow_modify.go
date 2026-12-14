@@ -2034,8 +2034,8 @@ func freeNoteChange(declared, stored []ast.MicroflowAnnotation) string {
 // rebuild may still need them), and the free annotations in order.
 // misplacedNote explains a free note the script adds that is a note the
 // stored flow attaches to an activity: an @annotation written before a
-// statement's @position (or @caption, @color, @anchor, @excluded) is a free
-// note, attached to nothing, because that is where describe prints one — so a
+// statement's @position or @anchor (or, for a note with its own position:,
+// @caption, @color, @excluded) is a free note, attached to nothing, because that is where describe prints one — so a
 // note restated above its activity's @position reads as a new note on the
 // canvas and the activity's own note as taken off (mendixlabs/mxcli#1517).
 // stored is the stored body with its free notes still on it; "" when no added
@@ -2072,9 +2072,14 @@ func misplacedNote(declared, stored []ast.MicroflowAnnotation, storedBody []ast.
 			continue
 		}
 		if st, ok := attached[n.Text]; ok {
-			return fmt.Sprintf("note %s is written before @position on its statement, which makes it a free note on the "+
+			// Name the annotation that actually made it free (ako/mxcli#3094).
+			before := n.FreeBefore
+			if before == "" {
+				before = "@position"
+			}
+			return fmt.Sprintf("note %s is written before %s on its statement, which makes it a free note on the "+
 				"canvas, attached to nothing (where describe prints one); the stored note is attached to the %s — to keep "+
-				"it attached, write it after @position", strconv.Quote(n.Text), describeAt(st))
+				"it attached, write it after %s", strconv.Quote(n.Text), before, describeAt(st), before)
 		}
 	}
 	return ""

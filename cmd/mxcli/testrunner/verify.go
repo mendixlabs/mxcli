@@ -68,6 +68,11 @@ func ParseVerify(raw string) (Verify, error) {
 	if err := looksLikeOQL(query); err != nil {
 		return Verify{}, fmt.Errorf("@verify %s: %w", raw, err)
 	}
+	if col := unnamedSelectColumn(query); col != "" {
+		return Verify{}, fmt.Errorf(
+			"@verify %s: the selected column %s has no name, and Mendix's OQL refuses it "+
+				"(\"All OQL select columns must have a name\") — write `%s as n`", raw, col, col)
+	}
 
 	if op == "<>" {
 		op = "!="
@@ -97,6 +102,100 @@ func looksLikeOQL(query string) error {
 		}
 	}
 	return fmt.Errorf("the query has no FROM clause")
+}
+
+// unnamedSelectColumn returns the first column of the query's select list that
+// OQL would leave without a name, or "" when every column has one.
+//
+// A column is named by an alias (`as n`, or a bare `n` after it) or, for an
+// attribute path, by its last segment. What has neither is a call or a
+// parenthesised expression with nothing after it, or a literal — `count(*)` is
+// the one every author writes, and the runtime refuses it, so the run could only
+// ever report the @verify as an ERROR (ako/mxcli#3088). Anything this does not
+// recognise is left to the runtime.
+func unnamedSelectColumn(query string) string {
+	list := topLevelSelectList(query)
+	for _, item := range splitTopLevel(list, ',') {
+		item = strings.TrimSpace(item)
+		if lower := strings.ToLower(item); strings.HasPrefix(lower, "distinct ") {
+			item = strings.TrimSpace(item[len("distinct "):])
+		}
+		if item == "" {
+			continue
+		}
+		if strings.HasSuffix(item, ")") || strings.HasPrefix(item, "'") || isOQLNumber(item) {
+			return item
+		}
+	}
+	return ""
+}
+
+func isOQLNumber(s string) bool {
+	_, err := strconv.ParseFloat(s, 64)
+	return err == nil
+}
+
+// topLevelSelectList is the text between the leading SELECT and the first FROM
+// outside quotes and parentheses.
+func topLevelSelectList(query string) string {
+	q := strings.TrimSpace(query)
+	if len(q) < 6 || !strings.EqualFold(q[:6], "select") {
+		return ""
+	}
+	q = q[6:]
+	depth, inString := 0, false
+	for i := 0; i < len(q); i++ {
+		c := q[i]
+		switch {
+		case inString:
+			if c == '\'' {
+				inString = false
+			}
+		case c == '\'':
+			inString = true
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0 && i+4 <= len(q) && strings.EqualFold(q[i:i+4], "from") &&
+			(i == 0 || !isOQLIdentByte(q[i-1])) && (i+4 == len(q) || !isOQLIdentByte(q[i+4])):
+			return q[:i]
+		}
+	}
+	return q
+}
+
+// splitTopLevel splits s at sep outside quotes and parentheses.
+func splitTopLevel(s string, sep byte) []string {
+	var parts []string
+	depth, inString, start := 0, false, 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case inString:
+			if c == '\'' {
+				inString = false
+			}
+		case c == '\'':
+			inString = true
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case c == sep && depth == 0:
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
+}
+
+func isOQLIdentByte(c byte) bool {
+	return c == '_' || c == '.' || c == '/' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // comparisonTokens are matched longest-first so `<=` is not read as `<`.

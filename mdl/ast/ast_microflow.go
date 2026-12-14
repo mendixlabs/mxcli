@@ -562,6 +562,11 @@ type MicroflowAnnotation struct {
 	// statement, attached otherwise — an implicit rule a generated script
 	// broke without seeing it (ako/mxcli#2826).
 	Free *bool
+
+	// FreeBefore is the layout annotation ("@position", "@caption", …) whose
+	// place after the note made it free, when no `free:` said so — for the
+	// refusal that names the order (ako/mxcli#3094). Not stored.
+	FreeBefore string
 }
 
 // BoxSize is a width/height pair in canvas pixels.
