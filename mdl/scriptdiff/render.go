@@ -185,8 +185,15 @@ func (r *renderer) document(u UnitChange) executor.DiffResult {
 	kind, ok := describeKinds[u.Type]
 	var errs []string
 	target := res.ObjectName
-	if kind == ast.DescribeModule {
+	switch kind {
+	case ast.DescribeModule:
 		target = ast.QualifiedName{Module: u.Name} // DESCRIBE MODULE names it so
+	case ast.DescribeNavigation:
+		// The one navigation document holds every profile; DESCRIBE NAVIGATION
+		// with no name renders them all, and a name is a profile's
+		// (ako/mxcli#3076).
+		target = ast.QualifiedName{}
+		res.ObjectName = target
 	}
 	if ok {
 		res.ObjectType = labelOf(kind)
