@@ -723,12 +723,14 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		// passed check. $currentObject is implicit (implicitVariables); an
 		// undefined path base is MDL-LISTOP01's, which runs first.
 		op := strings.ToLower(stmt.Operation.String())
+		v.checkListOperands(op, stmt.InputVariable, stmt.SecondVariable)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s condition", op, stmt.InputVariable), stmt.Condition)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s offset", op, stmt.InputVariable), stmt.OffsetExpr)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s limit", op, stmt.InputVariable), stmt.LimitExpr)
 	case *ast.AggregateListStmt:
 		// ako/mxcli#3080: ANY/ALL WHERE, SUM … OF and REDUCE … USING.
 		op := strings.ToLower(stmt.Operation.String())
+		v.checkListOperands(op, stmt.InputVariable)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s expression", op, stmt.InputVariable), stmt.Expression)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s initial value", op, stmt.InputVariable), stmt.InitialValue)
 	case *ast.SendRestRequestStmt:
@@ -739,6 +741,23 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 			}
 			v.checkExprFunctions(fmt.Sprintf("send rest request %s parameter '$%s'", stmt.Operation.String(), p.Name),
 				&ast.SourceExpr{Source: p.Expression})
+		}
+	}
+}
+
+// checkListOperands runs MDL098 over the variables a list operation or an
+// aggregate operates on. They are names, not expressions, so the expression walk
+// above never read them: `$c = count $missing;` passed check while the build
+// fails it with CE0109 (follow-up to ako/mxcli#3080). An operand that did not
+// reduce to a variable leaves the name empty and is MDL-LISTOP02's report.
+func (v *microflowValidator) checkListOperands(op string, names ...string) {
+	if v.fragment {
+		// An alter fragment's variables are declared by the stored flow.
+		return
+	}
+	for _, n := range names {
+		if n != "" {
+			v.checkUndefinedVariables(fmt.Sprintf("%s $%s", op, n), "$"+n)
 		}
 	}
 }

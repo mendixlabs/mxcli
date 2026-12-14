@@ -26,6 +26,7 @@ package testrunner
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -39,6 +40,17 @@ type CheckedSource struct {
 	// Problems are the things the MDL cannot carry: annotations that claim to
 	// assert something and cannot.
 	Problems []SourceProblem
+	// Verifies are the tests' @verify queries. The MDL cannot carry them — a
+	// query is not a statement — so a caller with a project resolves their
+	// names itself (executor.OQLQueryReferenceErrors).
+	Verifies []VerifyQuery
+}
+
+// VerifyQuery is one @verify's query, with the line its tag is on.
+type VerifyQuery struct {
+	Line  int
+	Test  string
+	Query string
 }
 
 // SourceProblem is one problem found in a test file's annotations.
@@ -96,9 +108,13 @@ func CheckSource(content, path string) (CheckedSource, error) {
 	}
 
 	var problems []SourceProblem
+	var verifies []VerifyQuery
 	for i, tc := range tests {
 		for _, msg := range tc.AssertionErrors {
 			problems = append(problems, SourceProblem{Line: tc.Line, Test: tc.Name, Message: msg})
+		}
+		for j, line := range verifyLines(lines, tc) {
+			verifies = append(verifies, VerifyQuery{Line: line, Test: tc.Name, Query: tc.Verify[j].Query})
 		}
 		body := strings.Split(tc.MDL, "\n")
 		if tc.MDL == "" || tc.BodyLine <= 0 {
@@ -137,7 +153,43 @@ func CheckSource(content, path string) (CheckedSource, error) {
 		place(out, first+len(body), expectChecks(tc)+"END;")
 	}
 
-	return CheckedSource{MDL: strings.Join(out, "\n"), Problems: problems}, nil
+	return CheckedSource{MDL: strings.Join(out, "\n"), Problems: problems, Verifies: verifies}, nil
+}
+
+// verifyTagPattern is a @verify tag opening its comment line.
+var verifyTagPattern = regexp.MustCompile(`^\s*(?:/\*\*)?\s*\*?\s*@verify\b(.*)$`)
+
+// verifyLines returns the source line of each of tc's @verify annotations, in
+// the order of tc.Verify. The annotation is found in the doc comment ahead of
+// the body by the text it starts with; one that cannot be placed is given the
+// test's own line rather than another annotation's.
+func verifyLines(lines []string, tc TestCase) []int {
+	out := make([]int, len(tc.Verify))
+	used := map[int]bool{}
+	end := tc.BodyLine - 1
+	if end <= 0 || end > len(lines) {
+		end = len(lines)
+	}
+	start := tc.Line - 1
+	if start < 0 {
+		start = 0
+	}
+	for j, v := range tc.Verify {
+		out[j] = tc.Line
+		for k := start; k < end; k++ {
+			m := verifyTagPattern.FindStringSubmatch(lines[k])
+			if m == nil || used[k] {
+				continue
+			}
+			first := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[1]), "*/"))
+			if strings.HasPrefix(v.Raw, first) {
+				out[j] = k + 1
+				used[k] = true
+				break
+			}
+		}
+	}
+	return out
 }
 
 // expectChecks renders a test's @expect conditions as the run evaluates them:

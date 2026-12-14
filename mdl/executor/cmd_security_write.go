@@ -621,8 +621,8 @@ func execGrantEntityAccess(ctx *ExecContext, s *ast.GrantEntityAccessStmt) error
 	// or a member of another entity.
 	if unknown := unmatchedGrantMembers(readMembers, writeMembers, grantedMembers); len(unknown) > 0 {
 		return mdlerrors.NewValidationf(
-			"entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
-			entityQN, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
+			"entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s%s",
+			entityQN, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown), grantUserEntityHint(ctx, nil, entityQN, unknown))
 	}
 
 	// No MemberAccess is written for System.owner / System.changedBy. They are

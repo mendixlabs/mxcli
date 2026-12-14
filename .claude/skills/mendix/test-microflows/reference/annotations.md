@@ -231,6 +231,13 @@ ERROR  dealing a board writes 81 cells
        @verify select count(*) as n from Sudoku.NoSuch = 1: OQL error: Unknown entity
 ```
 
+With a project, `mxcli check suite.test.mdl -p app.mpr` reports the unknown
+entity first (`MDL-TEST01`, on the `@verify`'s line), and an unknown attribute
+in the WHERE clause or a selected column — bare in a single-source query
+(`where Value = 0`), or through an alias (`c.Value`). A bare name in a query
+with a JOIN or a subquery, and a path through an association, are left to the
+run.
+
 and a false one fails with the value that came back:
 
 ```

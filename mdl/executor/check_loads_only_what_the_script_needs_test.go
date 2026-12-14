@@ -38,7 +38,7 @@ create persistent entity MyFirstModule.Other (Name: String(50));`, 0, ""},
 		// with a flow the catalog is loaded and the finding is unchanged.
 		{"microflow", `CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Bug ()
 BEGIN
-  $T = CREATE MyFirstModule.Ticket (Title = 'x', Status = 'Open');
+  $T = CREATE MyFirstModule.Ticket (Title = 'x', Status = 'open');
 END;`, 1, "E001"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
