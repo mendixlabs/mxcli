@@ -768,8 +768,8 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 		}
 		return fmt.Sprintf("%s; and it has no member(s) %s at all", later, strings.Join(rest, ", "))
 	}
-	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
-		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
+	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s%s",
+		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown), grantUserEntityHint(g.ctx, g.sc, name, unknown))
 }
 
 // declaredMemberProblem judges the members a grant names on an entity a
@@ -806,7 +806,8 @@ func (g *grantResolver) declaredMemberProblem(qn ast.QualifiedName, readMembers,
 				known[m] = true
 				continue
 			}
-			if res, _ := refs.member(name, m, true); res != memberMissing {
+			// Through the rule's walk, which stops at System.User as exec's does.
+			if res, _ := memberVerdictOver(grantMemberModel{scriptMemberModel{refs}, name}, name, m, true); res != memberMissing {
 				known[m] = true
 			}
 		}
@@ -815,8 +816,8 @@ func (g *grantResolver) declaredMemberProblem(qn ast.QualifiedName, readMembers,
 	if len(unknown) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
-		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
+	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s%s",
+		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown), grantUserEntityHint(g.ctx, g.sc, name, unknown))
 }
 
 // grantableAssociationRefs maps each association the entity's access rule
