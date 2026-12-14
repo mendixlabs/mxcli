@@ -42,6 +42,9 @@ func checkTargetKind(expr RobustExpr, ctx Context) []Hint {
 	if !primitiveKind(want) {
 		return nil
 	}
+	if base, _ := splitSlotQual(ctx.SlotPath); base == RestCallTimeoutSlot {
+		return checkRestCallTimeout(expr, ctx)
+	}
 	got := argKind(expr, ctx)
 	if !primitiveKind(got) || callArgAccepted(want, "", got, "") {
 		return nil
@@ -98,6 +101,41 @@ func coveredByDecimalIntoInteger(expr RobustExpr, ctx Context, want, got TypeKin
 		return known
 	}
 	return false
+}
+
+// RestCallTimeoutSlot is the slot of a REST call's timeout, in seconds.
+const RestCallTimeoutSlot = "RestCall.Timeout"
+
+// checkRestCallTimeout is checkTargetKind for a REST call's timeout
+// (ako/mxcli#3093). Measured with mx check on Mendix 11.14.0, one microflow
+// each: an Integer literal and a Long variable build; 1.5 * 2, a Decimal
+// variable, 'abc' and millisecondsBetween(...) are each CE0233 "The expression
+// for 'Timeout (s)' should be an integer." — so the call-argument predicate
+// for an Integer decides, and the message names CE0233 rather than CE0117. A
+// computed Decimal is reported here too: MDL041 covers only DECLARE and SET.
+func checkRestCallTimeout(expr RobustExpr, ctx Context) []Hint {
+	got := argKind(expr, ctx)
+	if !primitiveKind(got) || callArgAccepted(KindInteger, "", got, "") {
+		return nil
+	}
+	gotName := typeKindName(got)
+	where := hintsLocation(ctx, expr.Pos())
+	where.Context = "call rest service timeout"
+	fix := "Give the timeout an Integer: a whole number of seconds, or an Integer or Long variable."
+	if got == KindDecimal {
+		fix = "Round the value (round/floor/ceil), or give the timeout a whole number of seconds."
+	}
+	return []Hint{{
+		Code:     "E009",
+		Slug:     "slot-type-mismatch",
+		Severity: hints.SeverityError,
+		Where:    where,
+		YouWrote: "Timeout: <" + gotName + ">",
+		Problem: "The timeout of a REST call is a whole number of seconds (Integer or Long), but the " +
+			"expression is " + withArticle(gotName) + ". Mendix refuses this with CE0233 \"The expression " +
+			"for 'Timeout (s)' should be an integer.\"",
+		Fix: fix,
+	}}
 }
 
 // BinaryBodySlot is the slot of a REST call's binary request body.

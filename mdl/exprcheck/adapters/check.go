@@ -210,6 +210,12 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			if n.Body != nil && n.Body.Type == ast.RestBodyBinary && n.Body.Template != nil {
 				c.checkExprAs(n.Body.Template, exprcheck.BinaryBodySlot, mf, exprcheck.KindBinary, r)
 			}
+			// The timeout is a whole number of seconds: a Decimal or a String
+			// passed check and exec and failed the build with CE0233
+			// (ako/mxcli#3093).
+			if n.Timeout != nil {
+				c.checkExprAs(n.Timeout, exprcheck.RestCallTimeoutSlot, mf, exprcheck.KindInteger, r)
+			}
 		}
 		// A custom ON ERROR body is a block of ordinary statements and its
 		// expressions are as checkable as any other. It was not walked at all,
