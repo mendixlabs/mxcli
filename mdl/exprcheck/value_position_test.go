@@ -46,7 +46,11 @@ func TestE001_NotInNonValuePositions(t *testing.T) {
 
 func TestE001_StillFiresInValuePositions(t *testing.T) {
 	for src, want := range map[string]int{
-		`'NW'`:   1,
+		// A bare value of the enumeration is exec-rewritten to the qualified
+		// value and builds clean on 11.14.0 (follow-up to ako/mxcli#3092); a
+		// bare non-value is stored dangling (CE1613) and stays E001.
+		`'NW'`:   0,
+		`'NE'`:   1,
 		`('NW')`: 1,
 		`if $Dir = 'x' then 'NW' else JTS.WindrichtingEnum.N`:               1,
 		`if $Dir = 'x' then 'NW' else 'N'`:                                  2,

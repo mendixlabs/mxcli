@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/executor"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 )
 
@@ -88,5 +89,40 @@ func TestParseVerifyRefusesAnUnnamedColumn(t *testing.T) {
 		if _, err := ParseVerify(raw); err != nil {
 			t.Errorf("ParseVerify(%q): %v", raw, err)
 		}
+	}
+}
+
+// An @expect's aggregate is rendered as `$mxtest_count_X = count $X;`, so an
+// undefined list in `@expect count($lz) = 0` is the aggregate's operand — which
+// MDL098 did not read until the follow-up to ako/mxcli#3080.
+func TestCheckSourceReportsAnUndefinedExpectList(t *testing.T) {
+	src := `mdl 1;
+/**
+ * @test probe one
+ * @expect count($lz) = 0
+ */
+declare $result Boolean = true;
+/
+`
+	got, err := CheckSource(src, "probe.test.mdl")
+	if err != nil {
+		t.Fatalf("CheckSource: %v", err)
+	}
+	prog, errs := visitor.Build(got.MDL)
+	if len(errs) > 0 {
+		t.Fatalf("does not parse: %v\n%s", errs, got.MDL)
+	}
+	var msgs []string
+	for _, stmt := range prog.Statements {
+		if mf, ok := stmt.(*ast.CreateMicroflowStmt); ok {
+			for _, v := range executor.ValidateMicroflow(mf) {
+				if v.RuleID == "MDL098" {
+					msgs = append(msgs, v.Message)
+				}
+			}
+		}
+	}
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "$lz,") {
+		t.Errorf("want one MDL098 naming $lz, got %q\n%s", msgs, got.MDL)
 	}
 }

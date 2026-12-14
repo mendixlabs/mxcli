@@ -87,8 +87,11 @@ func TestParser_E001_StringInEnumSlot(t *testing.T) {
 
 func TestParser_E001_HitsForKnownEnumKind(t *testing.T) {
 	p := NewParser()
+	// A bare literal that IS a value of the enumeration is accepted: exec
+	// rewrites it to the qualified value, measured clean on 11.14.0 (follow-up
+	// to ako/mxcli#3092). A non-value is stored dangling (CE1613) and still E001.
 	cat := fakeCatalog{kind: KindEnumeration, enumQN: "FraudDetection.AlertStatus", values: []string{"NewAlert", "Validated"}}
-	expr, hints := p.Parse(`'NewAlert'`, Context{
+	expr, hints := p.Parse(`'New'`, Context{
 		SlotPath:  "ChangeItem.Value:FraudDetection.Alert.Status",
 		Microflow: "FraudDetection.SUB_CreateAlert",
 		Slots:     DefaultSlotResolver(),
@@ -124,7 +127,10 @@ func TestParser_E001_ChangeItemEnumViaCatalog(t *testing.T) {
 		enums: map[string]string{"Sales.Customer|Status": "Sales.CustomerStatus"},
 		cases: map[string][]string{"Sales.CustomerStatus": {"Active", "Inactive"}},
 	}
-	_, hs := p.Parse("'Active'", Context{
+	// A bare literal that IS a value of the enumeration is accepted: exec
+	// rewrites it to the qualified value, measured clean on 11.14.0 (follow-up
+	// to ako/mxcli#3092). A non-value is stored dangling (CE1613) and still E001.
+	_, hs := p.Parse("'Activ'", Context{
 		SlotPath: "ChangeItem.Value:Sales.Customer.Status",
 		Slots:    DefaultSlotResolver(),
 		Catalog:  cat,
@@ -141,7 +147,8 @@ func TestParser_E001_CreateItemEnumViaCatalog(t *testing.T) {
 		enums: map[string]string{"M.Customer|Status": "M.E"},
 		cases: map[string][]string{"M.E": {"A"}},
 	}
-	_, hs := p.Parse("'A'", Context{
+	// See TestParser_E001_ChangeItemEnumViaCatalog: 'A' itself is accepted.
+	_, hs := p.Parse("'B'", Context{
 		SlotPath: "CreateItem.Value:M.Customer.Status",
 		Slots:    DefaultSlotResolver(),
 		Catalog:  cat,

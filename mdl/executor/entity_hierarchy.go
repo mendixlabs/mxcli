@@ -3,6 +3,7 @@
 package executor
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -307,4 +308,70 @@ func isAutoNumberAttr(attr *domainmodel.Attribute) bool {
 	}
 	_, ok := attr.Type.(*domainmodel.AutoNumberAttributeType)
 	return ok
+}
+
+// grantMemberModel is a member model for an access rule: the walk stops at
+// System.User, as EntityMembers does, so a user entity's rule cannot name a
+// member it inherits from System.User. The flow walk the model wraps reads
+// those members (an expression may read $User/Name); a rule may not list them.
+type grantMemberModel struct {
+	inner memberModel
+	root  string
+}
+
+func (m grantMemberModel) memberLink(entityQN, name string) (memberLinkFacts, bool) {
+	if !strings.EqualFold(entityQN, m.root) && strings.EqualFold(entityQN, userEntityBase) {
+		return memberLinkFacts{}, true // a root with no members
+	}
+	return m.inner.memberLink(entityQN, name)
+}
+
+// userEntityMemberHint explains a grant member that matched nothing because it
+// is a System.User member of a user entity (chain is the entity's
+// generalization chain, itself first): the name is inherited, so "has no
+// member(s)" alone reads as wrong. Empty when no unknown name is one.
+func userEntityMemberHint(chain, unknown []string) string {
+	specializes := false
+	for i, qn := range chain {
+		if i > 0 && strings.EqualFold(qn, userEntityBase) {
+			specializes = true
+		}
+	}
+	if !specializes {
+		return ""
+	}
+	userMembers := map[string]bool{}
+	for _, e := range meta.ModelerSystemEntities() {
+		if e.Name == "User" {
+			for _, a := range e.Attributes {
+				userMembers[a.Name] = true
+			}
+		}
+	}
+	for _, a := range meta.ModelerSystemAssociations() {
+		if a.Parent == "User" {
+			userMembers[a.Name] = true
+		}
+	}
+	var hit []string
+	for _, u := range unknown {
+		if userMembers[strings.TrimPrefix(u, "System.")] {
+			hit = append(hit, u)
+		}
+	}
+	if len(hit) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%s is a System.User member: Mendix manages System.User's members on a user entity, "+
+		"so its access rule lists none of them — a rule that does fails the build with CE0066)", strings.Join(hit, ", "))
+}
+
+// grantUserEntityHint is userEntityMemberHint for entityQN, its chain read
+// through the script's declarations (sc may be nil) and then the project.
+func grantUserEntityHint(ctx *ExecContext, sc *scriptContext, entityQN string, unknown []string) string {
+	if ctx == nil {
+		return ""
+	}
+	chain, _ := scriptGeneralizationChain(ctx, sc, entityQN)
+	return userEntityMemberHint(chain, unknown)
 }

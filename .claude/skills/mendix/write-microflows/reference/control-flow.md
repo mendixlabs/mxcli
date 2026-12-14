@@ -91,8 +91,8 @@ one microflow per row, `mx check` read per construct):
 |---------|-----------|------|
 | Comparison in a decision — `if $O/Status = 'Draft'` | ❌ **CE0117** | The one that bites |
 | Concatenation — `'x' + $O/Status` | ❌ **CE0117** | Use `getCaption()` / `toString()` |
-| `change $O (Status = 'Draft')` | ✅ accepted | Slot is already enum-typed |
-| `create M.E (Status = 'Draft')` | ✅ accepted | Same |
+| `change $O (Status = 'Draft')` | ✅ accepted | exec writes the bare literal as `M.OrderStatus.Draft` |
+| `create M.E (Status = 'Draft')` | ✅ accepted | Same — but only the bare literal, and only a value **name** of the enumeration: `'Drafft'` is stored as `M.OrderStatus.Drafft`, **CE1613** (11.14.0), which `mxcli check -p` refuses as E001 naming the values |
 | Attribute `DEFAULT 'Draft'` | ✅ accepted | Documented as the legacy form |
 | XPath constraint `[Status = 'Draft']` | ✅ accepted | Enums are strings at DB level |
 

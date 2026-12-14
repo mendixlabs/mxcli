@@ -5,7 +5,6 @@ package executor
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/modelsdk/meta"
@@ -31,40 +30,11 @@ func viewSourceEntityErrors(ctx *ExecContext, oql string, sc *scriptContext) []s
 	if len(sources) == 0 {
 		return nil
 	}
-	var known map[string]bool
-	lowerKnown := map[string]bool{}
-	var missing []string
+	qns := make([]string, 0, len(sources))
 	for qn := range sources {
-		mod, name, ok := strings.Cut(qn, ".")
-		if !ok || mod == "" || name == "" {
-			continue
-		}
-		if sc.modules[mod] || sc.externalEntityModules[mod] || sc.entities[qn] || sc.indirectEntities[qn] {
-			continue
-		}
-		if strings.EqualFold(mod, systemModuleName) {
-			if len(meta.SystemEntities) == 0 {
-				continue
-			}
-			if !isSystemEntityName(name) {
-				missing = append(missing, qn)
-			}
-			continue
-		}
-		if known == nil {
-			known = buildEntityQualifiedNames(ctx)
-			for k := range known {
-				lowerKnown[strings.ToLower(k)] = true
-			}
-		}
-		if len(known) == 0 {
-			return nil // a backend that lists none cannot say one is missing
-		}
-		if !lowerKnown[strings.ToLower(qn)] {
-			missing = append(missing, qn)
-		}
+		qns = append(qns, qn)
 	}
-	sort.Strings(missing)
+	missing := missingSourceEntities(ctx, qns, sc)
 	var out []string
 	for _, qn := range missing {
 		out = append(out, fmt.Sprintf("the query reads from %s, which does not exist — mxbuild reports "+
