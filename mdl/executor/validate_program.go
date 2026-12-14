@@ -55,6 +55,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// A mapping value of the wrong type (CE5015) or naming no attribute (CE1613),
 	// and an import from mapping fed something that is not text (CE0239).
 	violations = append(violations, ValidateMappingValues(prog, project)...)
+	// A JSON member or root step the structure does not have (exec refuses it).
+	violations = append(violations, ValidateMappingSchemaPaths(prog, project)...)
 	violations = append(violations, ValidateImportFromMappingInputs(prog, project)...)
 	// A published REST service path, resource or operation the build rejects
 	// (CE3471, CE0357, CE0331, CE0358).
