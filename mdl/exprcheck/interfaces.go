@@ -36,6 +36,10 @@ type Context struct {
 	// leaves. The adapter resolves it from the declaration; KindUnknown (the zero
 	// value) means there is none, and only the six primitives are checked.
 	Target TypeKind
+	// TargetRef names the enumeration when Target is KindEnumeration — the
+	// declared type of an enum variable or an enum-returning flow; "" when it
+	// is not known (ako/mxcli#3092).
+	TargetRef string
 }
 
 // IsSemanticEnabled reports whether Catalog and Slots are both wired so that

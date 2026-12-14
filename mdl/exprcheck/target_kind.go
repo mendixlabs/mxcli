@@ -25,9 +25,10 @@ import (
 // already encodes — Integer and Long pass into each other and widen into Decimal,
 // every other primitive mismatch is CE0117. See TestTargetKindMatrix.
 //
-// Both sides must be a known primitive. A target of enumeration, object or list
-// type, an expression of unknown kind and `empty` are silence, not an error:
-// exec refuses what check reports. `empty` for a Boolean is a measured CE0117 and
+// Both sides must be a known primitive, or an enumeration (ako/mxcli#3092: a
+// String into an enumeration variable or return, an enumeration into a
+// primitive one). A target of object or list type, an expression of unknown
+// kind and `empty` are silence, not an error: exec refuses what check reports. `empty` for a Boolean is a measured CE0117 and
 // stays unreported here exactly as it does for a call argument.
 func checkTargetKind(expr RobustExpr, ctx Context) []Hint {
 	want := ctx.Target
@@ -39,6 +40,9 @@ func checkTargetKind(expr RobustExpr, ctx Context) []Hint {
 		}
 		return nil
 	}
+	if want == KindEnumeration {
+		return checkEnumTarget(expr, ctx)
+	}
 	if !primitiveKind(want) {
 		return nil
 	}
@@ -46,6 +50,14 @@ func checkTargetKind(expr RobustExpr, ctx Context) []Hint {
 		return checkRestCallTimeout(expr, ctx)
 	}
 	got := argKind(expr, ctx)
+	if gotEnum := exprEnumQN(expr, ctx); gotEnum != "" {
+		got = KindEnumeration
+	}
+	if got == KindEnumeration {
+		// `declare $S String = $Obj/Status` is CE0117 (measured on 11.14.0,
+		// ako/mxcli#3092): an enumeration converts to nothing implicitly.
+		return enumIntoPrimitive(expr, ctx, want)
+	}
 	if !primitiveKind(got) || callArgAccepted(want, "", got, "") {
 		return nil
 	}
@@ -65,6 +77,67 @@ func checkTargetKind(expr RobustExpr, ctx Context) []Hint {
 			withArticle(gotName) + ". Mendix converts only from Integer or Long to Decimal (and " +
 			"between Integer and Long); anything else is CE0117 \"Error(s) in expression\".",
 		Fix: callArgFix(want, "", got),
+	}}
+}
+
+// checkEnumTarget is checkTargetKind for an enumeration variable or an
+// enumeration-returning flow (ako/mxcli#3092). Measured with mx check on
+// 11.14.0: `declare $E enum M.E = 'Completed'`, the same with a String
+// variable, and `return 'Completed'` from a flow returning enum M.E are each
+// CE0117; a qualified value, an enumeration attribute and `empty` are clean.
+// The call-argument predicate decides, so only a primitive or a KNOWN other
+// enumeration is reported; an object (perhaps a bare-named enumeration
+// variable) and an expression of unknown kind are silent.
+func checkEnumTarget(expr RobustExpr, ctx Context) []Hint {
+	got := argKind(expr, ctx)
+	gotEnum := exprEnumQN(expr, ctx)
+	if gotEnum != "" {
+		got = KindEnumeration
+	}
+	if callArgAccepted(KindEnumeration, ctx.TargetRef, got, gotEnum) {
+		return nil
+	}
+	wantName := callArgTypeName(KindEnumeration, ctx.TargetRef)
+	gotName := callArgTypeName(got, gotEnum)
+	where := hintsLocation(ctx, expr.Pos())
+	where.Context = "value for an Enumeration variable or return"
+	fix := callArgFix(KindEnumeration, ctx.TargetRef, got)
+	if lit, ok := unwrapParens(expr).(*StringLit); ok && ctx.TargetRef != "" {
+		fix = ctx.TargetRef + "." + lit.Value
+	}
+	return []Hint{{
+		Code:     "E009",
+		Slug:     "slot-type-mismatch",
+		Severity: hints.SeverityError,
+		Where:    where,
+		YouWrote: "<" + gotName + ">",
+		Problem: "This position holds " + withArticle(wantName) + ", but the expression is " +
+			withArticle(gotName) + ". An enumeration value is written Module.Enum.Value, never " +
+			"as a String; anything else is CE0117 \"Error(s) in expression\".",
+		Fix: fix,
+	}}
+}
+
+// enumIntoPrimitive reports an enumeration value stored in, or returned as, a
+// primitive (ako/mxcli#3092).
+func enumIntoPrimitive(expr RobustExpr, ctx Context, want TypeKind) []Hint {
+	wantName := typeKindName(want)
+	where := hintsLocation(ctx, expr.Pos())
+	where.Context = "value for a " + wantName + " variable or return"
+	fix := "Store it in an Enumeration variable, or compare it with Module.Enum.Value."
+	if want == KindString {
+		fix = "Convert it with getKey(...) or getCaption(...)."
+	}
+	return []Hint{{
+		Code:     "E009",
+		Slug:     "slot-type-mismatch",
+		Severity: hints.SeverityError,
+		Where:    where,
+		YouWrote: "<Enumeration>",
+		Problem: "This position holds " + withArticle(wantName) + ", but the expression is an " +
+			"Enumeration. Mendix does not convert an enumeration implicitly; this is CE0117 " +
+			"\"Error(s) in expression\".",
+		Fix: fix,
 	}}
 }
 
