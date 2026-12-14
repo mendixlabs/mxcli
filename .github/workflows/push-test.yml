@@ -40,11 +40,40 @@ jobs:
   # Only checks proven to run on a bare checkout belong here: `go vet` and
   # check-tunnel-deps load the package graph, which includes the generated
   # parser, so they stay in build-and-test.
+  #
+  # It also decides whether the run needs the heavy jobs -- the integration
+  # suites and the Windows runners, about 60 of a run's 85 runner-minutes
+  # (output `heavy`, read by their `if`):
+  #
+  #   - a pull request made only of prose, skills and editor files does not
+  #     (scripts/ci-scope.sh has the list and the reasoning);
+  #   - a push to main does not. The pull request it merges was tested as the
+  #     merge result, so the push repeated every suite for a commit already
+  #     tested: 71 of 162 runs in one week. The unit tests still run on main,
+  #     and the nightly runs the integration suites on it. What this gives up
+  #     is two pull requests that pass alone and fail together being caught at
+  #     the merge and not the night after.
   quick-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      heavy: ${{ steps.scope.outputs.heavy }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its parents: the diff against
+          # the first parent is what the pull request changes.
+          fetch-depth: 2
+      - name: Decide whether the heavy jobs are needed
+        id: scope
+        run: |
+          scripts/ci-scope.sh --self-test
+          case "$GITHUB_EVENT_NAME" in
+            push) heavy="heavy=false" ;;
+            pull_request) heavy=$(git diff --name-only HEAD^1 HEAD | scripts/ci-scope.sh) ;;
+            *) heavy="heavy=true" ;;
+          esac
+          echo "$heavy" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v7
         with:
           # The toolchain matters: gofmt's output differs between Go releases
@@ -83,6 +112,7 @@ jobs:
   # grammar step and stays fast.
   tunnel-seam-cross-platform:
     needs: quick-checks
+    if: needs.quick-checks.outputs.heavy == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -115,6 +145,7 @@ jobs:
   # runner so neither half can come back.
   windows-process-regression:
     needs: quick-checks
+    if: needs.quick-checks.outputs.heavy == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -271,22 +302,24 @@ jobs:
   # parallel, so no timeout below 30 min was going to hold as the round trip
   # grows (#743 adds TestApp to it).
   #
-  # Measured per package on the ubuntu runner (run 36319810164) and what each
-  # suite is expected to take, including ~3 min of checkout/build/mxbuild:
-  #   executor   mdl/executor                          ~15.5 min -> ~19 min
-  #   roundtrip  mdl/roundtrip, round-trip laws         ~1.7 min -> ~4 min
-  #   upgrade    upgrade property test, 3 shards        ~19 min  -> ~10 min each
-  #   other      cmd/mxcli{,/docker,/marketplace}       ~5.7 min -> ~8 min
+  # What each leg took, whole job, over six pull-request runs in December 2026
+  # (about two minutes of each is checkout, toolchain, parser and build):
+  #   executor   mdl/executor                              ~19 min
+  #   roundtrip  mdl/roundtrip: round-trip laws, then the
+  #              splice-parity suite                       ~9 + ~3.5 min
+  #   upgrade    upgrade property test, default scope      ~5.5 min of tests
+  #   other      cmd/mxcli{,/docker,/marketplace}          ~12 min
   # The full-corpus upgrade run (MXCLI_UPGRADE_ALL) is nightly, not here.
   #
   # Nothing here is dropped from per-PR CI: the round-trip laws and the
-  # execute-both upgrade test run at their default scope, the shards together
-  # executing every script exactly once (TestShardsPartition). Only the unit
+  # execute-both upgrade test run at their default scope (the upgrade test in
+  # one leg: MXCLI_UPGRADE_SHARD unset runs every script). Only the unit
   # tests of packages WITHOUT integration tests are no longer re-run under the
   # tag — `make test` in build-and-test runs those.
   integration:
-    name: integration (${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    name: integration (${{ matrix.suite }})
     needs: quick-checks
+    if: needs.quick-checks.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     # Each suite's go test has its own -timeout (Makefile); this is the job's
     # backstop, with room for the setup steps.
@@ -295,17 +328,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # A leg costs about two runner-minutes before its first test
+          # (checkout, toolchain, parser, build), and is billed rounded up.
+          # The executor suite is the critical path at ~19 minutes, so the
+          # suites below it are grouped rather than given a runner each: the
+          # splice-parity suite runs after the round trip (~13 minutes
+          # together), and the upgrade property runs unsharded (~6 minutes,
+          # where three shards of ~3 were mostly set-up). The run takes no
+          # longer and uses three fewer runners.
           - suite: executor
+            targets: executor
             mxbuild: true
           - suite: roundtrip
-          - suite: parity
+            targets: roundtrip parity
           - suite: upgrade
-            shard: 1/3
-          - suite: upgrade
-            shard: 2/3
-          - suite: upgrade
-            shard: 3/3
+            targets: upgrade
           - suite: other
+            targets: other
             mxbuild: true
     steps:
       - uses: actions/checkout@v7
@@ -313,7 +352,7 @@ jobs:
           # testdata/testapp (ako/TestApp), the round trip's second Studio
           # Pro-authored fixture (#743); only the roundtrip and parity suites read it, and
           # without it that test skips.
-          submodules: ${{ matrix.suite == 'roundtrip' || matrix.suite == 'parity' }}
+          submodules: ${{ matrix.suite == 'roundtrip' }}
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
@@ -338,9 +377,10 @@ jobs:
         if: matrix.mxbuild
         run: ./bin/mxcli setup mxbuild --version 11.12.2
       - name: Integration tests (${{ matrix.suite }})
-        run: make test-integration-${{ matrix.suite }}
-        env:
-          MXCLI_UPGRADE_SHARD: ${{ matrix.shard }}
+        run: |
+          for target in ${{ matrix.targets }}; do
+            make "test-integration-$target"
+          done
         # Below the job's 45: the roundtrip suite reached 29m57s once #863/#864
         # built each declared flow during create or modify (see the issue on
         # that cost); a step timeout is a hang guard, not a budget.
@@ -358,14 +398,25 @@ jobs:
   #
   # When quick-checks fails, the integration legs are skipped, and this gate
   # then fails on `integration: skipped` — red, never a vacuous pass.
+  #
+  # The one skip that passes is the one quick-checks decided: it succeeded
+  # and said the run needs no heavy jobs (output `heavy`). The gate says so
+  # in its log, so a green check is never read as "the suites ran".
   integration-passed:
     if: ${{ !cancelled() }}
-    needs: integration
+    needs: [quick-checks, integration]
     runs-on: ubuntu-latest
     steps:
       - name: All integration suites passed
         run: |
-          if [ "${{ needs.integration.result }}" != "success" ]; then
-            echo "integration: ${{ needs.integration.result }}"
-            exit 1
+          result="${{ needs.integration.result }}"
+          if [ "$result" = "success" ]; then
+            exit 0
           fi
+          if [ "$result" = "skipped" ] && [ "${{ needs.quick-checks.result }}" = "success" ] &&
+             [ "${{ needs.quick-checks.outputs.heavy }}" = "false" ]; then
+            echo "integration: not run -- this change needs no integration suite (quick-checks, scripts/ci-scope.sh)"
+            exit 0
+          fi
+          echo "integration: $result"
+          exit 1
