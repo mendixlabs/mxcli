@@ -613,7 +613,9 @@ func (g *grantResolver) userRoleProblem(name string) string {
 // against the entity's grantable members, which execGrantEntityAccess refuses
 // with "entity … has no member(s) …". Only a stored entity is judged, and not
 // one the script alters: a member list built from a declaration or an altered
-// entity would be a second, drifting copy of exec's.
+// entity would be a second, drifting copy of exec's. An entity the script
+// declares above the grant is judged by declaredMemberProblem, through the
+// member model flows use — not a copy of exec's list (ako/mxcli#3087).
 // xpathProblem resolves the members an access rule's WHERE names, against the
 // granted entity (mendixlabs/mxcli#1472). The constraint is judged as exec
 // stores it (accessRuleXPathConstraint), by the walk the widget and retrieve
@@ -710,7 +712,10 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 		return err.Error()
 	}
 	if g.whole.entities[name] || g.whole.alteredEntities[name] {
-		return g.laterAssociationProblem(qn, readMembers, writeMembers)
+		if later := g.laterAssociationProblem(qn, readMembers, writeMembers); later != "" {
+			return later
+		}
+		return g.declaredMemberProblem(qn, readMembers, writeMembers)
 	}
 	members, ok := grantableMemberNames(g.ctx, qn)
 	if !ok {
@@ -736,6 +741,53 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 			return later
 		}
 		return fmt.Sprintf("%s; and it has no member(s) %s at all", later, strings.Join(rest, ", "))
+	}
+	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
+		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
+}
+
+// declaredMemberProblem judges the members a grant names on an entity a
+// statement above it declares (ako/mxcli#3087), by the walk flow members are
+// judged by (scriptMemberModel: the declaration's attributes, its
+// generalizations, associations of its module, script or stored). That model
+// is looser than exec's grantable set — any association of the module counts,
+// not only the ones the entity owns — so it can miss a defect but not invent
+// one. An entity the script alters, or declares only below the grant, is left
+// to the rest of the check: the alter may add the member.
+func (g *grantResolver) declaredMemberProblem(qn ast.QualifiedName, readMembers, writeMembers []string) string {
+	name := qn.String()
+	if g.sc.entityDecls[name] == nil || g.sc.alteredEntities[name] || g.whole.alteredEntities[name] {
+		return ""
+	}
+	refs := newFlowMemberRefs(g.ctx, g.sc)
+	for k, v := range g.sc.associationShapes {
+		refs.declared[k] = v
+	}
+	stored, _ := grantableMemberNames(g.ctx, qn) // a stored entity's own (create or modify)
+	known := map[string]bool{}
+	for _, list := range [][]string{readMembers, writeMembers} {
+		for _, m := range list {
+			if m == "" || known[m] {
+				continue
+			}
+			switch m {
+			case "createdDate", "changedDate", "owner", "changedBy":
+				// An audit member: what the declaration stores is exec's to judge.
+				known[m] = true
+				continue
+			}
+			if stored[m] || g.sc.associations[m] != "" {
+				known[m] = true
+				continue
+			}
+			if res, _ := refs.member(name, m, true); res != memberMissing {
+				known[m] = true
+			}
+		}
+	}
+	unknown := unmatchedGrantMembers(readMembers, writeMembers, known)
+	if len(unknown) == 0 {
+		return ""
 	}
 	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s",
 		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown))
