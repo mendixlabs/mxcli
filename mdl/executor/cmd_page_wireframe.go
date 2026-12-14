@@ -249,11 +249,7 @@ func SnippetWireframeJSON(ctx *ExecContext, name string) error {
 
 	rawWidgets := getSnippetWidgetsFromRaw(ctx, foundSnippet.ID)
 
-	counter := &wireframeCounter{}
-	var root []wireframeNode
-	for _, w := range rawWidgets {
-		root = append(root, rawWidgetToWireframe(w, counter))
-	}
+	root := snippetWireframeRoot(rawWidgets, &wireframeCounter{})
 
 	data := pageWireframeData{
 		Format: "wireframe",
@@ -269,6 +265,16 @@ func SnippetWireframeJSON(ctx *ExecContext, name string) error {
 
 	fmt.Fprint(ctx.Output, string(jsonBytes))
 	return nil
+}
+
+// snippetWireframeRoot converts a snippet's top-level widgets. A snippet with no
+// widgets gives an empty slice, which marshals as [] where a nil one gives null.
+func snippetWireframeRoot(rawWidgets []rawWidget, counter *wireframeCounter) []wireframeNode {
+	root := []wireframeNode{}
+	for _, w := range rawWidgets {
+		root = append(root, rawWidgetToWireframe(w, counter))
+	}
+	return root
 }
 
 // rawWidgetToWireframe converts a rawWidget to a wireframeNode.

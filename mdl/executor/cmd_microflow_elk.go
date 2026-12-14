@@ -188,9 +188,7 @@ func buildFlowELK(ctx *ExecContext, in flowELKInput) error {
 
 func buildMicroflowELKNode(obj microflows.MicroflowObject, entityNames map[model.ID]string, lang string) microflowELKNode {
 	id := "node-" + string(obj.GetID())
-	label := mermaidActivityLabel(obj, entityNames)
-	// Un-escape Mermaid-specific escaping
-	label = strings.ReplaceAll(label, "#quot;", "\"")
+	label := elkNodeLabel(obj, entityNames)
 
 	details := mermaidActivityDetails(obj, entityNames, lang)
 	// Un-escape details too
@@ -222,8 +220,7 @@ func buildMicroflowELKNodeHierarchical(obj microflows.MicroflowObject, entityNam
 
 	// Build compound loop node
 	id := "node-" + string(loop.GetID())
-	label := mermaidActivityLabel(obj, entityNames)
-	label = strings.ReplaceAll(label, "#quot;", "\"")
+	label := elkNodeLabel(obj, entityNames)
 	details := mermaidActivityDetails(obj, entityNames, lang)
 	for i, d := range details {
 		details[i] = strings.ReplaceAll(d, "#quot;", "\"")
@@ -251,6 +248,31 @@ func buildMicroflowELKNodeHierarchical(obj microflows.MicroflowObject, entityNam
 	}
 
 	return node
+}
+
+// elkNodeLabel returns the label for a diagram node: the annotation text, a
+// short "Merge" for merges, the caption the author typed where the model has
+// one, and otherwise the generated label.
+func elkNodeLabel(obj microflows.MicroflowObject, entityNames map[model.ID]string) string {
+	switch a := obj.(type) {
+	case *microflows.Annotation:
+		return a.Caption
+	case *microflows.ExclusiveMerge:
+		return "Merge"
+	case *microflows.ActionActivity:
+		if a.Caption != "" && !a.AutoGenerateCaption {
+			return a.Caption
+		}
+	case *microflows.ExclusiveSplit:
+		if a.Caption != "" {
+			return a.Caption
+		}
+	case *microflows.InheritanceSplit:
+		if a.Caption != "" {
+			return a.Caption
+		}
+	}
+	return strings.ReplaceAll(mermaidActivityLabel(obj, entityNames), "#quot;", "\"")
 }
 
 // buildMicroflowELKEdge builds an ELK edge from a sequence flow.
@@ -292,6 +314,8 @@ func classifyMicroflowNode(obj microflows.MicroflowObject) (nodeType, category s
 		return "merge", "controlflow"
 	case *microflows.LoopedActivity:
 		return "loop", "loop"
+	case *microflows.Annotation:
+		return "annotation", "annotation"
 	case *microflows.ActionActivity:
 		return "action", classifyAction(a)
 	default:
@@ -354,6 +378,15 @@ func calcMicroflowNodeSize(nodeType, label string, details []string) (float64, f
 	case "merge":
 		// Small circle
 		return 24, 24
+
+	case "annotation":
+		// Note: wraps long text over several lines of about 30 characters
+		lines := float64(len(label)/30 + 1)
+		w := math.Min(float64(len(label)), 30)*elkCharWidth + elkHPadding
+		if w < elkMinWidth {
+			w = elkMinWidth
+		}
+		return math.Ceil(w), math.Ceil(elkHeaderHeight + (lines-1)*16)
 
 	case "loop":
 		// Double-bordered box with header + details

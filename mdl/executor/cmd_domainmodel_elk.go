@@ -105,7 +105,7 @@ func domainModelELK(ctx *ExecContext, name string) error {
 	}
 
 	// Build associations
-	var associations []domainModelELKAssoc
+	associations := []domainModelELKAssoc{}
 	for i, assoc := range dm.Associations {
 		addGhostIfNeeded(assoc.ParentID, moduleEntityIDs, allEntityNames, ghostEntities)
 		addGhostIfNeeded(assoc.ChildID, moduleEntityIDs, allEntityNames, ghostEntities)
@@ -268,7 +268,7 @@ func entityFocusELK(ctx *ExecContext, qualifiedName string) error {
 	}
 
 	// Build associations (only those involving included entities)
-	var associations []domainModelELKAssoc
+	associations := []domainModelELKAssoc{}
 	for i, assoc := range relevantAssocs {
 		associations = append(associations, domainModelELKAssoc{
 			ID:       fmt.Sprintf("assoc-%d", i),
