@@ -186,7 +186,7 @@ list, before any `on error`:
 
 ```sql
 mdl 1;
-create or modify microflow Ops.ACT_Enqueue ()
+create or modify microflow Ops.ACT_Enqueue ($Order: Ops.Order, $Url: String)
 begin
   call microflow Ops.ACT_Process(Order = $Order) in queue Ops.OrderProcessing;
   call java action Ops.RefreshData(Url = $Url)   in queue Ops.OrderProcessing;
