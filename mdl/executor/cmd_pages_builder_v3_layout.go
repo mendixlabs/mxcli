@@ -590,7 +590,7 @@ func (pb *pageBuilder) childVisibility(w *ast.WidgetV3) (*pages.ConditionalVisib
 		if err != nil {
 			return nil, err
 		}
-		return withVisibleRoles(cvs, w), nil
+		return withVisibleRoles(cvs, w, pb.moduleName), nil
 	}
-	return withVisibleRoles(expressionVisibility(w), w), nil
+	return withVisibleRoles(expressionVisibility(w), w, pb.moduleName), nil
 }

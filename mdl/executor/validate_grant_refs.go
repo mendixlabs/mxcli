@@ -294,18 +294,44 @@ func (g *grantResolver) check(stmt ast.Statement) []string {
 		}
 	case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3, *ast.AlterPageStmt:
 		// `Visible: roles (…)` stores the names unresolved, as `create user
-		// role` does — a dangling one is CE1613 a build later (#1460).
-		forEachWidget(stmt, func(w *ast.WidgetV3, where string) {
-			for _, r := range widgetVisibleRoles(w) {
+		// role` does — a dangling one is CE1613 a build later (#1460). A bare
+		// name is a role of the document's module, as exec stores it (#3078).
+		module := visibleRolesDocumentModule(stmt)
+		rolesAt := func(where string, roles []string) {
+			for _, r := range qualifyVisibleRoles(roles, module) {
 				if qn, ok := splitQualified(r); ok {
 					if msg := g.moduleRoleProblem(qn); msg != "" {
 						add(where + ": Visible: roles: " + msg)
 					}
 				}
 			}
-		})
+		}
+		forEachWidget(stmt, func(w *ast.WidgetV3, where string) { rolesAt(where, widgetVisibleRoles(w)) })
+		if a, ok := stmt.(*ast.AlterPageStmt); ok {
+			for _, op := range a.Operations {
+				if set, ok := op.(*ast.SetPropertyOp); ok {
+					if roles, ok := set.Properties["VisibleRoles"].([]string); ok {
+						rolesAt(strings.ToLower(a.ContainerType)+" "+a.PageName.String()+" "+set.Target.Widget, roles)
+					}
+				}
+			}
+		}
 	}
 	return out
+}
+
+// visibleRolesDocumentModule is the module of the document whose widgets a
+// statement builds: what a bare `Visible: roles (…)` name is qualified with.
+func visibleRolesDocumentModule(stmt ast.Statement) string {
+	switch s := stmt.(type) {
+	case *ast.CreatePageStmtV3:
+		return s.Name.Module
+	case *ast.CreateSnippetStmtV3:
+		return s.Name.Module
+	case *ast.AlterPageStmt:
+		return s.PageName.Module
+	}
+	return ""
 }
 
 // administratorRole is the administrator's user role at this point of the

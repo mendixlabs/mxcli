@@ -512,6 +512,9 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 
 	for _, propName := range propNames {
 		value := op.Properties[propName]
+		if roles, ok := value.([]string); ok && propName == "VisibleRoles" {
+			value = qualifyVisibleRoles(roles, moduleName) // as CREATE PAGE stores them (#3078)
+		}
 		_, isActionValue := value.(*ast.ActionV3)
 		if isActionValue && propName != "Action" &&
 			(op.Target.Widget == "" || op.Target.IsColumn()) {

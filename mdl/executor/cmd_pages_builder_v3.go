@@ -597,7 +597,7 @@ func (pb *pageBuilder) buildWidgetV3(w *ast.WidgetV3) (pages.Widget, error) {
 	if err := pb.applyEditableWhen(widget, w); err != nil {
 		return nil, err
 	}
-	if err := applyVisibleRoles(widget, w); err != nil {
+	if err := applyVisibleRoles(widget, w, pb.moduleName); err != nil {
 		return nil, err
 	}
 
@@ -639,7 +639,7 @@ func (pb *pageBuilder) buildPluggable(def *WidgetDefinition, w *ast.WidgetV3) (p
 	if err := pb.applyEditableWhen(widget, w); err != nil {
 		return nil, err
 	}
-	if err := applyVisibleRoles(widget, w); err != nil {
+	if err := applyVisibleRoles(widget, w, pb.moduleName); err != nil {
 		return nil, err
 	}
 	return widget, nil
