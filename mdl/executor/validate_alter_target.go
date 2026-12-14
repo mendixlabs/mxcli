@@ -234,3 +234,32 @@ func buildLayoutQualifiedNames(ctx *ExecContext) map[string]bool {
 	}
 	return result
 }
+
+// layoutResolves reports whether a `Layout:` value names a layout created
+// earlier in the script or stored in the project, the way exec's
+// resolveLayout matches it: a qualified name exactly, a bare name against a
+// layout of that name in any module. A project that lists no layouts at all
+// could not be read, so nothing is judged against it.
+func layoutResolves(ctx *ExecContext, sc *scriptContext, name string) bool {
+	if sc.layouts[name] {
+		return true
+	}
+	if sc.projectLayouts == nil {
+		sc.projectLayouts = buildLayoutQualifiedNames(ctx)
+	}
+	known := sc.projectLayouts
+	if len(known) == 0 || known[name] {
+		return true
+	}
+	if strings.Contains(name, ".") {
+		return false
+	}
+	for _, set := range []map[string]bool{sc.layouts, known} {
+		for qn := range set {
+			if qn[strings.LastIndex(qn, ".")+1:] == name {
+				return true
+			}
+		}
+	}
+	return false
+}

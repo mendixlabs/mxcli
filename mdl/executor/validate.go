@@ -181,6 +181,10 @@ type scriptContext struct {
 	// demand.
 	storedReturns map[string]string
 
+	// projectLayouts caches the project's layouts by qualified name, for
+	// layoutResolves; nil until first read.
+	projectLayouts map[string]bool
+
 	// warnings are findings that do not block: dangling references in an
 	// EXCLUDED document, which Mendix itself does not validate. Reported so
 	// that relaxing the check hides nothing.
@@ -1159,6 +1163,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("page '%s' has reference errors:\n  - %s",
 				s.Name.String(), strings.Join(paramErrors, "\n  - "))
 		}
+		// The layout the page is built on (ako/mxcli#3086), from this script
+		// or the project — exec refuses a page whose layout it cannot find.
+		if s.Layout != "" && !layoutResolves(ctx, sc, s.Layout) {
+			return mdlerrors.NewValidationf("page '%s' references layout '%s', which was not found",
+				s.Name.String(), s.Layout)
+		}
 		// Every widget-bearing field, not just the bare body — see pageWidgets.
 		pageWidgets := allPageWidgets(s)
 		// Validate widget references (DataSource, Action, Snippet). An EXCLUDED
@@ -1216,7 +1226,7 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		}
 		// The layout it is built on (mendixlabs/mxcli#1411), from this script
 		// or the project.
-		if outer := s.OuterLayout(); outer != "" && !sc.layouts[outer] && !buildLayoutQualifiedNames(ctx)[outer] {
+		if outer := s.OuterLayout(); outer != "" && !layoutResolves(ctx, sc, outer) {
 			return mdlerrors.NewValidationf("layout '%s' is built on %s, which was not found",
 				s.Name.String(), outer)
 		}
