@@ -276,6 +276,18 @@ func (r *renderer) members(u UnitChange) []executor.DiffResult {
 		res.Changes = executor.LineChanges(res.Current, res.Proposed)
 		out = append(out, res)
 	}
+	if len(out) > 0 && u.Kind == Modified && u.Rewritten && !u.IDChurnOnly {
+		// Members changed, but the unit's own properties (project security's
+		// level, a domain model's annotations) may have too; the members do
+		// not render those, so name them (ako/mxcli#3075).
+		if paths := executor.ChangedPaths(withoutMembers(u.Type, u.before), withoutMembers(u.Type, u.after), 4); len(paths) > 0 {
+			out = append(out, executor.DiffResult{
+				ObjectType: doc.label,
+				ObjectName: ast.QualifiedName{Name: mod},
+				Writes:     "changed: " + strings.Join(paths, ", "),
+			})
+		}
+	}
 	if len(out) == 0 {
 		// The unit is written, but no member describes differently: say what
 		// changed rather than nothing.
@@ -355,6 +367,30 @@ func members(typ string, raw []byte) []member {
 		}
 	}
 	return out
+}
+
+// withoutMembers is a unit with its member lists left out, so what differs in
+// it is what the members' own renderings do not show.
+func withoutMembers(typ string, raw []byte) []byte {
+	var d bson.D
+	if err := bson.Unmarshal(raw, &d); err != nil {
+		return raw
+	}
+	lists := map[string]bool{}
+	for _, spec := range memberDocs[typ].members {
+		lists[spec.list] = true
+	}
+	kept := d[:0]
+	for _, e := range d {
+		if !lists[e.Key] {
+			kept = append(kept, e)
+		}
+	}
+	b, err := bson.Marshal(kept)
+	if err != nil {
+		return raw
+	}
+	return b
 }
 
 func memberSet(typ string, raw []byte) map[member]bool {
