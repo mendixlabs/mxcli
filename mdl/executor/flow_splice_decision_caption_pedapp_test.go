@@ -130,12 +130,18 @@ func TestCreateOrModify_DecisionCaptionIsSetInPlace(t *testing.T) {
 
 	// Control: a path-shape change is still refused, with the reason, and
 	// writes nothing.
-	t.Run("control: a branch's return taken away is still refused", func(t *testing.T) {
+	//
+	// Both returns go, so the two paths now meet at a merge. Moving only the
+	// true branch's return out after `end if` is not one: that is the same
+	// graph with an activity in front of the return, and it splices
+	// (ako/mxcli#2958).
+	t.Run("control: the branches' returns taken away is still refused", func(t *testing.T) {
 		// On a flow drawn by hand: one in mxcli's own layout is rebuilt
 		// instead (ako/mxcli#1399).
 		driftStoredLayout(t, exec, "CaptionIf")
 		split := captionSplit(t, exec)
 		src := strings.Replace(captionedFlow("Big?", "$N > 10"), "    return 'big';\n", "    log info node 'X' 'big';\n", 1)
+		src = strings.Replace(src, "    return 'small';\n", "    log info node 'X' 'small';\n", 1)
 		src = strings.Replace(src, "  end if;\nend;", "  end if;\n  return 'big';\nend;", 1)
 		err := agreeExec(t, exec, src)
 		if err == nil || !strings.Contains(err.Error(), "cannot be spliced") {

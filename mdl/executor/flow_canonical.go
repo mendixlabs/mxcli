@@ -43,12 +43,31 @@ import "github.com/mendixlabs/mxcli/mdl/ast"
 // still locates each by its @position. The rewrite copies what it changes: the
 // declared statements are the ones the mdl 0 rebuild may still build from.
 func canonicalFlow(stmts []ast.MicroflowStatement) []ast.MicroflowStatement {
-	joins := map[string]int{}
-	countJoins(stmts, joins)
-	return canonicalList(stmts, joins)
+	return canonicalFlowWith(stmts, false)
 }
 
-func canonicalList(stmts []ast.MicroflowStatement, joins map[string]int) []ast.MicroflowStatement {
+// canonicalFlowThenOut is canonicalFlow with the other spelling of an `if`
+// whose else ends the path: the then-branch is followed out of the if, which
+// keeps an empty true branch, as in
+//
+//	if c then else …return; end if; rest
+//
+// That is the same graph as the nested `if c then rest else …return; end if`
+// that canonicalFlow keeps the then-branch of. Where the stored flow is the
+// rest alone — a guard added in front of it — only this form lines the stored
+// activities up with the declared ones, so the diff can move them rather than
+// take the new branch's return for the stored one (ako/mxcli#2958).
+func canonicalFlowThenOut(stmts []ast.MicroflowStatement) []ast.MicroflowStatement {
+	return canonicalFlowWith(stmts, true)
+}
+
+func canonicalFlowWith(stmts []ast.MicroflowStatement, thenOut bool) []ast.MicroflowStatement {
+	joins := map[string]int{}
+	countJoins(stmts, joins)
+	return canonicalList(stmts, joins, thenOut)
+}
+
+func canonicalList(stmts []ast.MicroflowStatement, joins map[string]int, thenOut bool) []ast.MicroflowStatement {
 	if len(stmts) == 0 {
 		return stmts
 	}
@@ -61,7 +80,14 @@ func canonicalList(stmts []ast.MicroflowStatement, joins map[string]int) []ast.M
 				continue
 			}
 		}
-		st = canonicalNested(st, joins)
+		st = canonicalNested(st, joins, thenOut)
+		if s, ok := st.(*ast.IfStmt); ok && thenOut && len(s.ThenBody) > 0 && lastStmtIsReturn(s.ElseBody) {
+			split := *s
+			split.ThenBody = nil
+			out = append(out, &split)
+			out = append(out, s.ThenBody...)
+			continue
+		}
 		if s, ok := st.(*ast.IfStmt); ok && len(s.ElseBody) > 0 && lastStmtIsReturn(s.ThenBody) {
 			guard := *s
 			guard.ElseBody, guard.HasElse = nil, false
@@ -78,47 +104,47 @@ func canonicalList(stmts []ast.MicroflowStatement, joins map[string]int) []ast.M
 
 // canonicalNested returns st with the statement lists it holds made canonical,
 // as a copy when any of them is.
-func canonicalNested(st ast.MicroflowStatement, joins map[string]int) ast.MicroflowStatement {
+func canonicalNested(st ast.MicroflowStatement, joins map[string]int, thenOut bool) ast.MicroflowStatement {
 	switch s := st.(type) {
 	case *ast.IfStmt:
 		c := *s
-		c.ThenBody, c.ElseBody = canonicalList(s.ThenBody, joins), canonicalList(s.ElseBody, joins)
+		c.ThenBody, c.ElseBody = canonicalList(s.ThenBody, joins, thenOut), canonicalList(s.ElseBody, joins, thenOut)
 		if len(c.ElseBody) == 0 {
 			c.HasElse = false
 		}
 		return &c
 	case *ast.LoopStmt:
 		c := *s
-		c.Body = canonicalList(s.Body, joins)
+		c.Body = canonicalList(s.Body, joins, thenOut)
 		return &c
 	case *ast.WhileStmt:
 		c := *s
-		c.Body = canonicalList(s.Body, joins)
+		c.Body = canonicalList(s.Body, joins, thenOut)
 		return &c
 	case *ast.EnumSplitStmt:
 		c := *s
 		c.Cases = make([]ast.EnumSplitCase, len(s.Cases))
 		for i, k := range s.Cases {
-			k.Body = canonicalList(k.Body, joins)
+			k.Body = canonicalList(k.Body, joins, thenOut)
 			c.Cases[i] = k
 		}
-		c.ElseBody = canonicalList(s.ElseBody, joins)
+		c.ElseBody = canonicalList(s.ElseBody, joins, thenOut)
 		return &c
 	case *ast.InheritanceSplitStmt:
 		c := *s
 		c.Cases = make([]ast.InheritanceSplitCase, len(s.Cases))
 		for i, k := range s.Cases {
-			k.Body = canonicalList(k.Body, joins)
+			k.Body = canonicalList(k.Body, joins, thenOut)
 			c.Cases[i] = k
 		}
-		c.ElseBody = canonicalList(s.ElseBody, joins)
+		c.ElseBody = canonicalList(s.ElseBody, joins, thenOut)
 		return &c
 	}
 	// An activity's custom error handler is a statement list like a branch:
 	// describe prints an `if` in it with an empty else, the script states
 	// none, and the two build the same graph (ako/mxcli#2259).
 	if eh := errorHandling(st); eh != nil && len(eh.Body) > 0 {
-		return withHandlerBody(st, canonicalList(eh.Body, joins))
+		return withHandlerBody(st, canonicalList(eh.Body, joins, thenOut))
 	}
 	return st
 }

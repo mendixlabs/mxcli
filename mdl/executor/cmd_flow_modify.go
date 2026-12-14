@@ -853,19 +853,22 @@ func diffFlowBody(a *alterFlowContext, declared, stored []ast.MicroflowStatement
 	stored, _ = withoutStart(stored)
 	// One spelling of each control-flow shape on both sides, so a script
 	// matches the flow built from it however describe prints it (#859).
-	declared, stored = canonicalFlow(declared), canonicalFlow(stored)
-	// The implicit end is stated against the canonical stored flow: a guard
-	// directly before the final end is described as an if/else whose else
-	// returns, which only the canonical form ends with that return
-	// (ako/mxcli#888).
-	declared = withImplicitEnd(declared, stored, returnVar)
-
-	pd := &patchDiff{loc: newStoredLocator(a)}
-	if err := pd.statements(declared, stored); err != nil {
-		return nil, nil, nil, nil, nil, err
+	pd, err := diffCanonical(a, canonicalFlow, declared, stored, declaredStart, returnVar)
+	var refused *notSpliceable
+	if errors.As(err, &refused) {
+		// An `if` whose else ends the path has a second spelling of the same
+		// graph, with its then-branch followed out of it. Where the first
+		// spelling cannot be spliced, the second may line the stored
+		// activities up (ako/mxcli#2958). If it cannot either, its refusal is
+		// the one reported: the first spelling's is then often about a return
+		// it paired with the wrong stored one, not about what changed.
+		alt, altErr := diffCanonical(a, canonicalFlowThenOut, declared, stored, declaredStart, returnVar)
+		var altRefused *notSpliceable
+		if altErr == nil || errors.As(altErr, &altRefused) {
+			pd, err = alt, altErr
+		}
 	}
-	pd.startEvent(a, declared, declaredStart)
-	if err := pd.followingEnd(declared, stored); err != nil {
+	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 	// Drops go last. Each operation's scope check runs against the flow as the
@@ -884,6 +887,28 @@ func diffFlowBody(a *alterFlowContext, declared, stored []ast.MicroflowStatement
 		}
 	}
 	return ops, targets, pd.moves, freeNotes, pd.bodyPins, nil
+}
+
+// diffCanonical diffs declared against stored after canon has put both in one
+// spelling.
+func diffCanonical(a *alterFlowContext, canon func([]ast.MicroflowStatement) []ast.MicroflowStatement,
+	declared, stored []ast.MicroflowStatement, declaredStart *ast.Position, returnVar string) (*patchDiff, error) {
+	declared, stored = canon(declared), canon(stored)
+	// The implicit end is stated against the canonical stored flow: a guard
+	// directly before the final end is described as an if/else whose else
+	// returns, which only the canonical form ends with that return
+	// (ako/mxcli#888).
+	declared = withImplicitEnd(declared, stored, returnVar)
+
+	pd := &patchDiff{loc: newStoredLocator(a)}
+	if err := pd.statements(declared, stored); err != nil {
+		return nil, err
+	}
+	pd.startEvent(a, declared, declaredStart)
+	if err := pd.followingEnd(declared, stored); err != nil {
+		return nil, err
+	}
+	return pd, nil
 }
 
 // withImplicitEnd states the end a declared body falls through to as the

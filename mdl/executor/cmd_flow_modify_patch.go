@@ -163,6 +163,11 @@ func (pd *patchDiff) moved(d, s ast.MicroflowStatement) error {
 	// The statement's own box is resized by movedNode too (ako/mxcli#2589).
 	clear := func(a *ast.ActivityAnnotations) { a.Position, a.Size = nil, nil }
 	if !declaredMatches(withAnnotations(d, clear), withAnnotations(s, clear)) {
+		// Only a connector differs — a return's @anchor, say: name that, not a
+		// moved node inside a statement that has none (ako/mxcli#2958).
+		if sameIgnoringLayout(d, s) {
+			return redrawn(s)
+		}
 		return cannotSplice("a node inside the %s is moved; the splice moves the nodes of the flow and of an if's branches, "+
 			"not those inside a loop body or an error handler", describeAt(s))
 	}
