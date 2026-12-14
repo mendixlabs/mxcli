@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/cmd/mxcli/testrunner"
+	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	modelsdkbackend "github.com/mendixlabs/mxcli/mdl/backend/modelsdk"
 	"github.com/mendixlabs/mxcli/mdl/executor"
@@ -265,6 +266,7 @@ func runCheckFileAgainst(cmd *cobra.Command, filePath, against string) int {
 	// (mendixlabs/mxcli#1103).
 	source := string(content)
 	var testProblems []linter.Violation
+	var testVerifies []testrunner.VerifyQuery
 	if testrunner.IsTestFile(filePath) {
 		checked, terr := testrunner.CheckSource(source, filePath)
 		if terr != nil {
@@ -272,6 +274,7 @@ func runCheckFileAgainst(cmd *cobra.Command, filePath, against string) int {
 			return 1
 		}
 		source = checked.MDL
+		testVerifies = checked.Verifies
 		// A rendering with nothing in it means the file declares no @test
 		// block. That is not #618's "the parser could not begin reading it"
 		// — the parser was handed an empty rendering, not the author's text
@@ -385,6 +388,10 @@ func runCheckFileAgainst(cmd *cobra.Command, filePath, against string) int {
 			// one table (executor.statementVersionGates), so check -p no
 			// longer passes a script exec refuses for the version (#1434).
 			violations = append(violations, exec.CheckVersionGates(prog)...)
+			// A @verify's query is not MDL, so nothing above read its names;
+			// the run reports an unknown entity or attribute in one as an
+			// ERROR (follow-up to ako/mxcli#3088).
+			violations = append(violations, verifyReferenceViolations(exec, prog, testVerifies)...)
 		}
 	}
 	violations = executor.ApplyDeprecationPolicy(violations, depPolicy)
@@ -816,6 +823,24 @@ func parseScriptSet(files []string) []setScript {
 			}
 		}
 		out = append(out, sc)
+	}
+	return out
+}
+
+// verifyReferenceViolations resolves the entities and attributes each @verify
+// query names against the project, as MDL-TEST01 on the @verify's own line.
+func verifyReferenceViolations(exec *executor.Executor, prog *ast.Program, verifies []testrunner.VerifyQuery) []linter.Violation {
+	var out []linter.Violation
+	for _, v := range verifies {
+		for _, msg := range exec.OQLQueryReferenceErrors(prog, v.Query) {
+			out = append(out, linter.Violation{
+				RuleID:   "MDL-TEST01",
+				Severity: linter.SeverityError,
+				Message: fmt.Sprintf("line %d: test %q: @verify %s: %s — the run reports this @verify as an ERROR",
+					v.Line, v.Test, v.Query, msg),
+				Location: linter.Location{DocumentType: "test", DocumentName: v.Test},
+			})
+		}
 	}
 	return out
 }
