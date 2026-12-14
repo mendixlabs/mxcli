@@ -129,6 +129,21 @@ replace of the loop, with every `$ID` in it re-minted. When you add an AST flag,
 ask whether describe can print it. Refusals have to hold for any run that pairs
 a stored loop with a new body, whatever else changes next to it.
 
+**A canonical spelling is a choice, and one choice cannot fit every edit.**
+`canonicalFlow` pulls a returning branch out after its `if`, which lines a
+re-run up with its own result. A guard decision put *in front* of a flow needs
+the other choice: written as describe prints it — the old flow inside the true
+branch — the rule hid the stored activities inside the new branch, and the diff
+paired the new `return 'off'` with the stored `return $Result` (#2958). The
+refusal then named an anchor-only difference on that mispaired return, "a node
+inside the Return … is moved", about a statement with no inner nodes. When the
+first spelling is refused, the diff now retries with the other one
+(`canonicalFlowThenOut`), and reports *that* refusal if both fail. A test that
+used to "prove" a path-shape change was refused turned out to pin the
+mispairing: the change it scripted was the same graph plus an insert. Before
+trusting a refusal control, check that what it scripts really is a different
+graph.
+
 **Some re-runs only reach a no-op across two statements.** `revoke all` followed
 by the grant that should hold ends with the rules it started with, but each
 statement is a real write of its own. The grant's write was compared with a unit
