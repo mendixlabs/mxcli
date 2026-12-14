@@ -333,6 +333,9 @@ Examples:
 
 		set, err := theme.ApplySet(dir, names, theme.Options{Force: force, DryRun: dryRun, Variant: variant})
 		if set != nil {
+			for _, res := range set.Removed {
+				printThemeRemoval(res, dryRun)
+			}
 			for _, res := range set.Themes {
 				printThemeResult(res, dryRun)
 			}
@@ -559,6 +562,26 @@ func printThemeResult(res *theme.Result, dryRun bool) {
 	}
 	fmt.Printf("Theme '%s'%s\n", res.Theme, verb)
 	for _, f := range res.Files {
+		fmt.Printf("  %-9s %s\n", f.Action, f.Path)
+	}
+}
+
+// printThemeRemoval reports what taking out a theme outside the applied set
+// did. Only what moved is listed: the outgoing theme's untouched paths are not
+// news, and its deleted files are the whole point of the report.
+func printThemeRemoval(res *theme.Result, dryRun bool) {
+	if res == nil {
+		return
+	}
+	verb := ""
+	if dryRun {
+		verb = " (dry run)"
+	}
+	fmt.Printf("Removing theme '%s'%s\n", res.Theme, verb)
+	for _, f := range res.Files {
+		if f.Action == theme.ActionUnchanged {
+			continue
+		}
 		fmt.Printf("  %-9s %s\n", f.Action, f.Path)
 	}
 }

@@ -38,6 +38,8 @@ const (
 	// ActionUnchanged means the block on disk already matches what would be written.
 	ActionUnchanged Action = "unchanged"
 	// ActionRemoved means the block (and its trailing blank line) was cut out.
+	// In a Result it means the file itself was deleted; a file that loses its
+	// block but stays on disk is reported as ActionUpdated.
 	ActionRemoved Action = "removed"
 	// ActionSkipped means a hand-edited block was left alone.
 	ActionSkipped Action = "skipped"

@@ -1056,3 +1056,92 @@ func TestSwitcherMDL_JSBodiesUseTheParameterNameMxbuildGenerates(t *testing.T) {
 		t.Errorf("matched %d action declarations but the MDL has %d; the scan is skipping one", got, want)
 	}
 }
+
+// The outgoing theme's removals belong in the set's result, and a dry run must
+// neither delete them nor prune the directory they sit in (ako/mxcli#3077).
+func TestApplySet_ReportsTheRemovalsOfTheThemesThatLeft(t *testing.T) {
+	dir := newProject(t)
+	if _, err := ApplySet(dir, []string{"signal"}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	partial := filepath.Join(dir, "theme", "web", "_mxcli-signal.scss")
+	removed := func(set *SetResult) map[string]bool {
+		out := map[string]bool{}
+		for _, r := range set.Removed {
+			if r.Theme != "signal" {
+				t.Errorf("removal attributed to %q, want signal", r.Theme)
+			}
+			for _, f := range r.Files {
+				if f.Action == ActionRemoved {
+					out[f.Path] = true
+				}
+			}
+		}
+		return out
+	}
+
+	plan, err := ApplySet(dir, []string{"ledger"}, Options{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !removed(plan)["theme/web/_mxcli-signal.scss"] {
+		t.Errorf("dry run does not report signal's partial as removed: %+v", plan.Removed)
+	}
+	if !plan.Changed() {
+		t.Error("a dry run that would delete files must report a change")
+	}
+	if _, err := os.Stat(partial); err != nil {
+		t.Errorf("dry run deleted signal's partial: %v", err)
+	}
+
+	set, err := ApplySet(dir, []string{"ledger"}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !removed(set)["theme/web/_mxcli-signal.scss"] {
+		t.Errorf("apply does not report signal's partial as removed: %+v", set.Removed)
+	}
+	if _, err := os.Stat(partial); !os.IsNotExist(err) {
+		t.Errorf("signal's partial survived: %v", err)
+	}
+}
+
+// A dry run is the review before the run, so it must predict the run's own
+// report. It used to read every file as it stood: a shared partial the removal
+// pass empties first came out "added" in the plan and "created" in the run.
+func TestApplySet_DryRunPredictsTheRealRun(t *testing.T) {
+	for _, tc := range []struct{ from, to []string }{
+		{[]string{"signal"}, []string{"ledger"}},
+		{[]string{"signal"}, []string{"ledger", "console"}},
+		{nil, []string{"signal", "ledger"}},
+	} {
+		dir := newProject(t)
+		if tc.from != nil {
+			if _, err := ApplySet(dir, tc.from, Options{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		report := func(set *SetResult) string {
+			var b strings.Builder
+			for _, group := range [][]*Result{set.Removed, set.Themes} {
+				for _, r := range group {
+					for _, f := range r.Files {
+						fmt.Fprintf(&b, "%s %s %s\n", r.Theme, f.Action, f.Path)
+					}
+				}
+			}
+			return b.String()
+		}
+		plan, err := ApplySet(dir, tc.to, Options{DryRun: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		real, err := ApplySet(dir, tc.to, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, r := report(plan), report(real); p != r {
+			t.Errorf("%v -> %v: dry run\n%s\ndiffers from the run\n%s", tc.from, tc.to, p, r)
+		}
+	}
+}
