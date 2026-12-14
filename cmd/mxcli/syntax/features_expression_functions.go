@@ -78,6 +78,6 @@ func renderFunctionReference(fns []exprcheck.FunctionSignature) string {
 		b.WriteByte('\n')
 	}
 	b.WriteString("\n-- *Between returns the ABSOLUTE difference, as a Decimal (calendar*Between\n" +
-		"-- an Integer, millisecondsBetween a Long): see microflow.expressions.\n")
+		"-- an Integer; millisecondsBetween is a Decimal too): see microflow.expressions.\n")
 	return b.String()
 }

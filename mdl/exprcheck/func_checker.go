@@ -197,8 +197,10 @@ var funcTable = map[string]funcSig{
 	// The "between dates" duration functions return Decimal in Mendix (e.g.
 	// daysBetween can be 1.5), so assigning one to an Integer/Long variable fails
 	// the build with CE0117 (findings #2). The "calendar" variants return whole
-	// units (Integer); millisecondsBetween returns a whole count (Long).
-	"millisecondsBetween":   {args: []TypeKind{KindDateTime, KindDateTime}, ret: KindLong},
+	// units (Integer). millisecondsBetween is a Decimal as well, not a Long:
+	// measured with mx check on Mendix 11.14.0, it unwrapped into an Integer or a
+	// Long variable or attribute is CE0117, into a Decimal clean (ako/mxcli#3081).
+	"millisecondsBetween":   {args: []TypeKind{KindDateTime, KindDateTime}, ret: KindDecimal},
 	"secondsBetween":        {args: []TypeKind{KindDateTime, KindDateTime}, ret: KindDecimal},
 	"minutesBetween":        {args: []TypeKind{KindDateTime, KindDateTime}, ret: KindDecimal},
 	"hoursBetween":          {args: []TypeKind{KindDateTime, KindDateTime}, ret: KindDecimal},
