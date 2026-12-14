@@ -151,6 +151,21 @@ jobs:
             echo "      alive() tests, or the Windows local-boot regression is unguarded."
             exit 1
           fi
+      # testrunner and the executor import the generated parser, which is not
+      # committed: generate it as build-and-test does.
+      - name: Cache ANTLR4 JAR
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/antlr/antlr4
+          key: antlr4-4.13.2-windows
+      - name: Install ANTLR4
+        shell: bash
+        run: pip install 'antlr4-tools==0.2.2'
+      - name: Generate parser
+        shell: bash
+        run: make grammar
+        env:
+          ANTLR4_TOOLS_ANTLR_VERSION: '4.13.2'
       - name: Test the Windows-sensitive packages in full
         shell: bash
         # The packages whose tests start processes, assert file modes or replace

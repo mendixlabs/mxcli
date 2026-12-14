@@ -4,6 +4,7 @@ package docker
 
 import (
 	"errors"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,6 +86,7 @@ func TestResolveJDK_Darwin_NeverReturnsUsrStub(t *testing.T) {
 }
 
 func TestResolveJDK_Darwin_RejectsJavaHomeEnvAtUsr(t *testing.T) {
+	skipPOSIXSimulationOnWindows(t, "macOS")
 	env := fakeMacJDKEnv(nil, nil)
 	env.getenv = func(k string) string {
 		if k == "JAVA_HOME" {
@@ -101,6 +103,7 @@ func TestResolveJDK_Darwin_RejectsJavaHomeEnvAtUsr(t *testing.T) {
 // /usr is not special there (a distro JDK can legitimately live under it via
 // symlinks resolved to /usr/lib/jvm/...).
 func TestResolveJDK_Linux_PathFallbackStillWorks(t *testing.T) {
+	skipPOSIXSimulationOnWindows(t, "Linux")
 	env := fakeMacJDKEnv(nil, nil)
 	env.goos = "linux"
 	env.macJavaHome = func(int) (string, error) { t.Fatal("java_home must not run off macOS"); return "", nil }
@@ -109,5 +112,17 @@ func TestResolveJDK_Linux_PathFallbackStillWorks(t *testing.T) {
 	got, err := resolveJDKWith(env, 25)
 	if err != nil || got != "/usr/lib/jvm/temurin-25-jdk" {
 		t.Fatalf("resolveJDK(25) on linux = (%q, %v)", got, err)
+	}
+}
+
+// skipPOSIXSimulationOnWindows skips a test that plays a macOS or Linux host
+// through resolveJDKWith's goos field while handing it POSIX paths: the code
+// under test joins and splits them with filepath, which on a Windows host
+// rewrites "/usr" as `\usr`, so the comparison cannot hold there. The real
+// Windows path is resolveJDK's own, with the host's paths (ako/mxcli#1275).
+func skipPOSIXSimulationOnWindows(t *testing.T, host string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skipf("simulates a %s host with POSIX paths, which filepath rewrites on Windows", host)
 	}
 }
