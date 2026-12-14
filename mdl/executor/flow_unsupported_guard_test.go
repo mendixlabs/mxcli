@@ -106,9 +106,12 @@ func TestUnsupportedActionGuard_Mdl0RebuildIsRefused(t *testing.T) {
 	// is "unpredictable", not "rebuilt". This one builds.
 	const applyFlow = "WorkflowCommons.ACT_WorkflowJumpToDetails_Apply"
 	described := withoutHeader(describeQualified(t, exec, "microflow", applyFlow))
-	// Taking the then-branch's return away changes where the decision's paths
-	// end, which the splice cannot make: mdl 1 refuses it, mdl 0 rebuilds the
-	// flow (MDL-V1-REBUILD warning).
+	// Both paths' returns taken away, the else's replaced by an activity, makes
+	// the two paths meet at a merge: a change to where the decision's paths
+	// end, which the splice cannot make. mdl 1 refuses it, mdl 0 rebuilds the
+	// flow (MDL-V1-REBUILD warning). Taking only the then-branch's return away
+	// is not one: this microflow returns nothing, so that path still runs to
+	// the end event, and it is the same graph (ako/mxcli#2958).
 	i := strings.Index(described, "show page WorkflowCommons.Workflow_ActionConfirmation")
 	if i < 0 {
 		t.Fatalf("control: the then-branch's show page is gone:\n%s", described)
@@ -116,6 +119,11 @@ func TestUnsupportedActionGuard_Mdl0RebuildIsRefused(t *testing.T) {
 	start := i + strings.Index(described[i:], "\n") + 1
 	end := start + strings.Index(described[start:], "return;\n") + len("return;\n")
 	src := "mdl 0;\n" + described[:start] + described[end:]
+	if j := strings.Index(src, "  else\n"); j < 0 || !strings.Contains(src[j:], "    return;\n") {
+		t.Fatalf("control: the else-branch's return is gone:\n%s", src)
+	}
+	j := strings.Index(src, "  else\n")
+	src = src[:j] + strings.Replace(src[j:], "    return;\n", "    log info node 'X' 'invalid';\n", 1)
 	if _, errs := visitor.Build(src); len(errs) > 0 {
 		t.Fatalf("the edited script does not parse: %v\n%s", errs, src)
 	}
