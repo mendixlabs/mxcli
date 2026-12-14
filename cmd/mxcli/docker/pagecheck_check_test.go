@@ -363,7 +363,7 @@ func TestCheckStoragePathIsPerOriginAndUser(t *testing.T) {
 	if a == b || a == c {
 		t.Errorf("sessions collide: %s %s %s", a, b, c)
 	}
-	if filepath.Dir(a) != "/x/.mxcli/playwright-check" {
+	if filepath.Dir(a) != filepath.Join(string(filepath.Separator)+"x", ".mxcli", "playwright-check") {
 		t.Errorf("not under the project's .mxcli: %s", a)
 	}
 }

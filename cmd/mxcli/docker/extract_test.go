@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -248,8 +249,16 @@ func TestSymlinkStaysInside_ResolvesTheRealParent(t *testing.T) {
 	if symlinkStaysInside(root, filepath.Join("sub", "up", "w"), "..") {
 		t.Error("a link whose real parent is the root was allowed to point above it")
 	}
-	if symlinkStaysInside(root, "link", string(filepath.Separator)+"etc") {
-		t.Error("an absolute link target outside the root was allowed")
+	// Each separator, and a drive-relative target: on Windows the first two are
+	// rooted at the current drive and the third at C:'s working directory, none
+	// of them under the root, though filepath.IsAbs says none is absolute.
+	for _, target := range []string{"/etc", `\etc`, "C:etc"} {
+		if runtime.GOOS != "windows" && target != "/etc" {
+			continue // a plain relative name off Windows
+		}
+		if symlinkStaysInside(root, "link", target) {
+			t.Errorf("link target %q outside the root was allowed", target)
+		}
 	}
 	if !symlinkStaysInside(root, filepath.Join("sub", "rel"), "../sub") {
 		t.Error("control failed: a relative link inside the root was refused")

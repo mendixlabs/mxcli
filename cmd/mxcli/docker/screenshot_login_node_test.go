@@ -3,6 +3,7 @@ package docker
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -15,7 +16,11 @@ func TestResolveNodeForScript_RspackOnlyMxBuild(t *testing.T) {
 	t.Setenv("PATH", "")
 	modeler := t.TempDir()
 	toolsNode := filepath.Join(modeler, "tools", "node")
-	node := filepath.Join(toolsNode, "linux-x64", "node")
+	exe := "node"
+	if runtime.GOOS == "windows" {
+		exe = "node.exe" // what findNodeBinary looks for there (ako/mxcli#1275)
+	}
+	node := filepath.Join(toolsNode, "linux-x64", exe)
 	if err := os.MkdirAll(filepath.Dir(node), 0o755); err != nil {
 		t.Fatal(err)
 	}

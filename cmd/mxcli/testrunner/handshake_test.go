@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,14 @@ func TestHandshakeRoundTrip(t *testing.T) {
 
 // TestHandshakeIsNotWorldReadable pins the file mode: the handshake carries a
 // live token for an endpoint that executes microflows.
+//
+// Not on Windows: it has no POSIX permission bits (Perm() reports 0666 for any
+// writable file), and the file there gets the ACL its directory hands down;
+// nothing narrows it further (ako/mxcli#1275).
 func TestHandshakeIsNotWorldReadable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits to assert")
+	}
 	mpr := tempProject(t)
 	if err := WriteHandshake(mpr, Handshake{PID: os.Getpid(), AppPort: 8080, Token: "tok"}); err != nil {
 		t.Fatalf("WriteHandshake: %v", err)

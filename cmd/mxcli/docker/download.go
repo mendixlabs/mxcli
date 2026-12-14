@@ -523,9 +523,22 @@ func symlinkStaysInside(targetDir, rel, linkname string) bool {
 	}
 	dest := linkname
 	if !filepath.IsAbs(dest) {
+		if rootedOrVolumeRelative(dest) {
+			return false
+		}
 		dest = filepath.Join(parent, dest)
 	}
 	return pathWithin(root, filepath.Clean(dest))
+}
+
+// rootedOrVolumeRelative reports a link target that is not absolute to
+// filepath.IsAbs and still not relative to the link: on Windows "/etc" and
+// `\etc` resolve against the current drive's root and "C:etc" against that
+// drive's working directory, so joining them under the link's parent put a
+// link that escapes the root inside it (ako/mxcli#1275). Off Windows a leading
+// slash is absolute and never reaches here.
+func rootedOrVolumeRelative(linkname string) bool {
+	return filepath.VolumeName(linkname) != "" || strings.HasPrefix(linkname, "/") || strings.HasPrefix(linkname, `\`)
 }
 
 // pathWithin reports whether p is root or lives under it. The separator matters:

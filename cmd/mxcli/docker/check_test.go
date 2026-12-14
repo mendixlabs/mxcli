@@ -95,9 +95,10 @@ func TestSnapshotStorageFormat_RestoresV2AfterConversion(t *testing.T) {
 		t.Errorf(".mpr not restored to v2 form:\n got %q\nwant %q", got, mprV2)
 	}
 	// ...and with its original file mode, not the mode from the conversion write.
+	// Not on Windows: Windows has no POSIX permission bits: Chmod toggles only read-only, and Perm() reports 0666 for any writable file (ako/mxcli#1275).
 	if info, err := os.Stat(mprPath); err != nil {
 		t.Fatalf("stat restored .mpr: %v", err)
-	} else if perm := info.Mode().Perm(); perm != 0600 {
+	} else if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0600 {
 		t.Errorf("restored .mpr mode = %o, want 0600", perm)
 	}
 
@@ -261,8 +262,11 @@ func TestUpdateWidgetsPathArg_AbsolutizesBareFilename(t *testing.T) {
 	if !filepath.IsAbs(got) {
 		t.Errorf("updateWidgetsPathArg(%q) = %q, want an absolute path", "app.mpr", got)
 	}
-	// An already-absolute path is returned unchanged.
-	if got := updateWidgetsPathArg("/proj/app.mpr"); got != "/proj/app.mpr" {
+	// An already-absolute path is returned unchanged. Built with the OS's own
+	// form: "/proj/app.mpr" has no drive, so on Windows it is not absolute and
+	// Abs rightly adds one (ako/mxcli#1275).
+	abs := filepath.Join(t.TempDir(), "app.mpr")
+	if got := updateWidgetsPathArg(abs); got != abs {
 		t.Errorf("updateWidgetsPathArg(abs) = %q, want it unchanged", got)
 	}
 }
