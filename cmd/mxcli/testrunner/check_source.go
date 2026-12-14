@@ -125,6 +125,14 @@ func CheckSource(content, path string) (CheckedSource, error) {
 		if callerAppliesEntityAccess(tc) {
 			wrapper = applyEntityAccessAnnotation + " " + wrapper
 		}
+		// The run calls each @setup microflow — the header's, then the test's
+		// own — before the body (writeSetupBlock, writeSetupCalls), so check
+		// resolves them as the calls they are: a misspelt setup flow passed
+		// check and failed only the run (ako/mxcli#3089). They go on the
+		// wrapper's line, so no body line moves.
+		for _, flow := range tc.Setups {
+			wrapper += fmt.Sprintf(" CALL MICROFLOW %s();", flow)
+		}
 		place(out, first-1, wrapper)
 		place(out, first+len(body), "END;")
 	}
