@@ -5,10 +5,51 @@ package executor
 import (
 	"fmt"
 	"strings"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
 )
 
-// validateFlowMappingRefs resolves the mapping every `import from mapping` and
-// `export to mapping` in a flow body names (ako/mxcli#3083, mendixlabs/mxcli#2145).
+// mappingRef is one mapping a statement names. site is the statement, for the
+// message; execRefuses marks the one site exec itself refuses (an `import from
+// mapping` needs the mapping's result entity), where every other site is
+// written as given and fails the build with CE1613.
+type mappingRef struct {
+	name        string
+	site        string
+	execRefuses bool
+}
+
+// publishedRestMappingErrors resolves the import and export mapping each
+// published REST operation names (follow-up to ako/mxcli#3083). Exec writes a
+// missing one as given; mx check 11.13.0 reports CE1613 at the operation.
+func publishedRestMappingErrors(ctx *ExecContext, sc *scriptContext, s *ast.CreatePublishedRestServiceStmt) []string {
+	if !ctx.Connected() {
+		return nil
+	}
+	refs := &flowRefCollector{}
+	for _, res := range s.Resources {
+		if res == nil {
+			continue
+		}
+		for _, op := range res.Operations {
+			if op == nil {
+				continue
+			}
+			site := fmt.Sprintf("published rest operation %s %s '%s'", s.Name.String(), strings.ToUpper(op.HTTPMethod), res.Name)
+			if op.ImportMapping != "" {
+				refs.importMappings = append(refs.importMappings, mappingRef{name: op.ImportMapping, site: site})
+			}
+			if op.ExportMapping != "" {
+				refs.exportMappings = append(refs.exportMappings, mappingRef{name: op.ExportMapping, site: site})
+			}
+		}
+	}
+	return validateFlowMappingRefs(ctx, sc, refs)
+}
+
+// validateFlowMappingRefs resolves the mapping every `import from mapping`,
+// `export to mapping` and REST call in a flow body names, and those a published
+// REST operation names (ako/mxcli#3083, mendixlabs/mxcli#2145).
 //
 // Neither was resolved, so a misspelt name passed check. Exec refuses a
 // missing import mapping (addImportFromMappingAction: an activity without its
@@ -56,7 +97,8 @@ func validateFlowMappingRefs(ctx *ExecContext, sc *scriptContext, refs *flowRefC
 		if sc != nil {
 			inScript = sc.importMappings
 		}
-		for _, qn := range refs.importMappings {
+		for _, ref := range refs.importMappings {
+			qn := ref.name
 			if len(stored) == 0 || unjudged(qn, inScript) {
 				continue
 			}
@@ -64,9 +106,13 @@ func validateFlowMappingRefs(ctx *ExecContext, sc *scriptContext, refs *flowRefC
 			if im, err := ctx.Backend.GetImportMappingByQualifiedName(module, name); err == nil && im != nil {
 				continue
 			}
+			consequence := `mxbuild CE1613 "The selected import mapping … no longer exists"`
+			if ref.execRefuses {
+				consequence = "exec refuses the script"
+			}
 			errors = append(errors, fmt.Sprintf(
-				"import mapping not found: %s (referenced by import from mapping; exec refuses the script)%s",
-				qn, nearNamesIn(stored, module)))
+				"import mapping not found: %s (referenced by %s; %s)%s",
+				qn, ref.site, consequence, nearNamesIn(stored, module)))
 		}
 	}
 
@@ -83,7 +129,8 @@ func validateFlowMappingRefs(ctx *ExecContext, sc *scriptContext, refs *flowRefC
 		if sc != nil {
 			inScript = sc.exportMappings
 		}
-		for _, qn := range refs.exportMappings {
+		for _, ref := range refs.exportMappings {
+			qn := ref.name
 			if len(stored) == 0 || unjudged(qn, inScript) {
 				continue
 			}
@@ -92,8 +139,8 @@ func validateFlowMappingRefs(ctx *ExecContext, sc *scriptContext, refs *flowRefC
 				continue
 			}
 			errors = append(errors, fmt.Sprintf(
-				"export mapping not found: %s (referenced by export to mapping; mxbuild CE1613 \"The selected export mapping … no longer exists\")%s",
-				qn, nearNamesIn(stored, module)))
+				"export mapping not found: %s (referenced by %s; mxbuild CE1613 \"The selected export mapping … no longer exists\")%s",
+				qn, ref.site, nearNamesIn(stored, module)))
 		}
 	}
 	return errors

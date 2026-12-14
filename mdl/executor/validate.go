@@ -1304,7 +1304,9 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		if err := validatePublishedRestAuthMicroflow(ctx, s.Authentication, sc); err != nil {
 			return err
 		}
-		if errs := publishedRestPathParamErrors(ctx, sc, s); len(errs) > 0 {
+		errs := publishedRestPathParamErrors(ctx, sc, s)
+		errs = append(errs, publishedRestMappingErrors(ctx, sc, s)...)
+		if len(errs) > 0 {
 			return mdlerrors.NewValidation(strings.Join(errs, "\n  - "))
 		}
 		return nil
@@ -2213,10 +2215,10 @@ type flowRefCollector struct {
 	// mlMappings are the ML model mapping documents `call ml model` names
 	// (ako/mxcli#2623); one that does not exist is mxbuild's CE1613.
 	mlMappings []string
-	// importMappings / exportMappings are the mappings `import from mapping`
-	// and `export to mapping` name (ako/mxcli#3083).
-	importMappings []string
-	exportMappings []string
+	// importMappings / exportMappings are the mappings `import from mapping`,
+	// `export to mapping` and a REST call name (ako/mxcli#3083).
+	importMappings []mappingRef
+	exportMappings []mappingRef
 	entities       []entityRef
 	retrieves      []retrieveConstraintRef
 	queues         []string
@@ -2442,11 +2444,20 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 			}
 		case *ast.ImportFromMappingStmt:
 			if s.Mapping.Module != "" {
-				c.importMappings = append(c.importMappings, s.Mapping.String())
+				c.importMappings = append(c.importMappings, mappingRef{name: s.Mapping.String(), site: "import from mapping", execRefuses: true})
 			}
 		case *ast.ExportToMappingStmt:
 			if s.Mapping.Module != "" {
-				c.exportMappings = append(c.exportMappings, s.Mapping.String())
+				c.exportMappings = append(c.exportMappings, mappingRef{name: s.Mapping.String(), site: "export to mapping"})
+			}
+		case *ast.RestCallStmt:
+			// Follow-up to ako/mxcli#3083: exec writes either name as given and
+			// mx check reports CE1613 at the activity (measured on 11.13.0).
+			if s.Body != nil && s.Body.Type == ast.RestBodyMapping && s.Body.MappingName.Module != "" {
+				c.exportMappings = append(c.exportMappings, mappingRef{name: s.Body.MappingName.String(), site: "call rest service body"})
+			}
+			if s.Result.Type == ast.RestResultMapping && s.Result.MappingName.Module != "" {
+				c.importMappings = append(c.importMappings, mappingRef{name: s.Result.MappingName.String(), site: "call rest service returns"})
 			}
 		case *ast.CallWebServiceStmt:
 			// Web service and mapping references can be raw IDs; reference validation
