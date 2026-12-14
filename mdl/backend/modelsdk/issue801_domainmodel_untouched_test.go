@@ -12,6 +12,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/modelsdk/canon"
 	genDm "github.com/mendixlabs/mxcli/modelsdk/gen/domainmodels"
@@ -44,7 +45,7 @@ import (
 func TestIssue801_UpdateDomainModelChangesOnlyTheAlteredElement(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 
 	for _, tc := range []struct {
@@ -129,6 +130,7 @@ func TestIssue801_UpdateDomainModelChangesOnlyTheAlteredElement(t *testing.T) {
 			if err := b.Connect(proj); err != nil {
 				t.Fatalf("connect: %v", err)
 			}
+			t.Cleanup(func() { _ = b.Disconnect() })
 
 			dmID, apiEntity := domainModelWithAPIEntity(t, b)
 			exportFirstAttribute(t, b, dmID, apiEntity)
@@ -406,7 +408,7 @@ func exportFirstAttribute(t *testing.T, b *Backend, dmID, entityID model.ID) {
 func TestIssue801_OtherEntityRebuildsKeepExportLevel(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	for _, tc := range []struct {
 		name string
@@ -443,6 +445,7 @@ func TestIssue801_OtherEntityRebuildsKeepExportLevel(t *testing.T) {
 			if err := b.Connect(proj); err != nil {
 				t.Fatalf("connect: %v", err)
 			}
+			t.Cleanup(func() { _ = b.Disconnect() })
 			dmID, entityID := domainModelWithAPIEntity(t, b)
 			exportFirstAttribute(t, b, dmID, entityID)
 			was := domainModelElementBytes(t, b, dmID)[string(entityID)]

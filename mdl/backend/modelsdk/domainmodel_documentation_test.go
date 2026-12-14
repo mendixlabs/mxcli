@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/modelsdk/codec"
 	genDm "github.com/mendixlabs/mxcli/modelsdk/gen/domainmodels"
@@ -54,7 +55,7 @@ func seedDomainModelDocumentation(t *testing.T, b *Backend) model.ID {
 func TestDomainModelDocumentationReadAndCarriedByWrites(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 
 	for _, tc := range []struct {
@@ -95,6 +96,7 @@ func TestDomainModelDocumentationReadAndCarriedByWrites(t *testing.T) {
 			if err := b.Connect(proj); err != nil {
 				t.Fatalf("connect: %v", err)
 			}
+			t.Cleanup(func() { _ = b.Disconnect() })
 			dmID := seedDomainModelDocumentation(t, b)
 
 			tc.write(t, b, dmID)

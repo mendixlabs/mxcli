@@ -12,6 +12,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	modelsdkbackend "github.com/mendixlabs/mxcli/mdl/backend/modelsdk"
@@ -123,7 +124,7 @@ func openTestAppCopy(t *testing.T) (*Executor, *bytes.Buffer) {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	dir := t.TempDir()
 	if err := copyPedAppFile(filepath.Join(src, "TestApp.mpr"), filepath.Join(dir, "TestApp.mpr")); err != nil {
