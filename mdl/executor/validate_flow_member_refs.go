@@ -215,11 +215,25 @@ func (r *flowMemberRefs) retrieveAssociationStart(s *ast.RetrieveStmt, vars map[
 	}
 	start := strings.TrimPrefix(s.StartVariable, "$")
 	entity := vars[start]
+	assoc := s.Source.String()
+	if _, ok := builtinSystemMemberAssociation(assoc); ok {
+		return "" // System.owner / System.changedBy: MDL-RETRIEVE02's, not a missing name
+	}
+	missing := fmt.Sprintf("retrieve $%s from $%s/%s: there is no association %s", s.Variable, start, assoc, assoc)
 	if entity == "" {
+		// The start's entity is not known ($currentUser, an untyped value), so
+		// whether it is an end cannot be asked — but whether the association
+		// exists at all can (ako/mxcli#3079).
+		if r.associationAbsent(assoc) {
+			return missing
+		}
 		return ""
 	}
-	assoc := s.Source.String()
-	if _, res := r.associationHop(assoc, entity); res != assocNotAnEnd {
+	switch _, res := r.associationHop(assoc, entity); res {
+	case assocMissing:
+		return missing
+	case assocNotAnEnd:
+	default:
 		return ""
 	}
 	return fmt.Sprintf("retrieve $%s from $%s/%s: $%s is a %s, which is not an end of %s, nor anything it extends — "+
@@ -732,6 +746,22 @@ func (r *flowMemberRefs) associationHop(assocQN, entityQN string) (string, assoc
 		return "", assocNotAnEnd
 	}
 	return "", assocUnknown
+}
+
+// associationAbsent reports a qualified association that neither the script
+// declares nor the project holds — the start-independent half of
+// associationHop's assocMissing.
+func (r *flowMemberRefs) associationAbsent(assocQN string) bool {
+	if r.sc != nil {
+		if _, ok := r.sc.associationEnds[strings.ToLower(assocQN)]; ok {
+			return false
+		}
+		if module, _, _ := strings.Cut(assocQN, "."); r.sc.externalEntityModules[module] {
+			return false
+		}
+	}
+	_, _, res := lookupStoredAssociation(r.ctx, assocQN)
+	return res == assocMissing
 }
 
 // isEntity reports a qualified name the script or the project has as an entity.
