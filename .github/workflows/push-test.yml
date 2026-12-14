@@ -43,16 +43,11 @@ jobs:
   #
   # It also decides whether the run needs the heavy jobs -- the integration
   # suites and the Windows runners, about 60 of a run's 85 runner-minutes
-  # (output `heavy`, read by their `if`):
-  #
-  #   - a pull request made only of prose, skills and editor files does not
-  #     (scripts/ci-scope.sh has the list and the reasoning);
-  #   - a push to main does not. The pull request it merges was tested as the
-  #     merge result, so the push repeated every suite for a commit already
-  #     tested: 71 of 162 runs in one week. The unit tests still run on main,
-  #     and the nightly runs the integration suites on it. What this gives up
-  #     is two pull requests that pass alone and fail together being caught at
-  #     the merge and not the night after.
+  # (output `heavy`, read by their `if`). A pull request made only of prose,
+  # skills and editor files does not: scripts/ci-scope.sh has the list and the
+  # reasoning. Every other run does, a push to main included: the pull request
+  # it merges was tested against the main of that moment, and two that pass
+  # alone can fail together, which only a run on main itself shows.
   quick-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -69,7 +64,6 @@ jobs:
         run: |
           scripts/ci-scope.sh --self-test
           case "$GITHUB_EVENT_NAME" in
-            push) heavy="heavy=false" ;;
             pull_request) heavy=$(git diff --name-only HEAD^1 HEAD | scripts/ci-scope.sh) ;;
             *) heavy="heavy=true" ;;
           esac
