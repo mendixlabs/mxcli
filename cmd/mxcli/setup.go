@@ -49,6 +49,10 @@ cannot run natively, so this command prefers Studio Pro's bundled MxBuild and
 refuses to download the Linux binary unless --force is given (useful for
 pre-caching a Linux binary for a Docker/devcontainer build).
 
+A three-part --version that is already installed or cached is used without
+contacting the CDN, so this works offline (an air-gapped machine with Studio Pro
+or a copied ~/.mxcli/mxbuild/{version}/).
+
 Examples:
   mxcli setup mxbuild -p app.mpr
   mxcli setup mxbuild --version 11.6.3
