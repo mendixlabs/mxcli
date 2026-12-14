@@ -56,7 +56,7 @@ func ResolveCDNVersion(version, goarch string) (string, error) {
 		stem := mxbuildKeyStem(goarch)
 		keys, err := listCDNKeysFn(cdnKeyPrefix + stem + version + ".")
 		if err != nil {
-			return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, err)
+			return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, cdnUnreachable{err})
 		}
 		if resolved := newestRelease(keys, stem, version); resolved != "" {
 			return resolved, nil
@@ -65,14 +65,14 @@ func ResolveCDNVersion(version, goarch string) (string, error) {
 			version, stem+version+".")
 	}
 	// Published under the name as given (every supported Mendix 11).
-	if cdnHasArtifact(MxBuildCDNURL(version, goarch)) {
+	if cdnHasArtifactFn(MxBuildCDNURL(version, goarch)) {
 		return version, nil
 	}
 
 	stem := mxbuildKeyStem(goarch)
 	keys, err := listCDNKeysFn(cdnKeyPrefix + stem + version + ".")
 	if err != nil {
-		return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, err)
+		return "", fmt.Errorf("resolving Mendix %s against the CDN: %w", version, cdnUnreachable{err})
 	}
 	resolved := highestBuild(keys, stem, version)
 	if resolved == "" {
@@ -90,6 +90,9 @@ func mxbuildKeyStem(goarch string) string {
 	}
 	return "mxbuild-"
 }
+
+// cdnHasArtifactFn is the CDN HEAD probe, a seam for tests.
+var cdnHasArtifactFn = cdnHasArtifact
 
 // cdnHasArtifact reports whether the CDN serves the given URL. A transport error
 // or any non-200 counts as absent: the caller falls back to a listing, and a real

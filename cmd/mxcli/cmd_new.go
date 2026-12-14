@@ -46,6 +46,11 @@ partial output behind. Mendix tooling itself refuses paths over 259 characters,
 so a project deeper than that is created but reported as one Studio Pro on
 Windows may not open.
 
+A three-part --version that is already installed (Studio Pro) or cached
+(~/.mxcli/mxbuild/{version}/) is used without contacting the Mendix CDN, so a
+project can be created offline. A release line (9.24) needs the CDN, which alone
+knows the newest patch.
+
 Examples:
   mxcli new MyApp
   mxcli new MyApp --version 11.8.0
@@ -202,7 +207,7 @@ Examples:
 		if reader, err := openProjectReadOnly(mprPath); err == nil {
 			created := reader.ProjectVersion().ProductVersion
 			_ = reader.Disconnect()
-			if created != "" && created != mendixVersion {
+			if created != "" && !sameRelease(mendixVersion, created) {
 				fmt.Fprintf(os.Stderr,
 					"Error: requested Mendix %s but the created project is %s.\n",
 					mendixVersion, created)
@@ -213,6 +218,12 @@ Examples:
 				os.Exit(1)
 			}
 			fmt.Printf("  Mendix version: %s\n", created)
+			if created != "" {
+				// A three-part request settled by an installed Studio Pro 9/10
+				// yields a project stamped with the build number as well; the
+				// later steps use the version the project actually has.
+				mendixVersion = created
+			}
 		}
 
 		// Step 3: Default styling. A blank Atlas app is unmistakably a blank Atlas
