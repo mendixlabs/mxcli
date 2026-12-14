@@ -13,7 +13,7 @@ func TestParseAnnotations(t *testing.T) {
  * @test String concatenation
  * @expect $result = 'John Doe'
  * @expect $product/Name = 'TestProduct'
- * @verify SELECT count(*) FROM MfTest.Product WHERE Code = 'X' = 1
+ * @verify SELECT count(*) AS n FROM MfTest.Product WHERE Code = 'X' = 1
  * @cleanup none
  */`
 

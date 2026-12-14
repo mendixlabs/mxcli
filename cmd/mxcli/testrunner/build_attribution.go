@@ -7,13 +7,15 @@
 // String compared to a number (CE0117) — where nothing upstream of the build has
 // the information to object.
 //
-// Checking those earlier was tried and abandoned. The microflow validator tracks
-// variables where they are ASSIGNED, and reusing that model to check READS
-// produces false refusals: `$latestHttpResponse` is a Mendix system variable that
-// no MDL statement declares, and a loop iterator is only registered when the
-// list's type is known. Both refuse a microflow `mx check` accepts at 0 errors.
-// The scope model is right for the bar it was built for and wrong for this one,
-// so the build stays the authority and this file makes its verdict legible.
+// Checking those earlier was first tried here and abandoned: the microflow
+// validator then tracked variables only where they were ASSIGNED, and reusing
+// that model for READS refused `$latestHttpResponse` (a system variable no MDL
+// statement declares) and loop iterators of an unknown list type. The validator
+// has since grown a read check of its own (MDL098, with loop scope in MDL053)
+// that accepts both, so `mxcli check` now renders each @expect as a Boolean
+// declare after the test body and applies it (check_source.go, ako/mxcli#3088).
+// What it still cannot see — anything only MxBuild decides — fails the build,
+// and this file makes that verdict legible.
 //
 // When that happens the build fails, the runtime never boots, and the run
 // produces no test results at all. The failure is real; what was missing is

@@ -217,7 +217,8 @@ rather than left to trip you up:
   and parentheses, so a `where Value = 5` in the query is left alone.
 - **Every selected column needs a name.** Mendix's OQL rejects a bare
   `select count(*)` with *"All OQL select columns must have a name"*, so write
-  `select count(*) as n`. That comes back as an ERROR, not a pass.
+  `select count(*) as n`. A column with no name is refused when the test is
+  parsed, so `mxcli check` reports it and a run makes the test an ERROR.
 
 Operators: `=`, `!=` (`<>` accepted), `<`, `<=`, `>`, `>=`. Numbers compare
 numerically even though the runtime returns them as strings.

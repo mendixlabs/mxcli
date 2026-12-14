@@ -21,9 +21,9 @@ import (
 func TestVerifyCanariesFail(t *testing.T) {
 	// Comparable: these parse, and would run against the app.
 	for _, raw := range []string{
-		"select count(*) from Sudoku.Game = 999999",
-		"select count(*) from Sudoku.Cell = 0",
-		"select count(*) from Sudoku.NoSuchEntity = 1",
+		"select count(*) as n from Sudoku.Game = 999999",
+		"select count(*) as n from Sudoku.Cell = 0",
+		"select count(*) as n from Sudoku.NoSuchEntity = 1",
 	} {
 		v, err := ParseVerify(raw)
 		if err != nil {
@@ -37,9 +37,9 @@ func TestVerifyCanariesFail(t *testing.T) {
 
 	// Not comparable: these must be errors, not passes.
 	for _, raw := range []string{
-		"select count(*) frm Sudoku.Cell = 1", // malformed: no FROM
-		"this is not a query",                 // not OQL at all
-		"select count(*) from Sudoku.Cell",    // no assertion at all
+		"select count(*) frm Sudoku.Cell = 1",   // malformed: no FROM
+		"this is not a query",                   // not OQL at all
+		"select count(*) as n from Sudoku.Cell", // no assertion at all
 	} {
 		if v, err := ParseVerify(raw); err == nil {
 			t.Errorf("ParseVerify(%q) accepted it as %+v; want an error", raw, v)
@@ -53,16 +53,16 @@ func TestVerifyCanariesFail(t *testing.T) {
 // WHERE clause's own `=` out of it.
 func TestParseVerifySplitsOnTheLastTopLevelComparison(t *testing.T) {
 	cases := []struct{ raw, query, op, expected string }{
-		{"select count(*) from Mod.E = 81", "select count(*) from Mod.E", "=", "81"},
-		{"select count(*) from Mod.E where Value = 5 = 81",
-			"select count(*) from Mod.E where Value = 5", "=", "81"},
-		{"select count(*) from Mod.E where Name = 'a = b' = 2",
-			"select count(*) from Mod.E where Name = 'a = b'", "=", "2"},
-		{"select count(*) from Mod.E where Id in (select Id from Mod.F where X = 1) = 3",
-			"select count(*) from Mod.E where Id in (select Id from Mod.F where X = 1)", "=", "3"},
-		{"select count(*) from Mod.E > 0", "select count(*) from Mod.E", ">", "0"},
-		{"select count(*) from Mod.E >= 1", "select count(*) from Mod.E", ">=", "1"},
-		{"select count(*) from Mod.E <> 0", "select count(*) from Mod.E", "!=", "0"},
+		{"select count(*) as n from Mod.E = 81", "select count(*) as n from Mod.E", "=", "81"},
+		{"select count(*) as n from Mod.E where Value = 5 = 81",
+			"select count(*) as n from Mod.E where Value = 5", "=", "81"},
+		{"select count(*) as n from Mod.E where Name = 'a = b' = 2",
+			"select count(*) as n from Mod.E where Name = 'a = b'", "=", "2"},
+		{"select count(*) as n from Mod.E where Id in (select Id from Mod.F where X = 1) = 3",
+			"select count(*) as n from Mod.E where Id in (select Id from Mod.F where X = 1)", "=", "3"},
+		{"select count(*) as n from Mod.E > 0", "select count(*) as n from Mod.E", ">", "0"},
+		{"select count(*) as n from Mod.E >= 1", "select count(*) as n from Mod.E", ">=", "1"},
+		{"select count(*) as n from Mod.E <> 0", "select count(*) as n from Mod.E", "!=", "0"},
 		{"select Name from Mod.E = 'Widget'", "select Name from Mod.E", "=", "'Widget'"},
 	}
 	for _, c := range cases {
@@ -83,8 +83,8 @@ func TestParseVerifySplitsOnTheLastTopLevelComparison(t *testing.T) {
 // predicate of a WHERE clause and sends a truncated query to the runtime.
 func TestParseVerifyRejectsANonLiteralExpectation(t *testing.T) {
 	for _, raw := range []string{
-		"select count(*) from Mod.E where Value = SomeColumn",
-		"select count(*) from Mod.E = ",
+		"select count(*) as n from Mod.E where Value = SomeColumn",
+		"select count(*) as n from Mod.E = ",
 	} {
 		if _, err := ParseVerify(raw); err == nil {
 			t.Errorf("ParseVerify(%q) accepted a non-literal expectation", raw)
@@ -101,13 +101,13 @@ func TestVerifyComparesScalars(t *testing.T) {
 		actual any
 		ok     bool
 	}{
-		{"select count(*) from Mod.E = 81", "81", true},
-		{"select count(*) from Mod.E = 81", "27", false},
-		{"select count(*) from Mod.E = 81", float64(81), true},
-		{"select count(*) from Mod.E > 0", "1", true},
-		{"select count(*) from Mod.E > 0", "0", false},
-		{"select count(*) from Mod.E != 0", "5", true},
-		{"select count(*) from Mod.E != 0", "0", false},
+		{"select count(*) as n from Mod.E = 81", "81", true},
+		{"select count(*) as n from Mod.E = 81", "27", false},
+		{"select count(*) as n from Mod.E = 81", float64(81), true},
+		{"select count(*) as n from Mod.E > 0", "1", true},
+		{"select count(*) as n from Mod.E > 0", "0", false},
+		{"select count(*) as n from Mod.E != 0", "5", true},
+		{"select count(*) as n from Mod.E != 0", "0", false},
 		{"select Name from Mod.E = 'Widget'", "Widget", true},
 		{"select Name from Mod.E = 'Widget'", "Gadget", false},
 		{"select IsDone from Mod.E = true", true, true},
@@ -133,7 +133,7 @@ func TestVerifyComparesScalars(t *testing.T) {
 // against a literal, and guessing which cell was meant is exactly the kind of
 // silent wrong answer this whole area is about.
 func TestVerifyRequiresAScalarResult(t *testing.T) {
-	v, err := ParseVerify("select count(*) from Mod.E = 1")
+	v, err := ParseVerify("select count(*) as n from Mod.E = 1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ type oqlScalarCase struct {
 func TestVerifyIsRefusedUnderRollback(t *testing.T) {
 	doc := `/**
  * @test writes a row
- * @verify select count(*) from Mod.E = 1
+ * @verify select count(*) as n from Mod.E = 1
  */`
 	a := parseAnnotations(doc)
 	if a.Cleanup != "rollback" {
@@ -184,7 +184,7 @@ func TestVerifyIsRefusedUnderRollback(t *testing.T) {
 	withNone := parseAnnotations(`/**
  * @test writes a row
  * @cleanup none
- * @verify select count(*) from Mod.E = 1
+ * @verify select count(*) as n from Mod.E = 1
  */`)
 	if len(withNone.AssertionErrors) != 0 {
 		t.Errorf("@cleanup none still refused: %v", withNone.AssertionErrors)
@@ -196,7 +196,7 @@ func TestVerifyIsRefusedUnderRollback(t *testing.T) {
 
 // TestVerifyCountsAsAnAssertion — it is one, now that it is evaluated.
 func TestVerifyCountsAsAnAssertion(t *testing.T) {
-	tc := TestCase{Verify: []Verify{{Raw: "select count(*) from Mod.E = 1"}}}
+	tc := TestCase{Verify: []Verify{{Raw: "select count(*) as n from Mod.E = 1"}}}
 	if tc.AssertionCount() != 1 {
 		t.Errorf("AssertionCount() = %d, want 1", tc.AssertionCount())
 	}
@@ -214,13 +214,13 @@ func TestRunVerifiesDowngradesTheResult(t *testing.T) {
 		want    TestStatus
 		message string
 	}{
-		{"holds", "select count(*) from Mod.E = 81", `{"data":[{"c":"81"}]}`, StatusPass, ""},
-		{"does not hold", "select count(*) from Mod.E = 81", `{"data":[{"c":"27"}]}`, StatusFail, "actual: 27"},
-		{"bad query", "select count(*) from Mod.NoSuch = 1",
+		{"holds", "select count(*) as n from Mod.E = 81", `{"data":[{"c":"81"}]}`, StatusPass, ""},
+		{"does not hold", "select count(*) as n from Mod.E = 81", `{"data":[{"c":"27"}]}`, StatusFail, "actual: 27"},
+		{"bad query", "select count(*) as n from Mod.NoSuch = 1",
 			`{"error":"Unknown entity Mod.NoSuch"}`, StatusError, "Unknown entity"},
-		{"not a scalar", "select count(*) from Mod.E = 1",
+		{"not a scalar", "select count(*) as n from Mod.E = 1",
 			`{"data":[{"a":"1","b":"2"}]}`, StatusError, "one row and one column"},
-		{"no rows", "select count(*) from Mod.E = 1", `{"data":[]}`, StatusError, "no rows"},
+		{"no rows", "select count(*) as n from Mod.E = 1", `{"data":[]}`, StatusError, "no rows"},
 	}
 
 	for _, c := range cases {
