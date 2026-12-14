@@ -75,13 +75,20 @@ func typeCheck(t *testing.T, exec *Executor, mdl string) []linter.Violation {
 // checker now checks something. Before the CatalogReader seam had an
 // implementation, this ran with a nil Catalog and every semantic rule was
 // skipped — a green result that meant nothing.
+//
+// The literal is deliberately NOT a value of the enumeration. A bare member
+// literal that is one ('Open') is accepted: exec rewrites it to the qualified
+// value, and measured on Mendix 11.14.0 it builds clean, while 'Opne' is stored
+// as MyFirstModule.OrderStatus.Opne and fails with CE1613 (follow-up to
+// ako/mxcli#3092). The suggestion is the value the literal meant, which still
+// only works because AttributeEnumQN and EnumCases have data behind them.
 func TestTypeCheckProgramCatchesEnumStringLiteral(t *testing.T) {
 	exec := typeCheckFixture(t)
 
 	got := typeCheck(t, exec, `
 CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Bug ()
 BEGIN
-  $T = CREATE MyFirstModule.Ticket (Title = 'x', Status = 'Open');
+  $T = CREATE MyFirstModule.Ticket (Title = 'x', Status = 'open');
 END;
 `)
 
@@ -98,6 +105,25 @@ END;
 	// only works because AttributeEnumQN and EnumCases have data behind them.
 	if !strings.Contains(got[0].Suggestion, "MyFirstModule.OrderStatus.Open") {
 		t.Errorf("suggestion is %q, want the qualified enum value", got[0].Suggestion)
+	}
+}
+
+// TestTypeCheckProgramAcceptsABareEnumMemberLiteral pins the measured-clean
+// form: a CREATE/CHANGE member given a quoted value of its enumeration
+// (mdl-examples/bug-tests/enum-string-literal-contexts.mdl).
+func TestTypeCheckProgramAcceptsABareEnumMemberLiteral(t *testing.T) {
+	exec := typeCheckFixture(t)
+
+	got := typeCheck(t, exec, `
+CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Bare ()
+BEGIN
+  $T = CREATE MyFirstModule.Ticket (Title = 'x', Status = 'Open');
+  CHANGE $T (Status = 'Closed');
+END;
+`)
+
+	if len(got) != 0 {
+		t.Errorf("a bare enumeration value in a member was flagged: %+v", got)
 	}
 }
 
@@ -129,11 +155,13 @@ func TestTypeCheckProgramSeesChangeAsWellAsCreate(t *testing.T) {
 	got := typeCheck(t, exec, `
 CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Both ()
 BEGIN
-  $T = CREATE MyFirstModule.Ticket (Status = 'Open');
-  CHANGE $T (Status = 'Closed');
+  $T = CREATE MyFirstModule.Ticket (Status = 'open');
+  CHANGE $T (Status = 'closed');
 END;
 `)
 
+	// Neither literal is a value of the enumeration (a value would be accepted,
+	// see TestTypeCheckProgramAcceptsABareEnumMemberLiteral).
 	if len(got) != 2 {
 		t.Fatalf("got %d violations, want one for the CREATE and one for the CHANGE: %+v", len(got), got)
 	}
@@ -529,15 +557,30 @@ END;
 // ako/mxcli#969 item 1: the enumeration and the attribute are created in the
 // same script as the microflow, so the catalog (built from the stored project)
 // knows neither, and the genuine E001 used to vanish.
+//
+// A bare member literal that is a value ('NW') is accepted — exec rewrites it
+// to the qualified value, measured clean on 11.14.0 (follow-up to
+// ako/mxcli#3092) — so the genuine mistake here is a literal that is not one.
+// Judging it needs the script-declared cases, by name rather than caption.
 func TestTypeCheckProgramSeesScriptCreatedEnum(t *testing.T) {
 	exec := typeCheckFixture(t)
 
-	got := typeCheck(t, exec, `
+	const decls = `
 CREATE ENUMERATION MyFirstModule.WindEnum (N 'North', NW 'North west');
 CREATE PERSISTENT ENTITY MyFirstModule.Log (Dir: String(10), Wind: Enumeration(MyFirstModule.WindEnum));
+`
+	if got := typeCheck(t, exec, decls+`
 CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Wind ($Log: MyFirstModule.Log)
 BEGIN
   CHANGE $Log (Wind = 'NW');
+END;
+`); len(got) != 0 {
+		t.Errorf("a script-declared enumeration value was flagged: %+v", got)
+	}
+	got := typeCheck(t, exec, decls+`
+CREATE OR REPLACE MICROFLOW MyFirstModule.ACT_Wind ($Log: MyFirstModule.Log)
+BEGIN
+  CHANGE $Log (Wind = 'nw');
 END;
 `)
 	if len(got) != 1 || got[0].RuleID != "E001" {

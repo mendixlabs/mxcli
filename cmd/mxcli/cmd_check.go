@@ -63,8 +63,9 @@ earlier statements already written, since exec is not transactional. Those are
 reported as MDL-ORDER01 (and MDL-PAGE01 for a widget's page reference).
 
 Given a project it also type-checks the expressions in the script's microflows
-and nanoflows: comparing an enumeration attribute to a string literal (in a
-create/change member, or in a condition such as: if $obj/Status = 'Open'),
+and nanoflows: comparing an enumeration to a string literal (in a condition
+such as: if $obj/Status = 'Open'), a quoted create/change member value that is
+not one of its enumeration's values (a value is fine: exec qualifies it),
 operand and argument type mismatches, and the like. Attribute paths resolve
 through associations too, so $Order/Sales.Order_Customer/Name is typed.
 These need the project to answer what an attribute's type is and which values an

@@ -987,26 +987,33 @@ func matchKeyword(s *Stream, kw string) bool {
 // function argument or a condition is an operand, not the value; the
 // comparison form of the enum mistake has its own check
 // (checkEnumComparedToString), which resolves the other operand instead.
+//
+// The literal that IS the whole expression is told apart (bare): in a
+// CREATE/CHANGE member exec rewrites exactly that one to the qualified value.
 func checkValueLiterals(expr RobustExpr, ctx Context) []Hint {
+	return checkValueLiteralsAt(expr, ctx, true)
+}
+
+func checkValueLiteralsAt(expr RobustExpr, ctx Context, bare bool) []Hint {
 	switch n := expr.(type) {
 	case *StringLit:
-		return checkValueStringLit(n, ctx)
+		return checkValueStringLit(n, ctx, bare)
 	case *ParenExpr:
-		return checkValueLiterals(n.Inner, ctx)
+		return checkValueLiteralsAt(n.Inner, ctx, false)
 	case *IfThenElseExpr:
 		var hs []Hint
 		if n.Then != nil {
-			hs = append(hs, checkValueLiterals(n.Then, ctx)...)
+			hs = append(hs, checkValueLiteralsAt(n.Then, ctx, false)...)
 		}
 		if n.Else != nil {
-			hs = append(hs, checkValueLiterals(n.Else, ctx)...)
+			hs = append(hs, checkValueLiteralsAt(n.Else, ctx, false)...)
 		}
 		return hs
 	}
 	return nil
 }
 
-func checkValueStringLit(node *StringLit, ctx Context) []Hint {
+func checkValueStringLit(node *StringLit, ctx Context, bare bool) []Hint {
 	var hs []Hint
 	v := node.Value
 	if v == "true" || v == "false" || v == "True" || v == "False" {
@@ -1025,14 +1032,14 @@ func checkValueStringLit(node *StringLit, ctx Context) []Hint {
 			})
 		}
 	}
-	return append(hs, checkStringLitVsSlot(node, ctx)...)
+	return append(hs, checkStringLitVsSlot(node, ctx, bare)...)
 }
 
-func checkStringLitVsSlot(node *StringLit, ctx Context) []Hint {
+func checkStringLitVsSlot(node *StringLit, ctx Context, bare bool) []Hint {
 	if ctx.Catalog == nil || ctx.SlotPath == "" {
 		return nil
 	}
-	_, qual := splitSlotQual(ctx.SlotPath)
+	base, qual := splitSlotQual(ctx.SlotPath)
 	entity, attr := splitEntityAttr(qual)
 	if entity == "" || attr == "" {
 		return nil
@@ -1042,7 +1049,10 @@ func checkStringLitVsSlot(node *StringLit, ctx Context) []Hint {
 		return nil
 	}
 	enumQN, _ := ctx.Catalog.AttributeEnumQN(entity, attr)
-	vals, _ := ctx.Catalog.EnumCases(enumQN)
+	vals, known := ctx.Catalog.EnumCases(enumQN)
+	if bare && (base == "ChangeItem.Value" || base == "CreateItem.Value") {
+		return checkBareEnumMemberLiteral(node, ctx, entity, attr, enumQN, vals, known)
+	}
 	return []Hint{{
 		Code:     "E001",
 		Slug:     "enum-string-mismatch",
@@ -1053,6 +1063,55 @@ func checkStringLitVsSlot(node *StringLit, ctx Context) []Hint {
 			"a string literal. In Mendix expressions, enumeration values " +
 			"must be written as Module.Enum.Value, never as a quoted string.",
 		Fix: enumQN + "." + node.Value,
+		Reference: &hints.Reference{
+			Enum:          enumQN,
+			EnumValues:    vals,
+			AttributeName: attr,
+			EntityType:    entity,
+		},
+	}}
+}
+
+// checkBareEnumMemberLiteral judges `Attr = 'Value'` as a whole CREATE/CHANGE
+// member value on an enumeration attribute. That form is not a String: exec
+// stores it as the qualified value (memberExpressionToString writes the
+// attribute's enumeration + "." + the literal), and measured on Mendix 11.14.0
+// it builds clean. What exec does not do is check the literal is one of the
+// enumeration's values, so 'Opne' is stored as M.Enum.Opne and the build fails
+// with CE1613 "The selected enumeration value … no longer exists". Refuse
+// exactly that one, naming the values. Unknown cases (the enumeration is not in
+// the catalog) cannot be judged, and are left alone.
+func checkBareEnumMemberLiteral(node *StringLit, ctx Context, entity, attr, enumQN string, vals []string, known bool) []Hint {
+	if !known || len(vals) == 0 {
+		return nil
+	}
+	fix := ""
+	for _, v := range vals {
+		if v == node.Value {
+			return nil
+		}
+		if fix == "" && strings.EqualFold(v, node.Value) {
+			fix = enumQN + "." + v
+		}
+	}
+	if fix == "" {
+		qualified := make([]string, len(vals))
+		for i, v := range vals {
+			qualified[i] = enumQN + "." + v
+		}
+		fix = "one of " + strings.Join(qualified, ", ")
+	}
+	return []Hint{{
+		Code:     "E001",
+		Slug:     "enum-string-mismatch",
+		Severity: hints.SeverityError,
+		Where:    hintsLocation(ctx, node.P),
+		YouWrote: "'" + node.Value + "'",
+		Problem: "'" + node.Value + "' is not a value of enumeration " + enumQN +
+			" (attribute " + attr + " of " + entity + "). A quoted value here is stored as " +
+			enumQN + "." + node.Value + ", which does not exist, so the build fails with CE1613. " +
+			"Valid values: " + strings.Join(vals, ", ") + ".",
+		Fix: fix,
 		Reference: &hints.Reference{
 			Enum:          enumQN,
 			EnumValues:    vals,

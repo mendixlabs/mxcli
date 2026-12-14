@@ -89,7 +89,11 @@ LOG WARNING 'Unexpected status: ' + $Order/Status;
 
 The string form **is** accepted outside comparisons — in a `CREATE`/`CHANGE` member
 value, an attribute `DEFAULT`, and an XPath constraint (where enums live as strings at
-the database level). The qualified form works everywhere, so prefer it.
+the database level). The qualified form works everywhere, so prefer it. A member value
+works because exec rewrites the bare literal to the qualified value, so it must be one
+of the enumeration's value names: `Status = 'Drafft'` is stored as
+`Sales.OrderStatus.Drafft` and fails the build with **CE1613**, which `mxcli check -p`
+reports as E001 with the valid values.
 
 ### Complex Conditions
 
