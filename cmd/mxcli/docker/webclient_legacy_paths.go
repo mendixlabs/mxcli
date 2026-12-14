@@ -122,7 +122,9 @@ func missingClientDirs(deployDir, message string) []string {
 	}
 	var named []string
 	for _, dir := range legacyClientDirs {
-		if !strings.Contains(message, filepath.Join("web", dir)+string(filepath.Separator)) {
+		// Either separator: the message is mxbuild's, whose platform need not be
+		// the host's (a Linux build's text read on Windows, ako/mxcli#1275).
+		if !strings.Contains(message, "web/"+dir+"/") && !strings.Contains(message, `web\`+dir+`\`) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(deployDir, "web", dir)); os.IsNotExist(err) {
