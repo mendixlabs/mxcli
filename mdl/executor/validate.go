@@ -75,6 +75,10 @@ type scriptContext struct {
 	// script creates was "not found" for every `in queue` call to it
 	// (mendixlabs/mxcli#1211).
 	queues map[string]bool
+	// Import and export mappings created (Module.Mapping), for the mapping an
+	// `import from mapping` / `export to mapping` names (ako/mxcli#3083).
+	importMappings map[string]bool
+	exportMappings map[string]bool
 
 	// Image collections created (Module.Collection) and the images they declare
 	// (Module.Collection.Image), both spelled as declared, like
@@ -227,6 +231,8 @@ func newScriptContext() *scriptContext {
 		menus:                 make(map[string]bool),
 		constants:             make(map[string]bool),
 		queues:                make(map[string]bool),
+		importMappings:        make(map[string]bool),
+		exportMappings:        make(map[string]bool),
 		imageCollections:      make(map[string]bool),
 		images:                make(map[string]bool),
 
@@ -506,6 +512,10 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 		if s.Name.Module != "" {
 			sc.queues[strings.ToLower(s.Name.String())] = true
 		}
+	case *ast.CreateImportMappingStmt:
+		sc.importMappings[s.Name.String()] = true
+	case *ast.CreateExportMappingStmt:
+		sc.exportMappings[s.Name.String()] = true
 	case *ast.CreateJavaScriptActionStmt:
 		if s.Name.Module != "" {
 			sc.javaScriptActions[s.Name.String()] = codeActionParamNames(s.Parameters)
@@ -1955,6 +1965,8 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		}
 	}
 
+	errors = append(errors, validateFlowMappingRefs(ctx, sc, refs)...)
+
 	if len(refs.entities) > 0 {
 		known := buildEntityQualifiedNames(ctx)
 		for _, ref := range refs.entities {
@@ -2191,9 +2203,13 @@ type flowRefCollector struct {
 	// mlMappings are the ML model mapping documents `call ml model` names
 	// (ako/mxcli#2623); one that does not exist is mxbuild's CE1613.
 	mlMappings []string
-	entities   []entityRef
-	retrieves  []retrieveConstraintRef
-	queues     []string
+	// importMappings / exportMappings are the mappings `import from mapping`
+	// and `export to mapping` name (ako/mxcli#3083).
+	importMappings []string
+	exportMappings []string
+	entities       []entityRef
+	retrieves      []retrieveConstraintRef
+	queues         []string
 }
 
 // flowCallRef is a `call microflow` / `call nanoflow` and the parameter names
@@ -2363,7 +2379,8 @@ func (c *flowRefCollector) addQueue(q *ast.QualifiedName) {
 func (c *flowRefCollector) empty() bool {
 	return len(c.pages) == 0 && len(c.microflows) == 0 && len(c.nanoflows) == 0 &&
 		len(c.javaActions) == 0 && len(c.javaScriptActions) == 0 && len(c.entities) == 0 &&
-		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0
+		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0 &&
+		len(c.importMappings) == 0 && len(c.exportMappings) == 0
 }
 
 func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement) {
@@ -2412,6 +2429,14 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 		case *ast.CallMLModelStmt:
 			if s.Mapping.Module != "" {
 				c.mlMappings = append(c.mlMappings, s.Mapping.String())
+			}
+		case *ast.ImportFromMappingStmt:
+			if s.Mapping.Module != "" {
+				c.importMappings = append(c.importMappings, s.Mapping.String())
+			}
+		case *ast.ExportToMappingStmt:
+			if s.Mapping.Module != "" {
+				c.exportMappings = append(c.exportMappings, s.Mapping.String())
 			}
 		case *ast.CallWebServiceStmt:
 			// Web service and mapping references can be raw IDs; reference validation

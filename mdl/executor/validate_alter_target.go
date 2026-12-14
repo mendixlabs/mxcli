@@ -111,6 +111,10 @@ func moveTargetKind(t ast.DocumentType) string {
 		return "enumeration"
 	case ast.DocumentTypeConstant:
 		return "constant"
+	case ast.DocumentTypeImportMapping:
+		return "importmapping" // as RENAME spells it; no target listing (#3083)
+	case ast.DocumentTypeExportMapping:
+		return "exportmapping"
 	}
 	return ""
 }
