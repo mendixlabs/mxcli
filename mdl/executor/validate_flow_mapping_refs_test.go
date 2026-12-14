@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package executor
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/backend/mock"
+	"github.com/mendixlabs/mxcli/model"
+)
+
+// ako/mxcli#3083 (mendixlabs/mxcli#2145): the mapping an `import from mapping`
+// or `export to mapping` names was never resolved by check. A misspelt import
+// mapping passed check and exec refused the script; a misspelt export mapping
+// passed both and failed the build with CE1613 "The selected export mapping
+// … no longer exists" (measured on mxbuild 11.14.0).
+func TestFlowBodyReferences_MappingNames_3083(t *testing.T) {
+	mod := &model.Module{BaseElement: model.BaseElement{ID: "m"}, Name: "M"}
+	im := &model.ImportMapping{BaseElement: model.BaseElement{ID: "im"}, ContainerID: "m", Name: "IMM_Known"}
+	em := &model.ExportMapping{BaseElement: model.BaseElement{ID: "em"}, ContainerID: "m", Name: "EXM_Known"}
+	mb := &mock.MockBackend{
+		IsConnectedFunc:        func() bool { return true },
+		ListModulesFunc:        func() ([]*model.Module, error) { return []*model.Module{mod}, nil },
+		GetModuleByNameFunc:    func(string) (*model.Module, error) { return mod, nil },
+		ListImportMappingsFunc: func() ([]*model.ImportMapping, error) { return []*model.ImportMapping{im}, nil },
+		GetImportMappingByQualifiedNameFunc: func(m, n string) (*model.ImportMapping, error) {
+			if m == "M" && n == "IMM_Known" {
+				return im, nil
+			}
+			return nil, nil
+		},
+		ListExportMappingsFunc: func() ([]*model.ExportMapping, error) { return []*model.ExportMapping{em}, nil },
+		GetExportMappingByQualifiedNameFunc: func(m, n string) (*model.ExportMapping, error) {
+			if m == "M" && n == "EXM_Known" {
+				return em, nil
+			}
+			return nil, nil
+		},
+	}
+	ctx, _ := newMockCtx(t, withBackend(mb), withHierarchy(mkHierarchy(mod)))
+	errs := func(call string, sc *scriptContext) string {
+		body := parsedFlowBody(t, "create microflow M.MF ($Json: String, $Obj: M.E)\nbegin\n  "+call+"\nend;")
+		return strings.Join(validateFlowBodyReferences(ctx, body, sc), "\n")
+	}
+
+	// Controls: the stored mappings resolve.
+	if got := errs(`$R = import from mapping M.IMM_Known ($Json);`, newScriptContext()); got != "" {
+		t.Errorf("existing import mapping: unexpected errors: %s", got)
+	}
+	if got := errs(`$S = export to mapping M.EXM_Known ($Obj);`, newScriptContext()); got != "" {
+		t.Errorf("existing export mapping: unexpected errors: %s", got)
+	}
+
+	got := errs(`$R = import from mapping M.IMM_Knwon ($Json);`, newScriptContext())
+	if !strings.Contains(got, "import mapping not found: M.IMM_Knwon") || !strings.Contains(got, "IMM_Known") {
+		t.Errorf("misspelt import mapping: want a not-found naming the stored one, got %q", got)
+	}
+	got = errs(`$S = export to mapping M.EXM_Knwon ($Obj);`, newScriptContext())
+	if !strings.Contains(got, "export mapping not found: M.EXM_Knwon") || !strings.Contains(got, "CE1613") {
+		t.Errorf("misspelt export mapping: want a not-found with CE1613, got %q", got)
+	}
+	// Inside a nested body too.
+	got = errs("if true then\n    $R = import from mapping M.IMM_Knwon ($Json);\n  end if;", newScriptContext())
+	if !strings.Contains(got, "import mapping not found: M.IMM_Knwon") {
+		t.Errorf("nested import: want a not-found, got %q", got)
+	}
+
+	// A mapping the script itself creates is not in the project yet.
+	sc := newScriptContext()
+	sc.collectSingle(&ast.CreateImportMappingStmt{Name: ast.QualifiedName{Module: "M", Name: "IMM_New"}})
+	sc.collectSingle(&ast.CreateExportMappingStmt{Name: ast.QualifiedName{Module: "M", Name: "EXM_New"}})
+	if got := errs(`$R = import from mapping M.IMM_New ($Json);`, sc); got != "" {
+		t.Errorf("script-defined import mapping: unexpected errors: %s", got)
+	}
+	if got := errs(`$S = export to mapping M.EXM_New ($Obj);`, sc); got != "" {
+		t.Errorf("script-defined export mapping: unexpected errors: %s", got)
+	}
+}

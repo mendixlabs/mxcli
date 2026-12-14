@@ -5,6 +5,7 @@ package executor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -103,6 +104,15 @@ end;
 // the documents are separate files, and the replacement of the .mpr alone is
 // the case that matters for the connection.
 func TestSessionSeesReplacedProjectFile_Issue2121(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// Windows refuses a rename over a file SQLite holds open, and so refuses
+		// the git checkout this stages: the replacement cannot happen there
+		// (ako/mxcli#2981). Writing over the open file instead would be the
+		// in-place change TestSessionSeesAnotherProcessWrite_Issue2121 already
+		// covers, not a replacement; modelsdk/mpr's TestSyncWithDisk_Issue2121
+		// skips the same step for the same reason.
+		t.Skip("a rename over a file another handle holds open is refused on Windows")
+	}
 	path := copyHostProject(t, v1Fixture)
 	session, sessionOut := connectHost(t, path)
 	if err := runPkgMDL(t, session, "mdl 1;\nshow modules;"); err != nil {

@@ -207,7 +207,7 @@ func (pb *pageBuilder) attributeConditions(w *ast.WidgetV3, vw *ast.VisibleWhenV
 // expression or attribute condition did. Studio Pro keeps the roles beside the
 // condition on the same element (TestApp WorkflowCommons), so they never
 // replace it. Runs after applyConditionalSettings and applyVisibleWhen.
-func applyVisibleRoles(widget pages.Widget, w *ast.WidgetV3) error {
+func applyVisibleRoles(widget pages.Widget, w *ast.WidgetV3, module string) error {
 	if err := refuseRolesInExpressions(w); err != nil {
 		return err
 	}
@@ -222,15 +222,16 @@ func applyVisibleRoles(widget pages.Widget, w *ast.WidgetV3) error {
 		return mdlerrors.NewValidationf("%s %s: `Visible: roles (…)` is not supported on this widget", w.Type, w.Name)
 	}
 	bw := bwg.GetBaseWidget()
-	bw.ConditionalVisibility = withVisibleRoles(bw.ConditionalVisibility, w)
+	bw.ConditionalVisibility = withVisibleRoles(bw.ConditionalVisibility, w, module)
 	return nil
 }
 
 // withVisibleRoles returns cvs carrying the statement's `Visible: roles (…)`,
 // a fresh settings element when cvs is nil, and cvs unchanged when the
-// statement names no roles.
-func withVisibleRoles(cvs *pages.ConditionalVisibilitySettings, w *ast.WidgetV3) *pages.ConditionalVisibilitySettings {
-	roles := widgetVisibleRoles(w)
+// statement names no roles. module is the document's: a bare role is one of
+// its roles (qualifyVisibleRoles).
+func withVisibleRoles(cvs *pages.ConditionalVisibilitySettings, w *ast.WidgetV3, module string) *pages.ConditionalVisibilitySettings {
+	roles := qualifyVisibleRoles(widgetVisibleRoles(w), module)
 	if len(roles) == 0 {
 		return cvs
 	}
@@ -253,6 +254,25 @@ func widgetVisibleRoles(w *ast.WidgetV3) []string {
 	}
 	roles, _ := w.Properties["VisibleRoles"].([]string)
 	return roles
+}
+
+// qualifyVisibleRoles qualifies each bare role of a `Visible: roles (…)` list
+// with the document's module (ako/mxcli#3078). Mendix stores the list as
+// by-name Module.Role references, and only a role of the document's own module
+// is valid there (CE0149), so a bare name can mean nothing else. Exec stores
+// what this returns and check resolves what this returns: one reading.
+func qualifyVisibleRoles(roles []string, module string) []string {
+	if module == "" {
+		return roles
+	}
+	out := make([]string, len(roles))
+	for i, r := range roles {
+		if r != "" && !strings.Contains(r, ".") {
+			r = module + "." + r
+		}
+		out[i] = r
+	}
+	return out
 }
 
 func indexFold(values []string, v string) int {

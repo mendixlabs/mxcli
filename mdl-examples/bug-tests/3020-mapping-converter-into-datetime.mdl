@@ -1,0 +1,31 @@
+-- ako/mxcli#3020 (mendixlabs/mxcli#2114): a value element with a converter
+-- microflow into a DateTime attribute stored DateTime instead of the schema's
+-- String, and mx check reported CE5015. The export mirror failed the same way.
+--
+-- Run: mxcli exec 3020-mapping-converter-into-datetime.mdl -p app.mpr
+--      mxcli docker check -p app.mpr   -> 0 errors (2 x CE5015 before; 11.12.8)
+mdl 1;
+
+create module BugTest3020;
+
+create non-persistent entity BugTest3020.Card (Value: DateTime);
+
+create microflow BugTest3020.SUB_Convert ($Text: String) returns DateTime
+begin
+  return parseDateTime($Text, 'M/d/yyyy');
+end;
+
+create microflow BugTest3020.SUB_Format ($When: DateTime) returns String
+begin
+  return formatDateTime($When, 'M/d/yyyy');
+end;
+
+create json structure BugTest3020.JSON_Card sample '{"value": "9/1/2017"}';
+
+create import mapping BugTest3020.IMM_Card with json structure BugTest3020.JSON_Card {
+  create BugTest3020.Card { Value = BugTest3020.SUB_Convert(value) }
+};
+
+create export mapping BugTest3020.EMM_Card with json structure BugTest3020.JSON_Card {
+  BugTest3020.Card { value = BugTest3020.SUB_Format(Value) }
+};

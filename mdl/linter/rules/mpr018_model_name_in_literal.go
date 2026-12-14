@@ -168,31 +168,11 @@ func projectNameIndex(ctx *linter.LintContext) (modules, resolves map[string]boo
 			modules[strings.ToLower(m.Name)] = true
 		}
 	}
-	add := func(qn string) {
-		if qn != "" {
-			resolves[strings.ToLower(qn)] = true
-		}
-	}
-	for e := range ctx.Entities() {
-		add(e.QualifiedName)
-		for a := range ctx.AttributesFor(e.QualifiedName) {
-			add(a.EntityQualifiedName + "." + a.Name)
-		}
-	}
-	for m := range ctx.Microflows() {
-		add(m.QualifiedName)
-	}
-	for p := range ctx.Pages() {
-		add(p.QualifiedName)
-	}
-	for en := range ctx.Enumerations() {
-		add(en.QualifiedName)
-	}
-	for s := range ctx.Snippets() {
-		add(s.QualifiedName)
-	}
-	for c := range ctx.Constants() {
-		add(c.QualifiedName)
+	// Every module's names, not the rule iterators': those leave out the
+	// System and Marketplace modules, whose names were then reported as
+	// resolving to nothing (ako/mxcli#3001).
+	for qn := range ctx.ResolvableNames() {
+		resolves[strings.ToLower(qn)] = true
 	}
 	return modules, resolves
 }

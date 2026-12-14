@@ -3,7 +3,9 @@
 package docker
 
 import (
+	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,12 +50,34 @@ import (
 // child was gone. What is fixed is the state it occurred in — mxcli now exits
 // when the runtime does, which tears the tunnel down with it.
 
+// TestStandInRuntimeHelper is not a test of its own: it is the process
+// startedRuntime re-executes as the stand-in runtime, so the tests need no
+// `sh` and run on Windows too (ako/mxcli#2980). MXCLI_STANDIN_RUNTIME is
+// "sleep" or an exit code.
+func TestStandInRuntimeHelper(t *testing.T) {
+	mode := os.Getenv("MXCLI_STANDIN_RUNTIME")
+	switch mode {
+	case "":
+		return // an ordinary `go test` run: nothing to do
+	case "sleep":
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
+	}
+	code, err := strconv.Atoi(mode)
+	if err != nil {
+		os.Exit(99)
+	}
+	os.Exit(code)
+}
+
 // startedRuntime is a LocalRuntime around a real short-lived child, which is what
 // makes the zombie observable at all: the defect is about a process that has
-// exited and not been reaped, so a fake cannot show it.
-func startedRuntime(t *testing.T, script string) *LocalRuntime {
+// exited and not been reaped, so a fake cannot show it. mode is "sleep" or the
+// exit code the child ends with.
+func startedRuntime(t *testing.T, mode string) *LocalRuntime {
 	t.Helper()
-	cmd := exec.Command("sh", "-c", script)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStandInRuntimeHelper$")
+	cmd.Env = append(os.Environ(), "MXCLI_STANDIN_RUNTIME="+mode)
 	rt := &LocalRuntime{log: &syncBuffer{}}
 	cmd.Stdout = rt.log
 	cmd.Stderr = rt.log
@@ -68,7 +92,7 @@ func startedRuntime(t *testing.T, script string) *LocalRuntime {
 
 // The reported case: a runtime that has exited must not read as alive.
 func TestLocalRuntime_ExitedRuntimeIsNotAlive(t *testing.T) {
-	rt := startedRuntime(t, "exit 0")
+	rt := startedRuntime(t, "0")
 
 	select {
 	case <-rt.Exited():
@@ -84,7 +108,7 @@ func TestLocalRuntime_ExitedRuntimeIsNotAlive(t *testing.T) {
 // CONTROL: a runtime that is still running must still read as alive, or the fix
 // is just a liveness check that always says no.
 func TestLocalRuntime_RunningRuntimeIsAlive(t *testing.T) {
-	rt := startedRuntime(t, "sleep 30")
+	rt := startedRuntime(t, "sleep")
 
 	if !rt.alive() {
 		t.Fatal("a running runtime must read as alive")
@@ -98,7 +122,7 @@ func TestLocalRuntime_RunningRuntimeIsAlive(t *testing.T) {
 
 // The exit status is carried, so a caller can say more than "it stopped".
 func TestLocalRuntime_ExitErrorIsAvailable(t *testing.T) {
-	rt := startedRuntime(t, "exit 7")
+	rt := startedRuntime(t, "7")
 
 	select {
 	case <-rt.Exited():
@@ -117,7 +141,7 @@ func TestLocalRuntime_ExitErrorIsAvailable(t *testing.T) {
 // Stop() must still work after the child has already gone — the reaper has taken
 // the wait, so a second Wait() in stopProcess would block forever.
 func TestLocalRuntime_StopAfterTheChildAlreadyExited(t *testing.T) {
-	rt := startedRuntime(t, "exit 0")
+	rt := startedRuntime(t, "0")
 	select {
 	case <-rt.Exited():
 	case <-time.After(5 * time.Second):

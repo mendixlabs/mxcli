@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -337,7 +336,7 @@ func TestWatchLoopDoesNotRerunAgainstTheOldModelAfterAFailedRebuild(t *testing.T
 	waitFor("the run after the fix", func() bool { return suiteRuns.Load() == 2 })
 
 	waitFor("the loop to wait again", func() bool { return strings.Contains(out.String(), "run #2") })
-	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+	if err := interruptSelf(); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -381,7 +380,7 @@ func startWatch(t *testing.T, target *fakeWatchTarget, reinject func() error) (t
 	}()
 	stop = func() (*SuiteResult, error) {
 		t.Helper()
-		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		if err := interruptSelf(); err != nil {
 			t.Fatal(err)
 		}
 		select {

@@ -12,7 +12,7 @@
  * @expect $Found = true
  */
 retrieve $Request from Probe.Request where Code = 'X' limit 1;
-$Found = $Request != empty;
+declare $Found Boolean = $Request != empty;
 /
 
 /**
@@ -21,7 +21,7 @@ $Found = $Request != empty;
  */
 retrieve $Requests from Probe.Request where Code = 'X';
 $Request = head($Requests);
-$Found = $Request != empty;
+declare $Found Boolean = $Request != empty;
 /
 
 /**

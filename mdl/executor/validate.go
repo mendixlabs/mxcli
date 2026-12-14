@@ -75,6 +75,10 @@ type scriptContext struct {
 	// script creates was "not found" for every `in queue` call to it
 	// (mendixlabs/mxcli#1211).
 	queues map[string]bool
+	// Import and export mappings created (Module.Mapping), for the mapping an
+	// `import from mapping` / `export to mapping` names (ako/mxcli#3083).
+	importMappings map[string]bool
+	exportMappings map[string]bool
 
 	// Image collections created (Module.Collection) and the images they declare
 	// (Module.Collection.Image), both spelled as declared, like
@@ -177,6 +181,10 @@ type scriptContext struct {
 	// demand.
 	storedReturns map[string]string
 
+	// projectLayouts caches the project's layouts by qualified name, for
+	// layoutResolves; nil until first read.
+	projectLayouts map[string]bool
+
 	// warnings are findings that do not block: dangling references in an
 	// EXCLUDED document, which Mendix itself does not validate. Reported so
 	// that relaxing the check hides nothing.
@@ -227,6 +235,8 @@ func newScriptContext() *scriptContext {
 		menus:                 make(map[string]bool),
 		constants:             make(map[string]bool),
 		queues:                make(map[string]bool),
+		importMappings:        make(map[string]bool),
+		exportMappings:        make(map[string]bool),
 		imageCollections:      make(map[string]bool),
 		images:                make(map[string]bool),
 
@@ -506,6 +516,10 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 		if s.Name.Module != "" {
 			sc.queues[strings.ToLower(s.Name.String())] = true
 		}
+	case *ast.CreateImportMappingStmt:
+		sc.importMappings[s.Name.String()] = true
+	case *ast.CreateExportMappingStmt:
+		sc.exportMappings[s.Name.String()] = true
 	case *ast.CreateJavaScriptActionStmt:
 		if s.Name.Module != "" {
 			sc.javaScriptActions[s.Name.String()] = codeActionParamNames(s.Parameters)
@@ -1149,6 +1163,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("page '%s' has reference errors:\n  - %s",
 				s.Name.String(), strings.Join(paramErrors, "\n  - "))
 		}
+		// The layout the page is built on (ako/mxcli#3086), from this script
+		// or the project — exec refuses a page whose layout it cannot find.
+		if s.Layout != "" && !layoutResolves(ctx, sc, s.Layout) {
+			return mdlerrors.NewValidationf("page '%s' references layout '%s', which was not found",
+				s.Name.String(), s.Layout)
+		}
 		// Every widget-bearing field, not just the bare body — see pageWidgets.
 		pageWidgets := allPageWidgets(s)
 		// Validate widget references (DataSource, Action, Snippet). An EXCLUDED
@@ -1206,7 +1226,7 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		}
 		// The layout it is built on (mendixlabs/mxcli#1411), from this script
 		// or the project.
-		if outer := s.OuterLayout(); outer != "" && !sc.layouts[outer] && !buildLayoutQualifiedNames(ctx)[outer] {
+		if outer := s.OuterLayout(); outer != "" && !layoutResolves(ctx, sc, outer) {
 			return mdlerrors.NewValidationf("layout '%s' is built on %s, which was not found",
 				s.Name.String(), outer)
 		}
@@ -1955,6 +1975,8 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		}
 	}
 
+	errors = append(errors, validateFlowMappingRefs(ctx, sc, refs)...)
+
 	if len(refs.entities) > 0 {
 		known := buildEntityQualifiedNames(ctx)
 		for _, ref := range refs.entities {
@@ -2191,9 +2213,13 @@ type flowRefCollector struct {
 	// mlMappings are the ML model mapping documents `call ml model` names
 	// (ako/mxcli#2623); one that does not exist is mxbuild's CE1613.
 	mlMappings []string
-	entities   []entityRef
-	retrieves  []retrieveConstraintRef
-	queues     []string
+	// importMappings / exportMappings are the mappings `import from mapping`
+	// and `export to mapping` name (ako/mxcli#3083).
+	importMappings []string
+	exportMappings []string
+	entities       []entityRef
+	retrieves      []retrieveConstraintRef
+	queues         []string
 }
 
 // flowCallRef is a `call microflow` / `call nanoflow` and the parameter names
@@ -2363,7 +2389,8 @@ func (c *flowRefCollector) addQueue(q *ast.QualifiedName) {
 func (c *flowRefCollector) empty() bool {
 	return len(c.pages) == 0 && len(c.microflows) == 0 && len(c.nanoflows) == 0 &&
 		len(c.javaActions) == 0 && len(c.javaScriptActions) == 0 && len(c.entities) == 0 &&
-		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0
+		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0 &&
+		len(c.importMappings) == 0 && len(c.exportMappings) == 0
 }
 
 func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement) {
@@ -2412,6 +2439,14 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 		case *ast.CallMLModelStmt:
 			if s.Mapping.Module != "" {
 				c.mlMappings = append(c.mlMappings, s.Mapping.String())
+			}
+		case *ast.ImportFromMappingStmt:
+			if s.Mapping.Module != "" {
+				c.importMappings = append(c.importMappings, s.Mapping.String())
+			}
+		case *ast.ExportToMappingStmt:
+			if s.Mapping.Module != "" {
+				c.exportMappings = append(c.exportMappings, s.Mapping.String())
 			}
 		case *ast.CallWebServiceStmt:
 			// Web service and mapping references can be raw IDs; reference validation

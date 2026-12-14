@@ -47,8 +47,12 @@ func TestSourceRejectedForIntegerTarget(t *testing.T) {
 		src  string
 		want bool
 	}{
-		{"$a div $b", true},                        // arithmetic Decimal
-		{"secondsBetween($d1, $d2)", true},         // Decimal-returning func
+		{"$a div $b", true},                // arithmetic Decimal
+		{"secondsBetween($d1, $d2)", true}, // Decimal-returning func
+		// millisecondsBetween is a Decimal too: mx check (Mendix 11.14.0) refuses
+		// it unwrapped into an Integer or Long variable with CE0117 (ako/mxcli#3081).
+		{"millisecondsBetween($d1, $d2)", true},
+		{"round(millisecondsBetween($d1, $d2))", false},
 		{"random()", true},                         // Decimal-returning func
 		{"round(random() * 8)", false},             // rounding → accepted
 		{"floor($a div $b)", false},                // rounding → accepted

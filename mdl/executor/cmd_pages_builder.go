@@ -281,6 +281,48 @@ func (pb *pageBuilder) getMicroflows() ([]*microflows.Microflow, error) {
 	return pb.microflowsCache, nil
 }
 
+// microflowHeaderNamed is the header of the one microflow moduleName.name,
+// read from the backend's header listing without decoding any microflow: a
+// page build resolving a button's target used to list, and so decode, every
+// microflow of the project per page statement (#2160). decided is false when
+// the backend has no header listing or the name matches more than one
+// microflow of the module; the caller then reads the full list, whose
+// first-match order the header listing does not promise to keep.
+func (pb *pageBuilder) microflowHeaderNamed(moduleName, name string) (hd types.DocumentHeader, found, decided bool, err error) {
+	if pb.microflowsCache != nil {
+		return hd, false, false, nil // already listed: no reason to read again
+	}
+	l, ok := pb.backend.(microflowHeaderFilter)
+	if !ok {
+		return hd, false, false, nil
+	}
+	hs, err := l.ListMicroflowHeadersWhere(func(n string) bool { return n == name })
+	if err != nil {
+		return hd, false, true, err
+	}
+	if len(hs) == 0 {
+		return hd, false, true, nil
+	}
+	h, err := pb.getHierarchy()
+	if err != nil {
+		return hd, false, true, err
+	}
+	var matches []types.DocumentHeader
+	for _, x := range hs {
+		if h.GetModuleName(h.FindModuleID(x.ContainerID)) == moduleName {
+			matches = append(matches, x)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return hd, false, true, nil
+	case 1:
+		return matches[0], true, true, nil
+	default:
+		return hd, false, false, nil
+	}
+}
+
 // resolveLayout finds a layout by qualified name.
 func (pb *pageBuilder) resolveLayout(layoutName string) (model.ID, error) {
 	layouts, err := pb.getLayouts()

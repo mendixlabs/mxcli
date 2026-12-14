@@ -18,6 +18,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/langver"
 	"github.com/mendixlabs/mxcli/mdl/srctext"
+	"github.com/mendixlabs/mxcli/mdl/suggest"
 )
 
 // TestCase represents a single test extracted from a test file.
@@ -347,7 +348,7 @@ func parseMDLTests(content string, sourcePath string) ([]TestCase, error) {
 			Name:            annotations.Test,
 			MDL:             strings.TrimSpace(body),
 			Expects:         annotations.Expects,
-			AssertionErrors: annotations.AssertionErrors,
+			AssertionErrors: annotations.problems(),
 			Verify:          annotations.Verify,
 			// The file's fixtures run before the test's own: they are the
 			// broader precondition, and a test's own setup may build on them.
@@ -426,7 +427,7 @@ func parseMarkdownTests(content string, sourcePath string) ([]TestCase, error) {
 					Name:            name,
 					MDL:             strings.TrimSpace(body),
 					Expects:         annotations.Expects,
-					AssertionErrors: annotations.AssertionErrors,
+					AssertionErrors: annotations.problems(),
 					Verify:          annotations.Verify,
 					Setups:          annotations.Setups,
 					Cleanup:         annotations.Cleanup,
@@ -505,6 +506,9 @@ func headerSetups(content string) ([]string, error) {
 		return nil, nil
 	}
 
+	if len(a.UnknownTags) > 0 {
+		return nil, fmt.Errorf("the file header comment: %s", strings.Join(a.UnknownTags, "; "))
+	}
 	var offending []string
 	if len(a.Expects) > 0 || len(a.AssertionErrors) > 0 {
 		offending = append(offending, "@expect")
@@ -746,6 +750,53 @@ type annotations struct {
 	// not it carried a message.
 	throwsSet bool
 	Throws    string
+	// UnknownTags holds one message per tag that is not an annotation. Kept
+	// apart from AssertionErrors because a file header refuses them with its
+	// own message; a test's callers merge them in (see problems).
+	UnknownTags []string
+}
+
+// problems is everything that makes a test unrunnable: the assertions that
+// cannot be evaluated and the tags that are not annotations.
+func (a annotations) problems() []string {
+	if len(a.UnknownTags) == 0 {
+		return a.AssertionErrors
+	}
+	return append(append([]string{}, a.AssertionErrors...), a.UnknownTags...)
+}
+
+// knownTags are the annotations a test doc comment may carry. Anything else
+// opening a line with @ is a misspelling: an @expekt left its test with no
+// assertion at all, and the run reported it as a passing smoke test
+// (ako/mxcli#3090). There is no @teardown and no @skip — @cleanup is the
+// teardown.
+var knownTags = []string{"@test", "@expect", "@verify", "@setup", "@cleanup", "@throws"}
+
+// tagNamePattern is the tag word at the start of an annotation line.
+var tagNamePattern = regexp.MustCompile(`^@[A-Za-z][A-Za-z0-9_-]*`)
+
+// unknownTag returns a message for a line whose tag is not an annotation, or
+// "" for a known one.
+func unknownTag(line string) string {
+	tag := tagNamePattern.FindString(line)
+	for _, k := range knownTags {
+		if tag == k {
+			return ""
+		}
+	}
+	msg := fmt.Sprintf("unknown annotation %s", tag)
+	if s := suggest.Closest(tag[1:], knownTagNames()); s != "" {
+		msg += fmt.Sprintf(" (did you mean @%s?)", s)
+	}
+	return msg + "; a test may carry " + strings.Join(knownTags, ", ")
+}
+
+func knownTagNames() []string {
+	names := make([]string, len(knownTags))
+	for i, k := range knownTags {
+		names[i] = k[1:]
+	}
+	return names
 }
 
 var (
@@ -847,6 +898,10 @@ func parseAnnotations(doc string) annotations {
 		}
 		closeOpen()
 
+		if msg := unknownTag(line); msg != "" {
+			a.UnknownTags = append(a.UnknownTags, msg)
+			continue
+		}
 		if m := testPattern.FindStringSubmatch(line); m != nil {
 			a.Test = strings.TrimSpace(m[1])
 		}

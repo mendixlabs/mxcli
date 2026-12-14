@@ -135,6 +135,28 @@ type Options struct {
 	// themes both mapping the Atlas leaves would fight in the cascade, and
 	// which one won would depend on import order rather than on intent.
 	KeepOthers bool
+
+	// plan holds, under DryRun, the content a block file would have after the
+	// steps already planned, keyed by its path on disk. Without it a dry run
+	// read every file as it stands, so an incoming theme reported "added" for a
+	// shared partial the removal pass would first have emptied — where the real
+	// run reports "created".
+	plan map[string]string
+}
+
+// readBlockFile is os.ReadFile, seeing through a dry run's planned writes.
+func readBlockFile(target string, opts Options) ([]byte, error) {
+	if body, ok := opts.plan[target]; ok {
+		return []byte(body), nil
+	}
+	return os.ReadFile(target)
+}
+
+// planBlockFile records what a dry run would leave in a block file.
+func planBlockFile(target, body string, opts Options) {
+	if opts.plan != nil {
+		opts.plan[target] = body
+	}
 }
 
 // List returns the themes visible from projectDir, ordered by name: the ones
@@ -354,14 +376,20 @@ func ApplySet(projectDir string, names []string, opts Options) (*SetResult, erro
 	}
 
 	// Themes outside the set go, along with their fonts. Within the set nothing
-	// is removed: that is the whole point.
+	// is removed: that is the whole point. What went is part of the result —
+	// deleting tracked files is a change, and a dry run has to say so.
+	if opts.DryRun {
+		opts.plan = map[string]string{}
+	}
+	set := &SetResult{Names: names}
 	if !opts.KeepOthers {
-		if err := removeThemesOutsideSet(projectDir, names, opts); err != nil {
-			return nil, err
+		removed, err := removeThemesOutsideSet(projectDir, names, opts)
+		set.Removed = removed
+		if err != nil {
+			return set, err
 		}
 	}
 
-	set := &SetResult{Names: names}
 	var errs []error
 	for i, name := range names {
 		res, err := applyOne(projectDir, name, scopeFor(names, i), opts)
@@ -380,6 +408,9 @@ type SetResult struct {
 	// Names is the set in order; the first is the default.
 	Names  []string
 	Themes []*Result
+	// Removed is what taking out the themes outside the set did, one Result per
+	// outgoing theme. Under DryRun it is what that would do.
+	Removed []*Result
 }
 
 func (s *SetResult) first() *Result {
@@ -391,7 +422,7 @@ func (s *SetResult) first() *Result {
 
 // Changed reports whether anything on disk moved.
 func (s *SetResult) Changed() bool {
-	for _, r := range s.Themes {
+	for _, r := range append(append([]*Result{}, s.Removed...), s.Themes...) {
 		if r.Changed() {
 			return true
 		}
@@ -541,7 +572,7 @@ func remove(projectDir, name string, opts Options, protect map[string]bool) (*Re
 		}
 		target := filepath.Join(projectDir, filepath.FromSlash(rel))
 
-		existing, readErr := os.ReadFile(target)
+		existing, readErr := readBlockFile(target, opts)
 		if os.IsNotExist(readErr) {
 			res.Files = append(res.Files, FileResult{Path: rel, Action: ActionUnchanged})
 			return nil
@@ -585,12 +616,12 @@ func remove(projectDir, name string, opts Options, protect map[string]bool) (*Re
 		// block survived and the incoming apply appended a second one, leaving
 		// two themes mapping the same Atlas variables in one file.
 		if out == "" && protect[rel] {
-			if !opts.DryRun {
-				if err := os.WriteFile(target, nil, 0o644); err != nil {
-					return err
-				}
+			if opts.DryRun {
+				planBlockFile(target, "", opts)
+			} else if err := os.WriteFile(target, nil, 0o644); err != nil {
+				return err
 			}
-			res.Files = append(res.Files, FileResult{Path: rel, Action: action})
+			res.Files = append(res.Files, FileResult{Path: rel, Action: ActionUpdated})
 			return nil
 		}
 		if out == "" {
@@ -602,10 +633,15 @@ func remove(projectDir, name string, opts Options, protect map[string]bool) (*Re
 			res.Files = append(res.Files, FileResult{Path: rel, Action: ActionRemoved})
 			return nil
 		}
-		if action != ActionUnchanged && !opts.DryRun {
-			if err := os.WriteFile(target, []byte(out), 0o644); err != nil {
+		if action != ActionUnchanged {
+			if opts.DryRun {
+				planBlockFile(target, out, opts)
+			} else if err := os.WriteFile(target, []byte(out), 0o644); err != nil {
 				return err
 			}
+			// The block is gone but the file stays: "removed" is reserved for
+			// a file that is deleted, so a report listing it means exactly that.
+			action = ActionUpdated
 		}
 		res.Files = append(res.Files, FileResult{Path: rel, Action: action})
 		return nil
@@ -613,7 +649,9 @@ func remove(projectDir, name string, opts Options, protect map[string]bool) (*Re
 	if walkErr != nil {
 		return res, walkErr
 	}
-	pruneEmptyThemeDirs(projectDir, src)
+	if !opts.DryRun {
+		pruneEmptyThemeDirs(projectDir, src)
+	}
 
 	sort.Slice(res.Files, func(i, j int) bool { return res.Files[i].Path < res.Files[j].Path })
 	return res, errors.Join(skipped...)
@@ -641,7 +679,7 @@ func pruneEmptyThemeDirs(projectDir string, src source) {
 }
 
 func applyBlockFile(target, rel string, t *Theme, body string, opts Options) (FileResult, error) {
-	existing, err := os.ReadFile(target)
+	existing, err := readBlockFile(target, opts)
 	if err != nil && !os.IsNotExist(err) {
 		return FileResult{}, err
 	}
@@ -655,7 +693,11 @@ func applyBlockFile(target, rel string, t *Theme, body string, opts Options) (Fi
 		}
 		return FileResult{}, err
 	}
-	if action == ActionUnchanged || opts.DryRun {
+	if action == ActionUnchanged {
+		return FileResult{Path: rel, Action: action}, nil
+	}
+	if opts.DryRun {
+		planBlockFile(target, out, opts)
 		return FileResult{Path: rel, Action: action}, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -740,10 +782,10 @@ func expand(body string, t *Theme, sc scope, opts Options) string {
 // one writes theme/web/mxcli-fonts/OFL.txt and the three shared partials — so
 // without this the removal pass deletes a file that is about to be written
 // again, which shows up as an apply that is never idempotent.
-func removeThemesOutsideSet(projectDir string, names []string, opts Options) error {
+func removeThemesOutsideSet(projectDir string, names []string, opts Options) ([]*Result, error) {
 	all, err := List(projectDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	keep := map[string]bool{}
 	protect := map[string]bool{}
@@ -751,21 +793,26 @@ func removeThemesOutsideSet(projectDir string, names []string, opts Options) err
 		keep[n] = true
 		paths, err := assetPaths(projectDir, n)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for p := range paths {
 			protect[p] = true
 		}
 	}
+	var removed []*Result
 	for _, other := range all {
 		if keep[other.Name] {
 			continue
 		}
-		if _, err := remove(projectDir, other.Name, opts, protect); err != nil {
-			return fmt.Errorf("removing previous theme %q: %w", other.Name, err)
+		res, err := remove(projectDir, other.Name, opts, protect)
+		if res != nil && res.Changed() {
+			removed = append(removed, res)
+		}
+		if err != nil {
+			return removed, fmt.Errorf("removing previous theme %q: %w", other.Name, err)
 		}
 	}
-	return nil
+	return removed, nil
 }
 
 // assetPaths is the set of project-relative paths a theme writes.

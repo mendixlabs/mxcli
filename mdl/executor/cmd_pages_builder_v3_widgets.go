@@ -1591,7 +1591,7 @@ func (pb *pageBuilder) buildNavigationListItemV3(w *ast.WidgetV3) (*pages.Naviga
 		}
 		item.ConditionalVisibility = cvs
 	}
-	item.ConditionalVisibility = withVisibleRoles(item.ConditionalVisibility, w)
+	item.ConditionalVisibility = withVisibleRoles(item.ConditionalVisibility, w, pb.moduleName)
 
 	// Set caption from Caption property
 	if caption := w.GetCaption(); caption != "" {

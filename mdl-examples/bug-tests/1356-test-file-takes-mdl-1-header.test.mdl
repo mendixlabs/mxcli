@@ -11,5 +11,6 @@ mdl 1;
  * @test Finds a customer
  * @expect $Found = true
  */
+declare $Found Boolean = false;
 retrieve $Customer from MyModule.Customer where Name = 'Ann' first;
 set $Found = $Customer != empty;

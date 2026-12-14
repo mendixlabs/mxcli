@@ -25,6 +25,8 @@ type CheckAdapter struct {
 	// returnKind is the primitive type the flow under walk returns, or
 	// KindUnknown; a RETURN is checked against it.
 	returnKind exprcheck.TypeKind
+	// returnRef names the enumeration when returnKind is KindEnumeration.
+	returnRef string
 	// callResult types the output variable of a call statement (a microflow,
 	// nanoflow or Java action call), or KindUnknown (ako/mxcli#2464).
 	callResult func(ast.MicroflowStatement) exprcheck.TypeKind
@@ -85,7 +87,7 @@ func (c *CheckAdapter) CheckMicroflow(stmt *ast.CreateMicroflowStmt) *Result {
 	if stmt == nil {
 		return r
 	}
-	c.returnKind = primitiveTarget(returnDataType(stmt.ReturnType))
+	c.returnKind, c.returnRef = c.declaredTarget(returnDataType(stmt.ReturnType))
 	c.walkFlow(stmt.Body, stmt.Parameters, stmt.Name.String(), r)
 	return r
 }
@@ -102,7 +104,7 @@ func (c *CheckAdapter) CheckNanoflow(stmt *ast.CreateNanoflowStmt) *Result {
 	if stmt == nil {
 		return r
 	}
-	c.returnKind = primitiveTarget(returnDataType(stmt.ReturnType))
+	c.returnKind, c.returnRef = c.declaredTarget(returnDataType(stmt.ReturnType))
 	c.walkFlow(stmt.Body, stmt.Parameters, stmt.Name.String(), r)
 	return r
 }
@@ -123,7 +125,7 @@ func (c *CheckAdapter) walkFlow(body []ast.MicroflowStatement, params []ast.Micr
 	}
 	c.entities = entityScope{vars: scope.entities, assoc: c.assoc}
 	c.kinds = kindScope(scope.kinds)
-	defer func() { c.entities, c.kinds, c.returnKind = nil, nil, exprcheck.KindUnknown }()
+	defer func() { c.entities, c.kinds, c.returnKind, c.returnRef = nil, nil, exprcheck.KindUnknown, "" }()
 	c.walkBodyWithScope(body, mf, scope.entities, r)
 }
 
@@ -142,9 +144,10 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 		case *ast.ListOperationStmt:
 			c.checkListOperationCondition(n, mf, scope, r)
 		case *ast.ReturnStmt:
-			c.checkExprAs(n.Value, "ReturnStmt.Value", mf, c.returnKind, r)
+			c.checkExprAsRef(n.Value, "ReturnStmt.Value", mf, c.returnKind, c.returnRef, r)
 		case *ast.DeclareStmt:
-			c.checkExprAs(n.InitialValue, "DeclareStmt.InitialValue", mf, primitiveTarget(&n.Type), r)
+			k, ref := c.declaredTarget(&n.Type)
+			c.checkExprAsRef(n.InitialValue, "DeclareStmt.InitialValue", mf, k, ref, r)
 		case *ast.MfSetStmt:
 			c.checkExprAs(n.Value, "MfSetStmt.Value", mf, c.setTargetKind(n.Target), r)
 		case *ast.LogStmt:
@@ -210,6 +213,12 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			if n.Body != nil && n.Body.Type == ast.RestBodyBinary && n.Body.Template != nil {
 				c.checkExprAs(n.Body.Template, exprcheck.BinaryBodySlot, mf, exprcheck.KindBinary, r)
 			}
+			// The timeout is a whole number of seconds: a Decimal or a String
+			// passed check and exec and failed the build with CE0233
+			// (ako/mxcli#3093).
+			if n.Timeout != nil {
+				c.checkExprAs(n.Timeout, exprcheck.RestCallTimeoutSlot, mf, exprcheck.KindInteger, r)
+			}
 		}
 		// A custom ON ERROR body is a block of ordinary statements and its
 		// expressions are as checkable as any other. It was not walked at all,
@@ -274,6 +283,12 @@ func (c *CheckAdapter) checkExpr(expr ast.Expression, slot, mf string, r *Result
 // DECLARE, a SET, a RETURN. target is the primitive kind the expression must
 // have, or KindUnknown when there is none to check against.
 func (c *CheckAdapter) checkExprAs(expr ast.Expression, slot, mf string, target exprcheck.TypeKind, r *Result) {
+	c.checkExprAsRef(expr, slot, mf, target, "", r)
+}
+
+// checkExprAsRef is checkExprAs with the enumeration an Enumeration target
+// holds, when it is known.
+func (c *CheckAdapter) checkExprAsRef(expr ast.Expression, slot, mf string, target exprcheck.TypeKind, targetRef string, r *Result) {
 	// The captured source can carry the trailing layout of the statement it was
 	// lifted from ("'Open'\n  "), which the lexer would then have to recover
 	// from. Trim before parsing rather than teaching every rule about it.
@@ -289,6 +304,7 @@ func (c *CheckAdapter) checkExprAs(expr ast.Expression, slot, mf string, target 
 		Entities:  c.entities,
 		Scope:     c.kinds,
 		Target:    target,
+		TargetRef: targetRef,
 	})
 	r.Hints = append(r.Hints, hints...)
 }
@@ -405,6 +421,31 @@ func primitiveTarget(t *ast.DataType) exprcheck.TypeKind {
 		return exprcheck.KindDateTime
 	}
 	return exprcheck.KindUnknown
+}
+
+// declaredTarget is primitiveTarget plus an enumeration (ako/mxcli#3092): the
+// kind and enumeration name of a DECLARE or a flow's return type written as an
+// enumeration. A bare qualified name parses as TypeEnumeration too and may be
+// an entity, so it counts only when written `enum M.E` (ExplicitEnum) or when
+// the catalog knows M.E as an enumeration — a microflow signature's `enum`
+// does not set ExplicitEnum. The name is returned only when the catalog knows
+// it, so a fix never names an enumeration that does not exist yet.
+func (c *CheckAdapter) declaredTarget(t *ast.DataType) (exprcheck.TypeKind, string) {
+	if t == nil || t.Kind != ast.TypeEnumeration || t.EnumRef == nil || t.EntityRef != nil {
+		return primitiveTarget(t), ""
+	}
+	qn := t.EnumRef.String()
+	known := false
+	if c.catalog != nil {
+		_, known = c.catalog.EnumCases(qn)
+	}
+	switch {
+	case known:
+		return exprcheck.KindEnumeration, qn
+	case t.ExplicitEnum:
+		return exprcheck.KindEnumeration, ""
+	}
+	return exprcheck.KindUnknown, ""
 }
 
 func returnDataType(rt *ast.MicroflowReturnType) *ast.DataType {

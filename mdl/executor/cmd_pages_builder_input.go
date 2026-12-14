@@ -506,6 +506,15 @@ func (pb *pageBuilder) resolveMicroflow(qualifiedName string) (model.ID, error) 
 		}
 	}
 
+	if hd, found, decided, err := pb.microflowHeaderNamed(moduleName, mfName); err != nil {
+		return "", mdlerrors.NewBackend("list microflows", err)
+	} else if decided {
+		if !found {
+			return "", mdlerrors.NewNotFound("microflow", qualifiedName)
+		}
+		return hd.ID, nil
+	}
+
 	// Get microflows from backend
 	mfs, err := pb.getMicroflows()
 	if err != nil {

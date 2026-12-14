@@ -588,10 +588,10 @@ func buildExportMappingElementModel(moduleName string, def *ast.ExportMappingEle
 	if jsElem == nil && !isRoot && idx.resolvable() {
 		known := idx.memberNames(parentPath)
 		if len(known) == 0 {
-			return nil, fmt.Errorf("%q is not a member of the JSON structure at %s, which has no members there",
+			return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s, which has no members there",
 				def.JsonName, parentPath)
 		}
-		return nil, fmt.Errorf("%q is not a member of the JSON structure at %s; available: %s",
+		return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s; available: %s",
 			def.JsonName, parentPath, strings.Join(known, ", "))
 	}
 	if jsElem != nil {
@@ -810,7 +810,7 @@ func buildExportMappingElementModel(moduleName string, def *ast.ExportMappingEle
 		// Value mapping — bind to attribute
 		elem.Kind = "Value"
 		elem.TypeName = "ExportMappings$ValueMappingElement"
-		elem.DataType = mappingValueDataType(jsElem, parentEntity, def.Attribute, b)
+		elem.DataType = valueElementDataType(jsElem, parentEntity, def.Attribute, def.Converter, b)
 		// See the import twin: the value may pass through a microflow (#266).
 		if err := setMappingConverter(&elem.Converter, def.Converter, moduleName, b); err != nil {
 			return nil, err

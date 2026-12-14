@@ -2129,6 +2129,44 @@ const systemModuleID = "00000000-0000-0000-0000-000000000001"
 // actually owns: not downloaded from the Marketplace, and not System.
 //
 // `alias` is the modules-table alias to test.
+// ResolvableNames yields every qualified name that resolves to an entity, an
+// attribute (Module.Entity.Attribute), a microflow or nanoflow, a page, an
+// enumeration, a snippet or a constant — in EVERY module, the System module
+// and Marketplace modules included, and whatever document filter is active.
+//
+// The rule iterators (Entities, Microflows, …) leave those out, because a rule
+// reports only what the user owns. A rule that asks whether a name EXISTS must
+// not: MPR018 resolved literals against the iterators and reported a
+// Marketplace module's entity as resolving to nothing (ako/mxcli#3001).
+func (ctx *LintContext) ResolvableNames() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		rows, err := ctx.db.Query(`
+			SELECT QualifiedName FROM entities
+			UNION ALL SELECT EntityQualifiedName || '.' || Name FROM attributes
+			UNION ALL SELECT QualifiedName FROM microflows
+			UNION ALL SELECT QualifiedName FROM pages
+			UNION ALL SELECT QualifiedName FROM enumerations
+			UNION ALL SELECT QualifiedName FROM snippets
+			UNION ALL SELECT QualifiedName FROM constants
+		`)
+		if err != nil {
+			ctx.recordQueryError("ResolvableNames", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var qn sql.NullString
+			if err := rows.Scan(&qn); err != nil {
+				ctx.recordQueryError("ResolvableNames (row scan)", err)
+				continue
+			}
+			if qn.Valid && qn.String != "" && !yield(qn.String) {
+				return
+			}
+		}
+	}
+}
+
 func notPlatformModule(alias string) string {
 	return fmt.Sprintf(
 		`COALESCE(%[1]s.Source, '') = '' AND COALESCE(%[1]s.Id, '') <> '%[2]s'`,

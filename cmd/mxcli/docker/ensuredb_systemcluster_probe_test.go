@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,11 @@ import (
 // configuration it can read decides; one it cannot read (a 0700 data
 // directory, as a non-root user) is PostgreSQL's default, 5432.
 func TestFindSystemClusters_Layouts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// findSystemClusters looks for these Linux and macOS layouts only off
+		// Windows: a /var glob means nothing there (ako/mxcli#1275).
+		t.Skip("the layouts under test are not searched on Windows, by design")
+	}
 	cases := []struct {
 		name, dir string
 		conf      string // postgresql.conf in the data directory, if any

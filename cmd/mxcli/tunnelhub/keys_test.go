@@ -5,6 +5,7 @@ package tunnelhub
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -102,6 +103,9 @@ func TestKeyStore_PersistsAcrossRestart(t *testing.T) {
 }
 
 func TestKeyStore_FileMode0600(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits: Chmod toggles only read-only, and Perm() reports 0666 for any writable file (ako/mxcli#1275)")
+	}
 	path := filepath.Join(t.TempDir(), "hub-keys.json")
 	s, _ := NewKeyStoreFile(path)
 	s.Mint("alice")
@@ -114,7 +118,12 @@ func TestKeyStore_FileMode0600(t *testing.T) {
 	}
 }
 
+// The refusal is a POSIX control: NewKeyStoreFile skips it on Windows, where a
+// mode cannot say who may read the file, so there it is not asserted.
 func TestKeyStore_RejectsTooOpenFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits: Chmod toggles only read-only, and Perm() reports 0666 for any writable file (ako/mxcli#1275)")
+	}
 	path := filepath.Join(t.TempDir(), "hub-keys.json")
 	if err := os.WriteFile(path, []byte(`{"version":1,"keys":{}}`), 0o644); err != nil {
 		t.Fatal(err)

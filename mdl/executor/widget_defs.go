@@ -22,8 +22,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/sdk/widgets/mpk"
@@ -417,7 +419,9 @@ func saveWidgetState(projectDir string) {
 //
 // The temporary file does not end in .def.json, so a directory scan never
 // reads it. Where the rename cannot replace the file (Windows, while a reader
-// holds it open), it falls back to the plain write.
+// holds it open), it is retried for renameRetryWindow before falling back to
+// the plain write: a reader holds a definition for milliseconds, and the
+// immediate fallback truncated the file under it (ako/mxcli#2983).
 func writeDefinitionFile(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -428,13 +432,38 @@ func writeDefinitionFile(path string, data []byte) error {
 	cerr := tmp.Close()
 	if werr == nil && cerr == nil {
 		if err := os.Chmod(tmpPath, 0644); err == nil {
-			if err := os.Rename(tmpPath, path); err == nil {
+			if err := renameRetrying(tmpPath, path); err == nil {
 				return nil
 			}
 		}
 	}
 	_ = os.Remove(tmpPath)
 	return os.WriteFile(path, data, 0644)
+}
+
+// renameRetryWindow is how long writeDefinitionFile keeps retrying a refused
+// rename. Only Windows refuses one for an open reader; elsewhere a refusal
+// will not clear, so it falls back at once.
+var renameRetryWindow = func() time.Duration {
+	if runtime.GOOS == "windows" {
+		return 2 * time.Second
+	}
+	return 0
+}()
+
+// renameFile is os.Rename; a variable so a test can refuse it.
+var renameFile = os.Rename
+
+// renameRetrying renames from over to, retrying a refusal for renameRetryWindow.
+func renameRetrying(from, to string) error {
+	deadline := time.Now().Add(renameRetryWindow)
+	for {
+		err := renameFile(from, to)
+		if err == nil || !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // RefreshStaleWidgetDefinitions makes a project's `.mxcli/widgets/*.def.json`

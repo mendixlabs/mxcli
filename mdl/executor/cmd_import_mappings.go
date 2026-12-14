@@ -634,10 +634,10 @@ func buildImportMappingElementModel(moduleName string, def *ast.ImportMappingEle
 	if jsElem == nil && !isRoot && idx.resolvable() {
 		known := idx.memberNames(parentPath)
 		if len(known) == 0 {
-			return nil, fmt.Errorf("%q is not a member of the JSON structure at %s, which has no members there",
+			return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s, which has no members there",
 				def.JsonName, parentPath)
 		}
-		return nil, fmt.Errorf("%q is not a member of the JSON structure at %s; available: %s",
+		return nil, schemaPathErrorf("%q is not a member of the JSON structure at %s; available: %s",
 			def.JsonName, parentPath, strings.Join(known, ", "))
 	}
 	if jsElem != nil {
@@ -854,7 +854,7 @@ func buildImportMappingElementModel(moduleName string, def *ast.ImportMappingEle
 		// Value mapping — bind to attribute
 		elem.Kind = "Value"
 		elem.TypeName = "ImportMappings$ValueMappingElement"
-		elem.DataType = mappingValueDataType(jsElem, parentEntity, def.Attribute, b)
+		elem.DataType = valueElementDataType(jsElem, parentEntity, def.Attribute, def.Converter, b)
 		elem.IsKey = def.IsKey
 		// The value may pass through a microflow on its way to the attribute
 		// (#266). The stored element carries only the microflow — its input is
@@ -1089,6 +1089,24 @@ func mappingValueDataType(member *types.JsonElement, entityQN, attrName string, 
 		return attr
 	}
 	return member.PrimitiveType
+}
+
+// valueElementDataType is the type a value mapping element stores, given its
+// converter microflow. With a converter the element's value is the
+// converter's input on import and its output on export — the schema member's
+// type, whatever the attribute's. Storing the attribute's where it aligns
+// (mappingValueDataType) made a string converted into a DateTime CE5015,
+// import and export alike (measured 11.12.8, ako/mxcli#3020); Studio Pro
+// stores the member's type (ExcelImporter's converters into enumerations, the
+// blank template's IMM_PostResponse).
+func valueElementDataType(member *types.JsonElement, entityQN, attrName, converter string, b backend.DomainModelBackend) string {
+	if converter != "" && member != nil {
+		switch member.PrimitiveType {
+		case "String", "Integer", "Decimal", "Boolean", "DateTime":
+			return member.PrimitiveType
+		}
+	}
+	return mappingValueDataType(member, entityQN, attrName, b)
 }
 
 // mappingTypesAlign reports whether a value element of the attribute's type

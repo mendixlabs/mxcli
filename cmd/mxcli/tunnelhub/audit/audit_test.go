@@ -5,9 +5,11 @@ package audit
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -80,12 +82,19 @@ func TestNew_ResolvesSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New(path): %v", err)
 	}
+	// Closed before TempDir's cleanup: Windows will not remove an open file.
+	t.Cleanup(func() {
+		if c, ok := s.(io.Closer); ok {
+			_ = c.Close()
+		}
+	})
 	s.Log(Event{Ts: time.Unix(1_700_000_000, 0).UTC(), Event: EventRegisterOK, Login: "carol"})
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Not on Windows: Windows has no POSIX permission bits: Chmod toggles only read-only, and Perm() reports 0666 for any writable file (ako/mxcli#1275).
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Errorf("audit file mode = %o, want 600", perm)
 	}
 	data, _ := os.ReadFile(path)

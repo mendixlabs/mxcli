@@ -315,3 +315,70 @@ func TestThemeCreate_NotesTheVariantABaseOnlyDesignDidNotSeed(t *testing.T) {
 		}
 	}
 }
+
+// Switching themes deletes the outgoing theme's partial and fonts. That was
+// documented but never reported: the run printed only the incoming theme's
+// files, so a run reading "unchanged" throughout still removed nine tracked
+// files, and --dry-run — the review before the run — could not warn about it
+// (ako/mxcli#3077, mendixlabs/mxcli#2139).
+func TestThemeApply_ListsTheFilesOfTheThemeItRemoves(t *testing.T) {
+	dir := themeProject(t)
+	if _, err := runTheme(t, "apply", "signal", "-p", dir); err != nil {
+		t.Fatal(err)
+	}
+	fonts, err := filepath.Glob(filepath.Join(dir, "theme", "web", "mxcli-fonts", "ibm-plex-*.woff2"))
+	if err != nil || len(fonts) == 0 {
+		t.Fatalf("signal's fonts not installed: %v %v", fonts, err)
+	}
+	outgoing := []string{"theme/web/_mxcli-signal.scss", "theme/web/mxcli-fonts/OFL-signal.txt"}
+	for _, f := range fonts {
+		rel, _ := filepath.Rel(dir, f)
+		outgoing = append(outgoing, filepath.ToSlash(rel))
+	}
+	removedLine := func(out, rel string) bool {
+		for _, line := range strings.Split(out, "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[0] == "removed" && f[1] == rel {
+				return true
+			}
+		}
+		return false
+	}
+
+	plan, err := captureStdout(t, func() error {
+		_, err := runTheme(t, "apply", "ledger", "-p", dir, "--dry-run")
+		return err
+	})
+	if err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	for _, rel := range outgoing {
+		if !removedLine(plan, rel) {
+			t.Errorf("--dry-run does not list %s as removed:\n%s", rel, plan)
+		}
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("--dry-run deleted %s: %v", rel, err)
+		}
+	}
+
+	// "removed" means deleted. A file that only loses the outgoing block stays,
+	// and listing it as removed would misreport the run.
+	if removedLine(plan, "theme/web/main.scss") {
+		t.Errorf("main.scss stays but is listed as removed:\n%s", plan)
+	}
+
+	out, err := captureStdout(t, func() error {
+		_, err := runTheme(t, "apply", "ledger", "-p", dir)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	for _, rel := range outgoing {
+		if !removedLine(out, rel) {
+			t.Errorf("apply does not list %s as removed:\n%s", rel, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("apply left %s in place: %v", rel, err)
+		}
+	}
+}
