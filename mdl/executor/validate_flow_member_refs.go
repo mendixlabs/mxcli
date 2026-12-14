@@ -127,8 +127,18 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 		}
 	}
 	seen := map[string]bool{}
+	pathVars := vars
+	if list := currentObjectList(st); list != "" && vars[list] != "" {
+		// A list operation's expression reads the item under test as
+		// $currentObject, an object of the list's entity (ako/mxcli#3080).
+		pathVars = make(map[string]string, len(vars)+1)
+		for k, v := range vars {
+			pathVars[k] = v
+		}
+		pathVars["currentObject"] = vars[list]
+	}
 	for _, p := range statementAttributePaths(st) {
-		if msg := r.expressionPath(p, vars); !seen[msg] {
+		if msg := r.expressionPath(p, pathVars); !seen[msg] {
 			seen[msg] = true
 			report(msg)
 		}
@@ -154,6 +164,9 @@ func (r *flowMemberRefs) statementMembers(flowQN string, st ast.MicroflowStateme
 	case *ast.ListOperationStmt:
 		for _, m := range listOperationMembers(s) {
 			report(r.listMember(m.verb, s.InputVariable, vars[s.InputVariable], m.name))
+		}
+		for _, msg := range r.predicateBareMembers(s, vars[s.InputVariable]) {
+			report(msg)
 		}
 	case *ast.AggregateListStmt:
 		if s.IsExpression && s.Expression != nil {
@@ -279,6 +292,86 @@ func (r *flowMemberRefs) associationSetValue(entityQN string, ch ast.ChangeItem,
 	return fmt.Sprintf("%s: sets %s to $%s, a %s — %s leads to %s, so the object must be a %s or extend it; "+
 		"mxbuild reports CE0117 \"Error(s) in expression.\"",
 		entityQN, name, strings.TrimPrefix(v.Name, "$"), valueEntity, assocQN, shape.to, shape.to)
+}
+
+// currentObjectList is the list a list operation or aggregate reads, whose
+// item its expression names $currentObject; "" for any other statement.
+func currentObjectList(st ast.MicroflowStatement) string {
+	switch s := st.(type) {
+	case *ast.ListOperationStmt:
+		return s.InputVariable
+	case *ast.AggregateListStmt:
+		return s.InputVariable
+	}
+	return ""
+}
+
+// predicateBareMembers judges the bare names in a find / filter predicate
+// written as an expression. Exec qualifies each against the list's entity
+// (qualifyIteratorAttributes) and refuses one that is no member; check said
+// nothing, so a misspelt `filter $L where Nam = 'x'` passed it
+// (ako/mxcli#3080). The by-member form is listOperationMembers'.
+func (r *flowMemberRefs) predicateBareMembers(s *ast.ListOperationStmt, entityQN string) []string {
+	if entityQN == "" || (s.Operation != ast.ListOpFind && s.Operation != ast.ListOpFilter) {
+		return nil
+	}
+	if !s.ByExpression && ast.IsMemberEquality(s.Condition) {
+		return nil
+	}
+	op := strings.ToLower(s.Operation.String())
+	var out []string
+	seen := map[string]bool{}
+	for _, name := range predicateBareNames(s.Condition) {
+		if seen[name] || isMendixExpressionKeyword(name) || strings.Contains(name, ".") {
+			continue
+		}
+		seen[name] = true
+		if res, _ := r.member(entityQN, name, true); res != memberMissing {
+			continue
+		}
+		out = append(out, iteratorBareMemberRefusal(op, s.InputVariable, name, entityQN))
+	}
+	return out
+}
+
+// predicateBareNames are the bare identifiers of a predicate, in the positions
+// qualifyIteratorAttributes rewrites them.
+func predicateBareNames(expr ast.Expression) []string {
+	var out []string
+	var walk func(ast.Expression)
+	walk = func(e ast.Expression) {
+		switch n := e.(type) {
+		case *ast.IdentifierExpr:
+			out = append(out, n.Name)
+		case *ast.BinaryExpr:
+			walk(n.Left)
+			walk(n.Right)
+		case *ast.UnaryExpr:
+			walk(n.Operand)
+		case *ast.ParenExpr:
+			walk(n.Inner)
+		case *ast.FunctionCallExpr:
+			for _, a := range n.Arguments {
+				walk(a)
+			}
+		case *ast.IfThenElseExpr:
+			walk(n.Condition)
+			walk(n.ThenExpr)
+			walk(n.ElseExpr)
+		case *ast.SourceExpr:
+			walk(n.Expression)
+		}
+	}
+	walk(expr)
+	return out
+}
+
+// iteratorBareMemberRefusal is the refusal check and exec share for a bare
+// name in a find / filter predicate that is no member of the list's entity.
+func iteratorBareMemberRefusal(op, list, name, entityQN string) string {
+	return fmt.Sprintf("%s($%s, …): %q is not an attribute or association of %s — a %s predicate is evaluated once per item, "+
+		"so a bare name must be a member of the list's entity (mxbuild reports CE0117 otherwise)",
+		op, list, name, entityQN, op)
 }
 
 type listOpMember struct{ verb, name string }

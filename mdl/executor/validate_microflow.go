@@ -717,6 +717,20 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		for _, e := range stmt.Expressions() {
 			v.checkExprFunctions("set gauge", e)
 		}
+	case *ast.ListOperationStmt:
+		// ako/mxcli#3080: a find / filter predicate and a range's bounds were
+		// never walked, so an undefined variable or an unknown function there
+		// passed check. $currentObject is implicit (implicitVariables); an
+		// undefined path base is MDL-LISTOP01's, which runs first.
+		op := strings.ToLower(stmt.Operation.String())
+		v.checkExprFunctions(fmt.Sprintf("%s $%s condition", op, stmt.InputVariable), stmt.Condition)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s offset", op, stmt.InputVariable), stmt.OffsetExpr)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s limit", op, stmt.InputVariable), stmt.LimitExpr)
+	case *ast.AggregateListStmt:
+		// ako/mxcli#3080: ANY/ALL WHERE, SUM … OF and REDUCE … USING.
+		op := strings.ToLower(stmt.Operation.String())
+		v.checkExprFunctions(fmt.Sprintf("%s $%s expression", op, stmt.InputVariable), stmt.Expression)
+		v.checkExprFunctions(fmt.Sprintf("%s $%s initial value", op, stmt.InputVariable), stmt.InitialValue)
 	case *ast.SendRestRequestStmt:
 		// The parameter values are expressions held as text.
 		for _, p := range stmt.Parameters {

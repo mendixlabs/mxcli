@@ -24,13 +24,17 @@ const undefinedVariableRule = "MDL098"
 // loop, and $currentObject inside a filter predicate. $latestJavaException and a
 // made-up $IteratorItem are undefined like any other name.
 //
-// The rule treats $currentIndex and $currentObject as defined everywhere. MxBuild
+// $currentResult is a reduce expression's running total (ako/mxcli#3080), the
+// same kind of name as $currentObject; the reduce expression became an
+// expression site then, and the name is Mendix's own.
+//
+// The rule treats $currentIndex, $currentObject and $currentResult as defined everywhere. MxBuild
 // is stricter (CE0109 outside the loop or predicate), but a missed report costs
 // less than a false one: exec refuses what check reports.
 var implicitVariables = map[string]bool{
 	"currentuser": true, "currentsession": true,
 	"latesterror": true, "latesthttpresponse": true, "latestsoapfault": true,
-	"currentindex": true, "currentobject": true,
+	"currentindex": true, "currentobject": true, "currentresult": true,
 }
 
 // microflowOnlyVariables are implicit in a microflow and undefined in a nanoflow.

@@ -121,12 +121,6 @@ var exprSiteExempt = map[string]string{
 	// What a nested list operation left behind; MDL-LISTOP02 reports it.
 	"ListOperationStmt.UnresolvedOperands[].Expr": "MDL-LISTOP02 reports the nested operand",
 	"AggregateListStmt.UnresolvedOperands[].Expr": "MDL-LISTOP02 reports the nested operand",
-	// ako/mxcli#3080 adds the list operations' own expressions.
-	"ListOperationStmt.Condition":    "ako/mxcli#3080",
-	"ListOperationStmt.OffsetExpr":   "ako/mxcli#3080",
-	"ListOperationStmt.LimitExpr":    "ako/mxcli#3080",
-	"AggregateListStmt.Expression":   "ako/mxcli#3080",
-	"AggregateListStmt.InitialValue": "ako/mxcli#3080",
 }
 
 // TestEveryStatementExpressionIsChecked is the structural guard behind
