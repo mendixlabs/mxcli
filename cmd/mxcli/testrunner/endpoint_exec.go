@@ -149,18 +149,20 @@ const endpointExecJava = `
             }
         }
         if (throwsSpec != null) return "` + verdictFailPrefix + `expected an exception but none was thrown";
+        java.util.List<String> failures = new java.util.ArrayList<>();
         for (Object o : asList(prog.get("expects"))) {
             java.util.Map<String, Object> ex = asMap(o, "an expect");
             Object ok = eval(ctx, vars, str(ex.get("condition")));
             if (Boolean.TRUE.equals(ok)) continue;
-            String msg = "` + verdictFailPrefix + `expected " + str(ex.get("raw"));
+            String msg = "expected " + str(ex.get("raw"));
             String actual = str(ex.get("actual"));
             if (!actual.isEmpty()) {
                 Object a = eval(ctx, vars, actual);
                 msg += ", actual: " + (a == null ? "" : String.valueOf(a));
             }
-            return msg;
+            failures.add(msg);
         }
+        if (!failures.isEmpty()) return "` + verdictFailPrefix + `" + String.join("; ", failures);
         return "` + verdictPass + `";
     }
 

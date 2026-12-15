@@ -438,8 +438,8 @@ func renderOQLValue(v any) string {
 //   - the query could not be run or its result cannot be compared — ERROR, which
 //     is counted with the failures, never a pass.
 //
-// The first failing assertion wins; later ones are not run, for the same reason
-// @expect stops at the first failure — the first one is the informative one.
+// The first failing assertion wins; later ones are not run: each is a round trip
+// to the database, and a failed one usually means the data the rest query is off.
 func runVerifies(res *TestResult, tc TestCase, admin docker.M2EEOptions, projectPath string) {
 	for _, v := range tc.Verify {
 		result, err := docker.ExecuteOQL(oqlOptionsFor(admin, projectPath), v.Query)

@@ -1,0 +1,31 @@
+mdl 1;
+-- ============================================================================
+-- Regression: ako/mxcli#1397 (mendixlabs/mxcli#1515) - controls for
+-- MDL-TEMPLATE03, a message template argument that is not a String
+-- ============================================================================
+--
+-- The negative cases are in template-argument-string-1397.fail.mdl. Every
+-- argument below is a String, or cannot be typed without a project (an
+-- attribute path), so `mxcli check` must pass this file.
+--
+-- Usage:
+--   mxcli check mdl-examples/bug-tests/template-argument-string-1397.mdl
+--   Expect: Check passed.
+--   mxcli exec  mdl-examples/bug-tests/template-argument-string-1397.mdl -p app.mpr
+--   mx check -p app.mpr                    -- 0 errors (11.12.8)
+-- ============================================================================
+
+create module TplArg1397Ok;
+
+create persistent entity TplArg1397Ok.Item (Name: String(200));
+
+create microflow TplArg1397Ok.Ok_Converted ($Item: TplArg1397Ok.Item)
+begin
+  declare $amount Integer = 3;
+  declare $price Decimal = 1.5;
+  show message 'Count: {1}' type Information with ({1} = toString($amount));
+  log info node 'TplArg1397' 'Price: {1}' with ({1} = formatDecimal($price, '#.00'));
+  log info node 'TplArg1397' 'Name: {1}' with ({1} = $Item/Name);
+  validation feedback $Item/Name message 'Count: {1}' with ({1} = 'n=' + toString($amount));
+  return;
+end;

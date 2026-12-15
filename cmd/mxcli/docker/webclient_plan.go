@@ -45,7 +45,23 @@ const (
 	// webClientMissing: none of the above — the build genuinely produced no
 	// client, which is the case this gate was written for.
 	webClientMissing
+	// webClientRspack: as webClientRollup, but the app bundles with rspack, so
+	// mxbuild wrote web/rspack.config.mjs. Seen from a Studio Pro 11.12.4 Beta
+	// deploy (ako/mxcli#2167); mxcli runs mxbuild's rspack runner.
+	webClientRspack
 )
+
+// runner is the mxbuild tools/node script that bundles this plan's client, or
+// "" when mxcli has nothing to bundle.
+func (p webClientPlan) runner() string {
+	switch p {
+	case webClientRollup:
+		return "rollup-runner.mjs"
+	case webClientRspack:
+		return "rspack-runner.mjs"
+	}
+	return ""
+}
 
 func (p webClientPlan) String() string {
 	switch p {
@@ -55,6 +71,8 @@ func (p webClientPlan) String() string {
 		return "prebuilt"
 	case webClientClassic:
 		return "classic"
+	case webClientRspack:
+		return "rspack"
 	default:
 		return "missing"
 	}
@@ -94,6 +112,9 @@ func planWebClient(deployDir string) webClientPlan {
 	if fi, err := os.Stat(filepath.Join(webDir, "rollup.config.mjs")); err == nil && !fi.IsDir() {
 		return webClientRollup
 	}
+	if fi, err := os.Stat(filepath.Join(webDir, "rspack.config.mjs")); err == nil && !fi.IsDir() {
+		return webClientRspack
+	}
 	if WebClientBundled(deployDir) {
 		return webClientPrebuilt
 	}
@@ -116,8 +137,8 @@ func isClassicWebClient(webDir string) bool {
 
 // noWebClientError is the verdict for a deployment that really has no client.
 func noWebClientError(deployDir string) error {
-	return fmt.Errorf("no rollup.config.mjs and no bundle at %s\n"+
-		"  Mendix 11.13 and earlier emit a rollup config for mxcli to run; 11.14+ writes\n"+
+	return fmt.Errorf("no rollup.config.mjs or rspack.config.mjs and no bundle at %s\n"+
+		"  Mendix 11.13 and earlier emit a rollup config (or an rspack one) for mxcli to run; 11.14+ writes\n"+
 		"  the bundle itself; a classic-client app (Web UI Settings > OptimizedClient = No)\n"+
 		"  needs neither. None of the three is present, so the build did not produce a client:\n"+
 		"  run a serve Deploy build first (or delete deployment/ if it was built by an\n"+

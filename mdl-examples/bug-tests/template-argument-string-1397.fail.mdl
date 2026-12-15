@@ -1,0 +1,36 @@
+mdl 1;
+-- ============================================================================
+-- Regression: ako/mxcli#1397 (mendixlabs/mxcli#1515) - a message template
+-- argument that is not a String passed check and failed the build
+-- ============================================================================
+--
+-- Symptom:
+--   show message 'Count: {1}' type Information with ({1} = $amount);
+--   with $amount an Integer: `mxcli check` printed "Check passed!"; mx check
+--   reported [CE0117] "Error(s) in expression." at the Show message activity.
+--   Measured on 11.12.8 for show message, log and validation feedback alike;
+--   toString($amount) builds.
+--
+-- After fix:
+--   `mxcli check` (no project needed) reports MDL-TEMPLATE03 on each argument
+--   below, naming the conversion. The controls are in
+--   template-argument-string-1397.mdl.
+--
+-- Usage:
+--   mxcli check mdl-examples/bug-tests/template-argument-string-1397.fail.mdl
+--   Expect: 3 x MDL-TEMPLATE03.
+-- ============================================================================
+
+create module TplArg1397;
+
+create persistent entity TplArg1397.Item (Name: String(200));
+
+create microflow TplArg1397.Fail_NotString ($Item: TplArg1397.Item)
+begin
+  declare $amount Integer = 3;
+  declare $price Decimal = 1.5;
+  show message 'Count: {1}' type Information with ({1} = $amount);
+  log info node 'TplArg1397' 'Price: {1}' with ({1} = $price);
+  validation feedback $Item/Name message 'Count: {1}' with ({1} = $amount);
+  return;
+end;

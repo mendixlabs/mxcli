@@ -43,10 +43,15 @@ type WebClientOptions struct {
 // resolveNodeTooling returns the bundled node binary and rollup-runner.mjs paths
 // from an mxbuild binary path (<cache>/modeler/mxbuild -> <cache>/modeler/tools/node).
 func resolveNodeTooling(mxbuildPath string) (nodeBin, runner string, err error) {
+	return resolveNodeToolingFor(mxbuildPath, webClientRollup.runner())
+}
+
+// resolveNodeToolingFor is resolveNodeTooling for a named runner script.
+func resolveNodeToolingFor(mxbuildPath, runnerFile string) (nodeBin, runner string, err error) {
 	toolsNode := filepath.Join(filepath.Dir(mxbuildPath), "tools", "node")
-	runner = filepath.Join(toolsNode, "rollup-runner.mjs")
+	runner = filepath.Join(toolsNode, runnerFile)
 	if _, err := os.Stat(runner); err != nil {
-		return "", "", fmt.Errorf("rollup runner not found at %s (incomplete mxbuild?): %w", runner, err)
+		return "", "", fmt.Errorf("bundler runner not found at %s (incomplete mxbuild?): %w", runner, err)
 	}
 	nodeBin = findNodeBinary(toolsNode)
 	if nodeBin == "" {
@@ -103,7 +108,8 @@ func BuildWebClient(opts WebClientOptions) error {
 		w = io.Discard
 	}
 	webDir := filepath.Join(opts.DeployDir, "web")
-	switch plan := planWebClient(opts.DeployDir); plan {
+	plan := planWebClient(opts.DeployDir)
+	switch plan {
 	case webClientPrebuilt:
 		// Mendix 11.14 closed this gap upstream: its build writes web/dist/
 		// itself and no longer emits a rollup config, because there is nothing
@@ -121,7 +127,7 @@ func BuildWebClient(opts WebClientOptions) error {
 	case webClientMissing:
 		return noWebClientError(opts.DeployDir)
 	}
-	nodeBin, runner, err := resolveNodeTooling(opts.MxBuildPath)
+	nodeBin, runner, err := resolveNodeToolingFor(opts.MxBuildPath, plan.runner())
 	if err != nil {
 		return err
 	}

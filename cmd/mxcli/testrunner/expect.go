@@ -172,14 +172,74 @@ func isAssertionShaped(n expectNode) bool {
 // nothing to do with what it was asserting. The same run confirmed the check is
 // not blind to this class — `$result = 3` on a String is CE0117.
 func actualExpr(n expectNode) string {
+	if comparisons := combinedComparisons(n); comparisons != nil {
+		return combinedActualExpr(comparisons)
+	}
+	_, expr := observedActual(n)
+	return expr
+}
+
+// combinedComparisons returns the comparisons an `and`/`or` assertion is made
+// of, in source order, or nil when n is not such a combination.
+func combinedComparisons(n expectNode) []expectNode {
+	b, ok := n.(*expectBinary)
+	if !ok || (b.Op != "and" && b.Op != "or") {
+		return nil
+	}
+	var out []expectNode
+	var walk func(expectNode)
+	walk = func(e expectNode) {
+		switch x := e.(type) {
+		case *expectParen:
+			walk(x.Inner)
+		case *expectBinary:
+			if x.Op == "and" || x.Op == "or" {
+				walk(x.Left)
+				walk(x.Right)
+				return
+			}
+			out = append(out, x)
+		default:
+			out = append(out, x)
+		}
+	}
+	walk(b)
+	return out
+}
+
+// combinedActualExpr reports the observed value of each comparison of a
+// combined assertion that can be typed, labelled with what was observed:
+// `$A = 0, $B = 2` for `$A = 3 and $B = 2` (ako/mxcli#2961). Without it a
+// failing `and` reported no value at all. A comparison that cannot be typed
+// contributes nothing; with none left there is no actual value.
+func combinedActualExpr(comparisons []expectNode) string {
+	var parts []string
+	for _, c := range comparisons {
+		label, expr := observedActual(c)
+		if expr == "" {
+			continue
+		}
+		sep := ""
+		if len(parts) > 0 {
+			sep = ", "
+		}
+		parts = append(parts, "'"+escapeMDLString(sep+label+" = ")+"' + "+expr)
+	}
+	return strings.Join(parts, " + ")
+}
+
+// observedActual returns the observed side of one comparison, as written, and
+// the expression that renders its value as a String (see actualExpr); "" for
+// both when the value cannot be rendered safely.
+func observedActual(n expectNode) (string, string) {
 	cmp, ok := n.(*expectBinary)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	switch cmp.Op {
 	case "=", "!=", "<", "<=", ">", ">=":
 	default:
-		return ""
+		return "", ""
 	}
 
 	left, right := cmp.Left, cmp.Right
@@ -188,7 +248,7 @@ func actualExpr(n expectNode) string {
 	if leftLit && rightLit {
 		// `1 = 2` asserts something about nothing the test computed, so there is
 		// no observed value to report.
-		return ""
+		return "", ""
 	}
 	// The interesting side is the one that is not a literal — that is the value
 	// the test observed.
@@ -196,26 +256,37 @@ func actualExpr(n expectNode) string {
 		left, right = right, left
 	}
 	lk, rk := left.kind(), right.kind()
+	label := observedLabel(left)
 
 	switch {
 	case lk == exprcheck.KindString:
-		return left.render()
+		return label, left.render()
 	case isStringifiableScalar(lk):
-		return "toString(" + left.render() + ")"
+		return label, "toString(" + left.render() + ")"
 	case lk == exprcheck.KindUnknown && rk == exprcheck.KindString:
 		// The comparison only compiles if both sides are Strings.
-		return left.render()
+		return label, left.render()
 	case lk == exprcheck.KindUnknown && isStringifiableScalar(rk):
-		return "toString(" + left.render() + ")"
+		return label, "toString(" + left.render() + ")"
 	case lk == exprcheck.KindUnknown && rk == exprcheck.KindEnumeration:
 		// An enumeration value on one side pins the other to the same
 		// enumeration; toString() yields its key, which is how the expected
 		// value is written.
-		return "toString(" + left.render() + ")"
+		return label, "toString(" + left.render() + ")"
 	case lk == exprcheck.KindEnumeration && rk == exprcheck.KindUnknown:
-		return "toString(" + right.render() + ")"
+		return observedLabel(right), "toString(" + right.render() + ")"
 	}
-	return ""
+	return "", ""
+}
+
+// observedLabel is how a combined assertion's failure names an observed value:
+// as the author wrote it, an aggregate as its call rather than the variable
+// the generator hoists it into.
+func observedLabel(n expectNode) string {
+	if a, ok := n.(*expectAggregate); ok {
+		return strings.ToLower(a.Op) + "(" + a.List + ")"
+	}
+	return n.render()
 }
 
 // isStringifiableScalar reports whether toString() is defined for the kind and
