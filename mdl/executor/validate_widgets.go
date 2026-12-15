@@ -386,6 +386,8 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 			out = append(out, validateWidgetExpressionValues(w, nil, mapping, true, locationPrefix)...)
 		} else {
 			out = append(out, validateWidgetExpressionValuesIn(w, def, nil, isObjectListItem, embedded, locationPrefix)...)
+			// …and a built-in widget's text written as a bare attribute path (#3107).
+			out = append(out, validateBarePathWidgetText(w, locationPrefix)...)
 			// An Expression property's value of the wrong kind (MDL-WIDGET49).
 			out = append(out, validateWidgetExpressionReturnTypes(w, def, embedded, locationPrefix)...)
 			// A selection that is not one, or two of them (MDL-WIDGET50, #1618).
