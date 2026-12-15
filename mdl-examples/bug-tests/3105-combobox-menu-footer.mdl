@@ -1,0 +1,21 @@
+-- ako/mxcli#3105: a combo box's menu footer (showFooter: true) could not be
+-- described, re-executed or changed; menufootercontent { … } writes it.
+mdl 1;
+create module BugTest3105;
+create persistent entity BugTest3105.Account ( Email: String(100) );
+create persistent entity BugTest3105.Party ( Name: String(50) );
+create association BugTest3105.Party_Account from BugTest3105.Party to BugTest3105.Account type ReferenceSet;
+create page BugTest3105.Account_NewEdit (Title: 'Account', Layout: Atlas_Core.PopupLayout, Params: ( $Account: BugTest3105.Account )) {
+  dataview dv (DataSource: $Account) {
+    textbox tbEmail (Attribute: Email)
+  }
+};
+create page BugTest3105.Party_Edit (Title: 'Party', Layout: Atlas_Core.Atlas_Default, Params: ( $Party: BugTest3105.Party )) {
+  dataview dvParty (DataSource: $Party) {
+    combobox cbAccounts (Association: Party_Account, DataSource: database BugTest3105.Account, CaptionAttribute: Email, showFooter: true) {
+      menufootercontent {
+        linkbutton btnAdd (Caption: 'Add', Action: create object BugTest3105.Account then show page BugTest3105.Account_NewEdit)
+      }
+    }
+  }
+};

@@ -3030,10 +3030,20 @@ func (e *PluggableWidgetEngine) applyChildSlots(builder backend.WidgetObjectBuil
 			if lowerType == "controlbar" {
 				e.pageBuilder.argCtx = argContextForChildren(child, outerArgCtx)
 			}
+			// The slot's widgets bind where the template says the slot does:
+			// its linked datasource's entity, or — a slot linked to none, a
+			// combo box's menu footer — the enclosing data container's, not
+			// the entity the widget's own datasource left in context
+			// (ako/mxcli#3105).
+			savedEntityContext := e.pageBuilder.entityContext
+			if scope := e.bindingScopeFor(slot.PropertyKey); scope.Kind != scopeShared && scope.Entity != "" {
+				e.pageBuilder.entityContext = scope.Entity
+			}
 			for _, slotChild := range child.Children {
 				widget, err := e.pageBuilder.buildWidgetV3(slotChild)
 				if err != nil {
 					e.pageBuilder.argCtx = outerArgCtx
+					e.pageBuilder.entityContext = savedEntityContext
 					return err
 				}
 				if widget != nil {
@@ -3041,6 +3051,7 @@ func (e *PluggableWidgetEngine) applyChildSlots(builder backend.WidgetObjectBuil
 				}
 			}
 			e.pageBuilder.argCtx = outerArgCtx
+			e.pageBuilder.entityContext = savedEntityContext
 		} else {
 			widget, err := e.pageBuilder.buildWidgetV3(child)
 			if err != nil {

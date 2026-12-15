@@ -725,7 +725,7 @@ func parseRawWidget(ctx *ExecContext, w map[string]any, parentEntityContext ...s
 				// The custom content of the mode described, as the block that
 				// writes it, its widgets bound to the option entity
 				// (ako/mxcli#1744); content of any other slot is still named.
-				widget.ChildSlots = comboBoxCustomContent(ctx, w, comboBoxDescribedMode(&widget, database), ownEntity)
+				widget.ChildSlots = comboBoxCustomContent(ctx, w, comboBoxDescribedMode(&widget, database), ownEntity, inheritedCtx)
 				widget.HiddenContent = withoutDescribedContent(comboBoxHiddenContent(w), widget.ChildSlots)
 			}
 		}
