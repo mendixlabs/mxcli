@@ -78,8 +78,16 @@ FAIL  the board is 81 squares
 ```
 
 A test with several `@expect` lines passes only when every one of them holds, and
-it reports the first that does not. The Docker / `--legacy-runner` path evaluates
-them all, and adds how many more failed — `(and 1 more failure in this test)`.
+it reports every one that does not, separated by `; `. A single assertion joined
+with `and` / `or` reports each comparison it can type:
+
+```
+FAIL  totals
+      expected $A = 3 and $B = 2, actual: $A = 3, $B = 5; expected $C = 1, actual: 0
+```
+
+The Docker / `--legacy-runner` path reports the first failure and adds how many
+more failed — `(and 1 more failure in this test)`.
 
 `@expect` cannot be combined with `@throws`: a body expected to fail produces no
 result to assert on, so the combination is refused rather than ignored.

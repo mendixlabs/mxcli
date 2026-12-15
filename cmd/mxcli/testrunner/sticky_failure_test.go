@@ -42,9 +42,9 @@ func verdictLog(lines ...string) string {
 // assertion failed and a later one held, and `mxcli test` exited 0. Each
 // assertion logs its own verdict line, and the parser let every line overwrite
 // the test's status — the last one won, and a PASS also cleared the failure
-// message. The endpoint runner evaluates an assertion only while the verdict is
-// still PASS, so there the first failure sticks; the log parser now does the
-// same.
+// message. On the endpoint runner the first failure starts the verdict and later
+// ones are appended to it (ako/mxcli#2961), so a PASS never clears it; the log
+// parser now keeps the first failure too.
 func TestLaterPassDoesNotClearEarlierFailure(t *testing.T) {
 	const want = "Expected $r = 1, actual: 2"
 
