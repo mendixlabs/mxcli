@@ -722,6 +722,18 @@ func GenerateDefJSON(mpkDef *mpk.WidgetDefinition, mdlName string) *WidgetDefini
 				Description: p.Description,
 				MdlAliases:  propertyAliases[mpkDef.ID][p.Key],
 			})
+		case "file":
+			// A top-level file property — the Document Viewer's `file`. It had
+			// no mapping, so it drew MDL-WIDGET06, nothing was stored, and mx
+			// failed CE0642 "Property 'Document' is required." It binds the
+			// object in context, stored as the image property's EntityRef
+			// (ako/mxcli#3106).
+			def.PropertyMappings = append(def.PropertyMappings, PropertyMapping{
+				PropertyKey: p.Key,
+				Operation:   "file",
+				Description: p.Description,
+				MdlAliases:  propertyAliases[mpkDef.ID][p.Key],
+			})
 		case "boolean", "integer", "decimal", "string", "enumeration":
 			m := PropertyMapping{
 				PropertyKey: p.Key,
@@ -1021,6 +1033,8 @@ func operationForType(t string) string {
 		return "action"
 	case "image":
 		return "image"
+	case "file":
+		return "file"
 	case "boolean", "integer", "decimal", "string", "enumeration":
 		return "primitive"
 	}

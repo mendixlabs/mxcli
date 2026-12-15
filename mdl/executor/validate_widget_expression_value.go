@@ -95,6 +95,9 @@ func validateWidgetExpressionValuesIn(w *ast.WidgetV3, def *WidgetDefinition, it
 		case op == "image" && isImageObjectVariable(text):
 			// `Image: $currentObject` binds the object in context (#1476).
 			continue
+		case op == "file" && isImageObjectVariable(text):
+			// So does a file property's `file: $currentObject` (#3106).
+			continue
 		case isExpr && !known && (def != nil || item != nil || schema != nil):
 			// A key the definition does not map: MDL-WIDGET01 (unknown) or
 			// MDL-WIDGET06 (known, unmapped) already speaks for it, and the

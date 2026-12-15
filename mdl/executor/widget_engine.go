@@ -114,7 +114,11 @@ const defaultSlotContainer = "template"
 //	    known-but-unmapped and its value landed in PrimitiveValue, which mx
 //	    reads as no image (ako/mxcli#2921). Bump forces existing projects to
 //	    regenerate.
-const WidgetDefGeneratorVersion = 22
+//	23 — a top-level `file` property gets a mapping (the Document Viewer's
+//	    `file`, bound as `file: $currentObject`); before, it was
+//	    known-but-unmapped, nothing was stored and mx failed CE0642
+//	    (ako/mxcli#3106). Bump forces existing projects to regenerate.
+const WidgetDefGeneratorVersion = 23
 
 // WidgetDefinition describes how to construct a pluggable widget from MDL syntax.
 // Loaded from embedded JSON definition files (*.def.json).
@@ -703,7 +707,7 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 		// used to end up (mendixlabs/mxcli#1618). An image read by its key is
 		// the same case: written again here, the entry's name went into
 		// PrimitiveValue beside the Image the mapping set (ako/mxcli#2921).
-		if m.Operation == "selection" || (m.Operation == "image" && m.Source == "") {
+		if m.Operation == "selection" || ((m.Operation == "image" || m.Operation == "file") && m.Source == "") {
 			for _, k := range append([]string{m.PropertyKey}, m.MdlAliases...) {
 				selectionKeys[strings.ToLower(k)] = true
 			}
@@ -1203,6 +1207,12 @@ func (e *PluggableWidgetEngine) applyOperation(builder backend.WidgetObjectBuild
 			builder.SetImageEntity(propKey, ctx.ImageEntity)
 		} else {
 			builder.SetImage(propKey, ctx.PrimitiveVal)
+		}
+	case "file":
+		// A file property binds only the object in context; stored in the
+		// image object's shape, an EntityRef to its entity (ako/mxcli#3106).
+		if ctx.ImageEntity != "" {
+			builder.SetImageEntity(propKey, ctx.ImageEntity)
 		}
 	case "icon":
 		if ctx.Icon != nil {
@@ -1930,6 +1940,22 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 					return nil, err
 				}
 				ctx.PrimitiveVal = text
+			}
+		}
+		// A top-level file property: only the object in context
+		// (ako/mxcli#3106).
+		if mapping.Operation == "file" {
+			if raw, key, ok := namedPropRaw(mapping, w); ok {
+				ref, isRef := imageObjectReference(w, key, raw)
+				if !isRef {
+					ref = fmt.Sprint(raw)
+				}
+				entity, err := e.resolveObjectBinding(w, mapping.PropertyKey, key, ref, systemFileDocumentEntity)
+				if err != nil {
+					return nil, err
+				}
+				ctx.ImageEntity = entity
+				return ctx, nil
 			}
 		}
 		// A top-level expression property, by its own key or an alias
