@@ -1096,7 +1096,11 @@ func (fb *flowBuilder) addStructuredInheritanceSplit(s *ast.InheritanceSplitStmt
 }
 
 func (fb *flowBuilder) addGroupedEnumSplitFlows(originID, destinationID model.ID, values []string, slot splitCaseSlot, mergeX, mergeY int) {
-	if len(values) <= 1 {
+	// A destination that is itself a merge — the case's own, or a named one
+	// the outcome joins — takes the value flows directly, as Studio Pro stores
+	// them. A merge of the outcome's own in front of it changed the graph a
+	// describe printed, and so its layout (ako/mxcli#3050).
+	if len(values) <= 1 || fb.isMerge(destinationID) {
 		fb.addEnumSplitFlows(originID, destinationID, values, slot)
 		return
 	}
@@ -1110,6 +1114,16 @@ func (fb *flowBuilder) addGroupedEnumSplitFlows(originID, destinationID model.ID
 	fb.objects = append(fb.objects, branchMerge)
 	fb.addEnumSplitFlows(originID, branchMerge.ID, values, slot)
 	fb.flows = append(fb.flows, newHorizontalFlow(branchMerge.ID, destinationID))
+}
+
+// isMerge reports whether id is an ExclusiveMerge this builder has placed.
+func (fb *flowBuilder) isMerge(id model.ID) bool {
+	for _, obj := range fb.objects {
+		if m, ok := obj.(*microflows.ExclusiveMerge); ok && m.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (fb *flowBuilder) addEnumSplitFlows(originID, destinationID model.ID, values []string, slot splitCaseSlot) {
