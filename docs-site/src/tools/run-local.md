@@ -517,6 +517,12 @@ not just headless checks.
   re-bundles **only when the edit touched client source**: a microflow/entity edit
   skips the bundle and just hot-reloads.
 
+**An app that bundles with rspack** (its deploy writes `web/rspack.config.mjs`
+rather than `web/rollup.config.mjs`, as a Studio Pro 11.12.4 Beta deploy does) is
+bundled with mxbuild's rspack runner instead. Under `--watch` it is re-bundled by a
+one-shot run after each build that touched client source (~2 s), because that
+runner pauses after every bundle until Studio Pro tells it to continue.
+
 **Mendix 11.14+ bundles the client itself**, so there is no rollup step to run and
 no bundler to keep hot — `run --local` prints a line saying so and skips it. Both
 paths work; the bundle is mxbuild's rather than mxcli's.

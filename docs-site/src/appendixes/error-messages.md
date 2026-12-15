@@ -806,6 +806,28 @@ $R = call rest service post 'https://example.com/items' (
 ) returns String;
 ```
 
+### MDL-TEMPLATE03: A message template argument that is not a String
+
+```
+show message template argument {1} is Integer, not a String, which the build refuses with
+CE0117 "Error(s) in expression"; convert it with toString($amount) [MDL-TEMPLATE03]
+```
+
+**Cause:** Each argument of a `show message`, `log` or `validation feedback` template must
+evaluate to a String; Mendix does not convert it. An Integer, Decimal, Boolean or DateTime
+argument fails the build with CE0117 at the activity (measured on 11.12.8 for all three,
+ako/mxcli#1397). `check` refuses an argument whose kind the script states — a literal, a
+parameter, a declared variable, a built-in's result. One it cannot type without a project, such
+as an attribute path, passes. A Java action's text-template argument is not affected: it
+carries its own type.
+
+**Solution:** Convert the value: `toString(…)`, `formatDecimal(…)` or `formatDateTime(…)`,
+and `getCaption(…)` for an enumeration:
+
+```mdl
+show message 'Count: {1}' type Information with ({1} = toString($Amount));
+```
+
 ### MDL-REGEX01: A regular expression that ends in a lone backslash
 
 ```

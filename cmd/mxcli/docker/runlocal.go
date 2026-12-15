@@ -1712,6 +1712,9 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 	holdAnnounced := false
 	resync := false
 	resyncDigest := "" // the model a resync puts back (holdResync)
+	// The app's Java as the runtime started with it: a build that changed it is
+	// applied as a restart even when mxbuild says reload (running_java.go).
+	javaRunning := newRunningJava(opts.DeployDir)
 	// The loop wakes at the writer-signal interval and looks at the source only
 	// every PollInterval, unless a writer has just said it is done
 	// (watchwriter.go).
@@ -1927,7 +1930,14 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 			if resyncOnly {
 				build = applyAfterResync(build)
 			}
+			if b := javaRunning.restartFor(build); b != build {
+				fmt.Fprintln(w, "  this build changed the app's Java classes, which a reload cannot load; restarting the runtime")
+				build = b
+			}
 			action, err := rt.Controller().ApplyBuild(build, rt.Restart)
+			if err == nil && action == ActionRestart {
+				javaRunning.restarted()
+			}
 			if err != nil {
 				fmt.Fprintf(opts.Stderr, "  apply (%s) failed: %v\n", action, err)
 				fail(action.String(), err.Error(), nil)

@@ -176,7 +176,11 @@ func TestExpectActualValueIsTypeSafe(t *testing.T) {
 		{"1 = 2", ""}, // nothing was observed
 		{"$a = $b", ""},
 		{"$result != empty", ""},
-		{"find($result, '0') >= 0 and find($result, '1') >= 0", ""},
+		// A combined assertion reports each comparison it can type, by the
+		// same rule (ako/mxcli#2961).
+		{"find($result, '0') >= 0 and find($result, '1') >= 0",
+			"'find($result, ''0'') = ' + toString(find($result, '0')) + ', find($result, ''1'') = ' + toString(find($result, '1'))"},
+		{"$a = $b and $c != empty", ""},
 		{"not($done)", ""},
 	}
 	for _, c := range cases {

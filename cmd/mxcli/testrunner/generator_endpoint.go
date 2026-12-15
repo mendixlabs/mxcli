@@ -195,14 +195,17 @@ func writeThrowsFlowBody(b *strings.Builder, tc TestCase) {
 // rewrites it to `!=`, the spelling Mendix's expression engine accepts — which
 // is what the old branch-swapping workaround was for.
 func writeExpectCheck(b *strings.Builder, exp Expect) {
-	// An earlier statement may already have failed the test; never overwrite an
-	// existing failure with a later assertion's result.
-	fmt.Fprintf(b, "  IF $Verdict = '%s' THEN\n", verdictPass)
-	fmt.Fprintf(b, "    IF %s THEN\n", exp.Condition)
-	fmt.Fprintf(b, "      SET %s = %s + 1;\n", assertionsEvaluatedVar, assertionsEvaluatedVar)
-	b.WriteString("    ELSE\n")
-	fmt.Fprintf(b, "      SET %s = %s + 1;\n", assertionsEvaluatedVar, assertionsEvaluatedVar)
+	// Every assertion is evaluated (ako/mxcli#2961). The first failure sets the
+	// verdict; a later one is appended to it, so one run reports every assertion
+	// that did not hold instead of hiding all but the first.
+	fmt.Fprintf(b, "  IF %s THEN\n", exp.Condition)
+	fmt.Fprintf(b, "    SET %s = %s + 1;\n", assertionsEvaluatedVar, assertionsEvaluatedVar)
+	b.WriteString("  ELSE\n")
+	fmt.Fprintf(b, "    SET %s = %s + 1;\n", assertionsEvaluatedVar, assertionsEvaluatedVar)
+	fmt.Fprintf(b, "    IF $Verdict = '%s' THEN\n", verdictPass)
 	fmt.Fprintf(b, "      SET $Verdict = %s;\n", failVerdictExpr(exp))
+	b.WriteString("    ELSE\n")
+	fmt.Fprintf(b, "      SET $Verdict = $Verdict + %s;\n", failureExpr("; ", exp))
 	b.WriteString("    END IF;\n")
 	b.WriteString("  END IF;\n")
 }
@@ -215,7 +218,13 @@ func writeExpectCheck(b *strings.Builder, exp Expect) {
 // tells you nothing about what came back, which is half the value of a failing
 // test.
 func failVerdictExpr(exp Expect) string {
-	msg := verdictFailPrefix + "expected " + exp.Raw
+	return failureExpr(verdictFailPrefix, exp)
+}
+
+// failureExpr is one assertion's failure message, after prefix: the verdict
+// prefix for the first failure, a separator for each one after it.
+func failureExpr(prefix string, exp Expect) string {
+	msg := prefix + "expected " + exp.Raw
 	if exp.Actual == "" {
 		return "'" + escapeMDLString(msg) + "'"
 	}

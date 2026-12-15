@@ -102,6 +102,10 @@ FAIL  the board is 81 squares
       expected length($result) = 81, actual: 27
 ```
 
+Every `@expect` is evaluated, and each one that fails is reported, joined by `; `.
+An assertion combined with `and` / `or` reports each comparison it can type
+(`actual: $A = 3, $B = 5`).
+
 The value is omitted rather than guessed when neither side of the comparison
 establishes a type (`@expect $a = $b`), because Mendix's expression engine is
 typed and a wrong guess would break the build instead of the test.
