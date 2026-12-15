@@ -123,6 +123,10 @@ type WebClientWatcher struct {
 	// relies on Stop returning only after the old bundler is gone, so two never
 	// write web/dist at once (#971).
 	done chan struct{}
+
+	// bundle, when set, makes this a one-shot watcher: there is no process, and
+	// each rebuild runs bundle to completion (startOneShotWatcher).
+	bundle func() error
 }
 
 // applyStatus folds a status line into the watcher state and broadcasts.
@@ -198,6 +202,12 @@ func StartWebClientWatch(opts WebClientOptions) (*WebClientWatcher, error) {
 		return nil, nil
 	case webClientMissing:
 		return nil, noWebClientError(opts.DeployDir)
+	case webClientRspack:
+		// mxbuild's rspack runner suspends after each bundle until Studio Pro
+		// sends it a resume command, so a long-lived one bundles once and goes
+		// quiet. A one-shot bundle per change takes ~1.9s (measured on 11.12.8's
+		// runner), about what rollup's incremental rebuild does (ako/mxcli#2167).
+		return startOneShotWatcher(func() error { return BuildWebClient(opts) })
 	}
 	nodeBin, runner, err := resolveNodeTooling(opts.MxBuildPath)
 	if err != nil {
@@ -326,6 +336,9 @@ func (wc *WebClientWatcher) WaitForRebuild(sinceGen int, settle, buildTimeout ti
 	if wc == nil {
 		return false, nil // mxbuild bundles the client itself; nothing to wait for
 	}
+	if wc.bundle != nil {
+		return wc.rebundleOnce()
+	}
 	settleDeadline := time.Now().Add(settle)
 	sawBuild := false
 	for {
@@ -393,3 +406,31 @@ func (wc *WebClientWatcher) Stop() error {
 // watcherStopGrace is how long Stop lets the bundler exit on SIGTERM before it
 // kills the process group. A var so a test can shorten it.
 var watcherStopGrace = 5 * time.Second
+
+// startOneShotWatcher is a watcher with no bundler process: each rebuild runs
+// bundle to completion. The first runs now, so web/dist exists before the app
+// boots, as with a long-lived bundler.
+func startOneShotWatcher(bundle func() error) (*WebClientWatcher, error) {
+	wc := &WebClientWatcher{log: &syncBuffer{}, updated: make(chan struct{}), bundle: bundle}
+	if _, err := wc.rebundleOnce(); err != nil {
+		return nil, err
+	}
+	return wc, nil
+}
+
+// rebundleOnce runs a one-shot watcher's bundle and counts it as a generation.
+func (wc *WebClientWatcher) rebundleOnce() (bool, error) {
+	if err := wc.bundle(); err != nil {
+		wc.mu.Lock()
+		wc.lastErr = err.Error()
+		wc.broadcastLocked()
+		wc.mu.Unlock()
+		return false, err
+	}
+	wc.mu.Lock()
+	wc.gen++
+	wc.lastErr = ""
+	wc.broadcastLocked()
+	wc.mu.Unlock()
+	return true, nil
+}
