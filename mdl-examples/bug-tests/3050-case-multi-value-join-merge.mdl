@@ -1,0 +1,35 @@
+-- ako/mxcli#3050: case branches that join a named merge, described as one
+-- multi-value when, were rebuilt with an extra merge in front of the case's.
+mdl 1;
+create module BugTest3050;
+create enumeration BugTest3050."ReproColor" ("Red" 'Red', "Green" 'Green', "Blue" 'Blue');
+create microflow BugTest3050."ReproCaseAnchors" (
+  @position(100, 70)
+  $Color: enum BugTest3050.ReproColor
+)
+returns Integer
+begin
+  @start(100, 200)
+  @position(240, 200)
+  @anchor(Red: (from: right, to: left), Green: (from: right, to: left), Blue: (from: right, to: left), (empty): (from: right, to: left))
+  @caption 'Color'
+  case $Color
+    when Red then
+      @position(420, 200)
+      @anchor(from: right, to: left)
+      declare $A Integer = 1;
+      @position(580, 200)
+      @anchor(to: left)
+      return $A;
+    when Green then
+      join other;
+    when Blue then
+      join other;
+    when (empty) then
+      join other;
+  end case;
+  @position(400, 320)
+  merge other;
+  @position(580, 320)
+  return 2;
+end;

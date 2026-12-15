@@ -49,14 +49,34 @@ func comboBoxDescribedMode(widget *rawWidget, database bool) *WidgetMode {
 
 // comboBoxCustomContent reads the stored content of the mode's slots, under
 // the keyword the definition declares for them; optionEntity is the entity of
-// the mode's option list, which the content's widgets bind to.
-func comboBoxCustomContent(ctx *ExecContext, w map[string]any, mode *WidgetMode, optionEntity string) []rawChildSlot {
-	if mode == nil || len(mode.ChildSlots) == 0 {
-		return nil
-	}
+// the mode's option list, which the custom content's widgets bind to, and
+// outerEntity the combo box's own context, which the menu footer's bind to
+// (ako/mxcli#3105). With no mode described — an enumeration combo box — only
+// the footer is printed: it belongs to every mode.
+func comboBoxCustomContent(ctx *ExecContext, w map[string]any, mode *WidgetMode, optionEntity, outerEntity string) []rawChildSlot {
 	var out []rawChildSlot
-	for _, cs := range extractChildSlots(ctx, w, optionEntity) {
-		for _, slot := range mode.ChildSlots {
+	if mode != nil {
+		out = comboBoxSlotContent(ctx, w, mode.ChildSlots, optionEntity, false)
+	}
+	if def := comboBoxDefinition(); def != nil && len(def.Modes) > 0 {
+		out = append(out, comboBoxSlotContent(ctx, w, def.Modes[0].ChildSlots, outerEntity, true)...)
+	}
+	return out
+}
+
+// comboBoxMenuFooter is the combo box's menu footer slot: shown once, in the
+// combo box's own context, in every mode.
+const comboBoxMenuFooter = "menuFooterContent"
+
+// comboBoxSlotContent reads the stored content of slots, bound to entity:
+// the footer slot alone when footer is set, every other slot otherwise.
+func comboBoxSlotContent(ctx *ExecContext, w map[string]any, slots []ChildSlotMapping, entity string, footer bool) []rawChildSlot {
+	var out []rawChildSlot
+	for _, cs := range extractChildSlots(ctx, w, entity) {
+		for _, slot := range slots {
+			if strings.EqualFold(slot.PropertyKey, comboBoxMenuFooter) != footer {
+				continue
+			}
 			// Content under a switch that is off is hidden, and a block
 			// re-executes as content that is shown — the write turns the
 			// switch on. It stays named in the note instead.

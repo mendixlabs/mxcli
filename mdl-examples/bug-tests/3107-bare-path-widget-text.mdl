@@ -1,0 +1,40 @@
+mdl 1;
+-- ============================================================================
+-- Regression: ako/mxcli#3107 (mendixlabs/mxcli#2163) - a bare attribute path
+-- as a built-in widget's text was stored as an empty text
+-- ============================================================================
+--
+-- Symptom:
+--   dynamictext txtName (content: $currentObject/Name)
+--   actionbutton btnName (caption: $currentObject/Name, …)
+--   check and exec passed; describe showed neither text, the page rendered a
+--   blank text and a blank button, and mx check was silent.
+--
+-- After fix:
+--   check refuses both lines as MDL-WIDGET42, naming the template form below.
+--   The refused lines are kept as comments; the page uses that form, which
+--   round-trips through describe and builds at 0 errors (mx check 11.12.8).
+--
+-- Usage:
+--   mxcli check mdl-examples/bug-tests/3107-bare-path-widget-text.mdl
+--   mxcli exec  mdl-examples/bug-tests/3107-bare-path-widget-text.mdl -p app.mpr
+-- ============================================================================
+
+create module BugTest3107;
+
+create persistent entity BugTest3107.Product (Name: string(200));
+
+create microflow BugTest3107.DS_Product () returns BugTest3107.Product as $Product
+begin
+  retrieve $Product from BugTest3107.Product first;
+  return $Product;
+end;
+
+create page BugTest3107.Product_View (title: 'Product', layout: Atlas_Core.Atlas_Default) {
+  dataview dvProduct (datasource: microflow BugTest3107.DS_Product) {
+    -- refused (MDL-WIDGET42): dynamictext txtName (content: $currentObject/Name)
+    dynamictext txtName (content: '{1}', contentparams: ({1} = Name))
+    -- refused (MDL-WIDGET42): actionbutton btnName (caption: $currentObject/Name, action: close page)
+    actionbutton btnName (caption: '{1}', captionparams: ({1} = Name), action: close page)
+  }
+};

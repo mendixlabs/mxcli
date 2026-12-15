@@ -25,7 +25,8 @@
       ],
       "childSlots": [
         {"propertyKey": "optionsSourceAssociationCustomContent", "mdlContainer": "OPTIONSSOURCEASSOCIATIONCUSTOMCONTENT", "operation": "widgets",
-         "switch": {"propertyKey": "optionsSourceAssociationCustomContentType", "off": "no", "on": "yes", "caption": "Custom content"}}
+         "switch": {"propertyKey": "optionsSourceAssociationCustomContentType", "off": "no", "on": "yes", "caption": "Custom content"}},
+        {"propertyKey": "menuFooterContent", "mdlContainer": "MENUFOOTERCONTENT", "operation": "widgets"}
       ]
     },
     {
@@ -45,7 +46,8 @@
       ],
       "childSlots": [
         {"propertyKey": "optionsSourceDatabaseCustomContent", "mdlContainer": "OPTIONSSOURCEDATABASECUSTOMCONTENT", "operation": "widgets",
-         "switch": {"propertyKey": "optionsSourceDatabaseCustomContentType", "off": "no", "on": "yes", "caption": "Custom content"}}
+         "switch": {"propertyKey": "optionsSourceDatabaseCustomContentType", "off": "no", "on": "yes", "caption": "Custom content"}},
+        {"propertyKey": "menuFooterContent", "mdlContainer": "MENUFOOTERCONTENT", "operation": "widgets"}
       ]
     },
     {
@@ -57,6 +59,9 @@
         {"propertyKey": "onEnterEvent", "operation": "action"},
         {"propertyKey": "onLeaveEvent", "operation": "action"},
         {"propertyKey": "onChangeFilterInputEvent", "operation": "action"}
+      ],
+      "childSlots": [
+        {"propertyKey": "menuFooterContent", "mdlContainer": "MENUFOOTERCONTENT", "operation": "widgets"}
       ]
     }
   ]

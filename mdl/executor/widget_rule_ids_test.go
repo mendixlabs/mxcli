@@ -45,6 +45,11 @@ var widgetRuleIDsRaisedFromSeveralFiles = map[string][]string{
 	// object-list item's sub-property, and — gated on the language version,
 	// MDL-V1-WIDGETENUM under mdl 0 — a widget's own property (ako/mxcli#854).
 	"MDL-WIDGET08": {"validate_widget_language.go", "validate_widgets.go"},
+	// One rule about a value the property cannot hold as written: an
+	// expression in a plain-value property, and a bare attribute path as a
+	// built-in widget's text template, which parses as a data source and so
+	// is asked separately (ako/mxcli#3107).
+	"MDL-WIDGET42": {"validate_widget_bare_path_text.go", "validate_widget_expression_value.go"},
 }
 
 // Matched as a QUOTED literal rather than after `RuleID:`, because an id is
