@@ -630,6 +630,7 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		v.checkExprFunctions("log message", stmt.Message)
 		for _, tp := range stmt.Template {
 			v.checkExprFunctions(fmt.Sprintf("log template {%d}", tp.Index), tp.Value)
+			v.checkTemplateArgumentString("log", tp.Index, tp.Value)
 		}
 	case *ast.ShowMessageStmt:
 		// ako/mxcli#2199: never walked, so `show message information (…)` — a
@@ -638,11 +639,13 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		v.checkExprFunctions("show message", stmt.Message)
 		for i, arg := range stmt.TemplateArgs {
 			v.checkExprFunctions(fmt.Sprintf("show message template {%d}", i+1), arg)
+			v.checkTemplateArgumentString("show message", i+1, arg)
 		}
 	case *ast.ValidationFeedbackStmt:
 		v.checkExprFunctions("validation feedback", stmt.Message)
 		for i, arg := range stmt.TemplateArgs {
 			v.checkExprFunctions(fmt.Sprintf("validation feedback template {%d}", i+1), arg)
+			v.checkTemplateArgumentString("validation feedback", i+1, arg)
 		}
 	case *ast.RestCallStmt:
 		// ako/mxcli#2408: an unknown function in a REST call's URL, header,
