@@ -22,7 +22,11 @@ import (
 //  1. the versions endpoint still returns a non-empty `downloadUrl` per version
 //  2. that URL still 303-redirects to a real .mpk on the CDN (a valid zip)
 //
-// Content 20 ("Radiobutton List", a small widget) keeps the download tiny.
+// Content 121 ("Checkbox set selector", a Mendix-published widget, ~10 KB)
+// keeps the download tiny. The test first used content 20 ("Radiobutton
+// List"), which was delisted in 2026-12: its versions endpoint kept answering
+// HTTP 200 with an empty list, so the failure read as API drift. The content
+// is now fetched first, so a delisting names itself.
 func TestLive_DownloadFlow(t *testing.T) {
 	pat := os.Getenv("MENDIX_PAT")
 	if pat == "" {
@@ -36,7 +40,13 @@ func TestLive_DownloadFlow(t *testing.T) {
 	}
 	client := marketplace.New(httpClient)
 
-	const contentID = 20
+	const contentID = 121
+	// A delisted item answers /versions with HTTP 200 and no items, which is
+	// indistinguishable from drift; its detail endpoint answers 404.
+	if _, err := client.Get(ctx, contentID); err != nil {
+		t.Fatalf("content %d is no longer available in the Marketplace (%v) — the "+
+			"fixture is stale, not the API: pick another small Mendix-published widget", contentID, err)
+	}
 	list, err := client.Versions(ctx, contentID)
 	if err != nil {
 		t.Fatalf("versions(%d): %v", contentID, err)
