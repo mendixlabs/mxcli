@@ -70,6 +70,13 @@ type Writer struct {
 	// simulating says the deferred run is a simulation (writer_simulated.go):
 	// it is discarded, never flushed, and any write it cannot hold is refused.
 	simulating bool
+
+	// stale is what writer_stale_units.go found in mprcontents with no Unit
+	// row, scanned at the first insert; staleScanned says the scan ran.
+	// replacedStale holds the units an insert put in place of a stale one.
+	stale         []staleUnitFile
+	staleScanned  bool
+	replacedStale map[string]bool
 }
 
 // removedUnit is everything about a deleted unit that a re-insert has to be
@@ -676,6 +683,7 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 			return fmt.Errorf("failed to write unit file: %w", err)
 		}
 		w.reader.noteUnitWritten(unitIDBlob, containerIDBlob, containmentName, contents, hash, true)
+		w.removeStaleCopies(unitID, containerID, contents)
 		w.updateTransactionID()
 		w.restoreTransactionID(restoreTransactionID)
 		return nil
