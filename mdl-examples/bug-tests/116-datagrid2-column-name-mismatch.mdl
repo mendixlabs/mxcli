@@ -44,8 +44,12 @@ CREATE PAGE Bug116.OrderList (
 ) {
   DATAGRID dgOrders (DataSource: DATABASE Bug116.Order) {
     COLUMN (Attribute: Name, Caption: 'Name')
-    COLUMN (Caption: 'Order Status')
-    COLUMN (Caption: '---')
+    COLUMN (Caption: 'Order Status', ShowContentAs: customContent) {
+      DYNAMICTEXT txtStatus (Content: 'Open')
+    }
+    COLUMN (Caption: '---', ShowContentAs: customContent) {
+      DYNAMICTEXT txtDash (Content: '-')
+    }
   }
 };
 
