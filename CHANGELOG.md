@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Data grid 2 with no columns can be written to a Mendix 9 project** (ako/mxcli#1163) — the page write was refused with "9 element id(s) are used more than once". Mendix 9's Data widgets package adds three column properties that the embedded template lacks, and each was added to the template's three default columns as one shared element. Each column now gets its own copy.
+
 ## [0.38.0] - 2026-12-15
 
 Headline: **`check` now refuses what `exec` or the build would refuse, across a wide sweep of statements, and test scripts get the same treatment.** A misspelt name in a call argument, a list operation, a grant on a declared entity, a page's layout, a mapping or a mapping's JSON path, a retrieve over a missing association, an enumeration given a String, a REST call's Timeout or a message template argument used to pass `check` and then fail `exec` or `mx check`; each is now reported by `check`. Test scripts are checked as deeply: `@expect`, `@verify` and `@setup` resolve their names, an unknown annotation tag is an error, and a failed test reports every failed assertion. `run --local` bundles apps built with rspack and restarts when a watch build changes Java, `--version` works offline from a local copy, and `diff` reports settings changes it used to hide.
