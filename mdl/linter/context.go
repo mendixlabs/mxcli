@@ -1033,6 +1033,14 @@ type Widget struct {
 	// a widget that is not an image (A11Y001).
 	AlternativeText string
 	ImageSource     string
+	// Properties is a pluggable widget's settings by Mendix property key, as
+	// the catalog's JSON (ako/mxcli#2725); "{}" for a built-in widget.
+	// ObjectID and Slot place a widget that sits in a pluggable widget's
+	// property: the widget_objects item (a Data grid 2 column) and the
+	// property's key ("content", "filter") (ako/mxcli#2633).
+	Properties string
+	ObjectID   string
+	Slot       string
 }
 
 // Widgets returns an iterator over all widgets (excluding system modules).
@@ -1044,7 +1052,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			       w.MicroflowRef, w.NanoflowRef, w.PageRef, w.SnippetRef,
 			       w.ParentWidgetId, w.Depth, w.Class, w.Style, w.DynamicClasses,
 			       w.ActionType, w.HasConfirmation, w.Caption, w.Tooltip,
-			       w.AlternativeText, w.ImageSource
+			       w.AlternativeText, w.ImageSource,
+			       COALESCE(w.Properties, '{}'), COALESCE(w.ObjectId, ''), COALESCE(w.Slot, '')
 			FROM widgets w
 			LEFT JOIN modules m ON w.ModuleName = m.Name
 			WHERE %s AND %s
@@ -1063,7 +1072,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			var depth, hasConfirmation sql.NullInt64
 			err := rows.Scan(&w.ID, &w.Name, &w.WidgetType, &containerID, &containerQName,
 				&containerType, &w.ModuleName, &entityRef, &attrRef, &mfRef, &nfRef, &pageRef, &snippetRef,
-				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip, &alt, &imageSource)
+				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip, &alt, &imageSource,
+				&w.Properties, &w.ObjectID, &w.Slot)
 			if err != nil {
 				ctx.recordQueryError("Widgets (row scan)", err)
 				continue

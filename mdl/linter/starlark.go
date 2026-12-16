@@ -3,6 +3,7 @@
 package linter
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -234,7 +235,7 @@ var communityBuiltins = []string{
 // any builtin whose answer differs and is not listed here.
 var fullBuiltins = []string{
 	"refs_to", "refs_from",
-	"widgets", "xpath_expressions", "activities_for", "flows_for",
+	"widgets", "widget_objects", "xpath_expressions", "activities_for", "flows_for",
 	"permissions", "permissions_for",
 	"strings",
 }
@@ -463,6 +464,7 @@ func (r *StarlarkRule) buildPredeclared() starlark.StringDict {
 		"activities_for":       starlark.NewBuiltin("activities_for", r.builtinActivitiesFor),
 		"flows_for":            starlark.NewBuiltin("flows_for", r.builtinFlowsFor),
 		"microflow_parameters": starlark.NewBuiltin("microflow_parameters", r.builtinMicroflowParameters),
+		"widget_objects":       starlark.NewBuiltin("widget_objects", r.builtinWidgetObjects),
 
 		// Project-level queries
 		"user_roles":       starlark.NewBuiltin("user_roles", r.builtinUserRoles),
@@ -1371,7 +1373,27 @@ func widgetToStarlark(w Widget) starlark.Value {
 		"tooltip":          starlark.String(w.Tooltip),
 		"alternative_text": starlark.String(w.AlternativeText),
 		"image_source":     starlark.String(w.ImageSource),
+		"properties":       jsonPropertiesToStarlark(w.Properties),
+		"object_id":        starlark.String(w.ObjectID),
+		"slot":             starlark.String(w.Slot),
 	})
+}
+
+// jsonPropertiesToStarlark turns the catalog's Properties JSON (a flat object
+// of strings) into a dict with sorted keys; an empty dict for anything else.
+func jsonPropertiesToStarlark(s string) *starlark.Dict {
+	var m map[string]string
+	_ = json.Unmarshal([]byte(s), &m)
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	d := starlark.NewDict(len(keys))
+	for _, k := range keys {
+		_ = d.SetKey(starlark.String(k), starlark.String(m[k]))
+	}
+	return d
 }
 
 // attributeToStarlark converts an Attribute to a Starlark struct.

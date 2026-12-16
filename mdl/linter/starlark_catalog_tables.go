@@ -128,6 +128,33 @@ func (r *StarlarkRule) builtinMicroflowParameters(_ *starlark.Thread, b *starlar
 	return starlark.NewList(out), nil
 }
 
+// builtinWidgetObjects lists a widget's object-list items — a Data grid 2's
+// columns — or every user widget's with no id (ako/mxcli#2633).
+func (r *StarlarkRule) builtinWidgetObjects(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var widgetID string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "widget_id?", &widgetID); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for o := range r.ctx.WidgetObjects(widgetID) {
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("widget_object"), starlark.StringDict{
+			"id":                       starlark.String(o.ID),
+			"widget_id":                starlark.String(o.WidgetID),
+			"parent_object_id":         starlark.String(o.ParentObjectID),
+			"list_key":                 starlark.String(o.ListKey),
+			"ordinal":                  starlark.MakeInt(o.Ordinal),
+			"properties":               jsonPropertiesToStarlark(o.Properties),
+			"container_qualified_name": starlark.String(o.ContainerQualifiedName),
+			"container_type":           starlark.String(o.ContainerType),
+			"module_name":              starlark.String(o.ModuleName),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
 // builtinPublishedWebServices lists the published SOAP web services
 // (ako/mxcli#1295).
 func (r *StarlarkRule) builtinPublishedWebServices(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

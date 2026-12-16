@@ -7,6 +7,11 @@ package catalog
 //
 // History:
 //
+//	62 (ako/mxcli#2725, #2633): widgets_data gains Properties (a pluggable
+//	    widget's settings as JSON keyed by Mendix property key), ObjectId and
+//	    Slot (the object-list item and the property a widget sits in, e.g. a
+//	    Data grid 2 column's "filter"); new widget_objects table, one row per
+//	    object-list item (a Data grid 2 column, a chart series).
 //	61 (ako/mxcli#2666, #1432): activities_data gains OutputVariable,
 //	    UsesReturnValue, InputVariable, BackgroundColor and ReturnValue, and
 //	    microflows_data ReturnVariableName: the variables a flow defines and
@@ -327,7 +332,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "61"
+const CatalogSchemaVersion = "62"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1150,10 +1155,43 @@ func (c *Catalog) createTables() error {
 			-- background, static or dynamic; '' for any other widget (A11Y001).
 			AlternativeText TEXT DEFAULT '',
 			ImageSource TEXT DEFAULT '',
+			-- A pluggable widget's own settings, a JSON object keyed by the
+			-- property key its package declares ("pagination", "itemSelection"),
+			-- each value as stored: an enumeration, boolean or number as text,
+			-- an expression, a qualified attribute, a text template's text in
+			-- the default language, a selection, an action's stored $Type.
+			-- Unset values are left out; '{}' for a built-in widget, so
+			-- json_extract never meets malformed JSON (ako/mxcli#2725).
+			Properties TEXT DEFAULT '{}',
+			-- The object-list item (a widget_objects row: a Data grid 2 column)
+			-- the widget is placed in, and the property of that item or of the
+			-- pluggable widget that holds it ("content", "filter",
+			-- "emptyPlaceholder"); '' for neither (ako/mxcli#2633).
+			ObjectId TEXT DEFAULT '',
+			Slot TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
 		viewWithFullSnapshot("widgets"),
+
+		// widget_objects: one row per item of a pluggable widget's object-list
+		// property — a Data grid 2 column, a chart series (ako/mxcli#2633).
+		// Properties is the item's settings, as widgets.Properties.
+		`CREATE TABLE IF NOT EXISTS widget_objects_data (
+			Id TEXT PRIMARY KEY,
+			WidgetId TEXT,
+			ParentObjectId TEXT DEFAULT '',
+			ListKey TEXT,
+			Ordinal INTEGER DEFAULT 0,
+			Properties TEXT DEFAULT '{}',
+			ContainerId TEXT,
+			ContainerQualifiedName TEXT,
+			ContainerType TEXT,
+			ModuleName TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("widget_objects"),
 
 		// xpath_expressions
 		`CREATE TABLE IF NOT EXISTS xpath_expressions_data (
@@ -2085,6 +2123,7 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_widgets_container ON widgets_data(ContainerId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_parent ON widgets_data(ParentWidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_objects_widget ON widget_objects_data(WidgetId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_kind ON widget_definitions_data(WidgetKind)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_mdlname ON widget_definitions_data(MdlName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_def_props_widget ON widget_definition_properties_data(WidgetId)`,

@@ -728,6 +728,62 @@ func (ctx *LintContext) MicroflowParameters(flow string) iter.Seq[MicroflowParam
 	}
 }
 
+// WidgetObject is one item of a pluggable widget's object-list property — a
+// Data grid 2 column, a chart series (ako/mxcli#2633). Properties is the
+// item's settings by property key, as the catalog's JSON.
+type WidgetObject struct {
+	ID                     string
+	WidgetID               string
+	ParentObjectID         string
+	ListKey                string
+	Ordinal                int
+	Properties             string
+	ContainerQualifiedName string
+	ContainerType          string
+	ModuleName             string
+}
+
+// WidgetObjects iterates the object-list items of one widget, or with widgetID
+// "" of every widget outside System and Marketplace modules, in stored order.
+func (ctx *LintContext) WidgetObjects(widgetID string) iter.Seq[WidgetObject] {
+	return func(yield func(WidgetObject) bool) {
+		filter := ctx.documentFilterSQL("o.ContainerQualifiedName")
+		args := []any{}
+		if widgetID != "" {
+			filter = "o.WidgetId = ?"
+			args = append(args, widgetID)
+		}
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT o.Id, COALESCE(o.WidgetId, ''), COALESCE(o.ParentObjectId, ''), COALESCE(o.ListKey, ''),
+			       COALESCE(o.Ordinal, 0), COALESCE(o.Properties, '{}'), COALESCE(o.ContainerQualifiedName, ''),
+			       COALESCE(o.ContainerType, ''), COALESCE(o.ModuleName, '')
+			FROM widget_objects o
+			LEFT JOIN modules m ON o.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY o.ModuleName, o.ContainerQualifiedName, o.WidgetId, o.ParentObjectId, o.ListKey, o.Ordinal
+		`, notPlatformModule("m"), filter), args...)
+		if err != nil {
+			ctx.recordQueryError("WidgetObjects", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o WidgetObject
+			if err := rows.Scan(&o.ID, &o.WidgetID, &o.ParentObjectID, &o.ListKey, &o.Ordinal, &o.Properties,
+				&o.ContainerQualifiedName, &o.ContainerType, &o.ModuleName); err != nil {
+				ctx.recordQueryError("WidgetObjects (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(o.ModuleName) {
+				continue
+			}
+			if !yield(o) {
+				return
+			}
+		}
+	}
+}
+
 // PublishedWebService is a published SOAP web service (ako/mxcli#1295). The
 // version-level fields describe its newest version, which is what is published.
 type PublishedWebService struct {

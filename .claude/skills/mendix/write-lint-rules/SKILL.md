@@ -11,11 +11,11 @@ description: "Write custom Starlark lint rules in .claude/lint-rules/ that run b
 | lines | section |
 |---|---|
 | 25-67 | Rule File Structure |
-| 68-175 | Available Query Functions |
-| 176-600 | Object Properties |
-| 601-614 | Helper Functions |
-| 615-701 | Common Patterns |
-| 702-710 | Validation |
+| 68-176 | Available Query Functions |
+| 177-601 | Object Properties |
+| 602-615 | Helper Functions |
+| 616-702 | Common Patterns |
+| 703-711 | Validation |
 
 <!-- /skill-index -->
 # Writing Custom Starlark Lint Rules
@@ -76,6 +76,7 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `constants()` | list of constant | All non-system constants |
 | `constant_values()` | list of constant_value | The constant values the run configurations set (Settings → Configurations), in constant then configuration order. A configuration that does not override a constant has no entry: it runs on the constant's `default_value` |
 | `widgets()` | list of widget | All non-system page and snippet widgets (full catalog — auto-detected) |
+| `widget_objects(widget_id = "")` | list of widget_object | Items of pluggable widgets' object lists — a Data grid 2's columns — with their settings by key (full catalog — auto-detected). A widget in a column has the column's `id` as `object_id` and its slot (`"content"`, `"filter"`) as `slot` |
 | `snippets()` | list of snippet | All non-system snippets |
 | `scheduled_events()` | list of scheduled_event | All non-system scheduled events (requires MPR reader) |
 | `queues()` | list of queue | All non-system task queues |

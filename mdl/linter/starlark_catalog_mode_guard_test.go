@@ -78,6 +78,7 @@ var builtinModes = map[string]builtinProbe{
 	"workflow_activities":              {CatalogFast, "workflow_activities()"},
 
 	"widgets":           {CatalogFull, "widgets()"},
+	"widget_objects":    {CatalogFull, "widget_objects()"},
 	"xpath_expressions": {CatalogFull, "xpath_expressions()"},
 	"activities_for":    {CatalogFull, "[a for n in FLOW_NAMES for a in activities_for(n)]"},
 	"flows_for":         {CatalogFull, "[f for n in FLOW_NAMES for f in flows_for(n)]"},

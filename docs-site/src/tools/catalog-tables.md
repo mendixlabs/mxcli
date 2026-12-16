@@ -363,6 +363,8 @@ One row per widget **instance** on a page or snippet. Full build only
 | `HasConfirmation` | 1 when the primary action asks for confirmation. Only microflow, nanoflow and workflow calls have that setting; a delete action never does |
 | `Caption` | The widget's own caption in the project's default language (buttons and labels; an input's label and a dynamic text's content are not its caption); `''` when it has none |
 | `Tooltip` | The widget's tooltip in the project's default language; `''` when none is set |
+| `Properties` | A pluggable widget's settings as a JSON object keyed by the widget's own property keys, e.g. `{"itemSelection":"Multi","pagination":"virtualScrolling",…}`. Values are strings as stored (enumeration key, `true`/`false`, number, expression, qualified attribute, text in the default language, selection, an action's stored type); unset ones are left out. `{}` for a built-in widget, so `json_extract` works over every row |
+| `ObjectId`, `Slot` | For a widget placed in a pluggable widget's property: the `CATALOG.WIDGET_OBJECTS` item it sits in (a data grid 2 column; empty directly on the widget) and the property's key (`content`, `filter`, `emptyPlaceholder`) |
 
 ```sql
 -- Widgets nested more than five deep, deepest first
@@ -375,6 +377,38 @@ ORDER BY Depth DESC;
 SELECT ContainerQualifiedName, Name
 FROM CATALOG.WIDGETS
 WHERE ActionType = 'Forms$DeleteClientAction';
+
+-- Data grid 2s whose selection is not Multi
+SELECT ContainerQualifiedName, Name, json_extract(Properties, '$.itemSelection') AS Selection
+FROM CATALOG.WIDGETS
+WHERE WidgetType = 'com.mendix.widget.web.datagrid.Datagrid'
+  AND json_extract(Properties, '$.itemSelection') <> 'Multi';
+```
+
+### CATALOG.WIDGET_OBJECTS
+
+One row per item of a pluggable widget's object-list property: a data grid 2's
+columns, a chart's series. Full build only.
+
+| Column | Description |
+|--------|-------------|
+| `Id` | The item's element ID; a widget placed in it has this as `ObjectId` |
+| `WidgetId` | The `CATALOG.WIDGETS` row the item belongs to |
+| `ParentObjectId` | The enclosing item, for an object list inside another item; empty otherwise |
+| `ListKey`, `Ordinal` | The object-list property's key (`columns`) and the 0-based position in it |
+| `Properties` | The item's settings as JSON, as `CATALOG.WIDGETS.Properties`: a column's `showContentAs`, `attribute`, `hidable`, `visible`, `header`, … |
+| `ContainerId`, `ContainerQualifiedName`, `ContainerType`, `ModuleName` | As in `CATALOG.WIDGETS` |
+
+```sql
+-- Data grid 2 columns without a filter widget
+SELECT o.ContainerQualifiedName, w.Name AS Grid, o.Ordinal + 1 AS ColumnNo,
+       json_extract(o.Properties, '$.attribute') AS Attribute
+FROM CATALOG.WIDGET_OBJECTS o
+JOIN CATALOG.WIDGETS w ON o.WidgetId = w.Id
+LEFT JOIN CATALOG.WIDGETS f ON f.ObjectId = o.Id AND f.Slot = 'filter'
+WHERE o.ListKey = 'columns'
+  AND w.WidgetType = 'com.mendix.widget.web.datagrid.Datagrid'
+  AND f.Id IS NULL;
 ```
 
 ### CATALOG.PAGE_TEMPLATES

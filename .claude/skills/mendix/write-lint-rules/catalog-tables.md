@@ -277,6 +277,24 @@ Returned by `widgets()` (full catalog — auto-detected).
 | `tooltip` | string | The tooltip in the project's default language; `""` when none is set |
 | `alternative_text` | string | An image's alternative text in the project's default language; `""` when none is set or the widget is not an image |
 | `image_source` | string | How an image is shown: the Image widget's datasource (`image`, `imageUrl`, `icon`), `background` for a background image (no `<img>` is drawn), `static` / `dynamic` for the older viewers; `""` for any other widget |
+| `properties` | dict | A pluggable widget's settings by the property key its package declares, e.g. `{"itemSelection": "Multi", "itemSelectionMethod": "rowClick", "pagination": "virtualScrolling", "pageSize": "20"}` for a Data grid 2. Every value is a string as stored: an enumeration's key, `"true"` / `"false"`, a number, an expression, a qualified attribute (`"Sales.Order.Placed"`), a text template's text in the default language, a selection (`"None"`, `"Single"`, `"Multi"`), or an action's stored type (`"Forms$MicroflowAction"`). Unset values are left out, so read with `.get(key, "")`. Datasources, widget slots, object lists, icons and images are not in it. Empty for a built-in widget. The keys are the widget package's own, as `describe page` prints them for a setting MDL has no keyword for |
+| `object_id` | string | For a widget placed in an item of a pluggable widget's object list (a Data grid 2 column), that item's `id` in `widget_objects()`; `""` otherwise |
+| `slot` | string | The key of the property the widget is placed in: a column's `"content"` or `"filter"`, a grid's `"emptyPlaceholder"`, a gallery's `"content"`; `""` for a widget not placed in a pluggable widget. Only the widget directly in the slot has it; widgets nested deeper inside do not |
+
+```python
+# Every Data grid 2 column has a filter, and no DateTime column shows dynamicText.
+GRID = "com.mendix.widget.web.datagrid.Datagrid"
+def check():
+    out = []
+    filtered = {w.object_id: True for w in widgets() if w.slot == "filter"}
+    for g in [w for w in widgets() if w.widget_type == GRID]:
+        if g.properties.get("itemSelection", "None") != "Multi":
+            out.append(violation(message=g.name + ": selection must be Multi"))
+        for c in widget_objects(g.id):
+            if c.list_key == "columns" and c.id not in filtered:
+                out.append(violation(message="%s column %d has no filter" % (g.name, c.ordinal + 1)))
+    return out
+```
 
 ```python
 # Inline styles, classes outside an allow-list, and direct delete buttons.
@@ -346,6 +364,21 @@ def check():
 
 `asks` accepts the call anywhere in the nanoflow, not only on the path before
 the delete; a rule that needs the order reads the flow's activities in sequence.
+
+### widget_object
+Returned by `widget_objects(widget_id = "")` (full catalog — auto-detected): one row per item of a pluggable widget's object-list property, in stored order — a Data grid 2's columns, a chart's series. With a `widget_id`, that widget's items only.
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | The item's UUID; a widget placed in it has this as `object_id` |
+| `widget_id` | string | `id` of the widget in `widgets()` |
+| `parent_object_id` | string | For an item of an object list nested inside another item, that item's `id`; `""` for a list directly on the widget |
+| `list_key` | string | The object-list property's key, e.g. `"columns"` |
+| `ordinal` | int | 0-based position in that list |
+| `properties` | dict | The item's settings by key, as `widget.properties`: for a Data grid 2 column `"showContentAs"` (`"attribute"`, `"dynamicText"`, `"customContent"`), `"attribute"` (`"Sales.Order.Placed"`; over an association, the target attribute), `"hidable"`, `"visible"`, `"header"`, … |
+| `container_qualified_name` | string | `"Sales.Customer_Overview"` |
+| `container_type` | string | `"PAGE"`, `"SNIPPET"` or `"LAYOUT"` |
+| `module_name` | string | `"Sales"` |
 
 ### permission
 
