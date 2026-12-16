@@ -70,13 +70,27 @@ func TestMDLWF07_CreateRefusesABareTimerOn11(t *testing.T) {
 	}
 }
 
-// The gate is the measurement: no 11.x runtime has the type, and whether a 10.x
-// one did is unknown here, so 10.x is left alone rather than guessed at.
-func TestMDLWF07_NotAppliedBelow11(t *testing.T) {
+// The gate is the measurement (ako/mxcli#1785): on 10.20.0 and 10.24.30, as on
+// 11.x, a bare timer passes mx check and builds, and the runtime refuses to
+// start with "Class 'Workflows$TimerBoundaryEvent' could not be found"; the
+// interrupting form starts. 10.20 replaced the type with the two kinds, so
+// below it the bare form is the only one there is and is left alone.
+func TestMDLWF07_FloorIs1020(t *testing.T) {
 	ctx, mb := wfKindFixture(t)
-	mb.ProjectVersionFunc = pvAt(10, 24, "10.24.0")
-	if errs := createWfRefErrors(t, ctx, strings.Replace(wfBoundary, "%KIND%", "", 1)); hasWfRule(errs, "MDL-WF07") {
-		t.Errorf("MDL-WF07 must not fire on 10.24: %v", errs)
+	bare := strings.Replace(wfBoundary, "%KIND%", "", 1)
+	for _, v := range []struct {
+		major, minor int
+		product      string
+		refused      bool
+	}{
+		{10, 19, "10.19.0", false},
+		{10, 20, "10.20.0", true},
+		{10, 24, "10.24.30", true},
+	} {
+		mb.ProjectVersionFunc = pvAt(v.major, v.minor, v.product)
+		if got := hasWfRule(createWfRefErrors(t, ctx, bare), "MDL-WF07"); got != v.refused {
+			t.Errorf("%s: MDL-WF07 = %v, want %v", v.product, got, v.refused)
+		}
 	}
 }
 

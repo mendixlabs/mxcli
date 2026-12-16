@@ -157,7 +157,7 @@ body on Mendix 10 too, and Studio Pro could not open the project.
 | Parallel splits | `PARALLEL SPLIT` | Yes | Yes |
 | Waiting for a notification | `WAIT FOR NOTIFICATION` | No | Yes |
 | Waiting for a timer | `WAIT FOR TIMER` | No | 10.6+ |
-| A timer boundary event of no kind | `BOUNDARY EVENT TIMER ...` | No | 10.14+ (MDL-WF07 refuses it from 11.0) |
+| A timer boundary event of no kind | `BOUNDARY EVENT TIMER ...` | No | 10.14–10.19 (MDL-WF07 refuses it from 10.20, where the runtime no longer loads it) |
 | Interrupting and non-interrupting timer boundary events | `BOUNDARY EVENT [NON] INTERRUPTING TIMER ...` | No | 10.20+ |
 | Locking and unlocking a workflow | `LOCK WORKFLOW ...`, `UNLOCK WORKFLOW ...` | No | Yes |
 | Starting a workflow, setting a task outcome, opening a user task or a workflow (microflow) | `CALL WORKFLOW`, `SET TASK OUTCOME`, `OPEN USER TASK`, `OPEN WORKFLOW` | 9.0.2+ | Yes |

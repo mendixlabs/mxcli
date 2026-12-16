@@ -343,7 +343,7 @@ features:
     timer_boundary_event:
       min_version: "10.14.0"
       mdl: "BOUNDARY EVENT TIMER addDays([%CurrentDateTime%], 1) { … }"
-      notes: "Workflows$TimerBoundaryEvent and the boundaryEvents of an activity introduced in 10.14.0 (mendixmodelsdk 4.117.0; ako/mxcli#1774). From 11.0 the bare form is MDL-WF07: no 11.x runtime has the class."
+      notes: "Workflows$TimerBoundaryEvent and the boundaryEvents of an activity introduced in 10.14.0 (mendixmodelsdk 4.117.0; ako/mxcli#1774). From 10.20 the bare form is MDL-WF07: measured on 10.20.0, 10.24.30 and 11.x, check and the build pass and the runtime does not start (Class 'Workflows$TimerBoundaryEvent' could not be found; ako/mxcli#1785)."
     interrupting_timer_boundary_event:
       min_version: "10.20.0"
       mdl: "BOUNDARY EVENT [NON] INTERRUPTING TIMER addDays([%CurrentDateTime%], 1) { … }"
