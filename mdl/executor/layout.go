@@ -434,16 +434,20 @@ func (m *layoutMeasurer) measureIf(s *ast.IfStmt, atTail bool) Bounds {
 		// what reaches below it (see measureGuardTrueRight).
 		totalHeight = 2 * (max(thenBounds.Height, ActivityHeight)/2 + BranchGap + max(column.Height, ActivityHeight))
 	} else if len(s.ElseBody) > 0 {
-		// IF WITH ELSE: TRUE path horizontal (main line), FALSE path below
-		// Height = THEN branch height + gap + ELSE branch height
+		// IF WITH ELSE: TRUE path on the line, FALSE path below it. Reported,
+		// like the column, as twice what reaches below the line. It was the
+		// sum of the two heights, as if they were centred on the line; but the
+		// ELSE hangs wholly below it, so an enclosing IF put its own ELSE that
+		// much too high, and with two levels of nesting onto the inner ELSE's
+		// activities (ako/mxcli#2796).
 		thenHeight := max(thenBounds.Height, ActivityHeight)
 		elseHeight := max(elseBounds.Height, ActivityHeight)
-		totalHeight = thenHeight + BranchGap + elseHeight
+		totalHeight = 2 * (thenHeight/2 + BranchGap + elseHeight)
 	} else {
-		// IF WITHOUT ELSE: FALSE path horizontal (main line), TRUE path below
-		// Height = main activity height + gap + THEN branch height
+		// IF WITHOUT ELSE: FALSE path on the line, TRUE path below it; twice
+		// what reaches below the line, for the same reason.
 		thenHeight := max(thenBounds.Height, ActivityHeight)
-		totalHeight = ActivityHeight + BranchGap + thenHeight
+		totalHeight = 2 * (ActivityHeight/2 + BranchGap + thenHeight)
 	}
 
 	return Bounds{Width: totalWidth, Height: totalHeight}
