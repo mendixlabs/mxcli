@@ -63,6 +63,10 @@ var ruleIDsSharedDeliberately = map[string]string{
 		"validate_flow_parameters.go covers one written on a PARAMETER, " +
 		"validate_document_annotations.go one written before a CREATE. Someone " +
 		"suppressing MDL059 means both, so splitting the number would be wrong",
+	"MDL-WIDGET42": "one rule, two sites: a value the property cannot hold as written. " +
+		"validate_widget_expression_value.go covers an expression in a plain-value " +
+		"property, validate_widget_bare_path_text.go a bare attribute path as a built-in " +
+		"widget's text, which parses as a data source (ako/mxcli#3107)",
 }
 
 func TestRuleIDHasOneOwner(t *testing.T) {

@@ -68,7 +68,13 @@ func BuildDataGrid2Column(childSer ChildSerializer, col *backend.DataGridColumnS
 		case "header":
 			caption := col.Caption
 			if caption == "" {
+				// The attribute's own name, as create page writes it
+				// (applyColumnHeaderFallback) and Studio Pro shows it — not
+				// the qualified path (ako/mxcli#2925).
 				caption = col.Attribute
+				if i := strings.LastIndex(caption, "."); i >= 0 {
+					caption = caption[i+1:]
+				}
 			}
 			properties = append(properties, buildColumnHeaderPropertyWithParams(entry, caption, col.CaptionParams))
 

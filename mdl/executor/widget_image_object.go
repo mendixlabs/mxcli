@@ -53,33 +53,50 @@ func isImageObjectVariable(ref string) bool {
 	return strings.EqualFold(ref, imageObjectVariable)
 }
 
+// systemFileDocumentEntity is the entity a file-typed property's object must
+// specialize (ako/mxcli#3106). System.Image is one, so an image binds as well.
+const systemFileDocumentEntity = "System.FileDocument"
+
 // resolveImageObject returns the entity an image property written as ref binds
 // to: the enclosing data container's, which must specialize System.Image.
 func (e *PluggableWidgetEngine) resolveImageObject(w *ast.WidgetV3, propertyKey, source, ref string) (string, error) {
+	return e.resolveObjectBinding(w, propertyKey, source, ref, systemImageEntity)
+}
+
+// resolveObjectBinding returns the entity a property written as ref binds to:
+// the enclosing data container's, which must specialize base — System.Image
+// for an image property, System.FileDocument for a file property.
+func (e *PluggableWidgetEngine) resolveObjectBinding(w *ast.WidgetV3, propertyKey, source, ref, base string) (string, error) {
 	where := fmt.Sprintf("widget `%s` property `%s`", widgetLabelForError(w), source)
+	what, example := "an image", "`create persistent entity M.Photo extends System.Image (…)`"
+	if base == systemFileDocumentEntity {
+		what, example = "a file", "`create persistent entity M.Attachment extends System.FileDocument (…)`"
+	}
+	hint := ""
+	if base == systemImageEntity {
+		hint = ", or name a collection entry: `" + source + ": 'Module.Collection.ImageName'`"
+	}
 	if !isImageObjectVariable(ref) {
 		return "", mdlerrors.NewValidationf(
-			"%s: an image can be bound only to the object in context, written %s — not %s. "+
-				"Place the image inside a data view over that object and write `%s: %s`",
-			where, imageObjectVariable, ref, source, imageObjectVariable)
+			"%s: %s can be bound only to the object in context, written %s — not %s. "+
+				"Place the widget inside a data view over that object and write `%s: %s`%s",
+			where, what, imageObjectVariable, ref, source, imageObjectVariable, hint)
 	}
 	entity := e.bindingScopeFor(propertyKey).Entity
 	if entity == "" {
 		return "", mdlerrors.NewValidationf(
 			"%s: %s binds the enclosing data view's object, and this widget is not inside one — "+
-				"place it in a data view over an entity that specializes %s, or name a collection "+
-				"entry: `%s: 'Module.Collection.ImageName'`",
-			where, imageObjectVariable, systemImageEntity, source)
+				"place it in a data view over an entity that specializes %s%s",
+			where, imageObjectVariable, base, hint)
 	}
-	// Refused only when the entity is known and is not an image: one this
-	// builder cannot see (created by a later statement, a library module) is
-	// left for mxbuild to judge rather than refused on a guess.
-	if e.pageBuilder.knowsEntity(entity) && !e.pageBuilder.isSpecializationOf(entity, systemImageEntity) {
+	// Refused only when the entity is known and does not specialize base: one
+	// this builder cannot see (created by a later statement, a library module)
+	// is left for mxbuild to judge rather than refused on a guess.
+	if e.pageBuilder.knowsEntity(entity) && !e.pageBuilder.isSpecializationOf(entity, base) {
 		return "", mdlerrors.NewValidationf(
-			"%s: %s is %s, which does not specialize %s — mxbuild rejects it with CE7247 "+
-				"\"Widget expects entity of type System.Image.\" Bind the image inside a data view "+
-				"over an image entity (`create persistent entity M.Photo extends System.Image (…)`)",
-			where, imageObjectVariable, entity, systemImageEntity)
+			"%s: %s is %s, which does not specialize %s — mxbuild rejects it (\"Widget expects entity of type %s.\"). "+
+				"Bind %s inside a data view over such an entity (%s)",
+			where, imageObjectVariable, entity, base, base, what, example)
 	}
 	return entity, nil
 }

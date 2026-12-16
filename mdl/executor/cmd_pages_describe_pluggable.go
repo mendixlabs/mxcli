@@ -1457,6 +1457,21 @@ func extractExplicitProperties(ctx *ExecContext, w map[string]any, enclosingEnti
 			continue
 		}
 
+		// A file property: it binds only the object in context, stored as an
+		// EntityRef to its entity, and is written `file: $currentObject`
+		// (ako/mxcli#3106).
+		if valueTypes[typePointerID] == "File" {
+			if ref, ok := value["EntityRef"].(map[string]any); ok && extractString(ref["Entity"]) != "" {
+				result = append(result, rawExplicitProp{
+					Key:       propKey,
+					Value:     imageObjectVariable,
+					ValueType: "File",
+					IsRef:     true,
+				})
+			}
+			continue
+		}
+
 		// Check for a PrimitiveValue.
 		//
 		// Booleans used to be dropped here as "common defaults". They are not:

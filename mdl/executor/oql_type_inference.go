@@ -1448,8 +1448,15 @@ func ValidateOQLSyntax(oql string) []linter.Violation {
 
 	// Check for '/' used as division instead of ':'
 	divisionPattern := regexp.MustCompile(`(\)|[0-9]|[a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*)\s*/\s*([a-z_(0-9])`)
-	divMatches := divisionPattern.FindAllStringSubmatch(oql, -1)
-	for _, match := range divMatches {
+	for _, idx := range divisionPattern.FindAllStringSubmatchIndex(oql, -1) {
+		match := []string{oql[idx[0]:idx[1]], oql[idx[2]:idx[3]], oql[idx[4]:idx[5]]}
+		// `…/Module.Entity/_Attr`: the qualified name is a step of an
+		// association path, so the '/' after it is the next step — an
+		// attribute whose name starts with an underscore or a lower-case
+		// letter, not a divisor (ako/mxcli#2926).
+		if before := strings.TrimRight(oql[:idx[2]], " \t\r\n"); strings.HasSuffix(before, "/") {
+			continue
+		}
 		violations = append(violations, linter.Violation{
 			RuleID:   "MDL030",
 			Severity: linter.SeverityError,

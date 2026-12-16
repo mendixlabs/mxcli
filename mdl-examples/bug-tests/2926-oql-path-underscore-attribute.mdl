@@ -1,0 +1,14 @@
+-- ako/mxcli#2926: an association path ending in an attribute whose name
+-- starts with an underscore was refused as a division (MDL030).
+mdl 1;
+create module BugTest2926;
+create persistent entity BugTest2926.Parent ( Name: String(50), _IsClean: Boolean default false );
+create persistent entity BugTest2926.Child ( Name: String(50) );
+create association BugTest2926.Child_Parent from BugTest2926.Child to BugTest2926.Parent;
+create view entity BugTest2926.VW_Child (
+  Name: String(50)
+) as (
+  select c.Name as Name
+  from BugTest2926.Child as c
+  where c.Name != '' and c/BugTest2926.Child_Parent/BugTest2926.Parent/_IsClean = false
+);

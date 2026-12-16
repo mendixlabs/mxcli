@@ -91,7 +91,7 @@ func TestWatchIgnoresJavaTheBuildRewrote(t *testing.T) {
 	touch(t, untouched, t0)
 
 	base := sourceMTime(mpr)
-	before := javaSourceStamps(mpr)
+	before := snapshotJavaSource(mpr)
 	touch(t, rewritten, t0.Add(time.Minute)) // the build's rewrite
 	builtAt := t0.Add(2 * time.Minute)
 	scaffold := buildScaffold{}

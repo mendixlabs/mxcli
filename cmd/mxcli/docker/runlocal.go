@@ -3,6 +3,7 @@
 package docker
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -856,20 +857,99 @@ func (s buildScaffold) record(projectPath string, before map[string]bool, builtA
 	}
 }
 
-// recordJava adds the Java source files whose mtime moved during the build
-// that just finished (before is javaSourceStamps from its start), with builtAt
-// as the time up to which they are its output. mxbuild rewrites a Java
-// action's file when the generated part around the user code differs from its
-// own template (measured on 11.17.0: the boot build rewrote two Marketplace
-// actions, dropping an unused import); counted as an edit, that rewrite would
-// follow every such build with another, a runtime restart each. The cost is an
-// edit to a .java file made while a build runs, which is only seen once the
-// file is touched again — the same trade the theme scaffold makes.
-func (s buildScaffold) recordJava(projectPath string, before map[string]time.Time, builtAt time.Time) {
-	for rel, mt := range javaSourceStamps(projectPath) {
-		if prev, ok := before[rel]; !ok || !prev.Equal(mt) {
-			s[rel] = builtAt
+// javaSourceSnapshot is the Java source as a build found it: every file's
+// mtime (javaSourceStamps) and, for each .java file, a digest of the code its
+// author owns (userJavaCode).
+type javaSourceSnapshot struct {
+	stamps map[string]time.Time
+	code   map[string][sha256.Size]byte
+}
+
+// snapshotJavaSource reads the Java source at the start of a build.
+func snapshotJavaSource(projectPath string) javaSourceSnapshot {
+	snap := javaSourceSnapshot{stamps: javaSourceStamps(projectPath), code: map[string][sha256.Size]byte{}}
+	dir := filepath.Dir(projectPath)
+	for rel := range snap.stamps {
+		if d, ok := userJavaCodeDigest(filepath.Join(dir, filepath.FromSlash(rel))); ok {
+			snap.code[rel] = d
 		}
+	}
+	return snap
+}
+
+// javaUserSections are the regions of a Mendix-generated Java file that belong
+// to its author; mxbuild regenerates everything outside them.
+var javaUserSections = [][2]string{
+	{"// BEGIN USER CODE", "// END USER CODE"},
+	{"// BEGIN EXTRA CODE", "// END EXTRA CODE"},
+}
+
+// userJavaCode is the code of a .java file that its author owns: the text of
+// its USER CODE and EXTRA CODE sections, or the whole file when it has none (a
+// class mxbuild does not generate, which it never rewrites).
+func userJavaCode(src string) string {
+	var b strings.Builder
+	found := false
+	for _, sec := range javaUserSections {
+		rest := src
+		for {
+			i := strings.Index(rest, sec[0])
+			if i < 0 {
+				break
+			}
+			rest = rest[i+len(sec[0]):]
+			j := strings.Index(rest, sec[1])
+			if j < 0 {
+				break
+			}
+			found = true
+			b.WriteString(rest[:j])
+			b.WriteString("\x00")
+			rest = rest[j+len(sec[1]):]
+		}
+	}
+	if !found {
+		return src
+	}
+	return b.String()
+}
+
+func userJavaCodeDigest(path string) ([sha256.Size]byte, bool) {
+	if !strings.EqualFold(filepath.Ext(path), ".java") {
+		return [sha256.Size]byte{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	return sha256.Sum256([]byte(userJavaCode(string(data)))), true
+}
+
+// recordJava adds the Java source files the build that just finished rewrote
+// (before is the snapshot from its start), with builtAt as the time up to which
+// they are its output. mxbuild rewrites a Java action's file when the generated
+// part around the user code differs from its own template (measured on 11.17.0:
+// the boot build rewrote two Marketplace actions, dropping an unused import);
+// counted as an edit, that rewrite would follow every such build with another,
+// a runtime restart each.
+//
+// A file whose mtime moved is the build's only when the code its author owns is
+// as it was: mxbuild never changes that. An edit to it that lands while the
+// build runs used to be recorded here too, so no build followed it and `run
+// wait` timed out (ako/mxcli#3108); it is now left for the next tick to build.
+func (s buildScaffold) recordJava(projectPath string, before javaSourceSnapshot, builtAt time.Time) {
+	dir := filepath.Dir(projectPath)
+	for rel, mt := range javaSourceStamps(projectPath) {
+		prev, ok := before.stamps[rel]
+		if ok && prev.Equal(mt) {
+			continue
+		}
+		if was, known := before.code[rel]; ok && known {
+			if now, read := userJavaCodeDigest(filepath.Join(dir, filepath.FromSlash(rel))); read && now != was {
+				continue // the author's edit, not the build's rewrite
+			}
+		}
+		s[rel] = builtAt
 	}
 }
 
@@ -997,7 +1077,7 @@ func RunLocal(opts LocalRunOptions) error {
 	fmt.Fprintf(w, "Building (first build is cold: ~10-15s for a small app, minutes for a large one; limit %s)...\n", serveBuildTimeout(opts.BuildTimeout))
 	scaffold := buildScaffold{}
 	themeBefore := themeModuleFolders(opts.ProjectPath)
-	javaBefore := javaSourceStamps(opts.ProjectPath)
+	javaBefore := snapshotJavaSource(opts.ProjectPath)
 	// Under --watch the client source this build writes and then deletes is
 	// kept, so the first change can already build incrementally (ako/mxcli#2150).
 	var keep *clientSourceKeep
@@ -1861,7 +1941,7 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 			// when a build leaves state only a fresh process clears — e.g. an
 			// "applied" reload whose dist/ lost every page (mendixlabs/mxcli#1580).
 			themeBefore := themeModuleFolders(opts.ProjectPath)
-			javaBefore := javaSourceStamps(opts.ProjectPath)
+			javaBefore := snapshotJavaSource(opts.ProjectPath)
 			build, freshBundle, err := bundler.BuildReleasingWebDir(func() (*BuildResult, error) {
 				return builds.Build(BuildRequest{Target: TargetDeploy, ProjectFilePath: opts.ProjectPath})
 			})
