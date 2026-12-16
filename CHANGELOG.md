@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.
 - **A Data grid 2 with no columns can be written to a Mendix 9 project** (ako/mxcli#1163) — the page write was refused with "9 element id(s) are used more than once". Mendix 9's Data widgets package adds three column properties that the embedded template lacks, and each was added to the template's three default columns as one shared element. Each column now gets its own copy.
 
 ## [0.38.0] - 2026-12-15

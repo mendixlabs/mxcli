@@ -14,6 +14,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	modelsdkbackend "github.com/mendixlabs/mxcli/mdl/backend/modelsdk"
+	"github.com/mendixlabs/mxcli/modelsdk/mpr"
 )
 
 // mendixlabs/mxcli#1018 — a rewrite that does not restate a `/** … */` doc
@@ -61,6 +62,9 @@ const docMarker = "DOC-MARKER-PRESERVE-ME"
 func storedContains(t *testing.T, projectPath, needle string) bool {
 	t.Helper()
 	dir := filepath.Join(filepath.Dir(projectPath), "mprcontents")
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return storedContainsV1(t, projectPath, needle)
+	}
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || found {
@@ -76,6 +80,35 @@ func storedContains(t *testing.T, projectPath, needle string) bool {
 		t.Fatalf("walk %s: %v", dir, err)
 	}
 	return found
+}
+
+// storedContainsV1 is storedContains for an MPR v1 project (Mendix before
+// 10.18), which keeps every unit inside the .mpr and has no mprcontents/ to
+// walk. Walking a folder that is not there found nothing, so on the 9.24
+// nightly every stored-only case reported its documentation lost while
+// `describe` printed it back. The units are read through the reader rather
+// than by scanning the file, where SQLite can split a value across pages.
+func storedContainsV1(t *testing.T, projectPath, needle string) bool {
+	t.Helper()
+	r, err := mpr.Open(projectPath)
+	if err != nil {
+		t.Fatalf("open %s: %v", projectPath, err)
+	}
+	defer r.Close()
+	units, err := r.ListUnits()
+	if err != nil {
+		t.Fatalf("list units of %s: %v", projectPath, err)
+	}
+	for _, u := range units {
+		b, err := r.GetRawUnitBytes(u.ID)
+		if err != nil {
+			t.Fatalf("read unit %s: %v", u.ID, err)
+		}
+		if bytes.Contains(b, []byte(needle)) {
+			return true
+		}
+	}
+	return false
 }
 
 func docPreserveCases() []docPreserveCase {
@@ -160,6 +193,8 @@ func docPreserveCases() []docPreserveCase {
 		{
 			name:       "view entity",
 			storedOnly: true,
+			minMajor:   10,
+			minMinor:   21,
 			create: "create entity TestModule.DocSrc ( L: String );\n" + doc +
 				"create view entity TestModule.DocView as ( select s.L as L from TestModule.DocSrc as s );",
 			rewrite: "create or modify view entity TestModule.DocView as ( select s.L as Label from TestModule.DocSrc as s );",
@@ -187,6 +222,8 @@ func docPreserveCases() []docPreserveCase {
 		{
 			name:       "odata service",
 			storedOnly: true,
+			minMajor:   10,
+			minMinor:   4,
 			create: "create entity TestModule.DocOdEnt ( L: String );\n" + doc +
 				"create odata service TestModule.DocOd (\n  path: 'odata/doc/',\n  version: '1.0.0',\n  ODataVersion: OData4,\n  namespace: 'TestModule.Doc'\n)\nauthentication basic\n{\n  publish entity TestModule.DocOdEnt as 'Ents' (\n    ReadMode: source\n  )\n  expose (*);\n};",
 			rewrite: "create or modify odata service TestModule.DocOd (\n  path: 'odata/doc2/',\n  version: '1.0.1',\n  ODataVersion: OData4,\n  namespace: 'TestModule.Doc'\n)\nauthentication basic\n{\n  publish entity TestModule.DocOdEnt as 'Ents' (\n    ReadMode: source\n  )\n  expose (*);\n};",
@@ -234,6 +271,8 @@ func docPreserveCases() []docPreserveCase {
 		{
 			name:       "rest client",
 			storedOnly: true,
+			minMajor:   10,
+			minMinor:   1,
 			create:     doc + "create rest client MyFirstModule.DocRc (\n  BaseUrl: 'http://localhost:3001/api',\n  Authentication: none\n)\n{\n  operation \"Ping\" {\n    Method: get,\n    Path: '/ping'\n  }\n};",
 			rewrite:    "create or modify rest client MyFirstModule.DocRc (\n  BaseUrl: 'http://localhost:3001/api2',\n  Authentication: none\n)\n{\n  operation \"Ping\" {\n    Method: get,\n    Path: '/ping'\n  }\n};",
 		},
@@ -294,6 +333,7 @@ func docPreserveCases() []docPreserveCase {
 		},
 		{
 			name:     "published rest service",
+			minMajor: 10,
 			create:   doc + "create published rest service MyFirstModule.DocPrs (\n  Path: 'rest/doc/v1',\n  Version: '1.0.0'\n)\n{\n};",
 			rewrite:  "create or modify published rest service MyFirstModule.DocPrs (\n  Path: 'rest/doc/v2',\n  Version: '2.0.0'\n)\n{\n};",
 			describe: "describe published rest service MyFirstModule.DocPrs",
