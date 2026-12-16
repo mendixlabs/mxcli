@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.
+
 ## [0.38.0] - 2026-12-15
 
 Headline: **`check` now refuses what `exec` or the build would refuse, across a wide sweep of statements, and test scripts get the same treatment.** A misspelt name in a call argument, a list operation, a grant on a declared entity, a page's layout, a mapping or a mapping's JSON path, a retrieve over a missing association, an enumeration given a String, a REST call's Timeout or a message template argument used to pass `check` and then fail `exec` or `mx check`; each is now reported by `check`. Test scripts are checked as deeply: `@expect`, `@verify` and `@setup` resolve their names, an unknown annotation tag is an error, and a failed test reports every failed assertion. `run --local` bundles apps built with rspack and restarts when a watch build changes Java, `--version` works offline from a local copy, and `diff` reports settings changes it used to hide.
