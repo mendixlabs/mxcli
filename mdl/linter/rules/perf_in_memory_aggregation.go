@@ -30,7 +30,8 @@ import (
 // — the runtime turns that pair into one aggregate query — and a list the
 // microflow retrieves anyway for other work, where an in-memory count costs
 // nothing extra. A retrieve limited to a fixed number of rows is not reported
-// either; neither is an association retrieve.
+// either; neither is an association retrieve, nor a loop that builds a String
+// a line per row (ako/mxcli#3118).
 type InMemoryAggregationRule struct{}
 
 // NewInMemoryAggregationRule creates the rule.
@@ -74,6 +75,8 @@ type aggregationFinding struct {
 func findInMemoryAggregations(oc *microflows.MicroflowObjectCollection, mf linter.Microflow, r *InMemoryAggregationRule) []linter.Violation {
 	retrieves := map[string]*microflows.DatabaseRetrieveSource{}
 	collectDatabaseRetrieves(oc.Objects, retrieves)
+	text := map[string]bool{}
+	collectTextVariables(oc.Objects, text)
 
 	var findings []aggregationFinding
 	walkLoops(oc.Objects, func(loop *microflows.LoopedActivity) {
@@ -81,7 +84,7 @@ func findInMemoryAggregations(oc *microflows.MicroflowObjectCollection, mf linte
 			return
 		}
 		findings = append(findings, aggregatesPerItem(loop)...)
-		if f, ok := accumulatingLoop(loop, retrieves); ok {
+		if f, ok := accumulatingLoop(loop, retrieves, text); ok {
 			findings = append(findings, f)
 		}
 	})
@@ -156,6 +159,23 @@ func collectDatabaseRetrieves(objects []microflows.MicroflowObject, out map[stri
 	}
 }
 
+// collectTextVariables notes each variable the flow declares as a String,
+// anywhere in it.
+func collectTextVariables(objects []microflows.MicroflowObject, out map[string]bool) {
+	for _, obj := range objects {
+		if a, ok := obj.(*microflows.ActionActivity); ok {
+			if cv, ok := a.Action.(*microflows.CreateVariableAction); ok {
+				if _, isText := cv.DataType.(*microflows.StringType); isText {
+					out[cv.VariableName] = true
+				}
+			}
+		}
+		if loop, ok := obj.(*microflows.LoopedActivity); ok && loop.ObjectCollection != nil {
+			collectTextVariables(loop.ObjectCollection.Objects, out)
+		}
+	}
+}
+
 // walkLoops calls fn for every loop, nested ones included.
 func walkLoops(objects []microflows.MicroflowObject, fn func(*microflows.LoopedActivity)) {
 	for _, obj := range objects {
@@ -201,8 +221,9 @@ func aggregatesPerItem(loop *microflows.LoopedActivity) []aggregationFinding {
 
 // accumulatingLoop finds shape 2: the loop iterates a database-retrieved list
 // and its body only changes variables declared before it, at least one of them
-// from its own value.
-func accumulatingLoop(loop *microflows.LoopedActivity, retrieves map[string]*microflows.DatabaseRetrieveSource) (aggregationFinding, bool) {
+// a number from its own value. A String built up a line per row is not an
+// aggregate: no Aggregate list activity writes text (ako/mxcli#3118).
+func accumulatingLoop(loop *microflows.LoopedActivity, retrieves map[string]*microflows.DatabaseRetrieveSource, text map[string]bool) (aggregationFinding, bool) {
 	list := loopListName(loop)
 	src, ok := retrieves[list]
 	if !ok {
@@ -227,7 +248,7 @@ func accumulatingLoop(loop *microflows.LoopedActivity, retrieves map[string]*mic
 				if local[a.VariableName] {
 					continue
 				}
-				if selfReference(a.VariableName).MatchString(a.Value) && target == "" {
+				if selfReference(a.VariableName).MatchString(a.Value) && target == "" && !text[a.VariableName] {
 					target = a.VariableName
 				}
 				continue
