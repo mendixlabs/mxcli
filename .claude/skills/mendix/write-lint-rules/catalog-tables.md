@@ -177,6 +177,42 @@ Returned by `published_rest_operations()`.
 | `deprecated` | bool | Marked deprecated |
 | `module_name` | string | `"Sales"` |
 
+### published_web_service
+Returned by `published_web_services()`. A published SOAP service holds one or
+more versions; the version fields describe the newest one (`latest_version`).
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | Unit ID |
+| `qualified_name` | string | `"Sales.OrderService"` |
+| `name` | string | `"OrderService"` |
+| `module_name` | string | `"Sales"` |
+| `folder` | string | Folder path inside the module |
+| `documentation` | string | Service documentation |
+| `excluded` | bool | Excluded from the project |
+| `version_count` | int | Number of versions |
+| `operation_count` | int | Operations over all versions |
+| `latest_version` | int | Newest version number |
+| `target_namespace` | string | `"http://www.example.com/"` |
+| `header_authentication` | string | As Mendix stores it: `"None"`, `"UsernamePassword"`, `"Custom"` |
+| `header_microflow` | string | Qualified name of the custom authentication microflow, `""` when none |
+| `header_import_mapping` | string | Qualified name of the header import mapping, `""` when none |
+
+### published_web_service_operation
+Returned by `published_web_service_operations()`.
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | Operation element ID |
+| `service` | string | Qualified service name: `"Sales.OrderService"` |
+| `version` | int | Version the operation belongs to |
+| `name` | string | `"GetOrder"` |
+| `microflow` | string | Qualified name of the microflow the operation runs, `""` when none |
+| `description` | string | Operation description |
+| `documentation` | string | Operation documentation |
+| `parameter_count` | int | Number of published parameters |
+| `module_name` | string | `"Sales"` |
+
 ### workflow
 Returned by `workflows()`.
 

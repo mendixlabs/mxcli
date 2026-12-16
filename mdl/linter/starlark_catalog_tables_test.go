@@ -80,6 +80,19 @@ func catalogTablesFixture(t *testing.T) *catalog.Catalog {
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
 			"o-"+mod, "svc-"+mod, mod+".OrderApi", "orders", "Get", "/{id}", "Get one order",
 			mod+".PRS_GetOrder", 1, mod, "p", "s")
+		// A published SOAP service and one operation (ako/mxcli#1295).
+		exec(`INSERT INTO published_web_services_data (Id, Name, QualifiedName, ModuleName, Folder,
+				Documentation, Excluded, VersionCount, OperationCount, LatestVersion, TargetNamespace,
+				HeaderAuthentication, HeaderMicroflow, HeaderImportMapping, ProjectId, SnapshotId)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			"ws-"+mod, "OrderService", mod+".OrderService", mod, "Services", "Orders over SOAP", 0, 1, 1, 1,
+			"http://www.example.com/", "Custom", mod+".WS_Authenticate", nil, "p", "s")
+		exec(`INSERT INTO published_web_service_operations_data (Id, ServiceId, ServiceQualifiedName,
+				VersionNumber, Name, Microflow, Description, Documentation, ParameterCount, ModuleName,
+				ProjectId, SnapshotId)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			"wo-"+mod, "ws-"+mod, mod+".OrderService", 1, "GetOrder", mod+".WS_GetOrder", "Get one order",
+			"", 2, mod, "p", "s")
 		for _, lang := range []string{"en_US", "nl_NL"} {
 			exec(`INSERT INTO strings (QualifiedName, ObjectType, StringValue, StringContext, Language, ElementId, ModuleName, WidgetId)
 				VALUES (?,?,?,?,?,?,?,?)`,
@@ -182,6 +195,16 @@ func TestCatalogTableBuiltins(t *testing.T) {
 			"deprecated=True|http_method=Get|microflow=Sales.PRS_GetOrder|module_name=Sales|path=/{id}|" +
 				"resource=orders|service=Sales.OrderApi|summary=Get one order",
 		}},
+		{"published_web_services()", []string{
+			"documentation=Orders over SOAP|excluded=False|folder=Services|header_authentication=Custom|" +
+				"header_import_mapping=|header_microflow=Sales.WS_Authenticate|id=ws-Sales|latest_version=1|" +
+				"module_name=Sales|name=OrderService|operation_count=1|qualified_name=Sales.OrderService|" +
+				"target_namespace=http://www.example.com/|version_count=1",
+		}},
+		{"published_web_service_operations()", []string{
+			"description=Get one order|documentation=|id=wo-Sales|microflow=Sales.WS_GetOrder|module_name=Sales|" +
+				"name=GetOrder|parameter_count=2|service=Sales.OrderService|version=1",
+		}},
 		{"annotations()", []string{
 			"caption=TODO split\nper region|id=an-Sales|module_name=Sales|width=400|x=60|y=40",
 		}},
@@ -234,6 +257,8 @@ func TestCatalogTableBuiltinsHonourDocumentFilter(t *testing.T) {
 def check():
     out = [violation(message="layout " + l.qualified_name) for l in layouts()]
     out += [violation(message="op " + o.service) for o in published_rest_operations()]
+    out += [violation(message="ws " + w.qualified_name) for w in published_web_services()]
+    out += [violation(message="wsop " + o.service) for o in published_web_service_operations()]
     out += [violation(message="string " + s.qualified_name) for s in strings()]
     return out
 `)

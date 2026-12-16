@@ -677,6 +677,115 @@ type Workflow struct {
 	DecisionCount      int
 }
 
+// PublishedWebService is a published SOAP web service (ako/mxcli#1295). The
+// version-level fields describe its newest version, which is what is published.
+type PublishedWebService struct {
+	ID                   string
+	QualifiedName        string
+	Name                 string
+	ModuleName           string
+	Folder               string
+	Documentation        string
+	Excluded             bool
+	VersionCount         int
+	OperationCount       int
+	LatestVersion        int
+	TargetNamespace      string
+	HeaderAuthentication string
+	HeaderMicroflow      string // "" when none
+	HeaderImportMapping  string // "" when none
+}
+
+// PublishedWebServices iterates the published SOAP services outside System and
+// Marketplace modules. --document names the service.
+func (ctx *LintContext) PublishedWebServices() iter.Seq[PublishedWebService] {
+	return func(yield func(PublishedWebService) bool) {
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT s.Id, COALESCE(s.QualifiedName, ''), COALESCE(s.Name, ''), COALESCE(s.ModuleName, ''),
+			       COALESCE(s.Folder, ''), COALESCE(s.Documentation, ''), COALESCE(s.Excluded, 0),
+			       COALESCE(s.VersionCount, 0), COALESCE(s.OperationCount, 0), COALESCE(s.LatestVersion, 0),
+			       COALESCE(s.TargetNamespace, ''), COALESCE(s.HeaderAuthentication, ''),
+			       COALESCE(s.HeaderMicroflow, ''), COALESCE(s.HeaderImportMapping, '')
+			FROM published_web_services s
+			LEFT JOIN modules m ON s.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY s.QualifiedName
+		`, notPlatformModule("m"), ctx.documentFilterSQL("s.QualifiedName")))
+		if err != nil {
+			ctx.recordQueryError("PublishedWebServices", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var w PublishedWebService
+			var excluded int64
+			if err := rows.Scan(&w.ID, &w.QualifiedName, &w.Name, &w.ModuleName, &w.Folder,
+				&w.Documentation, &excluded, &w.VersionCount, &w.OperationCount, &w.LatestVersion,
+				&w.TargetNamespace, &w.HeaderAuthentication, &w.HeaderMicroflow,
+				&w.HeaderImportMapping); err != nil {
+				ctx.recordQueryError("PublishedWebServices (row scan)", err)
+				continue
+			}
+			w.Excluded = excluded != 0
+			if ctx.IsExcluded(w.ModuleName) {
+				continue
+			}
+			if !yield(w) {
+				return
+			}
+		}
+	}
+}
+
+// PublishedWebServiceOperation is one operation of one version of a published
+// SOAP web service.
+type PublishedWebServiceOperation struct {
+	ID             string
+	Service        string // qualified service name
+	Version        int
+	Name           string
+	Microflow      string // qualified name of the microflow it runs, "" when none
+	Description    string
+	Documentation  string
+	ParameterCount int
+	ModuleName     string
+}
+
+// PublishedWebServiceOperations iterates the operations of every published SOAP
+// service outside System and Marketplace modules. --document names the service.
+func (ctx *LintContext) PublishedWebServiceOperations() iter.Seq[PublishedWebServiceOperation] {
+	return func(yield func(PublishedWebServiceOperation) bool) {
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT o.Id, COALESCE(o.ServiceQualifiedName, ''), COALESCE(o.VersionNumber, 0),
+			       COALESCE(o.Name, ''), COALESCE(o.Microflow, ''), COALESCE(o.Description, ''),
+			       COALESCE(o.Documentation, ''), COALESCE(o.ParameterCount, 0), COALESCE(o.ModuleName, '')
+			FROM published_web_service_operations o
+			LEFT JOIN modules m ON o.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY o.ModuleName, o.ServiceQualifiedName, o.VersionNumber, o.Name
+		`, notPlatformModule("m"), ctx.documentFilterSQL("o.ServiceQualifiedName")))
+		if err != nil {
+			ctx.recordQueryError("PublishedWebServiceOperations", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o PublishedWebServiceOperation
+			if err := rows.Scan(&o.ID, &o.Service, &o.Version, &o.Name, &o.Microflow,
+				&o.Description, &o.Documentation, &o.ParameterCount, &o.ModuleName); err != nil {
+				ctx.recordQueryError("PublishedWebServiceOperations (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(o.ModuleName) {
+				continue
+			}
+			if !yield(o) {
+				return
+			}
+		}
+	}
+}
+
 // Workflows iterates the workflows outside System and Marketplace modules.
 // --document names the workflow.
 func (ctx *LintContext) Workflows() iter.Seq[Workflow] {

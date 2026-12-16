@@ -104,6 +104,63 @@ func (r *StarlarkRule) builtinPublishedRestOperations(_ *starlark.Thread, _ *sta
 	return starlark.NewList(out), nil
 }
 
+// builtinPublishedWebServices lists the published SOAP web services
+// (ako/mxcli#1295).
+func (r *StarlarkRule) builtinPublishedWebServices(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for w := range r.ctx.PublishedWebServices() {
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("published_web_service"), starlark.StringDict{
+			"id":                    starlark.String(w.ID),
+			"qualified_name":        starlark.String(w.QualifiedName),
+			"name":                  starlark.String(w.Name),
+			"module_name":           starlark.String(w.ModuleName),
+			"folder":                starlark.String(w.Folder),
+			"documentation":         starlark.String(w.Documentation),
+			"excluded":              starlark.Bool(w.Excluded),
+			"version_count":         starlark.MakeInt(w.VersionCount),
+			"operation_count":       starlark.MakeInt(w.OperationCount),
+			"latest_version":        starlark.MakeInt(w.LatestVersion),
+			"target_namespace":      starlark.String(w.TargetNamespace),
+			"header_authentication": starlark.String(w.HeaderAuthentication),
+			"header_microflow":      starlark.String(w.HeaderMicroflow),
+			"header_import_mapping": starlark.String(w.HeaderImportMapping),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
+// builtinPublishedWebServiceOperations lists the operations of every version of
+// every published SOAP web service, with the microflow each runs.
+func (r *StarlarkRule) builtinPublishedWebServiceOperations(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for o := range r.ctx.PublishedWebServiceOperations() {
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("published_web_service_operation"), starlark.StringDict{
+			"id":              starlark.String(o.ID),
+			"service":         starlark.String(o.Service),
+			"version":         starlark.MakeInt(o.Version),
+			"name":            starlark.String(o.Name),
+			"microflow":       starlark.String(o.Microflow),
+			"description":     starlark.String(o.Description),
+			"documentation":   starlark.String(o.Documentation),
+			"parameter_count": starlark.MakeInt(o.ParameterCount),
+			"module_name":     starlark.String(o.ModuleName),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
 // builtinMendixVersion is the project's Mendix version ("11.12.6"), or "" when
 // the catalog does not record one: a rule suggesting a construct a version
 // introduced (a view entity, 10.18) says so only where the project has it

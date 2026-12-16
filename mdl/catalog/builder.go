@@ -500,6 +500,7 @@ func (b *Builder) phases() []buildPhase {
 		{"jar dependencies", b.buildJarDependencies},
 		{"REST clients", b.buildRestClients},
 		{"published REST services", b.buildPublishedRestServices},
+		{"published web services", b.buildPublishedWebServices},
 		{"external entities", b.buildExternalEntities},
 		{"external actions", b.buildExternalActions},
 		{"business events", b.buildBusinessEvents},
