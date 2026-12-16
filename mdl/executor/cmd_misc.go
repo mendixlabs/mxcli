@@ -14,6 +14,7 @@ import (
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 	"github.com/mendixlabs/mxcli/mdl/srctext"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
+	mprversion "github.com/mendixlabs/mxcli/modelsdk/mpr/version"
 )
 
 // ErrExit is a sentinel error indicating clean script/session termination.
@@ -371,6 +372,11 @@ func listVersion(ctx *ExecContext) error {
 	fmt.Fprintf(ctx.Output, "MPR Format:     v%d\n", pv.FormatVersion)
 	if pv.SchemaHash != "" {
 		fmt.Fprintf(ctx.Output, "Schema Hash:    %s\n", pv.SchemaHash)
+		// The hash depends on the tool that wrote the project as well as the
+		// version, so name both when it is on record (ako/mxcli#2945).
+		if info, ok := mprversion.KnownSchemaHash(pv.SchemaHash); ok {
+			fmt.Fprintf(ctx.Output, "                (Mendix %s's schema as written by %s)\n", info.Version, info.Writer)
+		}
 	}
 	return nil
 }

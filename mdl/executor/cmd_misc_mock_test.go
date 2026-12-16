@@ -116,3 +116,23 @@ func TestExecuteScript_DepthLimitExceeded(t *testing.T) {
 	assertError(t, err)
 	assertContainsStr(t, err.Error(), "maximum script nesting depth")
 }
+
+// ako/mxcli#2945: a hash on record is named with its version and the tool that
+// writes it, so a project Mendix CLI v2 converted is not read as unconverted for
+// carrying a different hash than mx's.
+func TestShowVersion_NamesTheToolOfARecordedHash_2945(t *testing.T) {
+	mb := &mock.MockBackend{
+		IsConnectedFunc: func() bool { return true },
+		ProjectVersionFunc: func() *types.ProjectVersion {
+			return &types.ProjectVersion{
+				ProductVersion: "11.17.0",
+				BuildVersion:   "11.17.0.1",
+				FormatVersion:  2,
+				SchemaHash:     "{SHA256}it82zwGFeH2mKcRIvREsMZdSl225aNbaUJK0O/oWbuY=",
+			}
+		},
+	}
+	ctx, buf := newMockCtx(t, withBackend(mb))
+	assertNoError(t, listVersion(ctx))
+	assertContainsStr(t, buf.String(), "Mendix 11.17.0's schema as written by Mendix CLI")
+}
