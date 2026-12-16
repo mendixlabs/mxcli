@@ -313,7 +313,7 @@ func (m *layoutMeasurer) measureEnumSplitStatement(s *ast.EnumSplitStmt) Bounds 
 	var branchHeights []int
 	for _, c := range s.Cases {
 		bounds := m.measureBranch(c.Body)
-		maxBranchWidth = max(maxBranchWidth, bounds.Width)
+		maxBranchWidth = max(maxBranchWidth, bounds.Width+caseGroupShift(len(c.Values)))
 		branchHeights = append(branchHeights, max(bounds.Height, ActivityHeight))
 	}
 	if len(s.ElseBody) > 0 {

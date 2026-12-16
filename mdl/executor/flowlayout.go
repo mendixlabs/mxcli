@@ -336,9 +336,19 @@ func caseColumnsBranchWidth(firstWidth int, plan caseColumns, splitWidth int) in
 
 // firstCaseGroupShift is how far a CaseSplitColumns split moves its first
 // outcome's body right when that outcome has several values: their own merge
-// stands on the line where the body would begin. (The default lanes draw the
-// merge on top of the first activity; that is not changed here.)
+// stands on the line where the body would begin.
 const firstCaseGroupShift = MergeSize + (HorizontalSpacing - ActivityWidth)
+
+// caseGroupShift is how far the default lanes move an outcome's body right:
+// firstCaseGroupShift when the outcome has several values, for the same merge,
+// else nothing. Without it the merge was drawn 40px from the first activity's
+// centre, on top of it (lint MPR008, ako/mxcli#684).
+func caseGroupShift(values int) int {
+	if values > 1 {
+		return firstCaseGroupShift
+	}
+	return 0
+}
 
 // measureCaseColumns measures a CaseSplitColumns split. splitWidth is the split
 // object's own width (an inheritance split is activity-sized); firstShift is

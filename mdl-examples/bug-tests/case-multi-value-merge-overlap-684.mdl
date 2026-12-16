@@ -1,0 +1,35 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#684 — a CASE outcome with several values: its merge on its body
+-- ============================================================================
+--
+-- `when Open, Pending then` gives the outcome a merge of its own, which both
+-- values' flows enter before the body. Placed without @position, that merge
+-- stood 40px from the first activity's centre, on top of it: lint MPR008, one
+-- of the overlaps `layout flows` left behind. The body now starts past it.
+--
+-- Exec this into a project, then `mxcli lint`: no MPR008 for this flow.
+-- Verified on Mendix 11.12.8: mx check 0 errors.
+-- ============================================================================
+
+CREATE MODULE Bug684;
+
+CREATE ENUMERATION Bug684.Status (
+  Open 'Open',
+  Pending 'Pending',
+  Closed 'Closed'
+);
+
+CREATE MICROFLOW Bug684.Route (Status: Enum Bug684.Status) RETURNS Integer
+BEGIN
+  DECLARE $Result Integer = 0;
+  CASE $Status
+    WHEN Open, Pending THEN
+      SET $Result = 1;
+    WHEN Closed THEN
+      SET $Result = 2;
+    WHEN (empty) THEN
+      SET $Result = 3;
+  END CASE;
+  RETURN $Result;
+END;
