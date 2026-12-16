@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.
+- **A Data grid 2 with no columns can be written to a Mendix 9 project** (ako/mxcli#1163) — the page write was refused with "9 element id(s) are used more than once". Mendix 9's Data widgets package adds three column properties that the embedded template lacks, and each was added to the template's three default columns as one shared element. Each column now gets its own copy.
 - **MDL-WF07 refuses a bare `boundary event timer` from Mendix 10.20** (ako/mxcli#1785) — it started at 11.0 because 10.x was unmeasured. Measured on 10.20.0 and 10.24.30: the bare form passes `mx check` and builds, and the runtime then refuses to start ("Class 'Workflows$TimerBoundaryEvent' could not be found"), the same as on 11.x. `interrupting` starts normally. On 10.14–10.19 the bare form is the only one there is and is still accepted.
 
 ## [0.38.0] - 2026-12-15
