@@ -105,7 +105,10 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 	src, copyMpr := scratch.src, scratch.Mpr
 	stage("copy-project")
 
-	before, err := TakeSnapshot(copyMpr)
+	// The snapshots are the Unit table's stamps; compare reads the bytes of
+	// only the units a run changed, the "before" bytes from the project itself
+	// (ako/mxcli#2757).
+	before, err := takeStamps(copyMpr, src)
 	if err != nil {
 		return nil, err
 	}
@@ -145,12 +148,14 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 		return nil, g.refused
 	}
 
-	after, err := TakeSnapshot(copyMpr)
+	after, err := takeStamps(copyMpr, copyMpr)
 	if err != nil {
 		return nil, err
 	}
 	stage("snapshot-after")
-	rep.Units, rep.Files = before.Compare(after)
+	if rep.Units, rep.Files, err = before.compare(after); err != nil {
+		return nil, err
+	}
 	stage("compare")
 	if len(rep.Units) > 0 {
 		r, err := newRenderer(src, copyMpr, before, after, opts)
