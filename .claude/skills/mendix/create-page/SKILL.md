@@ -63,12 +63,12 @@ create [or replace] page Module.PageName
 }
 ```
 
-**A page URL's leading slash depends on the Mendix version.** From Mendix 10 on,
-write `url: 'tasks'`: a leading slash is CE0899 "The URL not must start with a
-slash." On Mendix 9 it is the other way round: write `url: '/tasks'`, because
-without the slash mxbuild reports CE0560 "The URL of the page must start with a
-slash." Either way the app serves the page under `/p/tasks`. `mxcli check -p`
-applies the rule for the project's version (MDL122).
+**Write a page URL without a leading slash: `url: 'tasks'`.** From Mendix 10 on a
+leading slash is CE0899 "The URL not must start with a slash." Mendix 9 requires the
+slash (CE0560), and mxcli adds it when it writes the page to a 9.x project, so the
+same script builds on both; `url: '/tasks'` is accepted on Mendix 9 too. Either way
+the app serves the page under `/p/tasks`. `mxcli check -p` applies the rule for the
+project's version (MDL122).
 
 **Parameter names are held to the platform's reserved words.** A page or snippet
 parameter named `Context`, `Type`, `Id`, `Owner`, `Object`, `CurrentUser` or a Java
