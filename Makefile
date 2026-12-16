@@ -236,19 +236,6 @@ test: grammar sync-all
 check-mdl: build
 	@FAILED=0; \
 	for f in mdl-examples/doctype-tests/*.mdl mdl-examples/bug-tests/*.mdl mdl-examples/deprecated-aliases/*.mdl; do \
-		case "$$f" in \
-			*/116-datagrid2-column-name-mismatch.mdl|\
-			*/343-list-attribute-find-filter.mdl|\
-			*/352-java-action-return-type-inference.mdl|\
-			*/352-retrieve-compact-reverse-association.mdl|\
-			*/360-import-mapping-result-type.mdl|\
-			*/367-retrieve-sort-indirect-entity-ref.mdl|\
-			*/369-rest-mapping-result-cardinality.mdl|\
-			*/373-change-action-items-storage-list.mdl|\
-			*/552-npe-reserved-words.mdl) \
-				echo "SKIP: $$(basename "$$f") (pre-existing — tracked separately)"; \
-				continue ;; \
-		esac; \
 		NAME=$$(basename "$$f"); \
 		case "$$f" in *.fail.mdl|*.fail.test.mdl) \
 			if ./$(BUILD_DIR)/$(BINARY_NAME) check "$$f" > /dev/null 2>&1; then \

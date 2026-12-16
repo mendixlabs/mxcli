@@ -561,7 +561,7 @@ func (fb *flowBuilder) addEnumSplit(s *ast.EnumSplitStmt) model.ID {
 
 	branchWidth := 0
 	for _, br := range branches {
-		w := fb.measurer.measureBranch(br.body).Width
+		w := fb.measurer.measureBranch(br.body).Width + caseGroupShift(len(br.values))
 		if w > branchWidth {
 			branchWidth = w
 		}
@@ -668,6 +668,9 @@ func (fb *flowBuilder) addEnumSplit(s *ast.EnumSplitStmt) model.ID {
 			column = fb.startElseColumn(plan.x[i], top)
 		} else if caseCols {
 			fb.posX += firstShift
+		} else {
+			// The outcome's own merge stands where the body would begin.
+			fb.posX += caseGroupShift(len(br.values))
 		}
 		caseFlowSides := func(from int) {
 			if !caseCols {

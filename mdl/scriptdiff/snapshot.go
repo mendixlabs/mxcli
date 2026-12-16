@@ -5,6 +5,7 @@ package scriptdiff
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,13 +28,22 @@ import (
 type unit struct {
 	Type, Name             string
 	Container, Containment string
-	Raw                    []byte
+	// Hash is the unit's row ContentsHash where its bytes have not been read
+	// yet (takeStamps); Raw is filled once they are, and loaded set.
+	Hash   string
+	Raw    []byte
+	loaded bool
 }
 
 // Snapshot is a project's units by ID, and the hashes of the files next to it.
 type Snapshot struct {
 	units map[string]unit
 	files map[string][sha256.Size]byte // path relative to the project folder
+	// bytesFrom is the .mpr the bytes of units not yet loaded are read from,
+	// "" when every unit's bytes are in Raw.
+	bytesFrom string
+	// reads counts the units whose bytes compare read.
+	reads int
 }
 
 // TakeSnapshot reads every unit of the project at mprPath, and hashes every
@@ -58,9 +68,69 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 		if typ == "" {
 			typ = u.Type
 		}
-		s.units[u.ID] = unit{Type: typ, Name: name, Container: u.ContainerID, Containment: u.ContainmentName, Raw: b}
+		s.units[u.ID] = unit{Type: typ, Name: name, Container: u.ContainerID, Containment: u.ContainmentName, Raw: b, loaded: true}
 	}
+	if err := s.hashOtherFiles(mprPath); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
+// takeStamps is TakeSnapshot from the Unit table: each unit's place, type,
+// name and row ContentsHash, read without opening a unit file on MPR v2
+// (ako/mxcli#2757). compare reads the bytes of only the units whose hash
+// differs, from bytesFrom: diff's "before" is the project itself, because by
+// the time compare runs exec has rewritten the copy the stamps were taken of.
+// A unit with no row hash is read now, from mprPath. On MPR v1 it is
+// TakeSnapshot.
+func takeStamps(mprPath, bytesFrom string) (*Snapshot, error) {
+	r, err := mmpr.Open(mprPath)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", mprPath, err)
+	}
+	stamps, err := r.UnitStamps()
+	if errors.Is(err, mmpr.ErrNoUnitStamps) {
+		r.Close()
+		return TakeSnapshot(mprPath)
+	}
+	if err != nil {
+		r.Close()
+		return nil, fmt.Errorf("list units: %w", err)
+	}
+	s := &Snapshot{units: make(map[string]unit, len(stamps)), files: map[string][sha256.Size]byte{}, bytesFrom: bytesFrom}
+	for _, st := range stamps {
+		u := unit{Type: st.Type, Name: st.Name, Container: st.ContainerID, Containment: st.ContainmentName, Hash: st.Hash}
+		if st.Hash == "" {
+			if err := u.load(r, st.ID); err != nil {
+				r.Close()
+				return nil, err
+			}
+		}
+		s.units[st.ID] = u
+	}
+	r.Close()
+	if err := s.hashOtherFiles(mprPath); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// load reads the unit's bytes, and its type and name from them.
+func (u *unit) load(r *mmpr.Reader, id string) error {
+	b, err := r.GetRawUnitBytes(id)
+	if err != nil {
+		return fmt.Errorf("read unit %s: %w", id, err)
+	}
+	if typ, name := typeAndName(b); typ != "" {
+		u.Type, u.Name = typ, name
+	}
+	u.Raw, u.loaded = b, true
+	return nil
+}
+
+// hashOtherFiles hashes every file in the project's folder that is not part of
+// the model.
+func (s *Snapshot) hashOtherFiles(mprPath string) error {
 	dir := filepath.Dir(mprPath)
 	mprBase := filepath.Base(mprPath)
 	// The files next to the model are listed first and hashed by a pool of
@@ -68,7 +138,7 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 	// and hashing them one after another was a good part of the snapshot's time.
 	type hashJob struct{ path, rel string }
 	var toHash []hashJob
-	err = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -95,7 +165,7 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("scan %s: %w", dir, err)
+		return fmt.Errorf("scan %s: %w", dir, err)
 	}
 
 	workers := runtime.NumCPU() * 2
@@ -132,9 +202,9 @@ func TakeSnapshot(mprPath string) (*Snapshot, error) {
 	close(jobsChan)
 	wg.Wait()
 	if hashErr != nil {
-		return nil, fmt.Errorf("scan %s: %w", dir, hashErr)
+		return fmt.Errorf("scan %s: %w", dir, hashErr)
 	}
-	return s, nil
+	return nil
 }
 
 // hashFile is the SHA-256 of one file's contents.
@@ -214,9 +284,52 @@ type FileChange struct {
 }
 
 // Compare lists what changed from s to o: the units and files a run wrote.
+// s and o are snapshots TakeSnapshot took, which hold every unit's bytes.
 func (s *Snapshot) Compare(o *Snapshot) ([]UnitChange, []FileChange) {
-	var units []UnitChange
+	units, files, _ := s.compare(o)
+	return units, files
+}
+
+// compare is Compare for snapshots of any kind. A unit both sides stamp with
+// the same row hash holds the same bytes and is not read; every other unit
+// that may have changed is read, and compared by its bytes as TakeSnapshot's
+// are. A row hash that does not describe its file (ako/mxcli#972) can only
+// make a unit read, and so compared by bytes, not hidden: a write changes the
+// row hash of the unit it rewrites.
+func (s *Snapshot) compare(o *Snapshot) ([]UnitChange, []FileChange, error) {
+	var needS, needO []string
 	for id, a := range s.units {
+		b, ok := o.units[id]
+		if !ok {
+			needS = append(needS, id)
+			continue
+		}
+		moved := a.Container != b.Container || a.Containment != b.Containment
+		sameHash := !a.loaded && !b.loaded && a.Hash != "" && a.Hash == b.Hash
+		if sameHash && !moved {
+			continue
+		}
+		if a.loaded && b.loaded && !moved && bytes.Equal(a.Raw, b.Raw) {
+			continue
+		}
+		needS = append(needS, id)
+		needO = append(needO, id)
+	}
+	for id := range o.units {
+		if _, ok := s.units[id]; !ok {
+			needO = append(needO, id)
+		}
+	}
+	if err := s.loadUnits(needS); err != nil {
+		return nil, nil, err
+	}
+	if err := o.loadUnits(needO); err != nil {
+		return nil, nil, err
+	}
+
+	var units []UnitChange
+	for _, id := range needS {
+		a := s.units[id]
 		b, ok := o.units[id]
 		if !ok {
 			units = append(units, UnitChange{ID: id, Kind: Removed, Type: a.Type, Name: s.qualifiedName(id), before: a.Raw})
@@ -270,7 +383,35 @@ func (s *Snapshot) Compare(o *Snapshot) ([]UnitChange, []FileChange) {
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	return units, files
+	return units, files, nil
+}
+
+// loadUnits reads the bytes of the units in ids that are not loaded yet.
+func (s *Snapshot) loadUnits(ids []string) error {
+	var r *mmpr.Reader
+	defer func() {
+		if r != nil {
+			r.Close()
+		}
+	}()
+	for _, id := range ids {
+		u := s.units[id]
+		if u.loaded {
+			continue
+		}
+		if r == nil {
+			var err error
+			if r, err = mmpr.Open(s.bytesFrom); err != nil {
+				return fmt.Errorf("open %s: %w", s.bytesFrom, err)
+			}
+		}
+		if err := u.load(r, id); err != nil {
+			return err
+		}
+		s.units[id] = u
+		s.reads++
+	}
+	return nil
 }
 
 const moduleType = "Projects$ModuleImpl"

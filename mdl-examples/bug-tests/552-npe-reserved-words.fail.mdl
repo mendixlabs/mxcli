@@ -11,7 +11,7 @@ mdl 1;
 -- After the fix: `mxcli check` reports MDL021 for each reserved attribute name,
 -- preventing the broken MPR from being written.
 --
--- Run with: mxcli check 552-npe-reserved-words.mdl
+-- Run with: mxcli check 552-npe-reserved-words.fail.mdl
 --           (expect: 7 errors, all MDL021)
 create module bug552;
 

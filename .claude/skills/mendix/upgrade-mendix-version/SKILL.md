@@ -11,13 +11,13 @@ description: "Move a project to a newer Mendix version headlessly, with no Studi
 | lines | section |
 |---|---|
 | 25-37 | Why this needs a skill |
-| 38-89 | The check that decides everything |
-| 90-119 | Doing it |
-| 120-139 | Verifying MPR v2 survived |
-| 140-170 | Traps |
-| 171-181 | What generalises, and what does not |
-| 182-194 | After the upgrade |
-| 195-200 | Related |
+| 38-110 | The check that decides everything |
+| 111-140 | Doing it |
+| 141-160 | Verifying MPR v2 survived |
+| 161-191 | Traps |
+| 192-202 | What generalises, and what does not |
+| 203-215 | After the upgrade |
+| 216-221 | Related |
 
 <!-- /skill-index -->
 # Upgrading a Mendix version without Studio Pro
@@ -64,28 +64,49 @@ Connected to: /path/App.mpr (Mendix 11.14.0)
 One `UPDATE` would make the project *claim* the new version. Whether that is an
 upgrade or a corruption is decided by the **fourth column**:
 
-1. Create a blank project at the target version (or use a project you already
-   have there) and read its `_SchemaHash`.
+1. Create a blank project at the target version **with the same tool that will
+   convert** (or use a project you already have there, written by that tool) and
+   read its `_SchemaHash`.
 2. Compare it with the project's.
    - **Same** → the model schema did not change. The version is a label.
    - **Different** → the schema changed, so units stored against the old one
      would be read against the new. A converter must run.
 
-`_SchemaHash` is a property of the **Mendix version, not of the project** —
-which is what makes this usable. Measured across two unrelated projects and two
-machines: a 517-unit application and a blank app, both at 11.13.0, carry
-byte-identical hashes, and the same holds at 11.14.0. So a reference value can be
-recorded and reused rather than rebuilt each time.
+`_SchemaHash` is a property of the **Mendix version and the tool that wrote the
+project**, not of the project. Measured across two unrelated projects and two
+machines: a 517-unit application and a blank app, both at 11.13.0 and both
+written by `mx`, carry byte-identical hashes, and the same holds at 11.14.0. So a
+reference value can be recorded and reused rather than rebuilt each time.
 
-```
-11.13.0   {SHA256}5Fk35jOyzj+cWnJe9ZkGWQjMEzsge3nIzS2zxH9jp6M=
-11.14.0   {SHA256}o9B9S8lorV9RD5gY9B6j1bJp4ALW87u4newnreIbRAg=
-```
+The tool matters. **Mendix CLI v2** (`mendix`, which creates and converts
+projects too) writes a different value for the same version than `mx` does, for
+a project it created and for one it converted, and the converted project is
+converted: `mx check` with mxbuild 11.17.0 reads it as 11.17.0, and it builds and
+runs (ako/mxcli#2945).
 
-Two values are not a rule. Treat the table as a cache to check against, and
-**re-derive the target version's hash from a blank project the first time you go
-to a version that is not listed** — one command, and it is the only thing that
-actually answers the question.
+| Version | Written by | `_SchemaHash` |
+|---|---|---|
+| 11.13.0 | `mx` | `{SHA256}5Fk35jOyzj+cWnJe9ZkGWQjMEzsge3nIzS2zxH9jp6M=` |
+| 11.14.0 | `mx` | `{SHA256}o9B9S8lorV9RD5gY9B6j1bJp4ALW87u4newnreIbRAg=` |
+| 11.17.0 | `mx` (`create-project`, `convert`) | `{SHA256}nocVe9UKnzKzM1HE85kXlvJT1XjAm26MNDShJ9aXLN8=` |
+| 11.17.0 | Mendix CLI v2 (`create-project`, `convert`) | `{SHA256}it82zwGFeH2mKcRIvREsMZdSl225aNbaUJK0O/oWbuY=` |
+
+So:
+
+- **Take the reference from the tool that converted.** A project Mendix CLI v2
+  converted compared against `mx`'s value reads as "schema changed" when it is
+  not, and an agent following the rule converts it again or reports a failed
+  upgrade.
+- **For a project whose writer you do not know**, accept any recorded value for
+  the target version. `mxcli -c "show version"` names the version and writer of
+  a hash it has on record.
+- **When the hash is not on record at all**, let the target toolchain decide:
+  `mx check` with the target mxbuild refuses a project it would have to convert.
+
+Four values are not a rule. Treat the table as a cache to check against, and
+**re-derive the target version's hash from a blank project, made with the tool
+that converts, the first time you go to a version that is not listed**. That one
+command is the only thing that actually answers the question.
 
 ## Doing it
 
@@ -171,11 +192,11 @@ extraction — the message names a path length, not the real constraint.
 ## What generalises, and what does not
 
 Most version-pair specifics will be wrong next time. The web-client bundling
-change is 11.13 → 11.14 and will not recur; the two hashes above are facts about
-two releases, not a pattern.
+change is 11.13 → 11.14 and will not recur; the hashes above are facts about
+three releases and two tools, not a pattern.
 
-What generalises is the decision procedure — **`_SchemaHash` decides label vs
-convert** — plus the three traps: convert takes a directory, `--loose-version-check`
+What generalises is the decision procedure — **`_SchemaHash`, read against the
+same tool's reference, decides label vs convert** — plus the three traps: convert takes a directory, `--loose-version-check`
 upgrades nothing, and the tooling moves with the runtime. Check the specifics
 against your own versions rather than trusting them.
 
