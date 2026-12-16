@@ -462,6 +462,7 @@ func (r *StarlarkRule) buildPredeclared() starlark.StringDict {
 		"rest_operations":      starlark.NewBuiltin("rest_operations", r.builtinRestOperations),
 		"activities_for":       starlark.NewBuiltin("activities_for", r.builtinActivitiesFor),
 		"flows_for":            starlark.NewBuiltin("flows_for", r.builtinFlowsFor),
+		"microflow_parameters": starlark.NewBuiltin("microflow_parameters", r.builtinMicroflowParameters),
 
 		// Project-level queries
 		"user_roles":       starlark.NewBuiltin("user_roles", r.builtinUserRoles),
@@ -1236,8 +1237,9 @@ func microflowToStarlark(mf Microflow) starlark.Value {
 		"document_noun_title": starlark.String(mf.DocumentNounTitle()),
 		// "Exclude from project": a guideline rule usually skips such a flow,
 		// and could not tell it apart (ako/mxcli#1453).
-		"excluded":            starlark.Bool(mf.Excluded),
-		"apply_entity_access": starlark.Bool(mf.ApplyEntityAccess),
+		"excluded":             starlark.Bool(mf.Excluded),
+		"apply_entity_access":  starlark.Bool(mf.ApplyEntityAccess),
+		"return_variable_name": starlark.String(mf.ReturnVariableName),
 	})
 }
 
@@ -1521,6 +1523,11 @@ func activityToStarlark(a Activity) starlark.Value {
 		"with_events":              starlark.Bool(a.WithEvents),
 		"retrieve_source":          starlark.String(a.RetrieveSource),
 		"queue_ref":                starlark.String(a.QueueRef),
+		"output_variable":          starlark.String(a.OutputVariable),
+		"uses_return_value":        starlark.Bool(a.UsesReturnValue),
+		"input_variable":           starlark.String(a.InputVariable),
+		"background_color":         starlark.String(a.BackgroundColor),
+		"return_value":             starlark.String(a.ReturnValue),
 		"x":                        starlark.MakeInt(a.X),
 		"y":                        starlark.MakeInt(a.Y),
 		"width":                    starlark.MakeInt(a.Width),

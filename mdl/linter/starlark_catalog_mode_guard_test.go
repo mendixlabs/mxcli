@@ -74,6 +74,7 @@ var builtinModes = map[string]builtinProbe{
 	"published_web_services":           {CatalogFast, "published_web_services()"},
 	"published_web_service_operations": {CatalogFast, "published_web_service_operations()"},
 	"workflows":                        {CatalogFast, "workflows()"},
+	"microflow_parameters":             {CatalogFast, "microflow_parameters()"},
 	"workflow_activities":              {CatalogFast, "workflow_activities()"},
 
 	"widgets":           {CatalogFull, "widgets()"},

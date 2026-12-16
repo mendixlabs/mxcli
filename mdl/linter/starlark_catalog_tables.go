@@ -104,6 +104,30 @@ func (r *StarlarkRule) builtinPublishedRestOperations(_ *starlark.Thread, _ *sta
 	return starlark.NewList(out), nil
 }
 
+// builtinMicroflowParameters lists a flow's parameters in declared order, or
+// every user flow's with no name (ako/mxcli#2666).
+func (r *StarlarkRule) builtinMicroflowParameters(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var flow string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "microflow_qualified_name?", &flow); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for p := range r.ctx.MicroflowParameters(flow) {
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("microflow_parameter"), starlark.StringDict{
+			"microflow":   starlark.String(p.Microflow),
+			"module_name": starlark.String(p.ModuleName),
+			"name":        starlark.String(p.Name),
+			"type":        starlark.String(p.Type),
+			"description": starlark.String(p.Description),
+			"ordinal":     starlark.MakeInt(p.Ordinal),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
 // builtinPublishedWebServices lists the published SOAP web services
 // (ako/mxcli#1295).
 func (r *StarlarkRule) builtinPublishedWebServices(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

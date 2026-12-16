@@ -677,6 +677,57 @@ type Workflow struct {
 	DecisionCount      int
 }
 
+// MicroflowParameter is one parameter of a microflow, nanoflow or rule
+// (ako/mxcli#2666). Type is the catalog's spelling of the data type, as
+// microflows' return_type ("String", "Shop.Order", "List of Shop.Order").
+type MicroflowParameter struct {
+	Microflow   string // qualified name of the flow
+	ModuleName  string
+	Name        string
+	Type        string
+	Description string
+	Ordinal     int
+}
+
+// MicroflowParameters iterates the parameters of one flow, or with flow ""
+// of every flow outside System and Marketplace modules, in declared order.
+func (ctx *LintContext) MicroflowParameters(flow string) iter.Seq[MicroflowParameter] {
+	return func(yield func(MicroflowParameter) bool) {
+		filter := ctx.documentFilterSQL("p.MicroflowQualifiedName")
+		args := []any{}
+		if flow != "" {
+			filter = "p.MicroflowQualifiedName = ?"
+			args = append(args, flow)
+		}
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT COALESCE(p.MicroflowQualifiedName, ''), COALESCE(p.ModuleName, ''), COALESCE(p.Name, ''),
+			       COALESCE(p.ParameterType, ''), COALESCE(p.Description, ''), COALESCE(p.Ordinal, 0)
+			FROM microflow_parameters p
+			LEFT JOIN modules m ON p.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY p.MicroflowQualifiedName, p.Ordinal
+		`, notPlatformModule("m"), filter), args...)
+		if err != nil {
+			ctx.recordQueryError("MicroflowParameters", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p MicroflowParameter
+			if err := rows.Scan(&p.Microflow, &p.ModuleName, &p.Name, &p.Type, &p.Description, &p.Ordinal); err != nil {
+				ctx.recordQueryError("MicroflowParameters (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(p.ModuleName) {
+				continue
+			}
+			if !yield(p) {
+				return
+			}
+		}
+	}
+}
+
 // PublishedWebService is a published SOAP web service (ako/mxcli#1295). The
 // version-level fields describe its newest version, which is what is published.
 type PublishedWebService struct {

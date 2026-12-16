@@ -156,6 +156,7 @@ nanoflow subset).
 | `Folder` | Folder path within the module |
 | `MicroflowType` | `MICROFLOW`, `NANOFLOW` or `RULE` |
 | `ReturnType` | Return type of the microflow |
+| `ReturnVariableName` | The name the return value is given in a caller (`as $Result`), without `$`; empty when none is set |
 | `Description` | Documentation text |
 | `ParameterCount` | Number of parameters |
 | `ActivityCount` | Activities at the top level of the flow, excluding start/end events and merges. A loop counts as one |
@@ -197,6 +198,11 @@ query written then that should keep its old result filters on
 | `EntityRef` | Entity of a create object, a database retrieve, or a change, commit or delete (the variable's entity, when the flow types it) |
 | `ServiceRef`, `ActionRef` | Called service and operation: REST, web service, OData action. For a microflow, nanoflow, Java or JavaScript action call, `ActionRef` is the called document and `ServiceRef` is empty. For an import or export action it is the mapping, and for a REST call that uses mappings the response (import) mapping, else the request one; every mapping is a `mapping_call` row in `refs` |
 | `QueueRef` | Task queue a microflow or Java action call runs in; empty when it runs in place |
+| `OutputVariable` | The variable the object defines, without `$`: an action's output, a declared variable, a loop's iterator. Empty for a call whose result is not used |
+| `UsesReturnValue` | 1 when a call puts its result in a variable. Studio Pro stores "Use return value" on calls to flows that return nothing; those read 0 here |
+| `InputVariable` | The variable a change, commit, delete or rollback, change list or change variable works on, or a loop's list; without `$` |
+| `BackgroundColor` | An action activity's background colour (`Default`, `Red`, `Orange`, …) |
+| `ReturnValue` | An end event's return value expression, e.g. `$Total` |
 | `UseRequestTimeout`, `TimeoutExpression` | "Use a timeout" and its seconds, for a REST or web service call |
 | `ConditionExpression` | An exclusive split's expression |
 | `ConditionRule` | The rule a rule-based split calls |

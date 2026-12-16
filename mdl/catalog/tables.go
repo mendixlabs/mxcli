@@ -7,6 +7,12 @@ package catalog
 //
 // History:
 //
+//	61 (ako/mxcli#2666, #1432): activities_data gains OutputVariable,
+//	    UsesReturnValue, InputVariable, BackgroundColor and ReturnValue, and
+//	    microflows_data ReturnVariableName: the variables a flow defines and
+//	    acts on, for an unused-variable rule. A CREATE TABLE IF NOT EXISTS
+//	    does not add a column to a cached catalog, so without the bump
+//	    activities_for() fails with "no such column".
 //	60 (ako/mxcli#1295): published_web_services and
 //	    published_web_service_operations, the published SOAP services and the
 //	    microflow each operation runs; refs gains `publish` edges from each
@@ -321,7 +327,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "60"
+const CatalogSchemaVersion = "61"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -555,6 +561,8 @@ func (c *Catalog) createTables() error {
 			-- (ako/mxcli#2241).
 			MarkAsUsed BOOLEAN DEFAULT 0,
 			URL TEXT,
+			-- The "as $Var" name of the flow's return value (ako/mxcli#1432).
+			ReturnVariableName TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1011,6 +1019,18 @@ func (c *Catalog) createTables() error {
 			WithEvents INTEGER DEFAULT 0,
 			RetrieveSource TEXT DEFAULT '',
 			QueueRef TEXT DEFAULT '',
+			-- The variable the object defines (without $): an action's output,
+			-- a declare's name, a loop's iterator; '' for a call whose result is
+			-- not used. UsesReturnValue is a call's "Use return value".
+			-- InputVariable is the variable a change, commit, delete, rollback
+			-- or change-variable works on, or a loop's list (ako/mxcli#2666).
+			OutputVariable TEXT DEFAULT '',
+			UsesReturnValue INTEGER DEFAULT 0,
+			InputVariable TEXT DEFAULT '',
+			-- Stored spelling: Default, Red, Orange, … ('' where none is stored).
+			BackgroundColor TEXT DEFAULT '',
+			-- An end event's return value expression.
+			ReturnValue TEXT DEFAULT '',
 			-- The canvas box: X / Y the stored middle point (describe's
 			-- @position), Width / Height its size.
 			X INTEGER DEFAULT 0,
