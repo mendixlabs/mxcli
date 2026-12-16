@@ -237,6 +237,10 @@ jobs:
         run: make check-windows-test-build
       - name: Test
         run: make test
+        env:
+          # The submodules are checked out above, so a test that finds one
+          # missing fails here rather than skipping unseen (ako/mxcli#2982).
+          MXCLI_REQUIRE_SUBMODULES: '1'
       - name: Check tunnel stays Linux-only
         # The embedded tunnel (chisel) must never reach the Windows/macOS builds —
         # it gets mxcli flagged by Defender and enterprise EDR on managed corporate

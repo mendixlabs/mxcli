@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,7 +16,7 @@ import (
 func TestDescribeAutoDetectsMembers_Issue1262(t *testing.T) {
 	mpr := filepath.Join("..", "..", "testdata", "testapp", "TestApp", "TestApp.mpr")
 	if _, err := os.Stat(mpr); err != nil {
-		t.Skipf("testapp submodule not initialised: %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	for name, want := range map[string]string{
 		"Administration.Administrator": "modulerole",

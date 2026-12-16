@@ -4,6 +4,7 @@ package modelsdkbackend
 
 import (
 	"bytes"
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,7 +45,7 @@ import (
 func TestIssue801_UpdateDomainModelChangesOnlyTheAlteredElement(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 
 	for _, tc := range []struct {
@@ -406,7 +407,7 @@ func exportFirstAttribute(t *testing.T, b *Backend, dmID, entityID model.ID) {
 func TestIssue801_OtherEntityRebuildsKeepExportLevel(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	for _, tc := range []struct {
 		name string
