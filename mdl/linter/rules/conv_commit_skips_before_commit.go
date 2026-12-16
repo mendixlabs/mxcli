@@ -22,6 +22,10 @@ import (
 // derived values often live, so the object is stored without them, and
 // nothing at the commit says so.
 //
+// A flow that calls the handler, or a microflow the handler calls, before the
+// commit does what the handler does explicitly, as the suggestion asks, and is
+// not reported (ako/mxcli#3117).
+//
 // A flow that is itself an event handler of the entity is skipped: committing
 // its own object without events is how a handler avoids running itself again,
 // and the before-commit handler has already run for that commit.
@@ -56,18 +60,30 @@ func (r *CommitSkipsBeforeCommitRule) Check(ctx *linter.LintContext) []linter.Vi
 	if len(before) == 0 {
 		return nil
 	}
+	covers := handlerCoverage(ctx, before)
 	var violations []linter.Violation
 	for mf := range ctx.Microflows() {
 		if mf.MicroflowType != "MICROFLOW" || mf.Excluded || ctx.IsExcluded(mf.ModuleName) {
 			continue
 		}
+		var acts []linter.Activity
 		for a := range ctx.ActivitiesIn(mf.QualifiedName, true) {
+			acts = append(acts, a)
+		}
+		var reach map[string]map[string]bool
+		for _, a := range acts {
 			how := commitWithoutEvents(a)
 			if how == "" || a.EntityRef == "" {
 				continue
 			}
 			mfs := before[a.EntityRef]
 			if len(mfs) == 0 || handlers[a.EntityRef][mf.QualifiedName] {
+				continue
+			}
+			if reach == nil {
+				reach = flowReach(ctx, mf.QualifiedName)
+			}
+			if callsHandlersBefore(a, acts, mfs, covers, reach) {
 				continue
 			}
 			violations = append(violations, linter.Violation{
@@ -83,11 +99,79 @@ func (r *CommitSkipsBeforeCommitRule) Check(ctx *linter.LintContext) []linter.Vi
 					DocumentID:   mf.ID,
 				},
 				Suggestion: "Commit with events. If skipping the handler is intended (a bulk or migration path), " +
-					"do what the handler does explicitly before the commit, or document why it is safe to skip",
+					"do what the handler does explicitly before the commit (calling the handler, or a microflow it calls, " +
+					"before the commit clears this), or document why it is safe to skip",
 			})
 		}
 	}
 	return violations
+}
+
+// handlerCoverage returns, per before-commit handler, the microflows whose call
+// counts as doing what it does: the handler itself and each microflow it calls
+// directly (ako/mxcli#3117).
+func handlerCoverage(ctx *linter.LintContext, before map[string][]string) map[string]map[string]bool {
+	covers := map[string]map[string]bool{}
+	for _, mfs := range before {
+		for _, h := range mfs {
+			if covers[h] != nil {
+				continue
+			}
+			covers[h] = map[string]bool{h: true}
+			for a := range ctx.ActivitiesIn(h, true) {
+				if a.ActionType == "MicroflowCallAction" && a.ActionRef != "" {
+					covers[h][a.ActionRef] = true
+				}
+			}
+		}
+	}
+	return covers
+}
+
+// flowReach returns, per object of the flow, the objects reachable from it
+// along its sequence flows.
+func flowReach(ctx *linter.LintContext, microflow string) map[string]map[string]bool {
+	next := map[string][]string{}
+	for f := range ctx.FlowsFor(microflow) {
+		if f.FlowType == "SequenceFlow" && !f.IsErrorHandler {
+			next[f.OriginID] = append(next[f.OriginID], f.DestinationID)
+		}
+	}
+	reach := map[string]map[string]bool{}
+	for from := range next {
+		seen := map[string]bool{}
+		queue := append([]string(nil), next[from]...)
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			if seen[cur] {
+				continue
+			}
+			seen[cur] = true
+			queue = append(queue, next[cur]...)
+		}
+		reach[from] = seen
+	}
+	return reach
+}
+
+// callsHandlersBefore says whether, for every handler in mfs, the flow calls the
+// handler or a microflow it calls at a point from which the commit is reached.
+func callsHandlersBefore(commit linter.Activity, acts []linter.Activity, mfs []string,
+	covers map[string]map[string]bool, reach map[string]map[string]bool) bool {
+	for _, h := range mfs {
+		done := false
+		for _, c := range acts {
+			if c.ActionType == "MicroflowCallAction" && covers[h][c.ActionRef] && reach[c.ID][commit.ID] {
+				done = true
+				break
+			}
+		}
+		if !done {
+			return false
+		}
+	}
+	return true
 }
 
 // commitWithoutEvents describes the activity when it commits without events

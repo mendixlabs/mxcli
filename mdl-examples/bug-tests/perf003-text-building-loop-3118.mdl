@@ -1,0 +1,38 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3118 — PERF003 on a loop that writes a text line per row
+-- ============================================================================
+--
+-- EXP_Bookings appends each row's values to a String: no Aggregate list
+-- activity writes text, so the loop needs every row, yet PERF003 reported it
+-- as adding up a value the database could compute. SUM_Bookings adds up a
+-- Decimal: the control, still reported.
+--
+-- Exec this into a project, then `mxcli lint`: PERF003 for SUM_Bookings only.
+-- Verified on Mendix 11.12.8: mx check 0 errors.
+-- ============================================================================
+
+create module Bug3118;
+create persistent entity Bug3118.Booking (Name: String(100), Address: String(200), Amount: Decimal);
+
+create microflow Bug3118.EXP_Bookings () returns String
+begin
+  declare $Lines String = '';
+  retrieve $List from Bug3118.Booking sort by Name asc;
+  loop $I in $List
+  begin
+    set $Lines = $Lines + $I/Name + ' ' + $I/Address;
+  end loop;
+  return $Lines;
+end;
+
+create microflow Bug3118.SUM_Bookings () returns Decimal
+begin
+  declare $Total Decimal = 0;
+  retrieve $All from Bug3118.Booking;
+  loop $B in $All
+  begin
+    set $Total = $Total + $B/Amount;
+  end loop;
+  return $Total;
+end;

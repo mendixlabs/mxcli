@@ -1,0 +1,41 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3117 — CONV022 on a commit without events after the handler's work
+-- ============================================================================
+--
+-- Booking's before-commit handler BCo_Booking calls SUB_GateCheck.
+-- ACT_SaveChecked calls SUB_GateCheck itself and then commits without events,
+-- which is what CONV022's suggestion asks for, and was still reported.
+-- ACT_SaveBare commits without events and does nothing of the handler: the
+-- control, still reported.
+--
+-- Exec this into a project, then `mxcli lint`: CONV022 for ACT_SaveBare only.
+-- Verified on Mendix 11.12.8: mx check 0 errors.
+-- ============================================================================
+
+create module Bug3117;
+create persistent entity Bug3117.Booking (Name: String(100));
+
+create microflow Bug3117.SUB_GateCheck ($Booking: Bug3117.Booking) returns Boolean
+begin
+  return $Booking/Name != empty;
+end;
+
+create microflow Bug3117.BCo_Booking ($Booking: Bug3117.Booking) returns Boolean
+begin
+  $Ok = call microflow Bug3117.SUB_GateCheck(Booking = $Booking);
+  return $Ok;
+end;
+
+alter entity Bug3117.Booking add event handler on before commit call Bug3117.BCo_Booking($currentObject) raise error;
+
+create microflow Bug3117.ACT_SaveChecked ($Booking: Bug3117.Booking)
+begin
+  $Ok = call microflow Bug3117.SUB_GateCheck(Booking = $Booking);
+  commit $Booking without events;
+end;
+
+create microflow Bug3117.ACT_SaveBare ($Booking: Bug3117.Booking)
+begin
+  commit $Booking without events;
+end;
