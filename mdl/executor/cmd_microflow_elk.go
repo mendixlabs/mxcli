@@ -188,9 +188,7 @@ func buildFlowELK(ctx *ExecContext, in flowELKInput) error {
 
 func buildMicroflowELKNode(obj microflows.MicroflowObject, entityNames map[model.ID]string, lang string) microflowELKNode {
 	id := "node-" + string(obj.GetID())
-	label := mermaidActivityLabel(obj, entityNames)
-	// Un-escape Mermaid-specific escaping
-	label = strings.ReplaceAll(label, "#quot;", "\"")
+	label := elkNodeLabel(obj, entityNames)
 
 	details := mermaidActivityDetails(obj, entityNames, lang)
 	// Un-escape details too
@@ -222,8 +220,7 @@ func buildMicroflowELKNodeHierarchical(obj microflows.MicroflowObject, entityNam
 
 	// Build compound loop node
 	id := "node-" + string(loop.GetID())
-	label := mermaidActivityLabel(obj, entityNames)
-	label = strings.ReplaceAll(label, "#quot;", "\"")
+	label := elkNodeLabel(obj, entityNames)
 	details := mermaidActivityDetails(obj, entityNames, lang)
 	for i, d := range details {
 		details[i] = strings.ReplaceAll(d, "#quot;", "\"")
@@ -251,6 +248,36 @@ func buildMicroflowELKNodeHierarchical(obj microflows.MicroflowObject, entityNam
 	}
 
 	return node
+}
+
+// elkNodeLabel is a node's label: what the author wrote where there is one —
+// an annotation's text, a caption set on an activity or a decision — and the
+// generated label otherwise. A merge is labelled as one; it used to read
+// "Activity", as did an annotation (ako/mxcli#2985).
+func elkNodeLabel(obj microflows.MicroflowObject, entityNames map[model.ID]string) string {
+	switch o := obj.(type) {
+	case *microflows.Annotation:
+		if o.Caption != "" {
+			return o.Caption
+		}
+		return "Annotation"
+	case *microflows.ExclusiveMerge:
+		return "Merge"
+	case *microflows.ExclusiveSplit:
+		if o.Caption != "" {
+			return o.Caption
+		}
+	case *microflows.InheritanceSplit:
+		if o.Caption != "" {
+			return o.Caption
+		}
+	case *microflows.ActionActivity:
+		if !o.AutoGenerateCaption && o.Caption != "" {
+			return o.Caption
+		}
+	}
+	// Un-escape Mermaid-specific escaping.
+	return strings.ReplaceAll(mermaidActivityLabel(obj, entityNames), "#quot;", "\"")
 }
 
 // buildMicroflowELKEdge builds an ELK edge from a sequence flow.
