@@ -243,10 +243,10 @@ end workflow;
 ```
 
 - **Name the kind** — `interrupting` or `non interrupting`. A bare `boundary event
-  timer` writes a type no Mendix 11 runtime has: `check` and mxbuild pass, and the
-  runtime then **refuses to start the application** ("Class
+  timer` writes a type no runtime from Mendix 10.20 on loads: `check` and mxbuild
+  pass, and the runtime then **refuses to start the application** ("Class
   'Workflows$TimerBoundaryEvent' could not be found"). mxcli refuses the bare form
-  on Mendix 11 (MDL-WF07).
+  from 10.20 (MDL-WF07); on 10.14–10.19 it is the only form.
 - **The delay is a DateTime expression** (`addDays([%CurrentDateTime%], 3)`, not `'P3D'`). A **reminder** repeats a non-interrupting timer: `… timer addDays([%CurrentDateTime%], 1) repeat every 1 day at most 5 times { … }` — minute(s) to month(s), the count includes the first firing and is at least 2 (MDL-WF22); a timer event sub-process start takes it on 11.15+. **At most 5 boundary events per activity** (CE6696, MDL-WF23): repeat one timer rather than stacking them.
 - **Every boundary path must end**, and mxcli ends one that runs to its last
   activity as Studio Pro does (ako/mxcli#1712): an **interrupting** path with an
