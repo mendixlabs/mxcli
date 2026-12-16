@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/mendixlabs/mxcli/mdl/catalog"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 )
 
@@ -81,16 +82,7 @@ func ModuleOverview(ctx *ExecContext) error {
 		}
 	}
 
-	// Get microflow counts per module
-	mfCounts := make(map[string]int)
-	result, err = ctx.Catalog.Query("select ModuleName, count(*) from microflows GROUP by ModuleName")
-	if err == nil {
-		for _, row := range result.Rows {
-			if name, ok := row[0].(string); ok {
-				mfCounts[name] = toInt(row[1])
-			}
-		}
-	}
+	mfCounts := moduleMicroflowCounts(ctx.Catalog)
 
 	// Get page counts per module
 	pageCounts := make(map[string]int)
@@ -236,4 +228,21 @@ func (e *Executor) ModuleOverview() error {
 	ctx := e.newExecContext(context.Background())
 	defer ctx.releaseCatalog()
 	return ModuleOverview(ctx)
+}
+
+// moduleMicroflowCounts counts each module's microflows. The microflows view
+// holds nanoflows and rules too, so it is filtered to MICROFLOW
+// (ako/mxcli#2985).
+func moduleMicroflowCounts(cat *catalog.Catalog) map[string]int {
+	counts := make(map[string]int)
+	result, err := cat.Query("select ModuleName, count(*) from microflows where MicroflowType = 'MICROFLOW' GROUP by ModuleName")
+	if err != nil {
+		return counts
+	}
+	for _, row := range result.Rows {
+		if name, ok := row[0].(string); ok {
+			counts[name] = toInt(row[1])
+		}
+	}
+	return counts
 }

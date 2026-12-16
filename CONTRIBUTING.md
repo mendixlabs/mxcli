@@ -264,6 +264,21 @@ func TestCreateEntityWithLongName(t *testing.T) {
 }
 ```
 
+### Tests That Need a Submodule
+
+Some tests read `testdata/testapp`, a Studio Pro-authored project kept as a git
+submodule. A clone without it still builds and passes, but those tests skip:
+
+```bash
+git submodule update --init testdata/testapp
+```
+
+A test whose fixture is in a submodule calls `testutil.SubmoduleMissing`
+(`internal/testutil`) rather than `t.Skip`. Its skip message starts with
+`SUBMODULE-SKIP`, so `go test -v ./... | grep -c SUBMODULE-SKIP` counts what did
+not run, and `MXCLI_REQUIRE_SUBMODULES=1` turns the skip into a failure. CI's
+test job sets it.
+
 ### MDL Integration Tests
 
 For new MDL commands, add test scripts in `mdl-examples/doctype-tests/`:

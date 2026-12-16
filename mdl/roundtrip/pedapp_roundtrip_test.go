@@ -7,6 +7,7 @@ package roundtrip
 import (
 	"bytes"
 	"fmt"
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"sort"
@@ -34,9 +35,9 @@ type fixture struct {
 	// the enumeration broke, and a harness that looks at nothing passes.
 	minDocs       int
 	knownFailures map[string]knownFailure
-	// optional fixtures (a git submodule) skip with this message when absent
-	// instead of failing.
-	skipIfMissing string
+	// submodule is the git submodule an optional fixture lives in; absent,
+	// the test skips (testutil.SubmoduleMissing) instead of failing.
+	submodule string
 }
 
 // pedApp is PedApp (Mendix 11.13), authored in Studio Pro from marketplace
@@ -59,7 +60,7 @@ var testApp = fixture{
 	mpr:           "TestApp.mpr",
 	minDocs:       100,
 	knownFailures: testAppKnownFailures,
-	skipIfMissing: "the TestApp fixture is a git submodule that is not initialised; run `git submodule update --init testdata/testapp` to round-trip it",
+	submodule:     "testdata/testapp",
 }
 
 // law names one way a document can fail the round trip. A document's outcome is
@@ -314,8 +315,8 @@ func newFixtureHarness(t *testing.T, fx fixture) *harness {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(src, fx.mpr)); err != nil {
-		if fx.skipIfMissing != "" {
-			t.Skipf("%s: %s (%v)", fx.name, fx.skipIfMissing, err)
+		if fx.submodule != "" {
+			testutil.SubmoduleMissing(t, fx.submodule, err)
 		}
 		t.Fatalf("fixture missing: %v", err)
 	}

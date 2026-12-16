@@ -599,7 +599,90 @@ func finishMerge(out io.Writer, repo *gitNoteRepo, head, branch string, push boo
 	if err := annotateCommits(out, repo, []string{head}, branch, true, false); err != nil {
 		return fmt.Errorf("committed %s, but attaching the note failed (%v) — run 'mxcli git note -p … --write' to attach it", shortCommit(head), err)
 	}
-	return pushBranchAndNotes(out, repo.Root, branch, push)
+	if err := pushBranchAndNotes(out, repo.Root, branch, push); err != nil {
+		return err
+	}
+	reportMergedWorktrees(out, repo.Root, head)
+	return nil
+}
+
+// reportMergedWorktrees names every linked worktree that still has the branch
+// just merged checked out, with the command that removes it. Studio Pro cannot
+// delete a branch that is the HEAD of a linked worktree ("Cannot delete branch
+// … as it is the current HEAD of a linked repository"), and an agent's
+// worktree under .claude/worktrees/ is easy to forget (ako/mxcli#2959). The
+// merged branch's tip is HEAD after a fast-forward and HEAD's second parent
+// after a merge commit; a worktree whose branch points elsewhere is left out.
+func reportMergedWorktrees(out io.Writer, root, head string) {
+	tips := map[string]bool{head: true}
+	if second := strings.TrimSpace(gitOutOr(root, "rev-parse", "--verify", "--quiet", head+"^2")); second != "" {
+		tips[second] = true
+	}
+	for _, wt := range linkedWorktrees(root) {
+		if wt.branch == "" || !tips[wt.head] {
+			continue
+		}
+		name := strings.TrimPrefix(wt.branch, "refs/heads/")
+		force := ""
+		if wt.locked {
+			force = " --force --force" // a locked worktree needs it twice
+		}
+		fmt.Fprintf(out, "Branch %s is still checked out in the worktree %s; Studio Pro cannot delete the branch until it is removed:\n  git worktree remove%s %s\n",
+			name, wt.path, force, worktreeArg(wt.path))
+	}
+}
+
+type linkedWorktree struct {
+	path, head, branch string
+	locked             bool
+}
+
+// linkedWorktrees lists the repository's worktrees other than root, from
+// `git worktree list --porcelain`.
+func linkedWorktrees(root string) []linkedWorktree {
+	var all []linkedWorktree
+	var cur *linkedWorktree
+	for _, line := range strings.Split(gitOutOr(root, "worktree", "list", "--porcelain"), "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			all = append(all, linkedWorktree{path: strings.TrimPrefix(line, "worktree ")})
+			cur = &all[len(all)-1]
+		case cur == nil:
+		case strings.HasPrefix(line, "HEAD "):
+			cur.head = strings.TrimPrefix(line, "HEAD ")
+		case strings.HasPrefix(line, "branch "):
+			cur.branch = strings.TrimPrefix(line, "branch ")
+		case line == "locked" || strings.HasPrefix(line, "locked "):
+			cur.locked = true
+		}
+	}
+	var linked []linkedWorktree
+	for _, wt := range all {
+		if !samePath(wt.path, root) {
+			linked = append(linked, wt)
+		}
+	}
+	return linked
+}
+
+func samePath(a, b string) bool {
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return os.SameFile(fa, fb)
+}
+
+// worktreeArg quotes a path for a command line the user copies, when it needs
+// it. Double quotes, unlike shellQuote's single ones, also work in cmd.exe and
+// PowerShell, where Studio Pro users run git.
+func worktreeArg(p string) string {
+	if strings.ContainsAny(p, " \t'\"") {
+		return `"` + p + `"`
+	}
+	return p
 }
 
 // removeStalePlanTemplate deletes the plan template a stopped run wrote beside

@@ -176,5 +176,4 @@
 5	syntax	docs/01-project/MDL_QUICK_REFERENCE.md
 1	MDL-DEPR003	mdl-examples/bug-tests/1103-test-file-checks-as-microflow-bodies.test.mdl
 1	MDL-DEPR004	mdl-examples/bug-tests/1103-test-file-checks-as-microflow-bodies.test.mdl
-1	syntax	mdl-examples/bug-tests/116-datagrid2-column-name-mismatch.mdl
 1	syntax	syntax:test

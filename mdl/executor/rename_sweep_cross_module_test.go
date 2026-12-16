@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -123,7 +124,7 @@ func openTestAppCopy(t *testing.T) (*Executor, *bytes.Buffer) {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	dir := t.TempDir()
 	if err := copyPedAppFile(filepath.Join(src, "TestApp.mpr"), filepath.Join(dir, "TestApp.mpr")); err != nil {

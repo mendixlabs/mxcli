@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -86,10 +87,36 @@ func StudioProLockFile(mprPath string) (string, time.Time) {
 // so the refusal is one message and the project untouched (ako/mxcli#2366).
 func CheckStudioProOpen(mprPath string) error { return studioProOpenGuard(mprPath) }
 
+// lockedAs maps a copy's .mpr (absolute) to the project whose lock decides for
+// it. See GuardAsProject.
+var lockedAs sync.Map
+
+// GuardAsProject makes a write to the copy at copyMpr refused exactly when one
+// to the project at projectMpr would be, and the refusal name the project's lock
+// file and its time. diff runs a script on a scratch copy to show what exec
+// would write; the copy carried the lock along with the rest of the folder, so
+// the refusal named a lock in a temp folder, stamped with when the copy was
+// made (ako/mxcli#2922). Call the returned func once the copy is gone.
+func GuardAsProject(copyMpr, projectMpr string) (release func()) {
+	key := absPath(copyMpr)
+	lockedAs.Store(key, absPath(projectMpr))
+	return func() { lockedAs.Delete(key) }
+}
+
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
+}
+
 // studioProOpenGuard is called immediately before a write reaches storage.
 func studioProOpenGuard(mprPath string) error {
 	if AllowWritesWhileStudioProOpen || os.Getenv(AllowStudioProOpenEnv) == "1" {
 		return nil
+	}
+	if project, ok := lockedAs.Load(absPath(mprPath)); ok {
+		mprPath = project.(string)
 	}
 	lock, mod := StudioProLockFile(mprPath)
 	if lock == "" {

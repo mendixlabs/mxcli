@@ -3,6 +3,7 @@
 package catalog
 
 import (
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"sync"
@@ -26,7 +27,7 @@ func testAppActivities(t *testing.T) *Catalog {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "testapp", "TestApp", "TestApp.mpr")
 	if _, err := os.Stat(src); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	testAppCatalogOnce.Do(func() {
 		be := mxbackend.New()

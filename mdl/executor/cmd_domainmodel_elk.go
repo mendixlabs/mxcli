@@ -485,6 +485,16 @@ func buildDomainModelMdlSource(ctx *ExecContext, entities []*domainmodel.Entity,
 
 // emitDomainModelELK marshals and writes the domain model ELK data to output.
 func emitDomainModelELK(ctx *ExecContext, data domainModelELKData) error {
+	// An empty list is an empty array, never null (ako/mxcli#2985).
+	if data.Entities == nil {
+		data.Entities = []domainModelELKEntity{}
+	}
+	if data.Associations == nil {
+		data.Associations = []domainModelELKAssoc{}
+	}
+	if data.Generalizations == nil {
+		data.Generalizations = []domainModelELKGeneralization{}
+	}
 	out, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return mdlerrors.NewBackend("marshal json", err)
