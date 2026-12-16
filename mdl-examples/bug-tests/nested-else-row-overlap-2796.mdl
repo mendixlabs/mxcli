@@ -1,0 +1,68 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#2796 — automatic placement overlapped activities in nested blocks
+-- ============================================================================
+--
+-- Written without @position, so mxcli places every activity. An IF was measured
+-- as if centred on the line although its ELSE hangs below it, so the outer
+-- ELSE row ('three' .. 'five') stood 50px under the inner one ('two'): lint
+-- MPR008 "(unnamed) (x,y) and (unnamed) (x-10,y+50) overlap". In the second
+-- flow the inner loop was sized from the same short height and stuck out of
+-- the outer loop's box (MPR011).
+--
+-- Exec this into a project, then `mxcli lint`: no MPR008, no MPR011 for
+-- either flow. Verified on Mendix 11.12.8: mx check 0 errors.
+-- ============================================================================
+
+CREATE MODULE Bug2796;
+
+CREATE PERSISTENT ENTITY Bug2796.Item (
+  Qty: Integer,
+  Done: Boolean DEFAULT false
+);
+
+CREATE MICROFLOW Bug2796.NestedElse (Items: List of Bug2796.Item) RETURNS Boolean
+BEGIN
+  LOOP $It IN $Items
+  BEGIN
+    IF $It/Done THEN
+      IF $It/Qty > 1 THEN
+        IF $It/Qty > 2 THEN
+          CHANGE $It (Qty = 0);
+        ELSE
+          CHANGE $It (Qty = 1);
+        END IF;
+      ELSE
+        CHANGE $It (Qty = 2);
+      END IF;
+    ELSE
+      CHANGE $It (Qty = 3);
+      CHANGE $It (Qty = 4);
+      CHANGE $It (Qty = 5);
+    END IF;
+  END LOOP;
+  RETURN true;
+END;
+
+CREATE MICROFLOW Bug2796.NestedLoop (Items: List of Bug2796.Item) RETURNS Boolean
+BEGIN
+  LOOP $It IN $Items
+  BEGIN
+    LOOP $J IN $Items
+    BEGIN
+      IF $J/Done THEN
+        CHANGE $J (Qty = 3);
+      ELSE
+        IF $J/Qty > 1 THEN
+          CHANGE $J (Qty = 4);
+        ELSE
+          CHANGE $J (Qty = 5);
+        END IF;
+      END IF;
+    END LOOP;
+    IF $It/Done THEN
+      CHANGE $It (Qty = 6);
+    END IF;
+  END LOOP;
+  RETURN true;
+END;

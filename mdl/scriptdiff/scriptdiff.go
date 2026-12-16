@@ -32,6 +32,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/executor"
 	"github.com/mendixlabs/mxcli/mdl/langver"
+	"github.com/mendixlabs/mxcli/modelsdk/mpr"
 )
 
 // Options configures a run.
@@ -171,6 +172,9 @@ func Run(mprPath string, prog *ast.Program, opts Options) (*Report, error) {
 type Scratch struct {
 	dir string // the scratch folder, removed by Close
 	src string // the project's .mpr, absolute
+	// release ends the copy's standing in for the project at the Studio Pro
+	// lock guard.
+	release func()
 	// Mpr is the copy's .mpr.
 	Mpr string
 }
@@ -193,13 +197,23 @@ func NewScratch(mprPath string) (*Scratch, error) {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("copy the project to %s: %w", copyDir, err)
 	}
-	return &Scratch{dir: dir, src: src, Mpr: filepath.Join(copyDir, filepath.Base(src))}, nil
+	copyMpr := filepath.Join(copyDir, filepath.Base(src))
+	// Studio Pro's lock on the project, not the copy of it made just now,
+	// decides whether a write is refused, and the refusal names it
+	// (ako/mxcli#2922).
+	release := mpr.GuardAsProject(copyMpr, src)
+	return &Scratch{dir: dir, src: src, Mpr: copyMpr, release: release}, nil
 }
 
 // Close removes the scratch folder. The folder holds thousands of small files,
 // and removing them one by one is slow on Windows, so the first levels are
 // removed in parallel.
-func (s *Scratch) Close() error { return removeAllParallel(s.dir, 3) }
+func (s *Scratch) Close() error {
+	if s.release != nil {
+		s.release()
+	}
+	return removeAllParallel(s.dir, 3)
+}
 
 // Apply executes prog against the copy as exec would — stopping at the first
 // error — and returns what exec printed. A statement that would act outside

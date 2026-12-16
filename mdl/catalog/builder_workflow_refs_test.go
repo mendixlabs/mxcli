@@ -3,6 +3,7 @@
 package catalog
 
 import (
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -128,7 +129,7 @@ func copyTestApp(t *testing.T) string {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "testapp", "TestApp")
 	if _, err := os.Stat(filepath.Join(src, "TestApp.mpr")); err != nil {
-		t.Skipf("TestApp submodule not initialised (git submodule update --init testdata/testapp): %v", err)
+		testutil.SubmoduleMissing(t, "testdata/testapp", err)
 	}
 	dst := t.TempDir()
 	if err := os.CopyFS(filepath.Join(dst, "mprcontents"), os.DirFS(filepath.Join(src, "mprcontents"))); err != nil {

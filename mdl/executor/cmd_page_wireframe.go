@@ -198,13 +198,7 @@ func PageWireframeJSON(ctx *ExecContext, name string) error {
 		SourceMap:  sourceMap,
 	}
 
-	jsonBytes, err := json.Marshal(data)
-	if err != nil {
-		return mdlerrors.NewBackend("marshal wireframe json", err)
-	}
-
-	fmt.Fprint(ctx.Output, string(jsonBytes))
-	return nil
+	return emitWireframe(ctx, data)
 }
 
 // SnippetWireframeJSON generates wireframe JSON for a snippet.
@@ -262,13 +256,7 @@ func SnippetWireframeJSON(ctx *ExecContext, name string) error {
 		Root:   root,
 	}
 
-	jsonBytes, err := json.Marshal(data)
-	if err != nil {
-		return mdlerrors.NewBackend("marshal wireframe json", err)
-	}
-
-	fmt.Fprint(ctx.Output, string(jsonBytes))
-	return nil
+	return emitWireframe(ctx, data)
 }
 
 // rawWidgetToWireframe converts a rawWidget to a wireframeNode.
@@ -581,4 +569,18 @@ func (e *Executor) SnippetWireframeJSON(name string) error {
 	ctx := e.newExecContext(context.Background())
 	defer ctx.releaseCatalog()
 	return SnippetWireframeJSON(ctx, name)
+}
+
+// emitWireframe writes a wireframe's JSON. An empty page or snippet has an
+// empty root array, never null (ako/mxcli#2985).
+func emitWireframe(ctx *ExecContext, data pageWireframeData) error {
+	if data.Root == nil {
+		data.Root = []wireframeNode{}
+	}
+	jsonBytes, err := json.Marshal(data)
+	if err != nil {
+		return mdlerrors.NewBackend("marshal wireframe json", err)
+	}
+	fmt.Fprint(ctx.Output, string(jsonBytes))
+	return nil
 }
