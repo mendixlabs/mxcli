@@ -628,6 +628,13 @@ func buildExportMappingElementModel(moduleName string, def *ast.ExportMappingEle
 			}
 		}
 		elem.Kind = "Object"
+		// Around a JSON ARRAY the bare container is the Array element, as the
+		// `Assoc/Entity as items` spelling stores it; writing Object there is
+		// CE5015 "Element '(Object)/items' is not a Object element"
+		// (ako/mxcli#3151).
+		if jsElem != nil && jsElem.ElementType == "Array" {
+			elem.Kind = "Array"
+		}
 		elem.TypeName = "ExportMappings$ObjectMappingElement"
 		elem.ObjectHandling = "Find"
 		for _, child := range def.Children {
