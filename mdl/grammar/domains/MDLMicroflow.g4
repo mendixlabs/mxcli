@@ -340,6 +340,8 @@ microflowStatement
     | annotation* getWorkflowDataStatement SEMICOLON
     | annotation* getWorkflowsStatement SEMICOLON
     | annotation* getWorkflowActivityRecordsStatement SEMICOLON
+    | annotation* generateJumpToOptionsStatement SEMICOLON
+    | annotation* applyJumpToOptionStatement SEMICOLON
     | annotation* workflowOperationStatement SEMICOLON
     | annotation* setTaskOutcomeStatement SEMICOLON
     | annotation* openUserTaskStatement SEMICOLON
@@ -732,6 +734,19 @@ getWorkflowsStatement
 // $Records = GET WORKFLOW ACTIVITY RECORDS $WorkflowVar;
 getWorkflowActivityRecordsStatement
     : (VARIABLE EQUALS)? GET WORKFLOW ACTIVITY RECORDS VARIABLE onErrorClause?
+    ;
+
+// $Details = GENERATE JUMP TO OPTIONS $Workflow;
+// Microflows$GenerateJumpToOptionsAction (ako/mxcli#2703): the output is a
+// System.WorkflowJumpToDetails object.
+generateJumpToOptionsStatement
+    : (VARIABLE EQUALS)? GENERATE JUMP TO OPTIONS VARIABLE onErrorClause?
+    ;
+
+// $Result = APPLY JUMP TO OPTION $Details;
+// Microflows$ApplyJumpToOptionAction (ako/mxcli#2703).
+applyJumpToOptionStatement
+    : (VARIABLE EQUALS)? APPLY JUMP TO OPTION VARIABLE onErrorClause?
     ;
 
 // WORKFLOW OPERATION ABORT $Wf REASON 'text';

@@ -90,7 +90,7 @@ func ruleMessages(vs []linter.Violation, rules ...string) string {
 // TestEveryStatementExpressionIsChecked fails when the ast package declares a
 // statement type missing here, so a new statement is not silently unchecked.
 var exprSiteStatements = []mdlast.MicroflowStatement{
-	&mdlast.AddToListStmt{}, &mdlast.AggregateListStmt{}, &mdlast.BreakStmt{},
+	&mdlast.AddToListStmt{}, &mdlast.AggregateListStmt{}, &mdlast.ApplyJumpToOptionStmt{}, &mdlast.BreakStmt{},
 	&mdlast.CallExternalActionStmt{}, &mdlast.CallJavaActionStmt{}, &mdlast.CallJavaScriptActionStmt{},
 	&mdlast.CallMLModelStmt{}, &mdlast.CallMicroflowStmt{}, &mdlast.CallNanoflowStmt{},
 	&mdlast.CallWebServiceStmt{}, &mdlast.CallWorkflowStmt{}, &mdlast.CastObjectStmt{},
@@ -98,7 +98,7 @@ var exprSiteStatements = []mdlast.MicroflowStatement{
 	&mdlast.ContinueStmt{}, &mdlast.CreateListStmt{}, &mdlast.CreateObjectStmt{},
 	&mdlast.DeclareStmt{}, &mdlast.DeleteObjectStmt{}, &mdlast.DownloadFileStmt{},
 	&mdlast.EnumSplitStmt{}, &mdlast.ExecuteDatabaseQueryStmt{}, &mdlast.ExportToMappingStmt{},
-	&mdlast.ExternalObjectStmt{}, &mdlast.GetWorkflowActivityRecordsStmt{}, &mdlast.GetWorkflowDataStmt{},
+	&mdlast.ExternalObjectStmt{}, &mdlast.GenerateJumpToOptionsStmt{}, &mdlast.GetWorkflowActivityRecordsStmt{}, &mdlast.GetWorkflowDataStmt{},
 	&mdlast.GetWorkflowsStmt{}, &mdlast.IfStmt{}, &mdlast.ImportFromMappingStmt{},
 	&mdlast.IncrementCounterStmt{}, &mdlast.InheritanceSplitStmt{}, &mdlast.JoinStmt{},
 	&mdlast.ListOperationStmt{}, &mdlast.LockWorkflowStmt{}, &mdlast.LogStmt{},

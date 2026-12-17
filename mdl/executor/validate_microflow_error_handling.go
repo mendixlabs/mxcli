@@ -85,6 +85,11 @@ var continueUnsupportedOn = map[string]string{
 	// activity; no clause and a custom handler with or without rollback build.
 	"increment counter": "Increment Counter / Counter activity",
 	"set gauge":         "Gauge activity",
+	// ako/mxcli#2703, measured on 11.17.0, one microflow per mode with both
+	// actions: continue is CE6035 on each; no clause, rollback and a custom
+	// handler with or without rollback build.
+	"generate jump to options": "Generate jump-to options activity",
+	"apply jump to option":     "Apply jump-to option activity",
 }
 
 // checkErrorHandlingContinueSupported reports `ON ERROR CONTINUE` on a statement
@@ -170,6 +175,10 @@ func continueUnsupportedStatement(stmt ast.MicroflowStatement) (keyword, activit
 		keyword = "increment counter"
 	case *ast.SetGaugeStmt:
 		keyword = "set gauge"
+	case *ast.GenerateJumpToOptionsStmt:
+		keyword = "generate jump to options"
+	case *ast.ApplyJumpToOptionStmt:
+		keyword = "apply jump to option"
 	case *ast.ExternalObjectStmt:
 		keyword = "send external object"
 		if s.Delete {

@@ -624,6 +624,8 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "NOTIFICATION", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "TIMER", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "JUMP", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
+	{Label: "OPTION", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
+	{Label: "OPTIONS", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "DUE", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "OVERVIEW", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},
 	{Label: "DATE", Kind: protocol.CompletionItemKindKeyword, Detail: "Keyword"},

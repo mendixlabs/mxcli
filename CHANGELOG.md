@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`generate jump to options` and `apply jump to option`** (ako/mxcli#2703) — the two microflow actions behind Studio Pro's workflow jump-to (Marketplace WorkflowCommons' `ACT_Workflow_JumpTo`, `ACT_WorkflowJumpToDetails_Apply`) described as `-- Unsupported action`, so those flows could not be changed from MDL. `$Details = generate jump to options $Workflow;` returns a `System.WorkflowJumpToDetails`, `[$Wf =] apply jump to option $Details;` applies it, each with the usual `on error` clause; both are written with Studio Pro's exact property set (as WorkflowCommons 4.12.0 stores it), so a describe → exec round trip of WorkflowCommons' four jump-to flows leaves every unit byte-identical, and a drop + create of them passes `mx check` 11.17.0. `on error continue` is refused (MDL076), as mxbuild rejects it with CE6035; the actions need Mendix 9.14+ and 9.15+ (MDL-VERSION01).
+
 ### Fixed
 
 - **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.

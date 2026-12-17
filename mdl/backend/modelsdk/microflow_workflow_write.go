@@ -42,6 +42,22 @@ func workflowMicroflowActionToGen(act microflows.MicroflowAction) element.Elemen
 		addStr(g, "OutputVariableName", a.OutputVariableName)
 		addStr(g, "WorkflowVariable", a.WorkflowVariable)
 		return g
+	case *microflows.GenerateJumpToOptionsAction:
+		// Before Mendix 9.16 the action also named its workflow (Workflow, a
+		// by-name reference deleted in 9.16); mxcli writes the 9.16+ shape.
+		g := newElem("Microflows$GenerateJumpToOptionsAction", string(a.ID))
+		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))
+		addStr(g, "OutputVariableName", a.OutputVariableName)
+		addStr(g, "WorkflowVariable", a.WorkflowVariable)
+		return g
+	case *microflows.ApplyJumpToOptionAction:
+		// gen binds the output as "VariableName"; the model stores
+		// OutputVariableName, as for every other workflow action.
+		g := newElem("Microflows$ApplyJumpToOptionAction", string(a.ID))
+		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))
+		addStr(g, "OutputVariableName", a.OutputVariableName)
+		addStr(g, "WorkflowJumpToDetailsVariable", a.WorkflowJumpToDetailsVariable)
+		return g
 	case *microflows.WorkflowOperationAction:
 		g := newElem("Microflows$WorkflowOperationAction", string(a.ID))
 		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))

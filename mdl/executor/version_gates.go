@@ -404,6 +404,18 @@ var workflowActionGates = []typeGate{
 		types: []string{"Microflows$NotifyWorkflowAction"},
 		match: func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.NotifyWorkflowStmt); return ok },
 	},
+	{
+		versionGate: versionGate{"workflows", "apply_jump_to_option", "apply jump to option",
+			"this version has no Microflows$ApplyJumpToOptionAction: upgrade the project"},
+		types: []string{"Microflows$ApplyJumpToOptionAction"},
+		match: func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.ApplyJumpToOptionStmt); return ok },
+	},
+	{
+		versionGate: versionGate{"workflows", "generate_jump_to_options", "generate jump to options",
+			"this version has no Microflows$GenerateJumpToOptionsAction: upgrade the project"},
+		types: []string{"Microflows$GenerateJumpToOptionsAction"},
+		match: func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.GenerateJumpToOptionsStmt); return ok },
+	},
 	workflowOperationGate("retry", "Microflows$RetryOperation", "workflow_operation_retry_unpause", resumeOperationHint),
 	workflowOperationGate("unpause", "Microflows$UnpauseOperation", "workflow_operation_retry_unpause", resumeOperationHint),
 	{
