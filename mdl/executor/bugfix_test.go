@@ -105,10 +105,11 @@ end;`
 }
 
 // TestValidateDuplicateMicroflowCallOutputVar covers finding #5 (second trigger):
-// a microflow-call output variable reused across a fallback chain is a fresh
-// declaration each time, so the second assignment is CE0111 — the natural
-// "try A, else try B" shape. Both the same-scope and the nested-in-if forms
-// must be caught (the fallback is almost always written inside an if).
+// a microflow-call output variable reused across a fallback chain — the natural
+// "try A, else try B" shape. It used to be refused as CE0111, every call
+// declaring its output; it is now a re-assignment (ako/mxcli#1257), which the
+// visitor lowers to a call into a fresh variable plus a Change variable, so
+// neither the same-scope nor the nested-in-if form is a duplicate any more.
 func TestValidateDuplicateMicroflowCallOutputVar(t *testing.T) {
 	t.Run("same scope", func(t *testing.T) {
 		input := `create microflow Test.MF_Fallback ()
@@ -117,8 +118,8 @@ begin
   $Summary = call microflow Test.Inner(Tag = 'summary');
 end;`
 		errors := duplicateNameErrorsFromMDL(t, input)
-		if !hasDupError(errors, "Summary") {
-			t.Errorf("Expected duplicate variable error for $Summary, got: %v", errors)
+		if hasDupError(errors, "Summary") {
+			t.Errorf("a re-assignment of $Summary was reported as a duplicate: %v", errors)
 		}
 	})
 
@@ -131,8 +132,8 @@ begin
   end if;
 end;`
 		errors := duplicateNameErrorsFromMDL(t, input)
-		if !hasDupError(errors, "Summary") {
-			t.Errorf("Expected duplicate variable error for $Summary (fallback in if), got: %v", errors)
+		if hasDupError(errors, "Summary") {
+			t.Errorf("a re-assignment of $Summary inside the if was reported as a duplicate: %v", errors)
 		}
 	})
 }

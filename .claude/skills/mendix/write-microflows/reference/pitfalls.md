@@ -233,19 +233,31 @@ return $Found;
 A microflow's (and a nanoflow's) variable names are unique **flow-wide**.
 Branches and loop bodies do not open a scope, and parameters and loop iterators
 share the same namespace.
-The trap is that every activity with an output **creates** its variable — there
-is no form in which a call, a retrieve, an aggregate or an import mapping writes
-into one that already exists.
+The trap is that every activity with an output **creates** its variable — in
+the model there is no form in which a call, a retrieve, an aggregate or an import
+mapping writes into one that already exists.
+
+The one exception mxcli spells for you is **`$X = call microflow …` / `call nanoflow …`
+onto an `$X` already in scope** (ako/mxcli#1257): it is written as a call into a
+fresh variable (`$X2`, `$X3`, …) followed by a Change variable `set $X = $X2`, and
+`describe` prints that pair. It applies only when the earlier `$X` is visible at
+the call (declared before it, not inside a branch or loop the call is outside of),
+is not a loop iterator or a parameter, and the call has no `on error` clause; `$X`
+must be a primitive, an enumeration or a list of the type the call returns — an
+object cannot be re-assigned at all (CE7247), and `exec` refuses both cases.
+Everything else — a retrieve, a create, a Java action call, a call out of scope —
+still creates its variable, and a second one of the same name is CE0111.
 
 ❌ **INCORRECT:**
 ```mdl
-declare $Session string = '';
-$Session = call microflow Mod.Login();   -- the call creates $Session too
+retrieve $L from Mod.Item;
+retrieve $L from Mod.Item;   -- the second retrieve creates $L too
 ```
 
-✅ **CORRECT** — let the activity create it:
+✅ **CORRECT** — a call re-assigning a primitive in scope:
 ```mdl
-$Session = call microflow Mod.Login();
+declare $Session string = '';
+$Session = call microflow Mod.Login();   -- written as $Session2 = call …; set $Session = $Session2;
 ```
 
 Assigning to an existing variable is fine, because `set` is a *Change Variable*
@@ -610,7 +622,9 @@ end;
 
 ## Implicit Variable Creation (CE0111 Duplicate Variable)
 
-These statements **implicitly create a new variable** with the name on the left side:
+These statements **implicitly create a new variable** with the name on the left side
+(a microflow or nanoflow call onto a primitive, enumeration or list `$Var` already
+in scope is the exception — it re-assigns it, see section 9):
 
 - `$Var = call microflow ...`
 - `$Var = call java action ...`
@@ -671,20 +685,23 @@ else
 end if;
 ```
 
-**Fallback chains reuse the same name = CE0111.** Because each `$Var = call microflow …` (or retrieve/create) is a *fresh* variable creation, the natural "try A, else try B" shape is invalid — even when the retry is inside an `if`:
+**Fallback chains.** The natural "try A, else try B" shape works for a microflow
+or nanoflow call whose result is a primitive, an enumeration or a list: the second
+call re-assigns `$Summary`, written as a call into `$Summary2` and a Change variable
+(ako/mxcli#1257). For a retrieve, a create, a Java action call or an object result
+it is still CE0111 (or CE7247), so give the second result its own name:
 
 ```mdl
--- WRONG: the second call re-creates $Summary — CE0111
+-- OK for a String result: the second call re-assigns $Summary
 $Summary = call microflow M.Inner(Tag = 'description');
 if trim($Summary) = '' then
-  $Summary = call microflow M.Inner(Tag = 'summary');   -- CE0111!
+  $Summary = call microflow M.Inner(Tag = 'summary');
 end if;
 
--- CORRECT: one variable per call, then a plain `set` picks the winner
-$Summary = call microflow M.Inner(Tag = 'description');
-if trim($Summary) = '' then
-  $SummaryFallback = call microflow M.Inner(Tag = 'summary');
-  set $Summary = $SummaryFallback;
+-- an object result cannot be re-assigned: one variable per call
+$Customer = call microflow M.FindByEmail(Email = $e);
+if $Customer = empty then
+  $Fallback = call microflow M.FindByPhone(Phone = $p);
 end if;
 ```
 

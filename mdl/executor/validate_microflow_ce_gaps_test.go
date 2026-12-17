@@ -198,10 +198,16 @@ func TestMDL063_DuplicateVariableNames(t *testing.T) {
 		src  string
 	}{
 		{
-			name: "declare then an activity output of the same name (the reported case)",
+			// `declare $X` then `$X = call microflow …` was the reported case
+			// and is now a re-assignment (ako/mxcli#1257, lowered to a Change
+			// variable). A call whose earlier definition is out of scope is
+			// still two declarations.
+			name: "a call output defined again outside the branch that defined it",
 			src: `create microflow Synthetic.MF_Shadow ()
 begin
-  declare $Session String = '';
+  if 1 = 1 then
+    $Session = call microflow Synthetic.Helper();
+  end if;
   $Session = call microflow Synthetic.Helper();
 end;`,
 		},

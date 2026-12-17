@@ -2584,6 +2584,67 @@ func (fb *flowBuilder) refuseSetOnObject(target string) bool {
 	return true
 }
 
+// refuseReassignment judges a Change variable lowered from `$X = call …` onto
+// an existing $X (ast.LowerCallReassignments, ako/mxcli#1257) and reports
+// whether it refused it. The call itself is fine; what Mendix cannot do is put
+// its result into $X when $X is an object (Change variable takes only a
+// primitive: CE7247) or of another type than the call returns (CE0117 on the
+// Change variable or Change list, measured on mxbuild 11.17.0). Either is
+// refused here, in terms of the call the author wrote, rather than written.
+func (fb *flowBuilder) refuseReassignment(s *ast.MfSetStmt) bool {
+	target := strings.TrimPrefix(s.Target, "$")
+	if entity, ok := fb.objectVariableType(target); ok {
+		fb.addError("'$%s = %s' cannot re-assign '$%s' (%s): a call always declares a new variable, so mxcli "+
+			"writes a re-assignment as a Change variable, and Mendix has no action that reassigns an object "+
+			"variable (CE7247 \"Variable '%s' does not have a primitive type\"). Give the result its own name, "+
+			"or let the sub-microflow change the object's members instead",
+			target, s.ReassignedBy, target, entity, target)
+		return true
+	}
+	src, ok := s.Value.(*ast.VariableExpr)
+	if !ok {
+		return false
+	}
+	want, have := fb.reassignTypeOf(target), fb.reassignTypeOf(src.Name)
+	if want == "" || have == "" || reassignable(want, have) {
+		return false
+	}
+	fb.addError("'$%s = %s' cannot re-assign '$%s': the variable is %s and the call returns %s, so the Change "+
+		"variable mxcli writes for a re-assignment would not build (CE0117). Give the result its own name",
+		target, s.ReassignedBy, target, want, have)
+	return true
+}
+
+// reassignTypeOf is a variable's type as the builder knows it — an entity, a
+// "List of" one, or a primitive's name — or "" when it is not known.
+func (fb *flowBuilder) reassignTypeOf(name string) string {
+	if t := fb.varTypes[name]; t != "" {
+		return t
+	}
+	if t := fb.declaredVars[name]; t != "" && t != "Unknown" {
+		return t
+	}
+	return ""
+}
+
+// reassignable reports whether a value of type have may be put into a
+// variable of type want by a Change variable: the same type, or a widening
+// Mendix applies itself (Integer and Long to Decimal, Integer to Long and back).
+func reassignable(want, have string) bool {
+	if want == have {
+		return true
+	}
+	switch want {
+	case "Decimal":
+		return have == "Integer" || have == "Long"
+	case "Long":
+		return have == "Integer"
+	case "Integer":
+		return have == "Long"
+	}
+	return false
+}
+
 // addChangeListAction appends a Change list activity of the given operation.
 // eh is the statement's `on error` clause, nil for the statements that take
 // none; the caller finishes a custom handler.
