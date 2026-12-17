@@ -334,8 +334,16 @@ func describeBusinessEventService(ctx *ExecContext, name ast.QualifiedName) erro
 	//     subscribe (Entity: M.C, Microflow: M.H);
 	//   };
 	for _, ch := range found.Definition.Channels {
-		for _, msg := range ch.Messages {
+		for i, msg := range ch.Messages {
 			var attrs []string
+			// The channel is printed so describe → exec reproduces the
+			// topic in another project, after a drop + create, or across a
+			// rename (ako/mxcli#1407). A channel Studio Pro shares between
+			// several messages goes to the first: MDL writes one channel per
+			// message, and exec hands a stored channel out once.
+			if i == 0 && ch.ChannelName != "" {
+				attrs = append(attrs, "Channel: "+mdlQuote(ctx, ch.ChannelName))
+			}
 			for _, a := range msg.Attributes {
 				attrs = append(attrs, fmt.Sprintf("%s: %s", a.AttributeName, businessEventAttrTypeText(a)))
 			}
@@ -609,6 +617,12 @@ func createBusinessEventService(ctx *ExecContext, stmt *ast.CreateBusinessEventS
 		}
 		return writeBusinessEventService(ctx, svc, stmt, moduleName, existingID, existingContainerID)
 	}
+	// A stated channel that makes no topic, or one another message or
+	// service already uses (MDL-BE09/BE10, ako/mxcli#1407) — refused here too,
+	// so --no-check cannot write it.
+	if err := refuseBusinessEventChannels(ctx, stmt, existingServices); err != nil {
+		return err
+	}
 	if probs := businessEventMessageProblems(stmt); len(probs) > 0 {
 		return mdlerrors.NewValidationf("business event service %s.%s: %s", moduleName, stmt.Name.Name, strings.Join(probs, "; "))
 	}
@@ -723,6 +737,13 @@ type businessEventIdentityCarry struct {
 	// with a publish and a subscribe operation hands each its own
 	// (ako/mxcli#2490).
 	opsByName map[string][]*model.ServiceOperation
+	// byChannel is every stored channel by ChannelName, and stated the
+	// channel names the statement states (`Channel: '…'`). A stated channel
+	// is the statement's to give: a message that states none must not be
+	// handed the stored channel another message states, or two channels
+	// would share one topic (ako/mxcli#1407).
+	byChannel map[string]*model.BusinessEventChannel
+	stated    map[string]bool
 }
 
 type storedBusinessEventMessage struct {
@@ -737,12 +758,17 @@ func newBusinessEventIdentityCarry(stored *model.BusinessEventService) *business
 		claimed:   map[*model.BusinessEventChannel]bool{},
 		ops:       map[string]*model.ServiceOperation{},
 		opsByName: map[string][]*model.ServiceOperation{},
+		byChannel: map[string]*model.BusinessEventChannel{},
+		stated:    map[string]bool{},
 	}
 	if stored == nil {
 		return c
 	}
 	if stored.Definition != nil {
 		for _, ch := range stored.Definition.Channels {
+			if _, dup := c.byChannel[ch.ChannelName]; !dup && ch.ChannelName != "" {
+				c.byChannel[ch.ChannelName] = ch
+			}
 			for _, m := range ch.Messages {
 				key := strings.ToLower(m.MessageName)
 				if _, dup := c.messages[key]; !dup {
@@ -791,26 +817,51 @@ func (c *businessEventIdentityCarry) definitionID() model.ID {
 	return c.stored.Definition.ID
 }
 
+// state records the channel names the statement states, before any message
+// is built, so channelFor never hands one of them to a message that is silent.
+func (c *businessEventIdentityCarry) state(msgs []*ast.BusinessEventMessageDef) {
+	for _, m := range msgs {
+		if m.Channel != "" {
+			c.stated[m.Channel] = true
+		}
+	}
+}
+
 // channelFor fills ch and msg with the stored identities of the message named
-// name and returns the stored message (nil for a new one). A new message gets a
-// freshly generated ChannelName. A stored channel is handed out once: Studio Pro
-// can put several messages in one channel, MDL writes one channel per message,
+// name and returns the stored message (nil for a new one).
+//
+// A stated channel (`Channel: '…'`) is written as stated, carrying the $ID of
+// the stored channel of that name when there is one — which is what keeps a
+// renamed message on its topic (ako/mxcli#1407). A silent message keeps its
+// stored channel, matched by message name, and a new one gets a freshly
+// generated ChannelName. A stored channel is handed out once: Studio Pro can
+// put several messages in one channel, MDL writes one channel per message,
 // and two channels sharing a ChannelName is a duplicate topic (PR #533).
-func (c *businessEventIdentityCarry) channelFor(name string, ch *model.BusinessEventChannel, msg *model.BusinessEventMessage) *model.BusinessEventMessage {
+func (c *businessEventIdentityCarry) channelFor(name, stated string, ch *model.BusinessEventChannel, msg *model.BusinessEventMessage) *model.BusinessEventMessage {
 	key := strings.ToLower(name)
 	s, ok := c.messages[key]
-	if !ok {
-		ch.ChannelName = generateChannelName()
-		return nil
+	if ok {
+		delete(c.messages, key)
+		msg.ID = s.message.ID
 	}
-	delete(c.messages, key)
-	msg.ID = s.message.ID
-	if c.claimed[s.channel] || s.channel.ChannelName == "" {
+	switch {
+	case stated != "":
+		ch.ChannelName = stated
+		if sc := c.byChannel[stated]; sc != nil && !c.claimed[sc] {
+			c.claimed[sc] = true
+			ch.ID = sc.ID
+		}
+	case !ok:
 		ch.ChannelName = generateChannelName()
-	} else {
+	case c.claimed[s.channel] || s.channel.ChannelName == "" || c.stated[s.channel.ChannelName]:
+		ch.ChannelName = generateChannelName()
+	default:
 		c.claimed[s.channel] = true
 		ch.ID = s.channel.ID
 		ch.ChannelName = s.channel.ChannelName
+	}
+	if !ok {
+		return nil
 	}
 	return s.message
 }
@@ -883,6 +934,7 @@ func businessEventServiceModel(stmt *ast.CreateBusinessEventServiceStmt, carry *
 	def.TypeName = "BusinessEvents$BusinessEventDefinition"
 
 	// One channel per message.
+	carry.state(stmt.Messages)
 	for _, msgDef := range stmt.Messages {
 		ch := &model.BusinessEventChannel{}
 		ch.TypeName = "BusinessEvents$Channel"
@@ -891,7 +943,7 @@ func businessEventServiceModel(stmt *ast.CreateBusinessEventServiceStmt, carry *
 			MessageName: msgDef.MessageName,
 		}
 		msg.TypeName = "BusinessEvents$Message"
-		storedMsg := carry.channelFor(msgDef.MessageName, ch, msg)
+		storedMsg := carry.channelFor(msgDef.MessageName, msgDef.Channel, ch, msg)
 
 		switch {
 		case msgDef.PublishAndSubscribe:

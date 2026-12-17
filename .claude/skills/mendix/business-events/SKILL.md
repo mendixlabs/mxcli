@@ -11,12 +11,12 @@ description: "Define event-driven APIs over Kafka with Mendix business event ser
 | lines | section |
 |---|---|
 | 24-31 | When to Use This Skill |
-| 32-168 | Commands |
-| 169-200 | Message Definition Syntax |
-| 201-208 | Service Properties |
-| 209-216 | Operations |
-| 217-300 | Publishing Events from Microflows |
-| 301-338 | Checklist |
+| 32-197 | Commands |
+| 198-229 | Message Definition Syntax |
+| 230-237 | Service Properties |
+| 238-245 | Operations |
+| 246-329 | Publishing Events from Microflows |
+| 330-367 | Checklist |
 
 <!-- /skill-index -->
 # Business Events
@@ -133,17 +133,46 @@ create business event service Module.CustomerEventsApi
 ### Create or Modify (Idempotent Update — Preferred)
 
 Preserves the existing UUID so other documents that reference this service remain valid.
-`OR REPLACE` is accepted as a synonym. Each message keeps its stored channel — the
-channel name is what the broker derives the Kafka topic from
-(`businessevents.<channel id>.<space>`) — matched by message name, so a re-run of an
-unchanged script reports `Unchanged`; only a new message gets a new (random) channel
-name. Renaming a message is a new channel.
+`OR REPLACE` is accepted as a synonym. A message that states no channel keeps its stored
+one — the channel name is what the broker derives the Kafka topic from
+(`[<ByokTopicPrefix>.]businessevents.<channel id>.<space>`) — matched by message name, so a
+re-run of an unchanged script reports `Unchanged`; only a new message gets a new (random)
+channel name.
 
-There is no MDL property to state a channel name, and that is correct: the producing app
-mints the id, and it reaches a consumer **inside the exported AsyncAPI contract**, not by
-both apps spelling the same string. Read it with `list business events` (Channel column)
-or `show contract channels from Module.Service`, which works on a publisher as well as a
-consumer.
+### State the Channel to Keep the Topic
+
+A published message can state its channel in its property list, next to its attributes:
+
+```text
+message OrderPlaced (Channel: 'f2477dc90f714d69bb12df0df1ee9cce', OrderId: long) {
+  publish (Entity: Shop.PBE_OrderPlaced);
+};
+```
+
+`describe` prints it for every message of a published service, so describe → exec
+reproduces the topic. **State it whenever the topic must survive** something that is not an
+in-place re-run, because each of these otherwise mints a new channel — a new topic, and every
+subscriber in other apps silently stops receiving:
+
+- describe → exec into **another project** (a fresh copy, a rebuilt app, a template);
+- `drop` + `create` of the service;
+- **renaming** a message (the carry matches by name; a stated channel keeps the stored
+  channel, `$ID` included).
+
+Rules (`check` and `exec` both refuse; mx check accepts all of these, measured on 11.17.0):
+
+- **MDL-BE09** — the id must make a Kafka topic name: letters, digits, `.`, `_`, `-`, and
+  not empty. Studio Pro mints 32 lowercase hex characters; a dashed UUID or `orders.placed`
+  is fine too.
+- **MDL-BE10** — no two messages on one channel: two in one service fail the deployment
+  ("An item with the same key has already been added. Key: <channel>"); two services on one
+  channel deploy, and the runtime then derives one topic for both, mixing their events
+  (`check -p … --references` and `exec` look across the project).
+- A **consumed** service takes no `Channel:` — its channel is the producer's, read from the
+  contract (`channels:` keys). Copy it across by exporting the contract, not by typing it.
+
+Read the channels with `list business events` (Channel column) or `show contract channels
+from Module.Service`, which works on a publisher as well as a consumer.
 
 ```sql
 mdl 1;
@@ -171,7 +200,7 @@ drop business event service Module.CustomerEventsApi;
 A message's operations are its children, each with its properties in `( )`:
 
 ```
-message <MessageName> (<AttrName>: <type>, ...) {
+message <MessageName> ([Channel: '<id>',] <AttrName>: <type>, ...) {
   publish (Entity: <Module.PBE_Entity>);
   subscribe (Entity: <Module.CBE_Entity>, Microflow: <Module.Handler>);
 };

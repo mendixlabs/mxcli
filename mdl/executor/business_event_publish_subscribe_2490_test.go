@@ -162,7 +162,7 @@ func TestDescribePublishSubscribeRoundTrips_2490(t *testing.T) {
 		},
 	}
 	out := describedService2490(t, svc)
-	want := "  message AgentMessage (TaskId: String(36)) {\n" +
+	want := "  message AgentMessage (Channel: 'c1', TaskId: String(36)) {\n" +
 		"    publish (Entity: M.PBE_AgentMessage);\n" +
 		"    subscribe (Entity: M.CBE_AgentMessage, Microflow: M.SUB_OnMessage);\n" +
 		"  };\n"

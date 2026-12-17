@@ -148,6 +148,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 		// word (`id`, `Type`, …): no entity can declare it, so mxbuild reports
 		// it "not present on the entity" (MDL-BE08, ako/mxcli#1407).
 		violations = append(violations, validateBusinessEventReservedAttributes(stmt)...)
+		// A stated business event channel that makes no Kafka topic, or two
+		// messages of one service on one channel: mx check passes both, the
+		// broker or the deployment does not (MDL-BE09/BE10, ako/mxcli#1407).
+		violations = append(violations, validateBusinessEventChannels(stmt)...)
 		// A microflow's URL / export level / concurrency clauses, against the
 		// same rules the writer applies (MDL-MF01..MF04).
 		violations = append(violations, validateMicroflowDocumentProperties(stmt)...)
