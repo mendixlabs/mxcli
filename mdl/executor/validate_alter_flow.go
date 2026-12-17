@@ -33,7 +33,14 @@ import (
 // names nothing — the labels describe prints are not stored — and was left to
 // exec to refuse, check passing it as "not predicted" (ako/mxcli#1695).
 func ValidateAlterFlow(s *ast.AlterFlowStmt) []linter.Violation {
-	v := &microflowValidator{mfName: s.Name.String(), docType: s.Kind(), fragment: true}
+	return validateAlterFlowWith(s, nil)
+}
+
+// validateAlterFlowWith is ValidateAlterFlow with the program's type
+// resolution, so a bare enumeration name in a declare is told from an entity
+// as in a create body (MDL043).
+func validateAlterFlowWith(s *ast.AlterFlowStmt, voids *voidCodeActions) []linter.Violation {
+	v := &microflowValidator{mfName: s.Name.String(), docType: s.Kind(), fragment: true, voids: voids}
 	for _, op := range s.Operations {
 		v.walkAnnotations(op.Body)
 		v.checkAnnotationLabels(op.Body)
@@ -52,8 +59,42 @@ func ValidateAlterFlow(s *ast.AlterFlowStmt) []linter.Violation {
 		// a create body, whatever the stored flow holds (ako/mxcli#3072).
 		// checkExprFunctions skips the rules that need the flow's variables.
 		v.walkExprFunctions(op.Body)
+		// An object declare is CE0053 wherever it stands (MDL043,
+		// ako/mxcli#3159).
+		v.walkObjectDeclares(op.Body)
 	}
 	return v.violations
+}
+
+// walkObjectDeclares runs checkObjectDeclare over a fragment, nested bodies
+// and error handlers included.
+func (v *microflowValidator) walkObjectDeclares(body []ast.MicroflowStatement) {
+	for _, s := range body {
+		switch stmt := s.(type) {
+		case *ast.DeclareStmt:
+			v.checkObjectDeclare(stmt)
+		case *ast.IfStmt:
+			v.walkObjectDeclares(stmt.ThenBody)
+			v.walkObjectDeclares(stmt.ElseBody)
+		case *ast.EnumSplitStmt:
+			for _, c := range stmt.Cases {
+				v.walkObjectDeclares(c.Body)
+			}
+			v.walkObjectDeclares(stmt.ElseBody)
+		case *ast.InheritanceSplitStmt:
+			for _, c := range stmt.Cases {
+				v.walkObjectDeclares(c.Body)
+			}
+			v.walkObjectDeclares(stmt.ElseBody)
+		case *ast.LoopStmt:
+			v.walkObjectDeclares(stmt.Body)
+		case *ast.WhileStmt:
+			v.walkObjectDeclares(stmt.Body)
+		}
+		if eh := stmtErrorHandling(s); eh != nil {
+			v.walkObjectDeclares(eh.Body)
+		}
+	}
 }
 
 // validateAlterFlowRules is validateMicroflowRules for an alter: exec refuses

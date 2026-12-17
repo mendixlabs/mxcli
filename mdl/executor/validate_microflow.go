@@ -385,52 +385,7 @@ func (v *microflowValidator) walkBody(body []ast.MicroflowStatement) {
 					v.emptyListVars[stmt.Variable] = true
 				}
 			}
-			// A bare `Module.X` declare type parses as TypeEnumeration with EnumRef
-			// (the documented entity/enum ambiguity); an explicit `Enumeration(...)`
-			// sets ExplicitEnum. Treat the ambiguous form — and a resolved
-			// TypeEntity — as an object declare.
-			if stmt.Type.Kind == ast.TypeEntity ||
-				(stmt.Type.Kind == ast.TypeEnumeration && stmt.Type.EnumRef != nil && !stmt.Type.ExplicitEnum) {
-				// Same restriction as lists (MDL040): a `declare` maps to a Create
-				// Variable activity, which only holds primitive types. An object type
-				// is rejected by Studio Pro/mxbuild with CE0053 ("Selected type is
-				// not allowed") — bare or initialized — plus CE0038 ("Value
-				// required") and CE7247 on any following `set`. Object variables must
-				// come from a microflow parameter, a retrieve, a create object, or a
-				// loop iterator; there is no Create Variable form for them. mxcli
-				// check previously passed this, so the invalid microflow surfaced
-				// only later in mxbuild.
-				typeName := stmt.Variable
-				switch {
-				case stmt.Type.EntityRef != nil:
-					typeName = stmt.Type.EntityRef.String()
-				case stmt.Type.EnumRef != nil:
-					typeName = stmt.Type.EnumRef.String()
-				}
-				// With a project (or a script that creates it), the bare name may be
-				// known to be an ENUMERATION: then this is no object declare, exec
-				// writes it as the enumeration variable and it builds (measured
-				// 11.15.0, mendixlabs/mxcli#1516). Say so, as a warning naming
-				// describe's spelling, instead of refusing it as an object.
-				if stmt.Type.Kind == ast.TypeEnumeration &&
-					v.voids.declaredTypeKindOf(typeName) == declKindEnumeration {
-					v.addViolation("MDL043", linter.SeverityWarning,
-						fmt.Sprintf("declare '$%s' names the enumeration %s bare, which reads as an object type "+
-							"wherever the project is not at hand — without -p, check refuses it as an object "+
-							"declare (CE0053). Write `declare $%s enum %s = empty`, the spelling describe prints "+
-							"(Enumeration(%s) is accepted too).",
-							stmt.Variable, typeName, stmt.Variable, typeName, typeName),
-						fmt.Sprintf("Write `declare $%s enum %s = empty;`", stmt.Variable, typeName))
-				} else {
-					v.addViolation("MDL043", linter.SeverityError,
-						fmt.Sprintf("declare '$%s' creates an object variable of type %s, but Mendix does not allow the "+
-							"Create Variable activity to hold an object (CE0053). "+
-							"Get the object from a microflow parameter, a retrieve, or a create object instead — do not declare an object variable. "+
-							"(If %s is an enumeration, write it as `enum %s`.)",
-							stmt.Variable, typeName, typeName, typeName),
-						"Accept the object as a parameter, use retrieve, or use create object — do not declare an object variable")
-				}
-			}
+			v.checkObjectDeclare(stmt)
 			// Register the declared variable's kind for later assignment checks,
 			// and flag a Decimal initial value assigned to an Integer/Long declare.
 			if k, ok := astKindToExprKind(stmt.Type.Kind); ok {
@@ -2433,4 +2388,57 @@ func matchesOuterIterator(inner *ast.LoopStmt, outer []string) bool {
 		found = readsInner && readsOuter
 	})
 	return found
+}
+
+// checkObjectDeclare is MDL043: a `declare` of an object type, which a Create
+// Variable activity cannot hold (CE0053). The create walker and an alter
+// fragment both run it; a fragment's declare passed check and exec and failed
+// mx check (ako/mxcli#3159).
+func (v *microflowValidator) checkObjectDeclare(stmt *ast.DeclareStmt) {
+	// A bare `Module.X` declare type parses as TypeEnumeration with EnumRef
+	// (the documented entity/enum ambiguity); an explicit `Enumeration(...)`
+	// sets ExplicitEnum. Treat the ambiguous form — and a resolved
+	// TypeEntity — as an object declare.
+	if stmt.Type.Kind == ast.TypeEntity ||
+		(stmt.Type.Kind == ast.TypeEnumeration && stmt.Type.EnumRef != nil && !stmt.Type.ExplicitEnum) {
+		// Same restriction as lists (MDL040): a `declare` maps to a Create
+		// Variable activity, which only holds primitive types. An object type
+		// is rejected by Studio Pro/mxbuild with CE0053 ("Selected type is
+		// not allowed") — bare or initialized — plus CE0038 ("Value
+		// required") and CE7247 on any following `set`. Object variables must
+		// come from a microflow parameter, a retrieve, a create object, or a
+		// loop iterator; there is no Create Variable form for them. mxcli
+		// check previously passed this, so the invalid microflow surfaced
+		// only later in mxbuild.
+		typeName := stmt.Variable
+		switch {
+		case stmt.Type.EntityRef != nil:
+			typeName = stmt.Type.EntityRef.String()
+		case stmt.Type.EnumRef != nil:
+			typeName = stmt.Type.EnumRef.String()
+		}
+		// With a project (or a script that creates it), the bare name may be
+		// known to be an ENUMERATION: then this is no object declare, exec
+		// writes it as the enumeration variable and it builds (measured
+		// 11.15.0, mendixlabs/mxcli#1516). Say so, as a warning naming
+		// describe's spelling, instead of refusing it as an object.
+		if stmt.Type.Kind == ast.TypeEnumeration &&
+			v.voids.declaredTypeKindOf(typeName) == declKindEnumeration {
+			v.addViolation("MDL043", linter.SeverityWarning,
+				fmt.Sprintf("declare '$%s' names the enumeration %s bare, which reads as an object type "+
+					"wherever the project is not at hand — without -p, check refuses it as an object "+
+					"declare (CE0053). Write `declare $%s enum %s = empty`, the spelling describe prints "+
+					"(Enumeration(%s) is accepted too).",
+					stmt.Variable, typeName, stmt.Variable, typeName, typeName),
+				fmt.Sprintf("Write `declare $%s enum %s = empty;`", stmt.Variable, typeName))
+		} else {
+			v.addViolation("MDL043", linter.SeverityError,
+				fmt.Sprintf("declare '$%s' creates an object variable of type %s, but Mendix does not allow the "+
+					"Create Variable activity to hold an object (CE0053). "+
+					"Get the object from a microflow parameter, a retrieve, or a create object instead — do not declare an object variable. "+
+					"(If %s is an enumeration, write it as `enum %s`.)",
+					stmt.Variable, typeName, typeName, typeName),
+				"Accept the object as a parameter, use retrieve, or use create object — do not declare an object variable")
+		}
+	}
 }
