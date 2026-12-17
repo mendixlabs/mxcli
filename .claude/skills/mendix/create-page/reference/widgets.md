@@ -311,6 +311,35 @@ layoutgrid mainGrid {
 }
 ```
 
+### TABLE Widget
+
+The classic layout table (`Forms$Table`): a grid of cells with one width per
+column. It is a layout widget, not a data grid. Rows and cells have no name;
+a cell lands in the next free slot of its row, skipping slots a row span from
+above already covers (as in HTML), and every slot must be covered exactly once.
+
+```sql
+table table1 (ColumnWidths: [20, 30, 50]) {
+  row {
+    cell (Header: true) { label l1 (Content: 'Name') }
+    cell { textbox tbName (Attribute: Name) }
+    cell (RowSpan: 2) { textarea taNotes (Attribute: Notes) }
+  }
+  row (Visible: roles (Shop.Admin)) {
+    cell (ColSpan: 2) { dynamictext t1 (Content: 'Admins only') }
+  }
+}
+```
+
+| Element | Properties |
+|---------|------------|
+| `table` | `ColumnWidths` (one whole number per column; default: equal shares of 100), `WidthUnit` (`Weight` default, `Pixels`), `Class`, `Style`, `DesignProperties`, `Visible` |
+| `row` | `Class`, `Style`, `DynamicClasses`, `DesignProperties`, `Visible` |
+| `cell` | `Header` (`true` for a header cell), `RowSpan`, `ColSpan`, `Class`, `Style`, `DynamicClasses`, `DesignProperties` |
+
+`describe` prints each cell's ALTER PAGE address, `cell(row, column)`, as a
+trailing comment.
+
 ### DATAGRID Widget
 
 Display list of objects using DataGrid widget:

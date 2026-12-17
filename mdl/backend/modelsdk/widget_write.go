@@ -1105,6 +1105,9 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 	case *pages.DynamicImage:
 		return dynamicImageToGen(x)
 
+	case *pages.Table:
+		return tableToGen(x)
+
 	default:
 		return nil, fmt.Errorf("CreatePage: widget %T is not supported by either engine — "+
 			"please file an issue with the MDL that produced it", w)

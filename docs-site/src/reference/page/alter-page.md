@@ -210,14 +210,20 @@ alter page Shop.Faq {
 
 ### Legacy Table Cell Operations
 
-A legacy (Studio Pro) table's cell stores no name, only its position, so it is
+A classic table's cell stores no name, only its position, so it is
 addressed as `table1 cell(row, column)`, 1-based from the top-left. `describe`
-lists the cells under the table's line, with what each holds:
+prints each cell's address as a comment after the cell:
 
 ```
--- Forms$Table (table1)  -- NOT re-executable: …
---   cell(1,1): txtName
---   cell(1,2): (empty)
+table table1 (ColumnWidths: [20, 80]) {
+  row {
+    cell (Header: true) {  -- cell(1,1)
+      dynamictext txtName (Content: 'Name')
+    }
+    cell {  -- cell(1,2)
+    }
+  }
+}
 ```
 
 ```sql
@@ -235,8 +241,8 @@ alter page Shop.Customer_Edit {
 - A position covered by a spanning cell is refused, naming the cell to address.
 - `INSERT BEFORE` / `AFTER` a cell is refused: rows and columns cannot be added.
   A widget already in a cell is reachable by its own name.
-- MDL cannot create a table, so these statements work only on a page that
-  already has one.
+- A new table is created like any other widget — `insert after x { table … }`
+  or in `create page`; see the TABLE widget.
 
 ### DROP
 

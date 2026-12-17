@@ -397,6 +397,8 @@ var nativeChildBuilders = map[string]string{
 	"layoutgrid column":      "pageBuilder.buildLayoutGridColumnV3",
 	"navigationlist item":    "pageBuilder.buildNavigationListItemV3",
 	"listview template":      "pageBuilder.buildListViewTemplateV3",
+	"table row":              "pageBuilder.buildTableRowV3",
+	"table cell":             "pageBuilder.buildTableCellV3",
 }
 
 // dispatchedWithoutKind are buildWidgetV3 keywords with no property set, and why.
@@ -409,6 +411,7 @@ var dispatchedWithoutKind = map[string]string{
 	"region":         "refused outside a scroll container or layout header; judged there",
 	"item":           "refused outside a navigation list; judged there",
 	"slot":           "refused outside a fragment body",
+	"cell":           "refused outside a table row; built by buildTableCellV3",
 }
 
 func lowerSet(keys []string) map[string]bool {
@@ -518,6 +521,7 @@ var genWidgetConstructors = map[string]func() element.Element{
 	"Forms$GroupBox":            func() element.Element { return genPg.NewGroupBox() },
 	"Forms$TabControl":          func() element.Element { return genPg.NewTabContainer() },
 	"Forms$LayoutGrid":          func() element.Element { return genPg.NewLayoutGrid() },
+	"Forms$Table":               func() element.Element { return genPg.NewTable() },
 	"Forms$NavigationList":      func() element.Element { return genPg.NewNavigationList() },
 	"Forms$SnippetCallWidget":   func() element.Element { return genPg.NewSnippetCallWidget() },
 	"Forms$StaticImageViewer":   func() element.Element { return genPg.NewStaticImageViewer() },
@@ -571,6 +575,7 @@ var describeCaseKinds = map[string][]string{
 	"Forms$DivContainer":          {"container"},
 	"Forms$GroupBox":              {"groupbox"},
 	"Forms$LayoutGrid":            {"layoutgrid", "layoutgrid row", "layoutgrid column"},
+	"Forms$Table":                 {"table", "table row", "table cell"},
 	"Forms$DynamicText":           {"dynamictext"},
 	"Forms$ActionButton":          {"actionbutton", "linkbutton", "sidebartoggle"},
 	"Forms$Title":                 {"title"},

@@ -51,6 +51,7 @@ The widget tree inside `{ ... }` defines the page content. Widgets are nested hi
 | `LAYOUTGRID` | Responsive grid container | `Class`, `Style`, `Width` (`FullWidth` default, `FixedWidth`) |
 | `ROW` | Grid row | `Class` |
 | `COLUMN` | Grid column | `Class` |
+| `TABLE` | Classic layout table (`Forms$Table`) of `row { cell { … } }` | `ColumnWidths` (`[20, 80]`), `WidthUnit` (`Weight` default, `Pixels`), `Class`, `Style`; a `cell` takes `Header`, `RowSpan`, `ColSpan` |
 | `CONTAINER` | Generic div container | `Class`, `Style`, `DesignProperties` |
 | `CUSTOMCONTAINER` | Custom container widget | `Class`, `Style` |
 

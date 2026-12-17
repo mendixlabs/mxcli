@@ -425,6 +425,8 @@ widgetV3
 // V3 Widget types (same as V2)
 widgetTypeV3
     : LAYOUTGRID
+    | TABLE                                           // Forms$Table — the classic layout table (ako/mxcli#2622)
+    | CELL                                            // a table cell, only inside a table row
     | ROW
     | COLUMN
     | DATAGRID
