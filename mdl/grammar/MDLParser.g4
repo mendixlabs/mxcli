@@ -529,8 +529,21 @@ alterFlowFragment
 // BEGIN ends a target as `{` does. describe's handles never contain it: a loop
 // prints `begin` on a line of its own, and an error handler's `begin` is
 // stripped from its activity's handle.
+//
+// A WITH followed by `(` is part of the target: describe prints an activity's
+// template parameters as `with ({1} = …)` in its handle (ako/mxcli#3162). The
+// WITH of `replace <target> with` is followed by `begin` or `{`, never `(`.
 alterFlowTarget
-    : ~(LBRACE | RBRACE | SEMICOLON | WITH | BEGIN)+
+    : (alterFlowTargetWithGroup | ~(LBRACE | RBRACE | SEMICOLON | WITH | BEGIN))+
+    ;
+
+alterFlowTargetWithGroup
+    : WITH alterFlowTargetParens
+    ;
+
+// Balanced parentheses; a template's `{1}` lexes as braces, so they are allowed.
+alterFlowTargetParens
+    : LPAREN (alterFlowTargetParens | ~(LPAREN | RPAREN | SEMICOLON))* RPAREN
     ;
 
 // ALTER PAGES [IN <module>] SET LAYOUT = Module.Layout [MAP (...)] [WHERE LAYOUT = Module.Old]
