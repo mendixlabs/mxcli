@@ -61,6 +61,13 @@ type BusinessEventMessageDef struct {
 	// (ako/mxcli#2490).
 	PublishAndSubscribe bool
 	SubscribeEntity     string
+	// Channel is the stated `Channel: '<id>'`, "" when the statement is
+	// silent: the stored channel is kept (matched by message name) or a new
+	// one minted. The broker derives the Kafka topic from it, so stating it
+	// keeps the topic through a describe → exec into another project, a
+	// drop + create, and a message rename (ako/mxcli#1407).
+	Channel    string
+	ChannelSet bool
 }
 
 // BusinessEventAttributeDef defines an attribute within a message.

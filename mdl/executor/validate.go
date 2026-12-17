@@ -748,6 +748,10 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// app needs. mxbuild reports none of them (measured, §6) — the failure is a
 	// silent runtime one, or a boot that stops.
 	errors = append(errors, validateBusinessEventConsumers(ctx, prog, sc)...)
+	// A stated channel another service already uses — earlier in the script
+	// or stored in the project: one topic for two services (MDL-BE10,
+	// ako/mxcli#1407).
+	errors = append(errors, businessEventChannelClashes(ctx, prog)...)
 	// A message declared twice (two messages of one name: the deployment
 	// fails) and the shape of `publish subscribe` (ako/mxcli#2490): what
 	// exec refuses, reported first.

@@ -70,10 +70,29 @@ func (b *Builder) ExitCreateBusinessEventServiceStatement(ctx *parser.CreateBusi
 
 		b.businessEventMessageOperations(msgDef, msg, depr)
 
-		// Parse attribute definitions
-		for _, attrCtx := range msgDef.AllBusinessEventAttrDef() {
-			attrDef := attrCtx.(*parser.BusinessEventAttrDefContext)
-			if attrDef == nil {
+		// Parse the message's property list: its attributes and its Channel.
+		channelSet := false
+		for _, itemCtx := range msgDef.AllBusinessEventMessageItem() {
+			item, ok := itemCtx.(*parser.BusinessEventMessageItemContext)
+			if !ok || item == nil {
+				continue
+			}
+			if propCtx, ok := item.BusinessEventMessageProp().(*parser.BusinessEventMessagePropContext); ok && propCtx != nil {
+				key := identifierOrKeywordText(propCtx.IdentifierOrKeyword())
+				switch {
+				case !strings.EqualFold(key, "Channel"):
+					b.addError(fmt.Errorf("message %s: unknown property %q; a message's property list holds its attributes (`Name: type`) and `Channel: '<id>'`", msg.MessageName, key))
+				case channelSet:
+					b.addError(fmt.Errorf("message %s states Channel twice", msg.MessageName))
+				default:
+					msg.Channel = unquoteStringLit(propCtx.STRING_LITERAL())
+					channelSet = true
+					msg.ChannelSet = true
+				}
+				continue
+			}
+			attrDef, ok := item.BusinessEventAttrDef().(*parser.BusinessEventAttrDefContext)
+			if !ok || attrDef == nil {
 				continue
 			}
 			attr := &ast.BusinessEventAttributeDef{
@@ -89,6 +108,11 @@ func (b *Builder) ExitCreateBusinessEventServiceStatement(ctx *parser.CreateBusi
 				attr.Name = identifierOrKeywordText(iok)
 			}
 			msg.Attributes = append(msg.Attributes, attr)
+		}
+		// The grammar asks for one item; a message of a Channel alone is still
+		// a message without a payload, which MDL has never written.
+		if len(msg.Attributes) == 0 {
+			b.addError(fmt.Errorf("message %s has no attributes: declare its payload, e.g. `message %s (Channel: '…', OrderId: long)`", msg.MessageName, msg.MessageName))
 		}
 
 		stmt.Messages = append(stmt.Messages, msg)
@@ -282,16 +306,28 @@ func (b *Builder) businessEventMessageOperations(def *parser.BusinessEventMessag
 func (b *Builder) businessEventOpProps(where string, props []parser.IBusinessEventOpPropContext, microflowAllowed bool) (entity, microflow string) {
 	for _, pc := range props {
 		p, ok := pc.(*parser.BusinessEventOpPropContext)
-		if !ok || p.IdentifierOrKeyword() == nil || p.QualifiedName() == nil {
+		if !ok || p.IdentifierOrKeyword() == nil {
 			continue
 		}
 		key := identifierOrKeywordText(p.IdentifierOrKeyword())
-		val := getQualifiedNameText(p.QualifiedName())
+		val := ""
+		if p.QualifiedName() != nil {
+			val = getQualifiedNameText(p.QualifiedName())
+		}
 		switch {
+		case p.QualifiedName() == nil && !strings.EqualFold(key, "Channel"):
+			b.addError(fmt.Errorf("%s: %s takes a qualified name, not a string", where, key))
 		case strings.EqualFold(key, "Entity"):
 			entity = val
 		case strings.EqualFold(key, "Microflow") && microflowAllowed:
 			microflow = val
+		case strings.EqualFold(key, "Channel"):
+			// A consumed event's channel is the producer's, read from the
+			// contract; a published message states it in its own property
+			// list, not on an operation (ako/mxcli#1407).
+			b.addError(fmt.Errorf("%s: Channel is not a property here. A consumed event takes its channel from the "+
+				"producer's contract (the key under `channels:`), and a published message states it in its own "+
+				"property list: `message X (Channel: '…', OrderId: long) { … }`", where))
 		default:
 			b.addError(fmt.Errorf("%s: unknown property %q; the properties are Entity and Microflow", where, key))
 		}
