@@ -3,10 +3,13 @@
 package executor
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
+	"github.com/mendixlabs/mxcli/mdl/linter"
+	"github.com/mendixlabs/mxcli/mdl/types"
 )
 
 // validateBusinessEventInheritedMembers reports a business event message
@@ -126,4 +129,60 @@ func entityOwnAttributeNames(b entityLookupBackend, sc *scriptContext, entityQN 
 		names = append(names, a.Name)
 	}
 	return names, true
+}
+
+// businessEventReservedAttributeRule names a message attribute the platform
+// reserves for an entity member.
+const businessEventReservedAttributeRule = "MDL-BE08"
+
+// validateBusinessEventReservedAttributes (MDL-BE08) refuses a business event
+// message attribute named with a word the Mendix platform reserves for an entity
+// member (ako/mxcli#1407, mendixlabs/mxcli#1525). The message is satisfied only
+// by an attribute of the same name on the publishing or consuming entity, and
+// the entity cannot declare one with a reserved name (CE7247, MDL021) — so the
+// service can never build. Measured on mx 11.17.0 with BusinessEvents 3.12.1: a
+// message attribute `id` (the CloudEvent member the reporter collided with)
+// passed check and exec, and mx check reported "The Business Events attribute
+// 'id' is not present on the entity." The other CloudEvent member names
+// (`source`, `specversion`, `datacontenttype`, `dataschema`, `time`, `data`),
+// and `service`, `Event`, `EventType`, `EventId`, built clean as message and
+// entity attributes, so they are not on any list here.
+//
+// The list is types.PlatformReservedWords, the one attributes (MDL021) and
+// parameters (MDL-PARAM01) are held to. Case is ignored and quoting buys
+// nothing: the platform checks the bare name.
+func validateBusinessEventReservedAttributes(stmt ast.Statement) []linter.Violation {
+	s, ok := stmt.(*ast.CreateBusinessEventServiceStmt)
+	if !ok {
+		return nil
+	}
+	var out []linter.Violation
+	for _, msg := range s.Messages {
+		for _, a := range msg.Attributes {
+			name := strings.Trim(strings.TrimSpace(a.Name), `"`)
+			if !types.IsPlatformReserved(name) {
+				continue
+			}
+			out = append(out, linter.Violation{
+				RuleID:   businessEventReservedAttributeRule,
+				Severity: linter.SeverityError,
+				Location: linter.Location{Module: s.Name.Module, DocumentType: "business event service", DocumentName: s.Name.Name},
+				Message: fmt.Sprintf("business event service %s, message %s: attribute '%s' is a reserved word, "+
+					"so no entity can declare it (CE7247) and mxbuild reports \"The Business Events attribute "+
+					"'%[3]s' is not present on the entity.\"", s.Name.String(), msg.MessageName, name),
+				Suggestion: fmt.Sprintf("rename the message attribute, e.g. %sValue, and give the entity an "+
+					"attribute of that name. Quoting does not help: the platform checks the bare name.", name),
+			})
+		}
+	}
+	return out
+}
+
+// refuseBusinessEventReservedAttributes is the same verdict in the exec
+// handler, so a script run with --no-check cannot write it.
+func refuseBusinessEventReservedAttributes(stmt ast.Statement) error {
+	if v := firstBlockingViolation(validateBusinessEventReservedAttributes(stmt)); v != nil {
+		return mdlerrors.NewValidationf("%s — %s", v.Message, v.Suggestion)
+	}
+	return nil
 }

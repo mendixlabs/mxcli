@@ -518,6 +518,27 @@ and demanding the single type Mendix renders would flag correct models. BE06 and
 statement or a deployment may legitimately supply, so refusing `exec` over them would block
 authoring a consumer before the app is wired up.
 
+
+### MDL-BE08: A business event message attribute named with a reserved word
+
+```
+business event service Shop.OrderEvents, message OrderCreated: attribute 'id' is a reserved word,
+so no entity can declare it (CE7247) and mxbuild reports "The Business Events attribute 'id' is
+not present on the entity."
+```
+
+**Severity:** error, refusing `exec`.
+
+**Cause:** a message is satisfied only by an attribute of the same name on its entity, and an
+entity cannot declare a platform-reserved name (`id`, `Type`, `GUID`, `Object`, the Java keywords
+— the list MDL021 uses). `id` is the CloudEvent member a payload most often reuses. Measured on
+mx 11.17.0 with BusinessEvents 3.12.1 (ako/mxcli#1407): the other CloudEvent member names
+(`source`, `specversion`, `time`, `data`, `datacontenttype`, `dataschema`) and `EventId` build
+clean. A name the entity *inherits* from `BusinessEvents.PublishedBusinessEvent` (`Subject`,
+`Channel`, `EventName`, …) is a different check, made by `check -p … --references`.
+
+**Solution:** rename the message attribute (e.g. `idValue`) and give the entity an attribute of
+that name. Quoting does not help: the platform checks the bare name.
 ### MDL-LISTOP02: A list operation nested inside another one
 
 ```
