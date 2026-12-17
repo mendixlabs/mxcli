@@ -226,6 +226,34 @@ FROM CATALOG.ACTIVITIES
 WHERE ActionType = 'MicroflowCallAction' AND ParentLoopId <> '' AND QueueRef = '';
 ```
 
+### CATALOG.FLOW_EXPRESSIONS
+
+One row per expression, XPath constraint or variable reference stored on an
+object of a microflow, nanoflow or rule, loop bodies included, with the `$`
+variables it reads. Full build only. Captions and documentation are not rows,
+and neither is a name an action defines (that is `ACTIVITIES.OutputVariable`).
+
+| Column | Description |
+|--------|-------------|
+| `Id` | `<flow id>#<ordinal>` |
+| `ActivityId` | The `CATALOG.ACTIVITIES` row the value is stored on |
+| `MicroflowId`, `MicroflowQualifiedName`, `ModuleName` | The flow |
+| `Ordinal` | Position in the flow, in the order of `ACTIVITIES.Sequence` |
+| `OwnerType`, `Property` | The stored `$Type` and property holding the value, e.g. `Microflows$EndEvent`/`ReturnValue`, `Microflows$DatabaseRetrieveSource`/`XpathConstraint`, `Microflows$CommitAction`/`CommitVariableName` |
+| `Kind` | `expression`, `xpath`, or `variable` for a property naming the variable the object works on |
+| `Text` | The expression or constraint; for `variable`, the name without `$` |
+| `Variables` | JSON array of the variables read, without `$`, sorted. Variables inside string literals are not counted |
+
+```sql
+-- Everything that reads $Order in one microflow
+SELECT ActivityId, OwnerType, Property, Text
+FROM CATALOG.FLOW_EXPRESSIONS
+WHERE MicroflowQualifiedName = 'Services.SaveOrder' AND Variables LIKE '%"Order"%';
+```
+
+The built-in rule QUAL007 (off by default) uses this table to report variables
+and parameters a flow never reads, as Studio Pro's CW0094 does.
+
 ### CATALOG.FLOWS
 
 One row per sequence flow and annotation flow of a microflow, nanoflow or rule,

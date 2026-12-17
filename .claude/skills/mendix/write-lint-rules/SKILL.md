@@ -11,11 +11,11 @@ description: "Write custom Starlark lint rules in .claude/lint-rules/ that run b
 | lines | section |
 |---|---|
 | 25-67 | Rule File Structure |
-| 68-176 | Available Query Functions |
-| 177-601 | Object Properties |
-| 602-615 | Helper Functions |
-| 616-702 | Common Patterns |
-| 703-711 | Validation |
+| 68-177 | Available Query Functions |
+| 178-602 | Object Properties |
+| 603-616 | Helper Functions |
+| 617-703 | Common Patterns |
+| 704-712 | Validation |
 
 <!-- /skill-index -->
 # Writing Custom Starlark Lint Rules
@@ -84,6 +84,7 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `database_connections()` | list of database_connection | All non-system external database connections |
 | `documents()` | list of document | Every App Explorer document outside System and Marketplace modules, as one uniform projection with `folder` — for rules about where a document *lives* |
 | `microflow_parameters(microflow_qualified_name = "")` | list of microflow_parameter | The parameters of one microflow, nanoflow or rule in declared order, or with no name those of every flow outside System and Marketplace modules. Pair with `activities_for()` to see which parameters a flow reads or changes |
+| `expressions_for(microflow_qualified_name)` | list of flow_expression | Every expression, XPath constraint and variable reference of one microflow, nanoflow or rule, loop bodies included, in flow order, each with the `$` variables it reads (full catalog — auto-detected). A declared variable no row reads is unused — Studio Pro's CW0094, built in as QUAL007 |
 | `documentable_elements()` | list of documentable | Every element that can carry documentation, across all document types, with its `description` — for documentation sweeps. Leaves out microflows and Java actions; use `microflows()` / `java_actions()` for those |
 | `navigation_targets()` | list of navigation_target | Every page a navigation profile routes to: profile home pages, role home pages and menu items. Login and not-found pages are excluded |
 | `rest_clients()` | list of rest_client | Consumed REST service documents (excluding platform modules) |

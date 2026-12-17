@@ -7,6 +7,9 @@ package catalog
 //
 // History:
 //
+//	63 (ako/mxcli#1432): new flow_expressions table, every expression,
+//	    XPath constraint and variable reference of a flow's objects with
+//	    the variables each reads.
 //	62 (ako/mxcli#2725, #2633): widgets_data gains Properties (a pluggable
 //	    widget's settings as JSON keyed by Mendix property key), ObjectId and
 //	    Slot (the object-list item and the property a widget sits in, e.g. a
@@ -332,7 +335,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "62"
+const CatalogSchemaVersion = "63"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1173,6 +1176,32 @@ func (c *Catalog) createTables() error {
 			SnapshotId TEXT
 		)`,
 		viewWithFullSnapshot("widgets"),
+
+		// flow_expressions: every expression, XPath constraint and variable
+		// reference of the objects of a microflow, nanoflow or rule, with the
+		// variables each reads (ako/mxcli#1432). Kind is "expression", "xpath"
+		// or "variable" (a variable named bare, e.g. a commit's object);
+		// Variables is a JSON array of names without $. ActivityId is the
+		// activities row of the object; OwnerType and Property say where in it
+		// the text is stored (Microflows$ChangeActionItem, Value). Full build.
+		// Id is unique by construction (<flow id>#<ordinal>) and not a
+		// PRIMARY KEY: its auto-index was a fifth of the pass's cost.
+		`CREATE TABLE IF NOT EXISTS flow_expressions_data (
+			Id TEXT,
+			ActivityId TEXT,
+			MicroflowId TEXT,
+			MicroflowQualifiedName TEXT,
+			ModuleName TEXT,
+			Ordinal INTEGER DEFAULT 0,
+			OwnerType TEXT,
+			Property TEXT,
+			Kind TEXT,
+			Text TEXT,
+			Variables TEXT DEFAULT '[]',
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("flow_expressions"),
 
 		// widget_objects: one row per item of a pluggable widget's object-list
 		// property — a Data grid 2 column, a chart series (ako/mxcli#2633).
@@ -2124,6 +2153,7 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_parent ON widgets_data(ParentWidgetId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_objects_widget ON widget_objects_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_flow_expressions_flow ON flow_expressions_data(MicroflowQualifiedName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_kind ON widget_definitions_data(WidgetKind)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_mdlname ON widget_definitions_data(MdlName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_def_props_widget ON widget_definition_properties_data(WidgetId)`,

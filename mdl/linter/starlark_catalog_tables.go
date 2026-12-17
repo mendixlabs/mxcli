@@ -128,6 +128,37 @@ func (r *StarlarkRule) builtinMicroflowParameters(_ *starlark.Thread, b *starlar
 	return starlark.NewList(out), nil
 }
 
+// builtinExpressionsFor lists the expressions, XPath constraints and bare
+// variable references of a flow's objects, with the variables each reads
+// (ako/mxcli#1432).
+func (r *StarlarkRule) builtinExpressionsFor(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var flow string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "microflow_qualified_name", &flow); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for e := range r.ctx.FlowExpressions(flow) {
+		vars := make([]starlark.Value, len(e.Variables))
+		for i, v := range e.Variables {
+			vars[i] = starlark.String(v)
+		}
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("flow_expression"), starlark.StringDict{
+			"activity_id": starlark.String(e.ActivityID),
+			"microflow":   starlark.String(e.Microflow),
+			"module_name": starlark.String(e.ModuleName),
+			"owner_type":  starlark.String(e.OwnerType),
+			"property":    starlark.String(e.Property),
+			"kind":        starlark.String(e.Kind),
+			"text":        starlark.String(e.Text),
+			"variables":   starlark.NewList(vars),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
 // builtinWidgetObjects lists a widget's object-list items — a Data grid 2's
 // columns — or every user widget's with no id (ako/mxcli#2633).
 func (r *StarlarkRule) builtinWidgetObjects(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

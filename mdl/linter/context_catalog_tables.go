@@ -4,6 +4,7 @@ package linter
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"iter"
 	"strings"
@@ -722,6 +723,50 @@ func (ctx *LintContext) MicroflowParameters(flow string) iter.Seq[MicroflowParam
 				continue
 			}
 			if !yield(p) {
+				return
+			}
+		}
+	}
+}
+
+// FlowExpression is one expression, XPath constraint or bare variable
+// reference of an object in a flow, with the variables it reads
+// (ako/mxcli#1432). Kind is "expression", "xpath" or "variable".
+type FlowExpression struct {
+	ActivityID string
+	Microflow  string
+	ModuleName string
+	OwnerType  string
+	Property   string
+	Kind       string
+	Text       string
+	Variables  []string
+}
+
+// FlowExpressions iterates the expressions of one flow in stored order.
+func (ctx *LintContext) FlowExpressions(flow string) iter.Seq[FlowExpression] {
+	return func(yield func(FlowExpression) bool) {
+		rows, err := ctx.db.Query(`
+			SELECT COALESCE(ActivityId, ''), COALESCE(MicroflowQualifiedName, ''), COALESCE(ModuleName, ''),
+			       COALESCE(OwnerType, ''), COALESCE(Property, ''), COALESCE(Kind, ''), COALESCE(Text, ''),
+			       COALESCE(Variables, '[]')
+			FROM flow_expressions WHERE MicroflowQualifiedName = ?
+			ORDER BY Ordinal`, flow)
+		if err != nil {
+			ctx.recordQueryError("FlowExpressions", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e FlowExpression
+			var vars string
+			if err := rows.Scan(&e.ActivityID, &e.Microflow, &e.ModuleName, &e.OwnerType, &e.Property,
+				&e.Kind, &e.Text, &vars); err != nil {
+				ctx.recordQueryError("FlowExpressions (row scan)", err)
+				continue
+			}
+			_ = json.Unmarshal([]byte(vars), &e.Variables)
+			if !yield(e) {
 				return
 			}
 		}

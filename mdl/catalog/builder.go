@@ -486,6 +486,7 @@ func (b *Builder) phases() []buildPhase {
 		{"regular expressions", b.buildRegularExpressions},
 		{"agent-editor documents", b.buildAgentEditorDocs},
 		{"microflows", b.buildMicroflows},
+		{"flow expressions", b.buildFlowExpressions},
 		{"pages", b.buildPages},
 		{"snippets", b.buildSnippets},
 		{"building blocks", b.buildBuildingBlocks},

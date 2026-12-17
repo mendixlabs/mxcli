@@ -380,6 +380,33 @@ Returned by `widget_objects(widget_id = "")` (full catalog — auto-detected): o
 | `container_type` | string | `"PAGE"`, `"SNIPPET"` or `"LAYOUT"` |
 | `module_name` | string | `"Sales"` |
 
+### flow_expression
+Returned by `expressions_for(microflow_qualified_name)` (full catalog — auto-detected): one row per expression, XPath constraint or variable reference stored on an object of the flow, loop bodies included, in flow order. Captions and documentation are not rows, and neither is a name an action *defines* (its output variable).
+
+| Property | Type | Example |
+|----------|------|---------|
+| `activity_id` | string | `id` of the object in `activities_for()` it is stored on |
+| `microflow` | string | `"Sales.ACT_Order_Save"` |
+| `module_name` | string | `"Sales"` |
+| `owner_type` | string | The stored `$Type` holding the value: `"Microflows$EndEvent"`, `"Microflows$TemplateParameter"`, `"Microflows$MemberChange"`, `"Microflows$DatabaseRetrieveSource"`, … |
+| `property` | string | The stored property: `"Expression"`, `"ReturnValue"`, `"XpathConstraint"`, `"ChangeVariableName"`, … |
+| `kind` | string | `"expression"`, `"xpath"`, or `"variable"` for a property that names a variable the object works on (a commit's, a loop's list) |
+| `text` | string | `"toString($Order/Total)"`; for `"variable"`, the name without `$` |
+| `variables` | list | The variables it reads, without `$`, sorted: `["Order"]`. String literals are skipped |
+
+```python
+def check():
+    out = []
+    for mf in microflows():
+        read = {v.lower(): True for e in expressions_for(mf.qualified_name) for v in e.variables}
+        for p in microflow_parameters(mf.qualified_name):
+            if p.name.lower() not in read:
+                out.append(violation(message="Parameter '%s' is never read" % p.name,
+                                     location=location(module=mf.module_name, document_type=mf.document_noun_title,
+                                                       document_name=mf.name, document_id=mf.id)))
+    return out
+```
+
 ### permission
 
 Returned by `permissions()` (all types) or `permissions_for()` (entity-specific).
