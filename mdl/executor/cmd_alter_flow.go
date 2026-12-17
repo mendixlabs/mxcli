@@ -283,8 +283,16 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		// (ako/mxcli#1399). Whether it does is known once every operation
 		// is applied, as for the outputs.
 		declaring := frag
+		// A replacement that declares what the activity it replaces declared
+		// keeps the flow's names as they are: a second stored activity with
+		// that output is a duplicate the flow already had, as Studio Pro gives
+		// each Void call its own `$R` (ako/mxcli#3156).
+		replacedOutput := ""
+		if op.Op == ast.AlterFlowReplace {
+			replacedOutput = target.OutputVariable
+		}
 		outputChecks = append(outputChecks, func() error {
-			if err := a.checkDeclaredUnclashed(declaring); err != nil {
+			if err := a.checkDeclaredUnclashed(declaring, replacedOutput); err != nil {
 				return fail(err)
 			}
 			return nil
@@ -1740,13 +1748,17 @@ func (a *alterFlowContext) checkOutputUnused(target mfmutator.Candidate, replace
 		return fmt.Errorf("$%s is read by what an operation of this alter adds: %s", v, strings.Join(readers, "; "))
 	}
 	ref := regexp.MustCompile(`\$` + regexp.QuoteMeta(v) + `\b`)
+	// An activity that stores its own result in $v writes it, and reads it
+	// only if the rest of its statement does: `$R = call …` is no use of the
+	// $R being taken away (ako/mxcli#3156).
+	assigns := regexp.MustCompile(`^\s*\$` + regexp.QuoteMeta(v) + `\s*=`)
 	var users []string
 	for _, c := range a.cands {
 		if c.ID == target.ID || a.takenAway(c.ID) || a.declaredOnPath(v, c.ID, ast.AlterFlowReplace) {
 			continue
 		}
 		for _, text := range append([]string{c.Statement}, c.Alternates...) {
-			if ref.MatchString(withoutStringLiterals(text)) {
+			if ref.MatchString(assigns.ReplaceAllString(withoutStringLiterals(text), "")) {
 				users = append(users, c.Statement)
 				break
 			}
@@ -1778,14 +1790,14 @@ func (a *alterFlowContext) isParameter(v string) bool {
 // runs once every operation is applied, like checkOutputUnused: a producer
 // moved upstream is inserted by one operation and dropped by another, in
 // either order (ako/mxcli#1399).
-func (a *alterFlowContext) checkDeclaredUnclashed(frag *backend.MicroflowFragment) error {
+func (a *alterFlowContext) checkDeclaredUnclashed(frag *backend.MicroflowFragment, replacedOutput string) error {
 	for _, obj := range frag.Objects {
 		act, ok := obj.(*microflows.ActionActivity)
 		if !ok {
 			continue
 		}
 		v := mfmutator.OutputVariable(act.Action)
-		if v == "" {
+		if v == "" || v == replacedOutput {
 			continue
 		}
 		for _, c := range a.cands {
