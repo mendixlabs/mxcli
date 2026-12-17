@@ -64,6 +64,8 @@ begin
   $Data    = get workflow data $Wf as W.ApproveOrder;
   $Wfs     = get workflows for $Order;
   $Records = get workflow activity records $Wf;
+  $JumpToDetails = generate jump to options $Wf;
+  $Jumped = apply jump to option $JumpToDetails;
   open workflow $Wf;
   lock workflow $WfDef;
   lock workflow $WfDef pause all;

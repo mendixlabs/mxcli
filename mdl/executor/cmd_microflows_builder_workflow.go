@@ -102,6 +102,30 @@ func (fb *flowBuilder) addGetWorkflowActivityRecordsAction(s *ast.GetWorkflowAct
 	return fb.wrapAction(action, s.ErrorHandling)
 }
 
+// addGenerateJumpToOptionsAction writes `generate jump to options $Workflow`
+// (ako/mxcli#2703): its output is a System.WorkflowJumpToDetails object.
+func (fb *flowBuilder) addGenerateJumpToOptionsAction(s *ast.GenerateJumpToOptionsStmt) model.ID {
+	action := &microflows.GenerateJumpToOptionsAction{
+		BaseElement:        model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType:  convertErrorHandlingType(s.ErrorHandling),
+		OutputVariableName: s.OutputVariable,
+		WorkflowVariable:   s.WorkflowVariable,
+	}
+	return fb.wrapAction(action, s.ErrorHandling)
+}
+
+// addApplyJumpToOptionAction writes `apply jump to option $Details`
+// (ako/mxcli#2703).
+func (fb *flowBuilder) addApplyJumpToOptionAction(s *ast.ApplyJumpToOptionStmt) model.ID {
+	action := &microflows.ApplyJumpToOptionAction{
+		BaseElement:                   model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType:             convertErrorHandlingType(s.ErrorHandling),
+		OutputVariableName:            s.OutputVariable,
+		WorkflowJumpToDetailsVariable: s.JumpToDetailsVariable,
+	}
+	return fb.wrapAction(action, s.ErrorHandling)
+}
+
 func (fb *flowBuilder) addWorkflowOperationAction(s *ast.WorkflowOperationStmt) model.ID {
 	var op microflows.WorkflowOperation
 	switch s.OperationType {

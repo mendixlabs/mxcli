@@ -1122,6 +1122,18 @@ func formatAction(
 		}
 		return fmt.Sprintf("get workflow activity records $%s;", a.WorkflowVariable)
 
+	case *microflows.GenerateJumpToOptionsAction:
+		if a.OutputVariableName != "" {
+			return fmt.Sprintf("$%s = generate jump to options $%s;", a.OutputVariableName, a.WorkflowVariable)
+		}
+		return fmt.Sprintf("generate jump to options $%s;", a.WorkflowVariable)
+
+	case *microflows.ApplyJumpToOptionAction:
+		if a.OutputVariableName != "" {
+			return fmt.Sprintf("$%s = apply jump to option $%s;", a.OutputVariableName, a.WorkflowJumpToDetailsVariable)
+		}
+		return fmt.Sprintf("apply jump to option $%s;", a.WorkflowJumpToDetailsVariable)
+
 	case *microflows.WorkflowOperationAction:
 		return formatWorkflowOperationAction(ctx, a)
 

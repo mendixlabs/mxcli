@@ -1523,6 +1523,29 @@ type GetWorkflowActivityRecordsAction struct {
 
 func (GetWorkflowActivityRecordsAction) isMicroflowAction() {}
 
+// GenerateJumpToOptionsAction builds the jump-to options of a workflow
+// instance: a System.WorkflowJumpToDetails object listing the activities the
+// workflow can be moved to (Mendix 9.14+, ako/mxcli#2703).
+type GenerateJumpToOptionsAction struct {
+	model.BaseElement
+	ErrorHandlingType  ErrorHandlingType `json:"errorHandlingType,omitempty"`
+	OutputVariableName string            `json:"outputVariableName,omitempty"`
+	WorkflowVariable   string            `json:"workflowVariable,omitempty"`
+}
+
+func (GenerateJumpToOptionsAction) isMicroflowAction() {}
+
+// ApplyJumpToOptionAction moves a workflow instance to the activity chosen in
+// a System.WorkflowJumpToDetails object (Mendix 9.15+, ako/mxcli#2703).
+type ApplyJumpToOptionAction struct {
+	model.BaseElement
+	ErrorHandlingType             ErrorHandlingType `json:"errorHandlingType,omitempty"`
+	OutputVariableName            string            `json:"outputVariableName,omitempty"`
+	WorkflowJumpToDetailsVariable string            `json:"workflowJumpToDetailsVariable,omitempty"`
+}
+
+func (ApplyJumpToOptionAction) isMicroflowAction() {}
+
 // WorkflowOperationAction performs a workflow operation.
 type WorkflowOperationAction struct {
 	model.BaseElement

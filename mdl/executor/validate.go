@@ -2597,6 +2597,10 @@ var execEnforcedMicroflowRules = map[string]bool{
 	// member, measured on 11.6.6 (mendixlabs/mxcli#1422). The builder refuses
 	// it too, for the flows this AST walk cannot type.
 	"MDL-RETRIEVE03": true,
+	// MDL-XPATH05: a list parameter, `create list` or list operation result
+	// compared in a retrieve's XPath is CE0161, measured on 11.17.0 in a
+	// microflow and a nanoflow (ako/mxcli#3115).
+	"MDL-XPATH05": true,
 	// MDL-CHANGE01: a create or change object member naming System.owner /
 	// System.changedBy is CE1050 "Unknown association", measured on 11.12.5
 	// for every entity shape, microflow and nanoflow (mendixlabs/mxcli#1612).
