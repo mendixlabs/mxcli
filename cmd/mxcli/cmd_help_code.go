@@ -98,11 +98,15 @@ var checkCodeHelp = map[string]string{
     microflows, nanoflows, rules                     CE0122
     pages, snippets, layouts                         CE0122
     entities, associations, enumerations             CE0065
+    AI models, knowledge bases, consumed and
+    published MCP services, agents                   CE0122
   Every other kind is a name space of its own. Folders do not separate names,
   and names compare case-insensitively: M.act_login next to microflow
-  M.ACT_Login is a duplicate (CE0122).
+  M.ACT_Login is a duplicate (CE0122) — also for JSON structures, image
+  collections and import/export mappings.
 
-  Reported for a create, a rename ... to, and a move ... to Module. exec
+  Reported for a create, a rename ... to, and a move ... to Module, against
+  the project and against names the script created earlier. exec
   refuses it before writing anything, under every language version.
 
   Fix: pick another name or rename the other element first; to change the
