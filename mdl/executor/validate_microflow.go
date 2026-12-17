@@ -56,6 +56,7 @@ func validateMicroflowWith(stmt *ast.CreateMicroflowStmt, voids *voidCodeActions
 	}
 	v.params = stmt.Parameters
 	v.excluded = stmt.Excluded
+	v.appliesEntityAccess = stmt.ApplyEntityAccess != nil && *stmt.ApplyEntityAccess
 	v.validate(stmt.Body)
 	// A JavaScript action runs in the client: a microflow cannot call one.
 	// Measured on MxBuild 11.16.1, with and without an output variable: CE0009
@@ -129,6 +130,10 @@ type microflowValidator struct {
 	// voids resolves which Java/JavaScript action calls target a void action;
 	// such a call declares no variable (MDL063, #953). May be nil.
 	voids *voidCodeActions
+	// appliesEntityAccess is a create with `@applyentityaccess`: it may not
+	// read System.Error or System.SoapFault attributes (CE0150,
+	// ako/mxcli#3161).
+	appliesEntityAccess bool
 }
 
 func (v *microflowValidator) addViolation(ruleID string, severity linter.Severity, message, suggestion string) {
@@ -754,6 +759,7 @@ func (v *microflowValidator) checkExprFunctions(label string, expr ast.Expressio
 	if src == "" {
 		return
 	}
+	v.checkErrorAttributeEntityAccess(label, src)
 	if !v.fragment {
 		// An alter fragment's variables are declared by the stored flow,
 		// which the fragment cannot see (ako/mxcli#3072).
