@@ -248,6 +248,7 @@ var mdlKeywordStorageType = map[string]string{
 	"dataview":        "Forms$DataView",
 	"listview":        "Forms$ListView",
 	"layoutgrid":      "Forms$LayoutGrid",
+	"table":           "Forms$Table",
 	"dynamictext":     "Forms$DynamicText",
 	"label":           "Forms$Label",
 	"title":           "Forms$Title",
@@ -359,6 +360,7 @@ var storageTypeThemeKeys = map[string]string{
 	"DataGrid":           "DataGrid",
 	"DataView":           "DataView",
 	"ListView":           "ListView",
+	"Table":              "Table", // storage name; no theme in hand declares it (ako/mxcli#2622)
 	"LayoutGrid":         "LayoutGrid",
 	"DynamicText":        "DynamicText",
 	"Label":              "Label",

@@ -256,17 +256,20 @@ whatever their folder, and names compare case-insensitively (Mendix CE0122)
 (statement 3) [MDL-DUPNAME]
 ```
 
-**Cause:** The statement gives an element a name Mendix will not let it share. Measured with `mx check`, three groups of kinds each share one name space per module:
+**Cause:** The statement gives an element a name Mendix will not let it share. Measured with `mx check`, four groups of kinds each share one name space per module:
 
 | Kinds | Mendix error |
 |-------|--------------|
 | microflows, nanoflows, rules | CE0122 "Duplicate document name" |
 | pages, snippets, layouts | CE0122 "Duplicate document name" |
 | entities (incl. view and external), associations, enumerations | CE0065 "Entities, associations and enumerations cannot share names" |
+| AI models, knowledge bases, consumed MCP services, published MCP services, agents | CE0122 "Duplicate document name" |
 
 Every other kind is a name space of its own. A microflow may share its name with a page, constant, enumeration, java action or workflow. Folders do not separate names, and names compare **case-insensitively**: `Sales.act_submit` next to microflow `Sales.ACT_Submit` is a duplicate of the same kind (ako/mxcli#806).
 
-`check` reports the clash between two statements of one script. `check --references` and `exec`'s pre-flight also report a statement that clashes with what the project already holds — a `create`, a `rename … to` or a cross-module `move … to Module`. `exec` refuses it before writing anything. The model it would write does not build, so this holds under every language version, `create or modify` included. `create or modify` of the element that already has the name, spelled as it is stored, still modifies it.
+A case-only duplicate of the same kind is also checked for JSON structures, image collections, and import and export mappings (CE0122, measured on 11.17, ako/mxcli#933). A data transformer is not: its `create` already finds the stored one in any casing.
+
+`check` reports the clash between two statements of one script, including a `rename … to` or cross-module `move … to Module` onto a name an earlier statement created. `check --references` and `exec`'s pre-flight also report a statement that clashes with what the project already holds — a `create`, a `rename … to` or a cross-module `move … to Module`. `exec` refuses it before writing anything. The model it would write does not build, so this holds under every language version, `create or modify` included. `create or modify` of the element that already has the name, spelled as it is stored, still modifies it.
 
 **Solution:** Pick another name, or rename the other element first. To change an existing element, spell its name as it is stored. A different folder does not help.
 
@@ -515,6 +518,27 @@ and demanding the single type Mendix renders would flag correct models. BE06 and
 statement or a deployment may legitimately supply, so refusing `exec` over them would block
 authoring a consumer before the app is wired up.
 
+
+### MDL-BE08: A business event message attribute named with a reserved word
+
+```
+business event service Shop.OrderEvents, message OrderCreated: attribute 'id' is a reserved word,
+so no entity can declare it (CE7247) and mxbuild reports "The Business Events attribute 'id' is
+not present on the entity."
+```
+
+**Severity:** error, refusing `exec`.
+
+**Cause:** a message is satisfied only by an attribute of the same name on its entity, and an
+entity cannot declare a platform-reserved name (`id`, `Type`, `GUID`, `Object`, the Java keywords
+— the list MDL021 uses). `id` is the CloudEvent member a payload most often reuses. Measured on
+mx 11.17.0 with BusinessEvents 3.12.1 (ako/mxcli#1407): the other CloudEvent member names
+(`source`, `specversion`, `time`, `data`, `datacontenttype`, `dataschema`) and `EventId` build
+clean. A name the entity *inherits* from `BusinessEvents.PublishedBusinessEvent` (`Subject`,
+`Channel`, `EventName`, …) is a different check, made by `check -p … --references`.
+
+**Solution:** rename the message attribute (e.g. `idValue`) and give the entity an attribute of
+that name. Quoting does not help: the platform checks the bare name.
 ### MDL-LISTOP02: A list operation nested inside another one
 
 ```
@@ -694,6 +718,31 @@ type 'List'." [MDL-RETRIEVE01]
 A flow already stored with such a member describes with a `-- WARNING` on the change
 line. `create or modify` will not splice over it: without the header it rebuilds the flow
 (which repairs it), and under `mdl 1;` it refuses with the drop-and-create advice.
+
+### MDL-XPATH05: A list variable in a retrieve's XPath constraint
+
+```
+retrieve '$Found' constraint compares $Items, which is a list — Mendix XPath takes a
+single object or a primitive value there, never a list, and mxbuild rejects the retrieve
+with CE0161 "Error(s) in XPath constraint.". [MDL-XPATH05]
+```
+
+**Cause:** An XPath comparand is one object (`[Mod.Parent_Child = $Child]`) or one value
+(`[Name = $S]`). A `list of` parameter or declare, a `create list`, and the result of
+`tail`, `filter`, `sort`, `union`, `intersect`, `subtract` or `range` are lists. Measured on
+mx check 11.17.0, each compared whole in a retrieve constraint — against an association or
+an attribute, in either operand order, in a microflow or a nanoflow — is CE0161, while an
+object or String parameter, `head($Items)`, and a loop iterator in the same position are
+clean (ako/mxcli#3115). `check` and `exec` both refuse it. A database retrieve's list is
+reported as MDL-RETRIEVE03 instead.
+
+**Solution:** Retrieve once per item, or compare one object:
+
+```mdl
+loop $Item in $Items begin
+  retrieve $Found from Mod.Parent where [Mod.Parent_Child = $Item];
+end loop;
+```
 
 ### MDL-EMAIL02 / 03: A `send email` setting Studio Pro would not allow
 

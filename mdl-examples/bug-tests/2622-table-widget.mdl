@@ -1,0 +1,55 @@
+-- ============================================================================
+-- ako/mxcli#2622 (mendixlabs/mxcli#1963), #1004 — the classic layout table
+-- (Forms$Table)
+-- ============================================================================
+--
+-- Reported: `table comparison { row { cell { … } } }` was refused as
+-- MDL-WIDGET25 "`table` is not a widget in this project", and `describe page`
+-- printed a stored table as a NOT re-executable comment, so describe -> exec
+-- dropped it and everything in its cells.
+--
+-- Expected: exec creates the page; `mx check` reports 0 errors (measured on
+-- Mendix 11.17.0); `describe page Docs2622.ItemEdit` prints the table below
+-- (with each cell's `cell(row, column)` address as a comment), and replaying
+-- it reports "Unchanged page".
+--
+-- A cell lands in the next free slot of its row, skipping slots a row span
+-- from above covers. Every slot must be covered exactly once — a gap or an
+-- overlap is refused, since Studio Pro stores one cell per slot.
+-- ============================================================================
+mdl 1;
+
+create module Docs2622;
+create module role Docs2622.Admin;
+create persistent entity Docs2622.Item (Name: String(200), Notes: String(unlimited));
+
+create page Docs2622.ItemEdit
+(
+  Params: ( $Item: Docs2622.Item ),
+  Title: 'Item',
+  Layout: Atlas_Core.Atlas_Default
+)
+{
+  dataview dv (DataSource: $Item) {
+    table table1 (ColumnWidths: [15, 35, 15, 35]) {
+      row {
+        cell (Header: true) { label l1 (Content: 'Name') }
+        cell { textbox tbName (Attribute: Name) }
+        cell (Header: true) { label l2 (Content: 'Notes') }
+        cell (RowSpan: 3) { textarea taNotes (Attribute: Notes) }
+      }
+      row (Class: 'second') {
+        cell (Header: true) { }
+        cell { }
+        cell (Header: true, RowSpan: 2) { }
+      }
+      row {
+        cell { dynamictext t1 (Content: 'x') }
+        cell { }
+      }
+      row (Visible: roles (Docs2622.Admin)) {
+        cell (ColSpan: 4) { dynamictext t2 (Content: 'Admins only') }
+      }
+    }
+  }
+};

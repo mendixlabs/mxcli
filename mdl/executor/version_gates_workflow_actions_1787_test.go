@@ -24,6 +24,8 @@ import (
 //	workflow operation abort / restart                              9.2.0
 //	workflow operation pause / continue                             9.3.0
 //	get workflow data                                               9.10.0
+//	generate jump to options                                        9.14.0
+//	apply jump to option                                            9.15.0
 //	workflow operation retry / unpause                              9.12.0
 //	notify workflow                                                 10.0.0
 //	get workflows, get workflow activity records                    10.4.0
@@ -47,6 +49,8 @@ func TestCheckVersionGates_WorkflowMicroflowActions(t *testing.T) {
 		{&ast.GetWorkflowDataStmt{OutputVariable: "Data", WorkflowVariable: "Wf", Workflow: ast.QualifiedName{Module: "M", Name: "WF"}}, [3]int{9, 9, 0}, [3]int{9, 10, 0}, "get workflow data"},
 		{op("retry"), [3]int{9, 11, 0}, [3]int{9, 12, 0}, "workflow operation retry"},
 		{op("unpause"), [3]int{9, 11, 0}, [3]int{9, 12, 0}, "workflow operation unpause"},
+		{&ast.GenerateJumpToOptionsStmt{OutputVariable: "Details", WorkflowVariable: "Wf"}, [3]int{9, 13, 0}, [3]int{9, 14, 0}, "generate jump to options"},
+		{&ast.ApplyJumpToOptionStmt{OutputVariable: "Applied", JumpToDetailsVariable: "Details"}, [3]int{9, 14, 0}, [3]int{9, 15, 0}, "apply jump to option"},
 		{&ast.NotifyWorkflowStmt{WorkflowVariable: "Wf", Target: "M.WF.Wait"}, [3]int{9, 24, 30}, [3]int{10, 0, 0}, "notify workflow"},
 		{&ast.GetWorkflowsStmt{OutputVariable: "Wfs", WorkflowContextVariableName: "Ctx"}, [3]int{10, 3, 0}, [3]int{10, 4, 0}, "get workflows"},
 		{&ast.GetWorkflowActivityRecordsStmt{OutputVariable: "Records", WorkflowVariable: "Wf"}, [3]int{10, 3, 0}, [3]int{10, 4, 0}, "get workflow activity records"},
@@ -249,6 +253,7 @@ func TestWorkflowActionGates_CoverEveryWorkflowMicroflowStatement(t *testing.T) 
 		&ast.CallWorkflowStmt{}, &ast.GetWorkflowDataStmt{}, &ast.GetWorkflowsStmt{}, &ast.GetWorkflowActivityRecordsStmt{},
 		op("abort"), op("continue"), op("pause"), op("restart"), op("retry"), op("unpause"),
 		&ast.SetTaskOutcomeStmt{}, &ast.OpenUserTaskStmt{}, &ast.NotifyWorkflowStmt{}, &ast.OpenWorkflowStmt{},
+		&ast.GenerateJumpToOptionsStmt{}, &ast.ApplyJumpToOptionStmt{},
 	} {
 		n := 0
 		for _, g := range workflowActionGates {

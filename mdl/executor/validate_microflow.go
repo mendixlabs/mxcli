@@ -25,6 +25,11 @@ func ValidateMicroflow(stmt *ast.CreateMicroflowStmt) []linter.Violation {
 // action is not counted as declaring its output name (MDL063, #953). A nil
 // resolver knows no action, and every named call output counts.
 func validateMicroflowWith(stmt *ast.CreateMicroflowStmt, voids *voidCodeActions) []linter.Violation {
+	if body := restoreVoidReassignments(stmt.Parameters, stmt.Body, voids); len(body) > 0 && &body[0] != &stmt.Body[0] {
+		c := *stmt
+		c.Body = body
+		stmt = &c
+	}
 	v := &microflowValidator{
 		mfName:     stmt.Name.String(),
 		docType:    "microflow",
@@ -145,6 +150,9 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	v.checkListOperationIterator(body)
 	v.checkRetrieveLimitOneAsList(body)
 	v.checkRetrieveListAsObject(body)
+	// MDL-XPATH05: a list parameter, `create list` or list operation result in
+	// a retrieve's XPath is CE0161 (ako/mxcli#3115).
+	v.checkXPathListVariable(v.params, body)
 	v.checkShowMessageType(body)
 	// MDL-TEMPLATE01: a message written as an expression with `with (…)`
 	// (ako/mxcli#1683). Same function exec calls.

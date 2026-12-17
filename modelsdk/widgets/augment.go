@@ -763,8 +763,22 @@ func addMissingProperties(nestedPropTypes []any, nestedObjProps [][]any, exempla
 			nestedPropTypes = append(nestedPropTypes, newPropType)
 		}
 		if newProp != nil {
+			// Every object gets its own copy with its own $IDs: the Data grid 2
+			// template holds three default columns, and one map shared by all
+			// three wrote each $ID three times (refused as duplicate element
+			// ids on Mendix 9.24, whose package adds column properties). The
+			// TypePointers stay: every copy is a value of the same type.
 			for i := range nestedObjProps {
-				nestedObjProps[i] = append(nestedObjProps[i], newProp)
+				prop := newProp
+				if i > 0 {
+					copied, err := deepCloneMap(newProp)
+					if err != nil {
+						return nil, nil, fmt.Errorf("copy nested property %q: %w", child.Key, err)
+					}
+					cloner.RegenerateIDs(copied)
+					prop = copied
+				}
+				nestedObjProps[i] = append(nestedObjProps[i], prop)
 			}
 		}
 	}

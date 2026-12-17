@@ -156,6 +156,7 @@ nanoflow subset).
 | `Folder` | Folder path within the module |
 | `MicroflowType` | `MICROFLOW`, `NANOFLOW` or `RULE` |
 | `ReturnType` | Return type of the microflow |
+| `ReturnVariableName` | The name the return value is given in a caller (`as $Result`), without `$`; empty when none is set |
 | `Description` | Documentation text |
 | `ParameterCount` | Number of parameters |
 | `ActivityCount` | Activities at the top level of the flow, excluding start/end events and merges. A loop counts as one |
@@ -197,6 +198,11 @@ query written then that should keep its old result filters on
 | `EntityRef` | Entity of a create object, a database retrieve, or a change, commit or delete (the variable's entity, when the flow types it) |
 | `ServiceRef`, `ActionRef` | Called service and operation: REST, web service, OData action. For a microflow, nanoflow, Java or JavaScript action call, `ActionRef` is the called document and `ServiceRef` is empty. For an import or export action it is the mapping, and for a REST call that uses mappings the response (import) mapping, else the request one; every mapping is a `mapping_call` row in `refs` |
 | `QueueRef` | Task queue a microflow or Java action call runs in; empty when it runs in place |
+| `OutputVariable` | The variable the object defines, without `$`: an action's output, a declared variable, a loop's iterator. Empty for a call whose result is not used |
+| `UsesReturnValue` | 1 when a call puts its result in a variable. Studio Pro stores "Use return value" on calls to flows that return nothing; those read 0 here |
+| `InputVariable` | The variable a change, commit, delete or rollback, change list or change variable works on, or a loop's list; without `$` |
+| `BackgroundColor` | An action activity's background colour (`Default`, `Red`, `Orange`, …) |
+| `ReturnValue` | An end event's return value expression, e.g. `$Total` |
 | `UseRequestTimeout`, `TimeoutExpression` | "Use a timeout" and its seconds, for a REST or web service call |
 | `ConditionExpression` | An exclusive split's expression |
 | `ConditionRule` | The rule a rule-based split calls |
@@ -219,6 +225,34 @@ SELECT MicroflowQualifiedName, ActionRef
 FROM CATALOG.ACTIVITIES
 WHERE ActionType = 'MicroflowCallAction' AND ParentLoopId <> '' AND QueueRef = '';
 ```
+
+### CATALOG.FLOW_EXPRESSIONS
+
+One row per expression, XPath constraint or variable reference stored on an
+object of a microflow, nanoflow or rule, loop bodies included, with the `$`
+variables it reads. Full build only. Captions and documentation are not rows,
+and neither is a name an action defines (that is `ACTIVITIES.OutputVariable`).
+
+| Column | Description |
+|--------|-------------|
+| `Id` | `<flow id>#<ordinal>` |
+| `ActivityId` | The `CATALOG.ACTIVITIES` row the value is stored on |
+| `MicroflowId`, `MicroflowQualifiedName`, `ModuleName` | The flow |
+| `Ordinal` | Position in the flow, in the order of `ACTIVITIES.Sequence` |
+| `OwnerType`, `Property` | The stored `$Type` and property holding the value, e.g. `Microflows$EndEvent`/`ReturnValue`, `Microflows$DatabaseRetrieveSource`/`XpathConstraint`, `Microflows$CommitAction`/`CommitVariableName` |
+| `Kind` | `expression`, `xpath`, or `variable` for a property naming the variable the object works on |
+| `Text` | The expression or constraint; for `variable`, the name without `$` |
+| `Variables` | JSON array of the variables read, without `$`, sorted. Variables inside string literals are not counted |
+
+```sql
+-- Everything that reads $Order in one microflow
+SELECT ActivityId, OwnerType, Property, Text
+FROM CATALOG.FLOW_EXPRESSIONS
+WHERE MicroflowQualifiedName = 'Services.SaveOrder' AND Variables LIKE '%"Order"%';
+```
+
+The built-in rule QUAL007 (off by default) uses this table to report variables
+and parameters a flow never reads, as Studio Pro's CW0094 does.
 
 ### CATALOG.FLOWS
 
@@ -357,6 +391,8 @@ One row per widget **instance** on a page or snippet. Full build only
 | `HasConfirmation` | 1 when the primary action asks for confirmation. Only microflow, nanoflow and workflow calls have that setting; a delete action never does |
 | `Caption` | The widget's own caption in the project's default language (buttons and labels; an input's label and a dynamic text's content are not its caption); `''` when it has none |
 | `Tooltip` | The widget's tooltip in the project's default language; `''` when none is set |
+| `Properties` | A pluggable widget's settings as a JSON object keyed by the widget's own property keys, e.g. `{"itemSelection":"Multi","pagination":"virtualScrolling",…}`. Values are strings as stored (enumeration key, `true`/`false`, number, expression, qualified attribute, text in the default language, selection, an action's stored type); unset ones are left out. `{}` for a built-in widget, so `json_extract` works over every row |
+| `ObjectId`, `Slot` | For a widget placed in a pluggable widget's property: the `CATALOG.WIDGET_OBJECTS` item it sits in (a data grid 2 column; empty directly on the widget) and the property's key (`content`, `filter`, `emptyPlaceholder`) |
 
 ```sql
 -- Widgets nested more than five deep, deepest first
@@ -369,6 +405,38 @@ ORDER BY Depth DESC;
 SELECT ContainerQualifiedName, Name
 FROM CATALOG.WIDGETS
 WHERE ActionType = 'Forms$DeleteClientAction';
+
+-- Data grid 2s whose selection is not Multi
+SELECT ContainerQualifiedName, Name, json_extract(Properties, '$.itemSelection') AS Selection
+FROM CATALOG.WIDGETS
+WHERE WidgetType = 'com.mendix.widget.web.datagrid.Datagrid'
+  AND json_extract(Properties, '$.itemSelection') <> 'Multi';
+```
+
+### CATALOG.WIDGET_OBJECTS
+
+One row per item of a pluggable widget's object-list property: a data grid 2's
+columns, a chart's series. Full build only.
+
+| Column | Description |
+|--------|-------------|
+| `Id` | The item's element ID; a widget placed in it has this as `ObjectId` |
+| `WidgetId` | The `CATALOG.WIDGETS` row the item belongs to |
+| `ParentObjectId` | The enclosing item, for an object list inside another item; empty otherwise |
+| `ListKey`, `Ordinal` | The object-list property's key (`columns`) and the 0-based position in it |
+| `Properties` | The item's settings as JSON, as `CATALOG.WIDGETS.Properties`: a column's `showContentAs`, `attribute`, `hidable`, `visible`, `header`, … |
+| `ContainerId`, `ContainerQualifiedName`, `ContainerType`, `ModuleName` | As in `CATALOG.WIDGETS` |
+
+```sql
+-- Data grid 2 columns without a filter widget
+SELECT o.ContainerQualifiedName, w.Name AS Grid, o.Ordinal + 1 AS ColumnNo,
+       json_extract(o.Properties, '$.attribute') AS Attribute
+FROM CATALOG.WIDGET_OBJECTS o
+JOIN CATALOG.WIDGETS w ON o.WidgetId = w.Id
+LEFT JOIN CATALOG.WIDGETS f ON f.ObjectId = o.Id AND f.Slot = 'filter'
+WHERE o.ListKey = 'columns'
+  AND w.WidgetType = 'com.mendix.widget.web.datagrid.Datagrid'
+  AND f.Id IS NULL;
 ```
 
 ### CATALOG.PAGE_TEMPLATES

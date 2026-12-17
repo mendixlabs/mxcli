@@ -61,6 +61,16 @@ func scalarPropertyText(w *ast.WidgetV3, key string, raw any, op string) (string
 		return stringifyAny(raw), nil
 	}
 	switch v := raw.(type) {
+	case []string:
+		// `placeholder: [$currentObject/Name]` parses as propertyValueV3's
+		// array alternative. An Expression property holds one expression, and
+		// the list has lost the expression's whitespace, so there is nothing
+		// to store as written: stringified it was "", and the template's
+		// default was written in its place with no diagnostic (ako/mxcli#2809).
+		// check reports the same spelling as MDL-WIDGET32.
+		if op == "expression" && len(v) > 0 {
+			return "", bracketedExpressionError(w, key, v)
+		}
 	case *ast.WidgetExpressionV3:
 		if op == "expression" {
 			return v.Text, nil
@@ -126,6 +136,14 @@ func associationAttributePathText(text string) (path string, ok bool) {
 // attributePathSegmentRe is one segment of an attribute path: a name, or a
 // module-qualified one.
 var attributePathSegmentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?$`)
+
+// bracketedExpressionError refuses an Expression property written as a
+// bracketed list (MDL-WIDGET32).
+func bracketedExpressionError(w *ast.WidgetV3, key string, items []string) error {
+	return fmt.Errorf("widget `%s` property `%s` holds one Mendix expression, but is written as a bracketed list [%s] — "+
+		"write the expression itself, without brackets (MDL-WIDGET32)",
+		widgetLabelForError(w), key, strings.Join(items, ", "))
+}
 
 func expressionInScalarPropertyError(w *ast.WidgetV3, key, op, text string) error {
 	return fmt.Errorf("widget `%s` property `%s` is a %s property and cannot hold the expression %s — "+

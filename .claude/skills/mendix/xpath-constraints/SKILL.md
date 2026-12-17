@@ -13,12 +13,12 @@ description: "XPath constraint syntax for MDL — retrieve WHERE clauses, page d
 | 28-34 | When to Use This Skill |
 | 35-87 | XPath vs Mendix Expressions |
 | 88-131 | Syntax Reference |
-| 132-320 | How a Constraint Is Laid Out on Disk |
-| 321-386 | Usage Contexts |
-| 387-426 | Enumeration Attributes |
-| 427-468 | Common Patterns |
-| 469-480 | Validation |
-| 481-490 | Troubleshooting |
+| 132-326 | How a Constraint Is Laid Out on Disk |
+| 327-392 | Usage Contexts |
+| 393-432 | Enumeration Attributes |
+| 433-474 | Common Patterns |
+| 475-486 | Validation |
+| 487-496 | Troubleshooting |
 
 <!-- /skill-index -->
 # XPath Constraints in MDL
@@ -227,6 +227,12 @@ where [Module.District_Region = $currentObject/Module.AreaPicker_Region]
 > written **qualified**: `$currentObject/AreaPicker_Region` reads as an attribute
 > and is CE0161 / **MDL-XPATH01**. In a widget data source `$currentObject` is the
 > enclosing data container's object; a page parameter (`$Picker/…`) works the same.
+
+> **A variable comparand is never a list** (CE0161, measured on 11.17.0). A
+> `list of` parameter, a `create list`, or a `filter`/`sort`/`union`/… result
+> compared whole — `[Mod.Order_Customer = $Customers]` — is **MDL-XPATH05**, in
+> a microflow and a nanoflow alike. Loop over the list and retrieve per item, or
+> compare one object (`$First = head($Customers);`) or a primitive.
 
 ### Nested Predicates
 

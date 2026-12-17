@@ -349,8 +349,10 @@ func init() {
 	// FileManager (mendixlabs/mxcli#151): the InputWidget null slots it has on
 	// Mendix 10/11 — no AttributeRef, SourceVariable or native accessibility,
 	// since it binds no attribute and has no native counterpart. Property set
-	// from the Model SDK (mendixmodelsdk 4.116.0) and the version table; no
-	// Studio Pro-authored file manager was available to diff against.
+	// from the Model SDK (mendixmodelsdk 4.116.0) and the version table, and
+	// since confirmed key for key against Studio Pro-authored file managers in
+	// the Excel Importer module (ako/mxcli#1004,
+	// TestFileManagerToGen_MatchesStudioProReference).
 	codec.RegisterTypeDefaults("Forms$FileManager", codec.TypeDefaults{
 		NullFields: []string{
 			"ScreenReaderLabel", "LabelTemplate",
@@ -1102,6 +1104,9 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 
 	case *pages.DynamicImage:
 		return dynamicImageToGen(x)
+
+	case *pages.Table:
+		return tableToGen(x)
 
 	default:
 		return nil, fmt.Errorf("CreatePage: widget %T is not supported by either engine — "+

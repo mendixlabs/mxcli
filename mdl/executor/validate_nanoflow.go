@@ -28,6 +28,11 @@ func ValidateNanoflow(stmt *ast.CreateNanoflowStmt) []linter.Violation {
 // validateNanoflowWith is ValidateNanoflow with a resolver for the return types
 // of the Java/JavaScript actions the body calls (see validateMicroflowWith).
 func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) []linter.Violation {
+	if body := restoreVoidReassignments(stmt.Parameters, stmt.Body, voids); len(body) > 0 && &body[0] != &stmt.Body[0] {
+		c := *stmt
+		c.Body = body
+		stmt = &c
+	}
 	v := &microflowValidator{
 		mfName:     stmt.Name.String(),
 		docType:    "nanoflow",
@@ -52,6 +57,9 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	v.checkListOperandKinds(stmt.Body)
 	v.checkObjectUsedAsList(stmt.Parameters, stmt.Body)
 	v.checkRollbackOfList(stmt.Parameters, stmt.Body)
+	// MDL-XPATH05: a list in a retrieve's XPath is CE0161 in a nanoflow too,
+	// measured on 11.17.0 (ako/mxcli#3115).
+	v.checkXPathListVariable(stmt.Parameters, stmt.Body)
 	v.checkPrimitiveObjectAction(stmt.Body)
 	v.checkEnumSplitDuplicateValues(stmt.Body)
 	// A nanoflow's show message has the same ShowMessageType (mendixlabs/mxcli#1280).

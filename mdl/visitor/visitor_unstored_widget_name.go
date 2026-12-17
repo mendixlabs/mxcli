@@ -43,7 +43,10 @@ var unstoredChildKinds = map[string]map[string]bool{
 	// A row's columns are layout grid columns wherever the row is: a
 	// standalone row is built as a container holding a one-row layout grid,
 	// and the container — not the columns — keeps the row's name.
-	"row":      {"column": true},
+	"row": {"column": true, "cell": true},
+	// A classic table's rows and cells have no Name either (Forms$TableRow,
+	// Forms$DbTableCell, ako/mxcli#2622): a cell is addressed by position.
+	"table":    {"row": true},
 	"datagrid": {"column": true, "controlbar": true},
 	"gallery":  {"template": true, "filter": true},
 	// A data view's footer is a region: its widgets go to the data view's

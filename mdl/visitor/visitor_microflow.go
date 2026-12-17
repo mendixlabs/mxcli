@@ -121,7 +121,8 @@ func (b *Builder) ExitCreateMicroflowStatement(ctx *parser.CreateMicroflowStatem
 
 	// Parse body
 	if body := ctx.MicroflowBody(); body != nil {
-		stmt.Body = buildMicroflowBody(body)
+		// `$X = call …` onto an existing $X is a re-assignment (ako/mxcli#1257).
+		stmt.Body = ast.LowerCallReassignments(stmt.Parameters, buildMicroflowBody(body))
 	}
 
 	// Check for CREATE OR MODIFY, extract doc comment, and parse @excluded
@@ -182,7 +183,8 @@ func (b *Builder) ExitCreateNanoflowStatement(ctx *parser.CreateNanoflowStatemen
 
 	// Parse body
 	if body := ctx.MicroflowBody(); body != nil {
-		stmt.Body = buildMicroflowBody(body)
+		// `$X = call …` onto an existing $X is a re-assignment (ako/mxcli#1257).
+		stmt.Body = ast.LowerCallReassignments(stmt.Parameters, buildMicroflowBody(body))
 	}
 
 	// Check for CREATE OR MODIFY, extract doc comment, and parse @excluded

@@ -157,7 +157,7 @@ body on Mendix 10 too, and Studio Pro could not open the project.
 | Parallel splits | `PARALLEL SPLIT` | Yes | Yes |
 | Waiting for a notification | `WAIT FOR NOTIFICATION` | No | Yes |
 | Waiting for a timer | `WAIT FOR TIMER` | No | 10.6+ |
-| A timer boundary event of no kind | `BOUNDARY EVENT TIMER ...` | No | 10.14+ (MDL-WF07 refuses it from 11.0) |
+| A timer boundary event of no kind | `BOUNDARY EVENT TIMER ...` | No | 10.14–10.19 (MDL-WF07 refuses it from 10.20, where the runtime no longer loads it) |
 | Interrupting and non-interrupting timer boundary events | `BOUNDARY EVENT [NON] INTERRUPTING TIMER ...` | No | 10.20+ |
 | Locking and unlocking a workflow | `LOCK WORKFLOW ...`, `UNLOCK WORKFLOW ...` | No | Yes |
 | Starting a workflow, setting a task outcome, opening a user task or a workflow (microflow) | `CALL WORKFLOW`, `SET TASK OUTCOME`, `OPEN USER TASK`, `OPEN WORKFLOW` | 9.0.2+ | Yes |
@@ -165,6 +165,7 @@ body on Mendix 10 too, and Studio Pro could not open the project.
 | Pausing and continuing a workflow (microflow) | `WORKFLOW OPERATION PAUSE ...`, `WORKFLOW OPERATION CONTINUE ...` | 9.3+ | Yes |
 | Getting workflow data (microflow) | `GET WORKFLOW DATA ... AS ...` | 9.10+ | Yes |
 | Retrying and unpausing a workflow (microflow) | `WORKFLOW OPERATION RETRY ...`, `WORKFLOW OPERATION UNPAUSE ...` | 9.12+ | Yes |
+| Jumping a workflow to another activity (microflow) | `GENERATE JUMP TO OPTIONS ...`, `APPLY JUMP TO OPTION ...` | 9.14+ / 9.15+ | Yes |
 | Notifying a workflow (microflow) | `NOTIFY WORKFLOW ... TARGET ...` | No | Yes |
 | Getting an object's workflows, or a workflow's activity records (microflow) | `GET WORKFLOWS FOR ...`, `GET WORKFLOW ACTIVITY RECORDS ...` | No | 10.4+ |
 

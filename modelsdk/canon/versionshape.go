@@ -69,6 +69,8 @@ import (
 //   - CustomWidgets$WidgetValue: a text-template value with no template is
 //     TextTemplate null from 10.0 (measured: 10.24, 11.x); 9.24 crashes on it
 //     (ako/mxcli#2928). See fillNullTextTemplates.
+//   - Forms$Page Url: starts with a slash before 10.0 (CE0560 on 9.24), and
+//     must not from 10.0 (CE0899) (ako/mxcli#1163). See slashPageURL.
 //
 // It runs on every unit write, before the floor, so no writer needs to know
 // these shapes. What the older shape cannot hold — a design property value
@@ -93,10 +95,11 @@ func LowerToProjectShape(contents []byte, pv *version.Version) ([]byte, error) {
 		taskBoundaries:  !PropertyDeclared("Workflows$UserTaskActivity", "BoundaryEvents", *pv),
 		userTaskType:    pv.Compare(userTaskActivitySince) < 0,
 		filledTexts:     pv.Compare(nullTextTemplateSince) < 0,
+		slashedURLs:     pv.Compare(slashlessPageURLSince) < 0,
 	}
 	if !l.flatDesignProps && !l.boolEditable && !l.textPlaceholder && !l.namedParameter && !l.noFullObjects &&
 		!l.noPersistentID && !l.flatConstant && !l.variableArgs && !l.unmarkedPaths && !l.userSource &&
-		!l.taskBoundaries && !l.userTaskType && !l.filledTexts {
+		!l.taskBoundaries && !l.userTaskType && !l.filledTexts && !l.slashedURLs {
 		return contents, nil
 	}
 	var doc bson.D
@@ -120,7 +123,7 @@ type shapeLowering struct {
 	namedParameter, noFullObjects, noPersistentID  bool
 	flatConstant, variableArgs, unmarkedPaths      bool
 	userSource, taskBoundaries, userTaskType       bool
-	filledTexts                                    bool
+	filledTexts, slashedURLs                       bool
 	changed                                        bool
 	// root is the unit, and used the $IDs it holds, for an element the
 	// lowering adds (see lowerUserTaskType).
@@ -169,6 +172,8 @@ func (l *shapeLowering) walk(v any) (any, error) {
 			}
 		case l.filledTexts && typ == "CustomWidgets$CustomWidget":
 			l.fillNullTextTemplates(x)
+		case l.slashedURLs && typ == "Forms$Page":
+			l.slashPageURL(x)
 		case userTaskTypes[typ]:
 			if x, err = l.lowerUserTask(x, typ); err != nil {
 				return nil, err

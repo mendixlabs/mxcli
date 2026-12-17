@@ -364,8 +364,19 @@ func augmentNestedObjectType(propTypes []any, objProps []any, mpkProp mpk.Proper
 			nestedPropTypes = append(nestedPropTypes, newPropType)
 		}
 		if newProp != nil {
+			// Each object gets its own copy with its own $IDs (see
+			// modelsdk/widgets addMissingProperties).
 			for i := range nestedObjProps {
-				nestedObjProps[i] = append(nestedObjProps[i], newProp)
+				prop := newProp
+				if i > 0 {
+					copied, err := deepCloneMap(newProp)
+					if err != nil {
+						return fmt.Errorf("copy nested property %q: %w", child.Key, err)
+					}
+					regenerateNestedIDs(copied)
+					prop = copied
+				}
+				nestedObjProps[i] = append(nestedObjProps[i], prop)
 			}
 		}
 	}

@@ -127,28 +127,6 @@ const (
 	MenuOrientationVertical   MenuOrientation = "Vertical"
 )
 
-// Table Widget
-
-// Table represents a table widget.
-type Table struct {
-	BaseWidget
-	Rows []*TableRow `json:"rows,omitempty"`
-}
-
-// TableRow represents a row in a table.
-type TableRow struct {
-	model.BaseElement
-	Cells []*TableCell `json:"cells,omitempty"`
-}
-
-// TableCell represents a cell in a table.
-type TableCell struct {
-	model.BaseElement
-	ColumnSpan int      `json:"columnSpan"`
-	RowSpan    int      `json:"rowSpan"`
-	Widgets    []Widget `json:"widgets,omitempty"`
-}
-
 // Pluggable Widgets (Custom Widgets)
 
 // PluggableWidget represents a pluggable/custom widget.

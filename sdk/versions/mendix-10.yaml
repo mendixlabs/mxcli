@@ -343,7 +343,7 @@ features:
     timer_boundary_event:
       min_version: "10.14.0"
       mdl: "BOUNDARY EVENT TIMER addDays([%CurrentDateTime%], 1) { … }"
-      notes: "Workflows$TimerBoundaryEvent and the boundaryEvents of an activity introduced in 10.14.0 (mendixmodelsdk 4.117.0; ako/mxcli#1774). From 11.0 the bare form is MDL-WF07: no 11.x runtime has the class."
+      notes: "Workflows$TimerBoundaryEvent and the boundaryEvents of an activity introduced in 10.14.0 (mendixmodelsdk 4.117.0; ako/mxcli#1774). From 10.20 the bare form is MDL-WF07: measured on 10.20.0, 10.24.30 and 11.x, check and the build pass and the runtime does not start (Class 'Workflows$TimerBoundaryEvent' could not be found; ako/mxcli#1785)."
     interrupting_timer_boundary_event:
       min_version: "10.20.0"
       mdl: "BOUNDARY EVENT [NON] INTERRUPTING TIMER addDays([%CurrentDateTime%], 1) { … }"
@@ -372,6 +372,14 @@ features:
       min_version: "9.12.0"
       mdl: "WORKFLOW OPERATION RETRY $Wf; WORKFLOW OPERATION UNPAUSE $Wf;"
       notes: "Microflows$RetryOperation and UnpauseOperation introduced in 9.12.0, replacing ResumeOperation (9.3.0 to 9.11; mendixmodelsdk 4.117.0; ako/mxcli#1787)."
+    generate_jump_to_options:
+      min_version: "9.14.0"
+      mdl: "$Details = GENERATE JUMP TO OPTIONS $Wf;"
+      notes: "Microflows$GenerateJumpToOptionsAction introduced in 9.14.0 (mendixmodelsdk 4.117.0); its Workflow reference was deleted in 9.16.0 and mxcli writes the 9.16+ shape (ako/mxcli#2703)."
+    apply_jump_to_option:
+      min_version: "9.15.0"
+      mdl: "$Result = APPLY JUMP TO OPTION $Details;"
+      notes: "Microflows$ApplyJumpToOptionAction introduced in 9.15.0 (mendixmodelsdk 4.117.0; ako/mxcli#2703)."
     notify_workflow:
       min_version: "10.0.0"
       mdl: "$Notified = NOTIFY WORKFLOW $Wf TARGET Module.WF.WaitForApproval;"

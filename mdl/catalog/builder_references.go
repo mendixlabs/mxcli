@@ -117,18 +117,21 @@ const (
 	RefObjectRestOperation          = "REST_OPERATION"
 	RefObjectPublishedRestOperation = "PUBLISHED_REST_OPERATION"
 	RefObjectPublishedRestService   = "PUBLISHED_REST_SERVICE"
-	RefObjectPublishedODataService  = "PUBLISHED_ODATA_SERVICE"
-	RefObjectConsumedODataService   = "CONSUMED_ODATA_SERVICE"
-	RefObjectBusinessEventService   = "BUSINESS_EVENT_SERVICE"
-	RefObjectRegularExpression      = "REGULAR_EXPRESSION"
-	RefObjectScheduledEvent         = "SCHEDULED_EVENT"
-	RefObjectProjectSettings        = "PROJECT_SETTINGS"
-	RefObjectAttribute              = "ATTRIBUTE"
-	RefObjectEnumeration            = "ENUMERATION"
-	RefObjectEnumerationValue       = "ENUMERATION_VALUE"
-	RefObjectImportMapping          = "IMPORT_MAPPING"
-	RefObjectExportMapping          = "EXPORT_MAPPING"
-	RefObjectJsonStructure          = "JSON_STRUCTURE"
+	// A published SOAP web service and one of its operations (ako/mxcli#1295).
+	RefObjectPublishedWebService          = "PUBLISHED_WEB_SERVICE"
+	RefObjectPublishedWebServiceOperation = "PUBLISHED_WEB_SERVICE_OPERATION"
+	RefObjectPublishedODataService        = "PUBLISHED_ODATA_SERVICE"
+	RefObjectConsumedODataService         = "CONSUMED_ODATA_SERVICE"
+	RefObjectBusinessEventService         = "BUSINESS_EVENT_SERVICE"
+	RefObjectRegularExpression            = "REGULAR_EXPRESSION"
+	RefObjectScheduledEvent               = "SCHEDULED_EVENT"
+	RefObjectProjectSettings              = "PROJECT_SETTINGS"
+	RefObjectAttribute                    = "ATTRIBUTE"
+	RefObjectEnumeration                  = "ENUMERATION"
+	RefObjectEnumerationValue             = "ENUMERATION_VALUE"
+	RefObjectImportMapping                = "IMPORT_MAPPING"
+	RefObjectExportMapping                = "EXPORT_MAPPING"
+	RefObjectJsonStructure                = "JSON_STRUCTURE"
 	// Message definitions: the pre-11.15 collection and the 11.15+ document.
 	RefObjectMessageDefinitionCollection = "MESSAGE_DEFINITION_COLLECTION"
 	RefObjectMessageDefinition           = "MESSAGE_DEFINITION"
@@ -173,6 +176,8 @@ var (
 		RefObjectScheduledEvent,
 		RefObjectPublishedRestOperation,
 		RefObjectPublishedRestService,
+		RefObjectPublishedWebService,
+		RefObjectPublishedWebServiceOperation,
 		RefObjectPublishedODataService,
 		RefObjectConsumedODataService,
 		RefObjectBusinessEventService,

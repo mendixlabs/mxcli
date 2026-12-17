@@ -216,7 +216,7 @@ func validateWorkflowStatementRefs(ctx *ExecContext, s *ast.CreateWorkflowStmt, 
 }
 
 // bareTimerBoundaryEventErrors refuses `boundary event timer` without a kind
-// (MDL-WF07) on Mendix 11 and later.
+// (MDL-WF07) on Mendix 10.20 and later.
 //
 // The bare form writes Workflows$TimerBoundaryEvent. No 11.x runtime has that
 // class — measured by its absence from the 11.10, 11.13 and 11.14 runtime
@@ -229,8 +229,11 @@ func validateWorkflowStatementRefs(ctx *ExecContext, s *ast.CreateWorkflowStmt, 
 // This is not a document failing to load; it is every user of the app locked
 // out by one boundary event. The form was also mxcli's own documented example.
 //
-// Gated on 11, because that is where it is measured: whether a 10.x runtime
-// knew the type is unknown here, and refusing it there would be a guess.
+// Gated on 10.20, the release that replaced the type with the interrupting and
+// non-interrupting kinds: measured on 10.20.0 and 10.24.30 (ako/mxcli#1785),
+// the same as 11.x — mx check 0 errors, the build succeeds, and the runtime
+// stops loading the model on the class; the interrupting form starts. Below
+// 10.20 the bare form is the only one there is, so it is left alone.
 // extraBare counts bare events the caller found outside the activity list — an
 // ALTER op's own event — and is added to the walk's.
 func bareTimerBoundaryEventErrors(ctx *ExecContext, activities []ast.WorkflowActivityNode, extraBare int) []string {
@@ -238,7 +241,7 @@ func bareTimerBoundaryEventErrors(ctx *ExecContext, activities []ast.WorkflowAct
 		return nil
 	}
 	pv := ctx.Backend.ProjectVersion()
-	if pv == nil || !pv.IsAtLeast(11, 0) {
+	if pv == nil || !pv.IsAtLeast(10, 20) {
 		return nil
 	}
 	n := extraBare

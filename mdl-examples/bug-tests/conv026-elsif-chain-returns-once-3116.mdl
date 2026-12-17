@@ -1,0 +1,43 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3116 — CONV026 on a validation flow that returns its flag once
+-- ============================================================================
+--
+-- VAL_Booking checks one field as if/elsif, sets $Valid false on each failure
+-- and returns $Valid at the end. The failed branch reaches that end through
+-- the final merge, which CONV026 read as "returns after the first failed
+-- check". VAL_BookingEarly, which does return false after each feedback, is
+-- the control and is still reported.
+--
+-- Exec this into a project, then `mxcli lint`: CONV026 for VAL_BookingEarly
+-- only. Verified on Mendix 11.12.8: mx check 0 errors.
+-- ============================================================================
+
+create module Bug3116;
+create persistent entity Bug3116.Booking (Name: String(100), Address: String(200), StartDate: DateTime);
+
+create microflow Bug3116.VAL_Booking ($Booking: Bug3116.Booking) returns Boolean
+begin
+  declare $Valid Boolean = true;
+  if $Booking/StartDate = empty then
+    validation feedback $Booking/StartDate message 'Start date is required';
+    set $Valid = false;
+  elsif $Booking/StartDate < [%BeginOfCurrentDay%] then
+    validation feedback $Booking/StartDate message 'Start date is in the past';
+    set $Valid = false;
+  end if;
+  return $Valid;
+end;
+
+create microflow Bug3116.VAL_BookingEarly ($Booking: Bug3116.Booking) returns Boolean
+begin
+  if $Booking/Name = empty then
+    validation feedback $Booking/Name message 'Name is required';
+    return false;
+  end if;
+  if $Booking/Address = empty then
+    validation feedback $Booking/Address message 'Address is required';
+    return false;
+  end if;
+  return true;
+end;

@@ -203,3 +203,55 @@ const (
 	ScrollBehaviorHorizontal ScrollBehavior = "Horizontal"
 	ScrollBehaviorBoth       ScrollBehavior = "Both"
 )
+
+// Table is the classic layout table (Forms$Table, ako/mxcli#1004 and #2622): a
+// grid of cells, each holding widgets, with one width per column. It is a
+// layout widget, not a data grid.
+//
+// The shape is Studio Pro's, measured on 33 tables in two Marketplace modules
+// (MxModelReflection 9.1.0, Excel Importer 11.2.3) as Studio Pro 10.24 stored
+// them and as `mx module-import` 11.17 re-stored them — identical: Rows (one
+// Forms$TableRow per row), ColumnWidths (one Forms$TableColumn per column),
+// and Cells, a flat list of Forms$DbTableCell in row-major order that covers
+// every grid position exactly once. The metamodel's Columns /
+// Forms$TableCell are not what is stored (see modelsdk/gen/pages Table).
+type Table struct {
+	BaseWidget
+	// WidthUnit is "Weight" (Studio Pro's default, all 33 measured) or
+	// "Pixels". Empty writes the default.
+	WidthUnit    string       `json:"widthUnit,omitempty"`
+	ColumnWidths []int        `json:"columnWidths,omitempty"`
+	Rows         []*TableRow  `json:"rows,omitempty"`
+	Cells        []*TableCell `json:"cells,omitempty"`
+}
+
+// DefaultTableWidthUnit is what Studio Pro writes for a new table.
+const DefaultTableWidthUnit = "Weight"
+
+// TableRow is a table row (Forms$TableRow). Like a layout grid row it has no
+// name; it has an appearance and its own visibility, and nothing else.
+type TableRow struct {
+	model.BaseElement
+	Class                 string                         `json:"class,omitempty"`
+	Style                 string                         `json:"style,omitempty"`
+	DynamicClasses        string                         `json:"dynamicClasses,omitempty"`
+	DesignProperties      []DesignPropertyValue          `json:"designProperties,omitempty"`
+	ConditionalVisibility *ConditionalVisibilitySettings `json:"conditionalVisibility,omitempty"`
+}
+
+// TableCell is one cell (Forms$DbTableCell). Row and Column are its 0-based
+// top-left grid position, RowSpan and ColSpan its extent (stored as Height and
+// Width).
+type TableCell struct {
+	model.BaseElement
+	Row              int                   `json:"row"`
+	Column           int                   `json:"column"`
+	RowSpan          int                   `json:"rowSpan"`
+	ColSpan          int                   `json:"colSpan"`
+	IsHeader         bool                  `json:"isHeader,omitempty"`
+	Class            string                `json:"class,omitempty"`
+	Style            string                `json:"style,omitempty"`
+	DynamicClasses   string                `json:"dynamicClasses,omitempty"`
+	DesignProperties []DesignPropertyValue `json:"designProperties,omitempty"`
+	Widgets          []Widget              `json:"widgets,omitempty"`
+}

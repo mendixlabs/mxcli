@@ -154,3 +154,17 @@ func validateAlterSetLegacyExpressionText(op *ast.SetPropertyOp, locationPrefix 
 	}
 	return out
 }
+
+// bracketedExpressionViolation is MDL-WIDGET32 for a pluggable widget's
+// Expression property — the schema-aware twin of validateExpressionPropertyLists.
+func bracketedExpressionViolation(w *ast.WidgetV3, key, locationPrefix string) linter.Violation {
+	return linter.Violation{
+		RuleID:   "MDL-WIDGET32",
+		Severity: linter.SeverityError,
+		Message: fmt.Sprintf(
+			"%s: widget `%s` property `%s` holds one Mendix expression, but is written as a bracketed list — "+
+				"the value is discarded on write",
+			locationPrefix, widgetLabelForError(w), key),
+		Suggestion: fmt.Sprintf("write the expression itself, without brackets: %s: $currentObject/Name", key),
+	}
+}

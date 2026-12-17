@@ -20,7 +20,9 @@ import (
 // The user then learns about one invalid field per submit (ako/mxcli#2951).
 // The collect-all form sets a flag false, carries on to the next check and
 // returns the flag at the end; its feedback branches rejoin the main path, so
-// it is not flagged.
+// it is not flagged. Written as if/elsif, a failed branch rejoins at the final
+// merge before the shared end, which the other branch also reaches without
+// feedback: that returns once too, and is not flagged (ako/mxcli#3116).
 //
 // A guard the later checks depend on must stop early: when the failed check
 // compares an object or association to empty and a later decision reads
@@ -105,18 +107,30 @@ func earlyReturningChecks(oc *microflows.MicroflowObjectCollection) int {
 			continue
 		}
 		next := g.next[d.ID]
-		returns := false
+		var failed [][]model.ID // the paths of the branches that show feedback and end
 		for _, b := range next {
-			if g.feedbackThenEnd(b) {
-				returns = true
-				break
+			if path, ok := g.feedbackThenEnd(b); ok {
+				failed = append(failed, path)
 			}
 		}
-		if !returns {
+		if len(failed) == 0 {
 			continue
 		}
 		for _, b := range next {
-			if g.feedbackThenEnd(b) {
+			if _, ok := g.feedbackThenEnd(b); ok {
+				continue
+			}
+			// A failed branch that rejoins this branch's own path, one that
+			// shows no feedback, ends where the flow ends anyway: the flag form
+			// written as if/elsif returns once, at the end (ako/mxcli#3116).
+			clean := g.reachableWithoutFeedback(b)
+			early := false
+			for _, path := range failed {
+				if !rejoins(path, clean) {
+					early = true
+				}
+			}
+			if !early {
 				continue
 			}
 			later, exprs := g.laterChecks(b)
@@ -166,24 +180,55 @@ func isSplit(o microflows.MicroflowObject) bool {
 }
 
 // feedbackThenEnd says whether the straight path from id shows validation
-// feedback and reaches an end event without passing another decision.
-func (g flowGraph) feedbackThenEnd(id model.ID) bool {
+// feedback and reaches an end event without passing another decision, and
+// returns the path.
+func (g flowGraph) feedbackThenEnd(id model.ID) ([]model.ID, bool) {
 	saw := false
+	var path []model.ID
 	for steps := 0; steps < 100; steps++ {
 		o := g.objs[id]
 		switch {
 		case o == nil, isSplit(o):
-			return false
+			return nil, false
 		case isFeedback(o):
 			saw = true
 		}
+		path = append(path, id)
 		if _, ok := o.(*microflows.EndEvent); ok {
-			return saw
+			return path, saw
 		}
 		if len(g.next[id]) != 1 {
-			return false
+			return nil, false
 		}
 		id = g.next[id][0]
+	}
+	return nil, false
+}
+
+// reachableWithoutFeedback is every object reachable from id along paths that
+// show no validation feedback.
+func (g flowGraph) reachableWithoutFeedback(id model.ID) map[model.ID]bool {
+	seen := map[model.ID]bool{}
+	queue := []model.ID{id}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		o := g.objs[cur]
+		if seen[cur] || o == nil || isFeedback(o) {
+			continue
+		}
+		seen[cur] = true
+		queue = append(queue, g.next[cur]...)
+	}
+	return seen
+}
+
+// rejoins says whether a path reaches an object in clean.
+func rejoins(path []model.ID, clean map[model.ID]bool) bool {
+	for _, id := range path {
+		if clean[id] {
+			return true
+		}
 	}
 	return false
 }
