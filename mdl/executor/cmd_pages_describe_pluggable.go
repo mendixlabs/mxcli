@@ -1553,6 +1553,10 @@ func extractImageProperties(ctx *ExecContext, w map[string]any, widget *rawWidge
 	widget.OnClickType = extractCustomWidgetPropertyString(ctx, w, "onClickType")
 	widget.Action = extractCustomWidgetPropertyAction(ctx, w, "onClick")
 	widget.IconSize = extractCustomWidgetPropertyString(ctx, w, "iconSize")
+	// A background image holds widgets in its `content` slot; without these two
+	// a rewrite from DESCRIBE deleted them (ako/mxcli#3143).
+	widget.IsBackgroundImage = extractCustomWidgetPropertyString(ctx, w, "isBackgroundImage")
+	widget.ChildSlots = extractChildSlots(ctx, w, widget.EntityContext)
 }
 
 // extractCustomWidgetPropertyTextTemplate extracts the text of a TextTemplate

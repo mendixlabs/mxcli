@@ -1176,6 +1176,9 @@ type rawWidget struct {
 	DefaultImage string
 	IconSize     string // the Image widget's iconSize, in pixels; "14" is the default
 	OnClickType  string // "action", "enlarge"
+	// IsBackgroundImage is the Image widget's isBackgroundImage, "true" when it
+	// is a background with widgets in its content slot (ako/mxcli#3143).
+	IsBackgroundImage string
 }
 
 // rawExplicitProp represents a non-default property extracted from a CustomWidget.

@@ -25,6 +25,11 @@ var WidgetSlotKeywordOverrides = map[string]map[string]string{
 	"com.mendix.widget.web.gallery.Gallery": {
 		"filtersPlaceholder": "FILTER",
 	},
+	// A background image's widgets: image.def.json declares `content`
+	// (ako/mxcli#3143).
+	"com.mendix.widget.web.image.Image": {
+		"children": "CONTENT",
+	},
 }
 
 // WidgetSlotKeyword returns the MDL keyword for a widgets-typed property.
