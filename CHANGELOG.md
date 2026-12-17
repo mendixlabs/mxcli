@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`$X = call microflow …` re-assigns an `$X` already in scope** (ako/mxcli#1257, upstream mendixlabs/mxcli#622) — it was refused as CE0111, so a script calling into the same name twice needed `$R1`…`$R10`. A call activity always declares its output in Mendix, so the re-assignment is written as a call into a fresh variable (`$R2`, `$R3`, …) and a Change variable onto `$R`; `describe` prints that pair, and re-executing either form leaves the microflow unchanged. It applies to microflow and nanoflow calls whose result is a primitive, an enumeration or a list (a list is replaced with Change list), when the earlier `$R` is visible at the call and the call has no `on error` clause. An object cannot be re-assigned in Mendix (CE7247), and a result of another type would not build (CE0117): `exec` refuses both, naming the call. A retrieve, a create or a Java action call into an existing name is still CE0111.
+
 ### Fixed
 
 - **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.

@@ -698,6 +698,9 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 				Annotations: s.Annotations,
 			})
 		}
+		if s.ReassignedBy != "" && fb.refuseReassignment(s) {
+			return fb.addChangeVariableAction(s)
+		}
 		if fb.isListVariable(s.Target) {
 			return fb.addReplaceListAction(s)
 		}
