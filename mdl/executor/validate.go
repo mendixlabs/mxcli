@@ -1879,6 +1879,7 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 
 	if len(refs.javaActions) > 0 {
 		known := buildJavaActionQualifiedNames(ctx)
+		excluded := excludedOnlyJavaActionNames(ctx)
 		for _, ref := range refs.javaActions {
 			// System.* Java actions (e.g. System.VerifyPassword,
 			// System.GenerateRandomString) are runtime-provided and never
@@ -1903,6 +1904,10 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if !known[ref.name] {
 				errors = append(errors, fmt.Sprintf("java action not found: %s (referenced by call java action)", ref.name))
+				continue
+			}
+			if excluded[ref.name] {
+				errors = append(errors, excludedCodeActionMessage("java action", "Java action", ref.name))
 				continue
 			}
 			if ja, err := ctx.Backend.ReadJavaActionByName(ref.name); err == nil && ja != nil {
@@ -1937,6 +1942,7 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 
 	if len(refs.javaScriptActions) > 0 {
 		known := buildJavaScriptActionQualifiedNames(ctx)
+		excluded := excludedOnlyJavaScriptActionNames(ctx)
 		for _, ref := range refs.javaScriptActions {
 			if isBuiltinModuleEntity(qualifiedNameModule(ref.name)) {
 				continue
@@ -1949,6 +1955,10 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 			}
 			if !known[ref.name] {
 				errors = append(errors, fmt.Sprintf("javascript action not found: %s (referenced by call javascript action)", ref.name))
+				continue
+			}
+			if excluded[ref.name] {
+				errors = append(errors, excludedCodeActionMessage("javascript action", "JavaScript action", ref.name))
 				continue
 			}
 			if jsa, err := ctx.Backend.ReadJavaScriptActionByName(ref.name); err == nil && jsa != nil {
