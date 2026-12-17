@@ -444,3 +444,24 @@ func newDescribeVoids(ctx *ExecContext) *voidCodeActions {
 	}
 	return r
 }
+
+// restoreVoidReassignments undoes the visitor's lowering of a call
+// re-assignment (ast.LowerCallReassignments, ako/mxcli#1257) where the
+// resolver knows a call involved returns nothing: a void call declares no
+// variable, so two `$N = call …` to void flows are two inert names, not a
+// re-assignment (ako/mxcli#953). A nil resolver knows no flow and keeps the
+// lowering.
+func restoreVoidReassignments(params []ast.MicroflowParam, body []ast.MicroflowStatement, voids *voidCodeActions) []ast.MicroflowStatement {
+	if voids == nil || len(body) == 0 {
+		return body
+	}
+	isParam := func(name string) bool {
+		for _, p := range params {
+			if p.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	return ast.RestoreVoidCallReassignments(body, isParam, voids.callIsKnownVoid)
+}

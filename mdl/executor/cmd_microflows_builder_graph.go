@@ -15,6 +15,9 @@ import (
 // buildFlowGraph converts AST statements to a Microflow flow graph.
 // Note: posY represents the CENTER LINE for element alignment, not the top position.
 func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *ast.MicroflowReturnType) *microflows.MicroflowObjectCollection {
+	// A call re-assignment the visitor lowered is undone where a call involved
+	// returns nothing (ako/mxcli#1257, #953): only here are the callees known.
+	stmts = ast.RestoreVoidCallReassignments(stmts, fb.isVariableDeclared, fb.callReturnsVoid)
 	// Initialize maps if not set
 	if fb.measurer == nil {
 		fb.measurer = &layoutMeasurer{varTypes: fb.varTypes}
@@ -698,6 +701,9 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 				Annotations: s.Annotations,
 			})
 		}
+		if s.ReassignedBy != "" && fb.refuseReassignment(s) {
+			return fb.addChangeVariableAction(s)
+		}
 		if fb.isListVariable(s.Target) {
 			return fb.addReplaceListAction(s)
 		}
@@ -826,4 +832,25 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		// For now, skip unknown statement types
 		return ""
 	}
+}
+
+// callReturnsVoid reports whether a microflow or nanoflow call targets a flow
+// the script or the project says returns nothing. A stored flow with no
+// return type reads back as nil, the same as one not found (flowReturnsVoid),
+// so nil counts as void only when there is a project to have looked in; with
+// none, an unresolved callee is not void.
+func (fb *flowBuilder) callReturnsVoid(s ast.MicroflowStatement) bool {
+	var rt microflows.DataType
+	switch st := s.(type) {
+	case *ast.CallMicroflowStmt:
+		rt = fb.lookupMicroflowReturnType(st.MicroflowName.String())
+	case *ast.CallNanoflowStmt:
+		rt = fb.lookupNanoflowReturnType(st.NanoflowName.String())
+	default:
+		return false
+	}
+	if rt == nil {
+		return fb.backend != nil
+	}
+	return flowReturnsVoid(rt)
 }

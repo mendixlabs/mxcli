@@ -320,6 +320,11 @@ type MfSetStmt struct {
 	Value         Expression           // Value to assign
 	Annotations   *ActivityAnnotations // Optional @position, @caption, @color, @annotation
 	ErrorHandling *ErrorHandlingClause // Optional ON ERROR clause
+	// ReassignedBy is set when the statement was not written as `set` but
+	// lowered from `$X = call microflow …` onto an existing $X
+	// (LowerCallReassignments): it names that call, so a refusal can say what
+	// the author wrote. Empty for a `set` the script spells.
+	ReassignedBy string
 }
 
 func (s *MfSetStmt) isMicroflowStatement() {}
