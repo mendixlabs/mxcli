@@ -145,6 +145,9 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	v.checkListOperationIterator(body)
 	v.checkRetrieveLimitOneAsList(body)
 	v.checkRetrieveListAsObject(body)
+	// MDL-XPATH05: a list parameter, `create list` or list operation result in
+	// a retrieve's XPath is CE0161 (ako/mxcli#3115).
+	v.checkXPathListVariable(v.params, body)
 	v.checkShowMessageType(body)
 	// MDL-TEMPLATE01: a message written as an expression with `with (…)`
 	// (ako/mxcli#1683). Same function exec calls.
