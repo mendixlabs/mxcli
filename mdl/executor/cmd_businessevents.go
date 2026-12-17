@@ -480,6 +480,11 @@ func createBusinessEventService(ctx *ExecContext, stmt *ast.CreateBusinessEventS
 	if !ctx.ConnectedForWrite() {
 		return mdlerrors.NewNotConnectedWrite()
 	}
+	// A message attribute no entity can declare (MDL-BE08, ako/mxcli#1407) —
+	// refused here too, so --no-check cannot write it.
+	if err := refuseBusinessEventReservedAttributes(stmt); err != nil {
+		return err
+	}
 
 	moduleName := stmt.Name.Module
 	module, err := findModule(ctx, moduleName)

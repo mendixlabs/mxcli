@@ -144,6 +144,10 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 		// time, after exec wrote the document and its callers (MDL-PARAM01,
 		// ako/mxcli#1651). The list attributes and enumeration values use.
 		violations = append(violations, validateReservedParameterNames(stmt)...)
+		// A business event message attribute named with a platform-reserved
+		// word (`id`, `Type`, …): no entity can declare it, so mxbuild reports
+		// it "not present on the entity" (MDL-BE08, ako/mxcli#1407).
+		violations = append(violations, validateBusinessEventReservedAttributes(stmt)...)
 		// A microflow's URL / export level / concurrency clauses, against the
 		// same rules the writer applies (MDL-MF01..MF04).
 		violations = append(violations, validateMicroflowDocumentProperties(stmt)...)

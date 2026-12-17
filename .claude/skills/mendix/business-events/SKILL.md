@@ -16,7 +16,7 @@ description: "Define event-driven APIs over Kafka with Mendix business event ser
 | 201-208 | Service Properties |
 | 209-216 | Operations |
 | 217-300 | Publishing Events from Microflows |
-| 301-337 | Checklist |
+| 301-338 | Checklist |
 
 <!-- /skill-index -->
 # Business Events
@@ -304,6 +304,7 @@ does not, the call is required — which is why `MDL-BE06` says nothing below 11
 - [ ] **Entities must extend `BusinessEvents.PublishedBusinessEvent`** (for published events)
 - [ ] **Entity attributes must exactly match the message attributes** (no extra/missing attributes)
 - [ ] **No message attribute may reuse a name the entity inherits** from `BusinessEvents.PublishedBusinessEvent` (e.g. `EventId`) — an inherited attribute does not count, so mxbuild reports it "not present on the entity". `check -p … --references` reports it
+- [ ] **No message attribute may use a platform-reserved name** (`id`, `Type`, `GUID`, …): the entity cannot declare it, so mxbuild reports it "not present on the entity". `check` reports it as MDL-BE08 — rename it, e.g. `idValue`
 - [ ] Entity names use qualified format: `Module.EntityName`
 - [ ] Entities for published events are conventionally prefixed with `PBE_`
 - [ ] Attribute types must be valid (String, Integer, Long, Decimal, Boolean, DateTime)
