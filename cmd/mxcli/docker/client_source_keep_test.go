@@ -88,14 +88,29 @@ func (m *fakePrebuiltMxbuild) build() *BuildResult {
 // has finished. Counting sweeps rather than sleeping keeps the test off the
 // wall clock.
 func (m *fakePrebuiltMxbuild) waitForSweep() {
-	if !m.keep.active() {
+	m.t.Helper()
+	awaitSweeps(m.t, m.keep)
+}
+
+// awaitSweeps blocks until the running watch has finished a sweep that started
+// after the call: the second from now, since the first may have begun earlier.
+//
+// A test must wait for the watch's own sweeps rather than call sweep itself
+// while a watch runs. Two sweeps at once copy a file through the same
+// temporary name, and on Windows the one that renames it into place fails
+// while the other still holds it open; the other then finds the source gone
+// and drops its copy, so nothing is kept (seen on mendixlabs/mxcli PR #2160's
+// windows-process-regression job). The watch never sweeps beside itself.
+func awaitSweeps(t *testing.T, k *clientSourceKeep) {
+	t.Helper()
+	if !k.active() {
 		return
 	}
-	target := m.keep.sweeps.Load() + 2
+	target := k.sweeps.Load() + 2
 	deadline := time.Now().Add(10 * time.Second)
-	for m.keep.sweeps.Load() < target {
+	for k.sweeps.Load() < target {
 		if time.Now().After(deadline) {
-			m.t.Fatal("the keep never swept web/ during the build")
+			t.Fatal("the keep never swept web/ during the build")
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -272,7 +287,7 @@ func TestClientSourceKeep_FailedBuildTakesRestoredSourceOutAgain(t *testing.T) {
 	stop := k.watch()
 	keepWrite(t, filepath.Join(web, "pages", "A.js"), "a")
 	keepWrite(t, filepath.Join(web, "index.html"), "<html>")
-	k.sweep(map[string]bool{})
+	awaitSweeps(t, k)
 	_ = os.RemoveAll(filepath.Join(web, "pages"))
 	stop(true)
 
