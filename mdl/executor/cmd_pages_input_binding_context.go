@@ -360,6 +360,7 @@ func validateNamedObjectBindings(widgets []*ast.WidgetV3, params []string, locat
 		}
 	}
 	collect(widgets)
+	out = append(out, listSelfTemplateParams(widgets, declared, locationPrefix)...)
 	var walk func(ws []*ast.WidgetV3, dataViews map[string]bool)
 	walk = func(ws []*ast.WidgetV3, dataViews map[string]bool) {
 		for _, w := range ws {
@@ -440,4 +441,59 @@ func snippetCallPageVariableMessage(call, param, variable string) string {
 		"and a page variable is not — mx check CE0115 \"The arguments that are passed to snippet … do not match the "+
 		"expected parameters\". Only a primitive snippet parameter (Mendix 11.17+) takes a page variable",
 		call, param, variable, param)
+}
+
+// listSelfWidgetKinds are the list widgets whose own name, inside their item
+// template, is not the row.
+var listSelfWidgetKinds = map[string]bool{"gallery": true, "listview": true, "datagrid": true}
+
+// listSelfTemplateParams is MDL-WIDGET34 for `{n} = $list/Attr` written inside
+// that list widget. There `$list` is the widget's selection, not the item, and
+// mx check reports CE0117 "Error(s) in expression." — measured on 11.12.8 for a
+// gallery (with and without single selection), a list view and a data grid
+// column's content. Read from OUTSIDE a single-selection gallery the same
+// expression builds clean, so only the enclosing case is refused
+// (ako/mxcli#3154).
+func listSelfTemplateParams(widgets []*ast.WidgetV3, declared map[string]bool, locationPrefix string) []linter.Violation {
+	var out []linter.Violation
+	var walk func(ws []*ast.WidgetV3, lists map[string]bool)
+	walk = func(ws []*ast.WidgetV3, lists map[string]bool) {
+		for _, w := range ws {
+			if w == nil {
+				continue
+			}
+			for _, key := range propertyKeys(w.Properties) {
+				params, ok := w.Properties[key].([]ast.ParamAssignmentV3)
+				if !ok {
+					continue
+				}
+				for _, p := range params {
+					v, _ := p.Value.(string)
+					root, rest, ok := strings.Cut(strings.TrimPrefix(v, "$"), "/")
+					if !ok || !strings.HasPrefix(v, "$") || root == "" || rest == "" || !lists[root] || declared[root] {
+						continue
+					}
+					out = append(out, linter.Violation{
+						RuleID:   "MDL-WIDGET34",
+						Severity: linter.SeverityError,
+						Message: fmt.Sprintf("%s: %s `%s`: `{%d} = %s` in %s is inside `%s`, where `$%s` names the "+
+							"widget (its selection, if it has one), not the item — mx check reports CE0117 \"Error(s) in expression.\"",
+							locationPrefix, strings.ToLower(w.Type), w.Name, p.Index, v, key, root, root),
+						Suggestion: fmt.Sprintf("Read the item as `$currentObject/%s`, or by the bare attribute `%s`.", rest, rest),
+					})
+				}
+			}
+			inner := lists
+			if listSelfWidgetKinds[strings.ToLower(w.Type)] && w.Name != "" {
+				inner = make(map[string]bool, len(lists)+1)
+				for k := range lists {
+					inner[k] = true
+				}
+				inner[w.Name] = true
+			}
+			walk(w.Children, inner)
+		}
+	}
+	walk(widgets, map[string]bool{})
+	return out
 }
