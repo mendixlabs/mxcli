@@ -134,3 +134,44 @@ end;`)
 		t.Fatalf("MDL063 = %v, want the out-of-scope duplicate still reported", got)
 	}
 }
+
+// A void microflow or nanoflow call declares nothing (#953): two `$N = call …`
+// to void flows are two inert names, measured clean, and must not become a
+// Change variable reading the second (CE0109). The visitor cannot tell; the
+// builder and the validators, which know the callee, undo the lowering.
+const voidReassign = `create nanoflow P.Refresh ($Message: String) begin log info node 'P' $Message; end;
+create nanoflow P.Twice () begin
+  $N = call nanoflow P.Refresh(Message = 'a');
+  $N = call nanoflow P.Refresh(Message = 'b');
+end;`
+
+func TestVoidCallReassignmentIsNotAChangeVariable_1257(t *testing.T) {
+	prog := parseMDL(t, voidReassign)
+	twice := prog.Statements[1].(*ast.CreateNanoflowStmt)
+	if _, lowered := twice.Body[2].(*ast.MfSetStmt); !lowered {
+		t.Fatalf("precondition: the visitor lowers syntactically, body = %#v", twice.Body)
+	}
+
+	// Validators: no MDL093 for the inert $N2 the lowering would read.
+	if v, ok := violationsByRule(validateNanoflowWith(twice, newVoidCodeActions(prog, nil)))["MDL093"]; ok {
+		t.Errorf("MDL093 reported for two void calls: %v", v)
+	}
+
+	// Builder: two calls, no Change variable.
+	flows := map[string]*selfFlow{}
+	for _, st := range prog.Statements {
+		if c, ok := st.(*ast.CreateNanoflowStmt); ok {
+			declareScriptFlow(flows, true, c.Name, c.ReturnType)
+		}
+	}
+	fb := &flowBuilder{posX: 100, posY: 100, spacing: HorizontalSpacing, measurer: &layoutMeasurer{},
+		varTypes: map[string]string{}, declaredVars: map[string]string{}, scriptFlows: flows}
+	for _, a := range reassignActions(fb.buildFlowGraph(twice.Body, nil)) {
+		if _, ok := a.(*microflows.ChangeVariableAction); ok {
+			t.Fatalf("a Change variable was written for a void call: %#v", a)
+		}
+	}
+	if len(fb.errors) > 0 {
+		t.Fatalf("unexpected errors: %v", fb.errors)
+	}
+}

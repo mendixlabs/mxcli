@@ -25,6 +25,11 @@ func ValidateMicroflow(stmt *ast.CreateMicroflowStmt) []linter.Violation {
 // action is not counted as declaring its output name (MDL063, #953). A nil
 // resolver knows no action, and every named call output counts.
 func validateMicroflowWith(stmt *ast.CreateMicroflowStmt, voids *voidCodeActions) []linter.Violation {
+	if body := restoreVoidReassignments(stmt.Parameters, stmt.Body, voids); len(body) > 0 && &body[0] != &stmt.Body[0] {
+		c := *stmt
+		c.Body = body
+		stmt = &c
+	}
 	v := &microflowValidator{
 		mfName:     stmt.Name.String(),
 		docType:    "microflow",

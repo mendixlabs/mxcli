@@ -158,58 +158,62 @@ func (l *reassignLowering) lowerOne(s MicroflowStatement, scope *reassignScope) 
 	return call, &MfSetStmt{Target: target, Value: &VariableExpr{Name: tmp}, ReassignedBy: label}
 }
 
-// nested lowers the bodies a statement contains, each in its own scope. The
-// statement is copied before its bodies are replaced.
+// nested lowers the bodies a statement contains, each in its own scope.
 func (l *reassignLowering) nested(s MicroflowStatement, scope *reassignScope) MicroflowStatement {
-	child := func() *reassignScope { return &reassignScope{parent: scope, vars: map[string]reassignDef{}} }
-	lowerEH := func(eh *ErrorHandlingClause) *ErrorHandlingClause {
-		if eh == nil || len(eh.Body) == 0 {
-			return eh
+	return rewriteBodies(s, func(body []MicroflowStatement, loopVar string) []MicroflowStatement {
+		inner := &reassignScope{parent: scope, vars: map[string]reassignDef{}}
+		if loopVar != "" {
+			inner.vars[loopVar] = reassignDefIterator
 		}
-		c := *eh
-		c.Body = l.block(eh.Body, child())
-		return &c
-	}
+		return l.block(body, inner)
+	})
+}
+
+// rewriteBodies returns s with each statement body it contains — branches,
+// case arms, a loop body (with its iterator's name), an error-handler body —
+// replaced by fn's result. A statement with a body is copied first; one
+// without is returned as is.
+func rewriteBodies(s MicroflowStatement, fn func(body []MicroflowStatement, loopVar string) []MicroflowStatement) MicroflowStatement {
 	switch st := s.(type) {
 	case *IfStmt:
 		c := *st
-		c.ThenBody = l.block(st.ThenBody, child())
-		c.ElseBody = l.block(st.ElseBody, child())
+		c.ThenBody = fn(st.ThenBody, "")
+		c.ElseBody = fn(st.ElseBody, "")
 		return &c
 	case *LoopStmt:
 		c := *st
-		inner := child()
-		if st.LoopVariable != "" {
-			inner.vars[st.LoopVariable] = reassignDefIterator
-		}
-		c.Body = l.block(st.Body, inner)
+		c.Body = fn(st.Body, st.LoopVariable)
 		return &c
 	case *WhileStmt:
 		c := *st
-		c.Body = l.block(st.Body, child())
+		c.Body = fn(st.Body, "")
 		return &c
 	case *EnumSplitStmt:
 		c := *st
 		c.Cases = make([]EnumSplitCase, len(st.Cases))
 		for i, cs := range st.Cases {
-			cs.Body = l.block(cs.Body, child())
+			cs.Body = fn(cs.Body, "")
 			c.Cases[i] = cs
 		}
-		c.ElseBody = l.block(st.ElseBody, child())
+		c.ElseBody = fn(st.ElseBody, "")
 		return &c
 	case *InheritanceSplitStmt:
 		c := *st
 		c.Cases = make([]InheritanceSplitCase, len(st.Cases))
 		for i, cs := range st.Cases {
-			cs.Body = l.block(cs.Body, child())
+			cs.Body = fn(cs.Body, "")
 			c.Cases[i] = cs
 		}
-		c.ElseBody = l.block(st.ElseBody, child())
+		c.ElseBody = fn(st.ElseBody, "")
 		return &c
 	}
 	// Any other statement with an error-handler body (a call, a retrieve, …):
 	// the handler is a block of its own.
-	return withLoweredErrorHandling(s, lowerEH)
+	return withLoweredErrorHandling(s, func(eh *ErrorHandlingClause) *ErrorHandlingClause {
+		c := *eh
+		c.Body = fn(eh.Body, "")
+		return &c
+	})
 }
 
 // withLoweredErrorHandling replaces a statement's ErrorHandling field, when it
@@ -275,4 +279,95 @@ func reassignDefinitions(s MicroflowStatement) []reassignDefinition {
 		}
 	}
 	return out
+}
+
+// RestoreVoidCallReassignments undoes LowerCallReassignments where a callee
+// returns nothing, which only a reader with the project or the script's flows
+// can tell. A call to a void microflow or nanoflow keeps its output name in
+// the model and declares nothing (ako/mxcli#953), so two `$N = call …` to void
+// flows build clean (mxbuild 11.13.0) and must stay two calls named $N: the
+// lowering would read the inert name in a Change variable (CE0109).
+//
+// A lowered pair is restored when the call is void (isVoid), or when its
+// target has no definition that declares a variable — every other statement
+// naming it is itself a void call — and predeclared does not know it either.
+// isVoid answers for a microflow or nanoflow call statement; nil means none is
+// known to be void. The input is not modified.
+func RestoreVoidCallReassignments(body []MicroflowStatement, predeclared func(string) bool, isVoid func(MicroflowStatement) bool) []MicroflowStatement {
+	if isVoid == nil {
+		isVoid = func(MicroflowStatement) bool { return false }
+	}
+	if predeclared == nil {
+		predeclared = func(string) bool { return false }
+	}
+	defined := map[string]bool{}
+	found := false
+	var collect func([]MicroflowStatement)
+	collect = func(stmts []MicroflowStatement) {
+		for _, s := range stmts {
+			if set, ok := s.(*MfSetStmt); ok && set.ReassignedBy != "" {
+				found = true
+			}
+			if !isVoid(s) {
+				for _, d := range reassignDefinitions(s) {
+					defined[d.name] = true
+				}
+			}
+			for _, nested := range StatementBodies(s) {
+				collect(nested)
+			}
+		}
+	}
+	collect(body)
+	if !found {
+		return body
+	}
+	var restore func([]MicroflowStatement, string) []MicroflowStatement
+	restore = func(stmts []MicroflowStatement, _ string) []MicroflowStatement {
+		if len(stmts) == 0 {
+			return stmts
+		}
+		out := make([]MicroflowStatement, 0, len(stmts))
+		for i := 0; i < len(stmts); i++ {
+			s := stmts[i]
+			if i+1 < len(stmts) {
+				if set, ok := stmts[i+1].(*MfSetStmt); ok && set.ReassignedBy != "" {
+					if call := loweredCallFor(s, set); call != nil &&
+						(isVoid(s) || !(defined[set.Target] || predeclared(set.Target))) {
+						out = append(out, call)
+						i++
+						continue
+					}
+				}
+			}
+			out = append(out, rewriteBodies(s, restore))
+		}
+		return out
+	}
+	return restore(body, "")
+}
+
+// loweredCallFor returns a copy of call with its output renamed back to set's
+// target when set is the Change variable LowerCallReassignments paired with
+// it, and nil otherwise.
+func loweredCallFor(call MicroflowStatement, set *MfSetStmt) MicroflowStatement {
+	v, ok := set.Value.(*VariableExpr)
+	if !ok {
+		return nil
+	}
+	switch st := call.(type) {
+	case *CallMicroflowStmt:
+		if st.OutputVariable == v.Name {
+			c := *st
+			c.OutputVariable = set.Target
+			return &c
+		}
+	case *CallNanoflowStmt:
+		if st.OutputVariable == v.Name {
+			c := *st
+			c.OutputVariable = set.Target
+			return &c
+		}
+	}
+	return nil
 }
