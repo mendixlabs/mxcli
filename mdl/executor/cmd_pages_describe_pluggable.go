@@ -439,20 +439,11 @@ func extractDataGrid2Column(ctx *ExecContext, colObj map[string]any, colPropKeyM
 			continue
 		}
 		if propKey == "tooltip" {
-			if textTemplate, ok := value["TextTemplate"].(map[string]any); ok && textTemplate != nil {
-				if template, ok := textTemplate["Template"].(map[string]any); ok && template != nil {
-					items := getBsonArrayElements(template["Items"])
-					for _, item := range items {
-						itemMap, ok := item.(map[string]any)
-						if !ok {
-							continue
-						}
-						if text := extractString(itemMap["Text"]); text != "" {
-							col.Tooltip = text
-							break
-						}
-					}
-				}
+			// Its parameters too: a `{1}` without them is CE0720 on a rewrite
+			// from DESCRIBE (ako/mxcli#3153).
+			if text, tt := extractTextTemplateText(ctx, value); text != "" {
+				col.Tooltip = text
+				col.TooltipParams = extractTextTemplateParameters(ctx, tt)
 			}
 			continue
 		}
@@ -461,7 +452,7 @@ func extractDataGrid2Column(ctx *ExecContext, colObj map[string]any, colPropKeyM
 		// alphabetically, which puts dynamicText before header — the old
 		// "first TextTemplate is the header" heuristic was wrong for that order.
 		if propKey == "header" {
-			if text, tt := extractTextTemplateText(value); text != "" {
+			if text, tt := extractTextTemplateText(ctx, value); text != "" {
 				col.Caption = text
 				col.CaptionParams = extractTextTemplateParameters(ctx, tt)
 				foundHeader = true
@@ -469,7 +460,7 @@ func extractDataGrid2Column(ctx *ExecContext, colObj map[string]any, colPropKeyM
 			continue
 		}
 		if propKey == "dynamicText" {
-			if text, tt := extractTextTemplateText(value); text != "" {
+			if text, tt := extractTextTemplateText(ctx, value); text != "" {
 				col.DynamicText = text
 				col.DynamicTextParams = extractTextTemplateParameters(ctx, tt)
 			}
@@ -515,29 +506,16 @@ func extractDataGrid2Column(ctx *ExecContext, colObj map[string]any, colPropKeyM
 		}
 
 		// Check for TextTemplate (could be header or dynamicText property)
-		if textTemplate, ok := value["TextTemplate"].(map[string]any); ok && textTemplate != nil {
-			template, ok := textTemplate["Template"].(map[string]any)
-			if ok && template != nil {
-				items := getBsonArrayElements(template["Items"])
-				for _, item := range items {
-					itemMap, ok := item.(map[string]any)
-					if !ok {
-						continue
-					}
-					if text := extractString(itemMap["Text"]); text != "" {
-						if !foundHeader {
-							// First TextTemplate with text is the header
-							col.Caption = text
-							col.CaptionParams = extractTextTemplateParameters(ctx, textTemplate)
-							foundHeader = true
-						} else if col.DynamicText == "" {
-							// Second TextTemplate is dynamicText (if showContentAs = dynamicText)
-							col.DynamicText = text
-							col.DynamicTextParams = extractTextTemplateParameters(ctx, textTemplate)
-						}
-						break
-					}
-				}
+		if text, textTemplate := extractTextTemplateText(ctx, value); text != "" {
+			if !foundHeader {
+				// First TextTemplate with text is the header
+				col.Caption = text
+				col.CaptionParams = extractTextTemplateParameters(ctx, textTemplate)
+				foundHeader = true
+			} else if col.DynamicText == "" {
+				// Second TextTemplate is dynamicText (if showContentAs = dynamicText)
+				col.DynamicText = text
+				col.DynamicTextParams = extractTextTemplateParameters(ctx, textTemplate)
 			}
 		}
 	}
@@ -554,7 +532,7 @@ func extractDataGrid2ControlBar(ctx *ExecContext, w map[string]any) []rawWidget 
 // WidgetValue's TextTemplate (Forms$ClientTemplate → Texts$Text → Items[]).
 // Returns the text and the TextTemplate map so callers can also pull
 // Parameters from it. Returns ("", nil) when the value has no template text.
-func extractTextTemplateText(value map[string]any) (string, map[string]any) {
+func extractTextTemplateText(ctx *ExecContext, value map[string]any) (string, map[string]any) {
 	textTemplate, ok := value["TextTemplate"].(map[string]any)
 	if !ok || textTemplate == nil {
 		return "", nil
@@ -563,14 +541,13 @@ func extractTextTemplateText(value map[string]any) (string, map[string]any) {
 	if !ok || template == nil {
 		return "", nil
 	}
-	for _, item := range getBsonArrayElements(template["Items"]) {
-		itemMap, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if text := extractString(itemMap["Text"]); text != "" {
-			return text, textTemplate
-		}
+	// The project's default language, as for every other text DESCRIBE prints.
+	// The first stored translation showed English on a Dutch-default app while
+	// `set` compared with the Dutch text (ako/mxcli#3165), and a template whose
+	// default-language text was cleared came back as another language's text
+	// (ako/mxcli#3153).
+	if text := selectTranslationText(getBsonArrayElements(template["Items"]), describeDefaultLanguage(ctx)); text != "" {
+		return text, textTemplate
 	}
 	return "", nil
 }
@@ -1416,7 +1393,7 @@ func extractExplicitProperties(ctx *ExecContext, w map[string]any, enclosingEnti
 		// A text-template property: its text, plus the `{N}` bindings under the
 		// `<Key>Params` companion. An unset or widget-hidden template stores a
 		// null or an empty ClientTemplate and yields "", so it emits nothing.
-		if text, tt := extractTextTemplateText(value); text != "" {
+		if text, tt := extractTextTemplateText(ctx, value); text != "" {
 			result = append(result, rawExplicitProp{
 				Key:       propKey,
 				Value:     text,
@@ -1589,7 +1566,7 @@ func extractCustomWidgetPropertyTextTemplate(ctx *ExecContext, w map[string]any,
 			continue
 		}
 		// Extract text from TextTemplate
-		if text, tt := extractTextTemplateText(value); text != "" {
+		if text, tt := extractTextTemplateText(ctx, value); text != "" {
 			return text, extractTextTemplateParameters(ctx, tt)
 		}
 	}

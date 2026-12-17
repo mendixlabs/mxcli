@@ -1485,6 +1485,9 @@ func outputDataGrid2ColumnV3(ctx *ExecContext, prefix string, col rawDataGridCol
 	if col.Tooltip != "" {
 		props = append(props, fmt.Sprintf("Tooltip: %s", mdlQuote(ctx, col.Tooltip)))
 	}
+	if col.Tooltip != "" && len(col.TooltipParams) > 0 {
+		props = append(props, fmt.Sprintf("TooltipParams: (%s)", strings.Join(formatParametersV3(col.TooltipParams), ", ")))
+	}
 	// Any other column setting that differs from its default, by its own key.
 	props = appendExplicitProps(ctx, props, col.ExtraProps)
 
