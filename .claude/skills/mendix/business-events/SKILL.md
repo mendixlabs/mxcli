@@ -143,7 +143,7 @@ channel name.
 
 A published message can state its channel in its property list, next to its attributes:
 
-```sql
+```text
 message OrderPlaced (Channel: 'f2477dc90f714d69bb12df0df1ee9cce', OrderId: long) {
   publish (Entity: Shop.PBE_OrderPlaced);
 };
