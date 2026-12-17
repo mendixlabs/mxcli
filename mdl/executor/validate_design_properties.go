@@ -360,8 +360,13 @@ func validateDesignPropsAs(w *ast.WidgetV3, key string, reg *ThemeRegistry, loca
 		}
 		// Value validation for enumerated types. Toggle values are on/off (handled
 		// by the writer); options/pickers must be one of the declared values.
-		if len(tp.Options) > 0 && !strings.EqualFold(p.Value, "on") && !strings.EqualFold(p.Value, "off") {
-			if !themeOptionAllowed(tp.Options, p.Value) {
+		//
+		// Options are the union over every same-named property: an app theme may
+		// declare a property under a name the widget already declares, and
+		// mxbuild accepts an option of either (ako/mxcli#3174).
+		opts := sameNamedThemeOptions(props, p.Key)
+		if len(opts) > 0 && !strings.EqualFold(p.Value, "on") && !strings.EqualFold(p.Value, "off") {
+			if !themeOptionAllowed(opts, p.Value) {
 				out = append(out, linter.Violation{
 					RuleID:   "MDL-WIDGET12",
 					Severity: linter.SeverityError,
@@ -369,7 +374,7 @@ func validateDesignPropsAs(w *ast.WidgetV3, key string, reg *ThemeRegistry, loca
 						" — mxbuild reports CE6085 \"Unknown option %s for design property %s\"",
 						locationPrefix, w.Name, w.Type, p.Key, p.Value, p.Value, p.Key),
 					Location:   linter.Location{DocumentType: "page", DocumentName: locationPrefix},
-					Suggestion: fmt.Sprintf("Allowed values (case-sensitive): %s", themeOptionNames(tp.Options)),
+					Suggestion: fmt.Sprintf("Allowed values (case-sensitive): %s", themeOptionNames(opts)),
 				})
 			}
 		}
@@ -390,14 +395,30 @@ func ThemeDeclaresDesignProperty(reg *ThemeRegistry, widgetKey, key, value strin
 	if reg == nil {
 		return false
 	}
-	tp := findThemeProp(reg.GetPropertiesForWidget(widgetKey), key)
+	props := reg.GetPropertiesForWidget(widgetKey)
+	tp := findThemeProp(props, key)
 	if tp == nil || tp.MultiSelect {
 		return false
 	}
 	if tp.Type == "Toggle" {
 		return strings.EqualFold(value, "on")
 	}
-	return themeOptionAllowed(tp.Options, value)
+	return themeOptionAllowed(sameNamedThemeOptions(props, key), value)
+}
+
+// sameNamedThemeOptions is the union of the options of every property named
+// key. A theme can declare a property under a name the widget already declares
+// — an app theme's `Pagination` Dropdown [None] beside the Gallery widget's own
+// `Pagination` ToggleButtonGroup — and `list design properties` shows both; an
+// option of either builds (ako/mxcli#3174).
+func sameNamedThemeOptions(props []ThemeProperty, key string) []ThemeOption {
+	var out []ThemeOption
+	for i := range props {
+		if props[i].Name == key {
+			out = append(out, props[i].Options...)
+		}
+	}
+	return out
 }
 
 // findThemeProp returns the property whose Name matches key exactly.

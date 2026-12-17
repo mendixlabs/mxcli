@@ -897,6 +897,13 @@ func astDesignPropToValueInner(p ast.DesignPropertyEntryV3, themeProps []ThemePr
 // "option" (an invalid value is reported separately by MDL-WIDGET12). Falls back
 // to "option" when no theme metadata is available (backward compatible).
 func resolveDesignPropertyValueType(key, value string, themeProps []ThemeProperty) string {
+	// An option of ANY same-named property is an option: an app theme may add a
+	// second `Text color` whose options the first lacks (ako/mxcli#3174).
+	for _, tp := range themeProps {
+		if tp.Name == key && themeOptionAllowed(tp.Options, value) {
+			return "option"
+		}
+	}
 	for _, tp := range themeProps {
 		if tp.Name != key {
 			continue
