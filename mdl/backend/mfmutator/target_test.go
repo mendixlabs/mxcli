@@ -297,6 +297,8 @@ func TestOutputVariable_EveryActionDescribePrintsAnAssignmentFor(t *testing.T) {
 		{"get workflow data", &microflows.GetWorkflowDataAction{OutputVariableName: "Ctx"}, "Ctx"},
 		{"get workflows", &microflows.GetWorkflowsAction{OutputVariableName: "Wfs"}, "Wfs"},
 		{"get activity records", &microflows.GetWorkflowActivityRecordsAction{OutputVariableName: "Recs"}, "Recs"},
+		{"generate jump to options", &microflows.GenerateJumpToOptionsAction{OutputVariableName: "Details"}, "Details"},
+		{"apply jump to option", &microflows.ApplyJumpToOptionAction{OutputVariableName: "Applied"}, "Applied"},
 		{"notify workflow", &microflows.NotifyWorkflowAction{OutputVariableName: "Ok"}, "Ok"},
 		{"set is not an output", &microflows.ChangeVariableAction{VariableName: "N"}, ""},
 	}

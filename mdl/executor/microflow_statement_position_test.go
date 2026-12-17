@@ -22,6 +22,8 @@ func TestPositionAnnotationPlacesEveryActionStatement(t *testing.T) {
 		{"get workflow data", "$Data = get workflow data $Workflow as W.WF;"},
 		{"get workflows", "$Wfs = get workflows for $Obj;"},
 		{"get workflow activity records", "$Recs = get workflow activity records $Workflow;"},
+		{"generate jump to options", "$Details = generate jump to options $Workflow;"},
+		{"apply jump to option", "$Applied = apply jump to option $Details;"},
 		{"workflow operation abort", "workflow operation abort $Workflow reason 'stop';"},
 		{"workflow operation pause", "workflow operation pause $Workflow;"},
 		{"set task outcome", "set task outcome $Task 'Approve';"},
