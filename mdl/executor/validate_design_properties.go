@@ -315,6 +315,20 @@ func validateDesignPropsAs(w *ast.WidgetV3, key string, reg *ThemeRegistry, loca
 			})
 			continue
 		}
+		if isSpacingProperty(tp) && p.Value != "" {
+			// Same class as the multi-select case above, for a property whose
+			// value is a compound of per-side steps (ako/mxcli#3155).
+			out = append(out, linter.Violation{
+				RuleID:   "MDL-WIDGET12",
+				Severity: linter.SeverityWarning,
+				Message: fmt.Sprintf("%s: widget %q (%s) sets design property %q to a single value, "+
+					"but it is a set of per-side spacing steps — mxbuild refuses that with CE6084",
+					locationPrefix, w.Name, w.Type, p.Key),
+				Location:   linter.Location{DocumentType: "page", DocumentName: locationPrefix},
+				Suggestion: fmt.Sprintf("Write it as `%s`, with one entry per side.", spacingCompoundSpelling(tp, p.Value)),
+			})
+			continue
+		}
 		if tp == nil {
 			// An OLD name of a current property is not a typo: it is what a page
 			// authored against an earlier theme version stores. It is still

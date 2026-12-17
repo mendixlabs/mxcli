@@ -206,6 +206,14 @@ func designPropertyAssignment(p *ThemeProperty, value any) (valueType, option st
 			p.Name, p.Name, firstOptionName(p, str))
 	}
 
+	// SET carries one scalar, and a Spacing property has no scalar form: the
+	// compound is written inline (ako/mxcli#3155).
+	if isSpacingProperty(p) {
+		return "", "", fmt.Errorf("%s. `set` carries a single value, so write it inline instead: "+
+			"`DesignProperties: (%s)` on the widget, in CREATE PAGE or an ALTER PAGE REPLACE",
+			spacingFlatValueMessage(p, str), spacingCompoundSpelling(p, str))
+	}
+
 	switch strings.ToLower(str) {
 	case "on", "true":
 		return "toggle", "", nil
@@ -232,4 +240,68 @@ func applyDesignPropertySet(mutator backend.PageMutator, target ast.WidgetRef, p
 		return mutator.RemoveDesignProperty(target.Widget, p.Name)
 	}
 	return mutator.SetDesignProperty(target.Widget, p.Name, valueType, option)
+}
+
+// isSpacingProperty reports whether the theme declares p with `"type":
+// "Spacing"`. Its value is a compound of per-side steps ('margin-top',
+// 'padding-left', …), never one option: a flat `'Spacing': 'Large'` is stored as
+// an Option and mxbuild refuses it with CE6084 "Expected design property Spacing
+// to be of type Spacing, but found Option" (ako/mxcli#3155). Same class as a
+// multi-select property's flat value (ako/mxcli#511).
+func isSpacingProperty(p *ThemeProperty) bool {
+	return p != nil && strings.EqualFold(p.Type, "Spacing")
+}
+
+// spacingCompoundSpelling is the spelling a Spacing property is written in,
+// using the step the author wrote when the theme declares it, else the first
+// declared margin step.
+func spacingCompoundSpelling(p *ThemeProperty, authored string) string {
+	step := ""
+	for _, s := range append(append([]ThemeSpacingStep{}, p.Margin...), p.Padding...) {
+		if strings.EqualFold(s.Name, authored) {
+			step = s.Name
+			break
+		}
+	}
+	// Atlas abbreviates its steps (None/S/M/L), so `'Large'` is meant as `L`.
+	for _, st := range p.Margin {
+		if step == "" && st.Name != "" && len(authored) > len(st.Name) &&
+			strings.HasPrefix(strings.ToLower(authored), strings.ToLower(st.Name)) {
+			step = st.Name
+		}
+	}
+	if step == "" && len(p.Margin) > 0 {
+		step = p.Margin[0].Name
+	}
+	if step == "" {
+		step = authored
+	}
+	return fmt.Sprintf("'%s': ('margin-top': '%s')", p.Name, step)
+}
+
+// spacingFlatValueMessage is the refusal shared by every path that writes a
+// flat value onto a Spacing property.
+func spacingFlatValueMessage(p *ThemeProperty, authored string) string {
+	return fmt.Sprintf("design property %q is a set of per-side spacing steps, not one value — "+
+		"write it as `%s` (one entry per side: 'margin-top', 'margin-right', 'margin-bottom', "+
+		"'margin-left', 'padding-top', …). A single value is stored as an Option and mxbuild "+
+		"refuses it with CE6084",
+		p.Name, spacingCompoundSpelling(p, authored))
+}
+
+// spacingPropertyNamed returns the theme's declaration of key when it is a
+// Spacing property in any widget group — ALTER STYLING carries only a widget
+// name, so, like multiSelectPropertyNamed, it asks the whole theme.
+func spacingPropertyNamed(reg *ThemeRegistry, key string) *ThemeProperty {
+	if reg == nil {
+		return nil
+	}
+	for _, props := range reg.WidgetProperties {
+		for i := range props {
+			if strings.EqualFold(props[i].Name, key) && isSpacingProperty(&props[i]) {
+				return &props[i]
+			}
+		}
+	}
+	return nil
 }

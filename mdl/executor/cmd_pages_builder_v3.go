@@ -831,6 +831,14 @@ func astDesignPropToValueChecked(p ast.DesignPropertyEntryV3, themeProps []Theme
 				"A single value is stored as an Option and mxbuild refuses it with CE6084.",
 			p.Key, p.Key, p.Value))
 	}
+	if len(p.Nested) == 0 && p.Value != "" {
+		for i := range themeProps {
+			if strings.EqualFold(themeProps[i].Name, p.Key) && isSpacingProperty(&themeProps[i]) {
+				return pages.DesignPropertyValue{}, false, mdlerrors.NewValidation(
+					spacingFlatValueMessage(&themeProps[i], p.Value) + ".")
+			}
+		}
+	}
 	dp, ok := astDesignPropToValueInner(p, themeProps)
 	return dp, ok, nil
 }
