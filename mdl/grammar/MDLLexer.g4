@@ -931,6 +931,8 @@ TARGET: T A R G E T;
 NOTIFICATION: N O T I F I C A T I O N;
 TIMER: T I M E R;
 JUMP: J U M P;
+OPTION: O P T I O N;   // `apply jump to option $Details` (ako/mxcli#2703); a name too, see the keyword rule
+OPTIONS: O P T I O N S; // `generate jump to options $Workflow` (ako/mxcli#2703); a name too
 DUE: D U E;
 OVERVIEW: O V E R V I E W;
 DATE: D A T E;

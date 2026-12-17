@@ -872,7 +872,7 @@ func init() {
 
 	Register(SyntaxFeature{
 		Path:     "microflow.workflow-actions",
-		Features: []string{"workflows/workflow_microflow_actions", "workflows/workflow_operations", "workflows/workflow_operation_pause_continue", "workflows/workflow_operation_retry_unpause", "workflows/get_workflow_data", "workflows/get_workflows", "workflows/get_workflow_activity_records", "workflows/workflow_definition_selection"},
+		Features: []string{"workflows/workflow_microflow_actions", "workflows/workflow_operations", "workflows/workflow_operation_pause_continue", "workflows/workflow_operation_retry_unpause", "workflows/get_workflow_data", "workflows/get_workflows", "workflows/get_workflow_activity_records", "workflows/generate_jump_to_options", "workflows/apply_jump_to_option", "workflows/workflow_definition_selection"},
 		Summary:  "Start and manage workflows from a microflow: call workflow, get workflow data, workflow operation, lock/unlock",
 		Keywords: []string{
 			"call workflow", "start workflow", "trigger workflow", "workflow from microflow",
@@ -881,12 +881,15 @@ func init() {
 			"retry workflow", "restart workflow", "continue workflow",
 			"open workflow", "open user task", "lock workflow", "unlock workflow",
 			"pause all", "unpause all", "workflow actions",
+			"generate jump to options", "apply jump to option", "jump to", "jump-to options",
 		},
 		Syntax: "-- Microflow statements (not nanoflow ones). Each takes an optional ON ERROR clause.\n" +
 			"$Wf = CALL WORKFLOW Module.Workflow ($ContextObj);      -- start an instance\n" +
 			"$Data = GET WORKFLOW DATA $Wf AS Module.Workflow;       -- the instance's context object\n" +
 			"$Wfs = GET WORKFLOWS FOR $ContextObj;                   -- instances running on an object\n" +
 			"$Records = GET WORKFLOW ACTIVITY RECORDS $Wf;           -- the instance's activity history\n" +
+			"$Details = GENERATE JUMP TO OPTIONS $Wf;                -- a System.WorkflowJumpToDetails (9.14+)\n" +
+			"[$Wf2 =] APPLY JUMP TO OPTION $Details;                 -- move the instance; a System.Workflow (9.15+)\n" +
 			"WORKFLOW OPERATION ABORT $Wf [REASON <expression>];\n" +
 			"WORKFLOW OPERATION PAUSE | UNPAUSE | RETRY | RESTART | CONTINUE $Wf;\n" +
 			"OPEN WORKFLOW $Wf;                                      -- show the instance's admin page\n" +
@@ -900,6 +903,10 @@ func init() {
 			"-- System.WorkflowDefinition. A lock always names its workflow: a bare\n" +
 			"-- `LOCK WORKFLOW ALL` is refused (MDL-WF17) — it built as CE1825. PAUSE ALL /\n" +
 			"-- UNPAUSE ALL are Studio Pro's \"Pause / Unpause instances\".\n" +
+			"-- GENERATE JUMP TO OPTIONS / APPLY JUMP TO OPTION are Studio Pro's \"Generate\n" +
+			"-- jump-to options\" and \"Apply jump-to option\" (Marketplace WorkflowCommons'\n" +
+			"-- ACT_Workflow_JumpTo): set the chosen activity on the details object in\n" +
+			"-- between. Neither takes ON ERROR CONTINUE (CE6035, MDL076).\n" +
 			"-- Completing a user task and notifying a running workflow are their own\n" +
 			"-- topics: workflow.set-task-outcome and workflow.notify.",
 		Example: "mdl 1;\n" +
@@ -916,6 +923,13 @@ func init() {
 			"  $Data = get workflow data $Workflow as HR.WF_Approval;\n" +
 			"  $Records = get workflow activity records $Workflow;\n" +
 			"  open workflow $Workflow;\n" +
+			"end;\n\n" +
+			"-- Move a running instance to another activity (Studio Pro's jump-to)\n" +
+			"create microflow HR.ACT_JumpTo ($Workflow: System.Workflow)\n" +
+			"begin\n" +
+			"  $WorkflowJumpToDetails = generate jump to options $Workflow;\n" +
+			"  -- ... let the user pick the target on $WorkflowJumpToDetails ...\n" +
+			"  apply jump to option $WorkflowJumpToDetails;\n" +
 			"end;\n\n" +
 			"create microflow HR.ACT_Withdraw ($Workflow: System.Workflow, $Task: System.WorkflowUserTask)\n" +
 			"begin\n" +

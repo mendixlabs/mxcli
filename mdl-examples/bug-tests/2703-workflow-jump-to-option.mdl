@@ -1,0 +1,49 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#2703: the workflow jump-to microflow actions had no MDL
+-- ============================================================================
+--
+-- Microflows$GenerateJumpToOptionsAction and Microflows$ApplyJumpToOptionAction
+-- (Studio Pro's "Generate jump-to options" / "Apply jump-to option", used by
+-- Marketplace WorkflowCommons' ACT_Workflow_JumpTo and
+-- ACT_WorkflowJumpToDetails_Apply) described as `-- Unsupported action`, so
+-- those flows could not be rebuilt from MDL.
+--
+-- Measured on mxbuild 11.17.0 with this script: 0 errors. Controls on the same
+-- project: `generate jump to options $NotAWorkflow` is CE1847, `apply jump to
+-- option $NotADetailsObject` is CE1861, and `on error continue` on either is
+-- CE6035 (refused at check as MDL076). Apply's output is a System.Workflow.
+--
+-- Usage:
+--   mxcli check mdl-examples/bug-tests/2703-workflow-jump-to-option.mdl -p app.mpr --references
+--   mxcli exec  mdl-examples/bug-tests/2703-workflow-jump-to-option.mdl -p app.mpr
+--   mxcli -p app.mpr -c "describe microflow JumpTo.ACT_Workflow_JumpTo"
+-- ============================================================================
+
+create module JumpTo;
+
+create persistent entity JumpTo.Request (Title: String(200));
+
+create microflow JumpTo.SUB_Noop ()
+begin
+  log info node 'JumpTo' 'step';
+end;
+
+create workflow JumpTo.Approve
+  parameter $WorkflowContext: JumpTo.Request
+begin
+  call microflow JumpTo.SUB_Noop;
+  call microflow JumpTo.SUB_Noop;
+end workflow;
+
+create microflow JumpTo.ACT_Workflow_JumpTo ($Request: JumpTo.Request)
+returns System.Workflow as $Jumped
+begin
+  $Workflow = call workflow JumpTo.Approve ($Request);
+  $WorkflowJumpToDetails = generate jump to options $Workflow;
+  $Jumped = apply jump to option $WorkflowJumpToDetails on error without rollback begin
+    log error node 'JumpTo' 'jump failed';
+    return empty;
+  end error;
+  return $Jumped;
+end;
