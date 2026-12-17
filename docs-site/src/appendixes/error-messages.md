@@ -256,17 +256,20 @@ whatever their folder, and names compare case-insensitively (Mendix CE0122)
 (statement 3) [MDL-DUPNAME]
 ```
 
-**Cause:** The statement gives an element a name Mendix will not let it share. Measured with `mx check`, three groups of kinds each share one name space per module:
+**Cause:** The statement gives an element a name Mendix will not let it share. Measured with `mx check`, four groups of kinds each share one name space per module:
 
 | Kinds | Mendix error |
 |-------|--------------|
 | microflows, nanoflows, rules | CE0122 "Duplicate document name" |
 | pages, snippets, layouts | CE0122 "Duplicate document name" |
 | entities (incl. view and external), associations, enumerations | CE0065 "Entities, associations and enumerations cannot share names" |
+| AI models, knowledge bases, consumed MCP services, published MCP services, agents | CE0122 "Duplicate document name" |
 
 Every other kind is a name space of its own. A microflow may share its name with a page, constant, enumeration, java action or workflow. Folders do not separate names, and names compare **case-insensitively**: `Sales.act_submit` next to microflow `Sales.ACT_Submit` is a duplicate of the same kind (ako/mxcli#806).
 
-`check` reports the clash between two statements of one script. `check --references` and `exec`'s pre-flight also report a statement that clashes with what the project already holds — a `create`, a `rename … to` or a cross-module `move … to Module`. `exec` refuses it before writing anything. The model it would write does not build, so this holds under every language version, `create or modify` included. `create or modify` of the element that already has the name, spelled as it is stored, still modifies it.
+A case-only duplicate of the same kind is also checked for JSON structures, image collections, and import and export mappings (CE0122, measured on 11.17, ako/mxcli#933). A data transformer is not: its `create` already finds the stored one in any casing.
+
+`check` reports the clash between two statements of one script, including a `rename … to` or cross-module `move … to Module` onto a name an earlier statement created. `check --references` and `exec`'s pre-flight also report a statement that clashes with what the project already holds — a `create`, a `rename … to` or a cross-module `move … to Module`. `exec` refuses it before writing anything. The model it would write does not build, so this holds under every language version, `create or modify` included. `create or modify` of the element that already has the name, spelled as it is stored, still modifies it.
 
 **Solution:** Pick another name, or rename the other element first. To change an existing element, spell its name as it is stored. A different folder does not help.
 
