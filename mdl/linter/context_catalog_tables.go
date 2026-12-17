@@ -4,6 +4,7 @@ package linter
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"iter"
 	"strings"
@@ -675,6 +676,266 @@ type Workflow struct {
 	UserTaskCount      int
 	MicroflowCallCount int
 	DecisionCount      int
+}
+
+// MicroflowParameter is one parameter of a microflow, nanoflow or rule
+// (ako/mxcli#2666). Type is the catalog's spelling of the data type, as
+// microflows' return_type ("String", "Shop.Order", "List of Shop.Order").
+type MicroflowParameter struct {
+	Microflow   string // qualified name of the flow
+	ModuleName  string
+	Name        string
+	Type        string
+	Description string
+	Ordinal     int
+}
+
+// MicroflowParameters iterates the parameters of one flow, or with flow ""
+// of every flow outside System and Marketplace modules, in declared order.
+func (ctx *LintContext) MicroflowParameters(flow string) iter.Seq[MicroflowParameter] {
+	return func(yield func(MicroflowParameter) bool) {
+		filter := ctx.documentFilterSQL("p.MicroflowQualifiedName")
+		args := []any{}
+		if flow != "" {
+			filter = "p.MicroflowQualifiedName = ?"
+			args = append(args, flow)
+		}
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT COALESCE(p.MicroflowQualifiedName, ''), COALESCE(p.ModuleName, ''), COALESCE(p.Name, ''),
+			       COALESCE(p.ParameterType, ''), COALESCE(p.Description, ''), COALESCE(p.Ordinal, 0)
+			FROM microflow_parameters p
+			LEFT JOIN modules m ON p.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY p.MicroflowQualifiedName, p.Ordinal
+		`, notPlatformModule("m"), filter), args...)
+		if err != nil {
+			ctx.recordQueryError("MicroflowParameters", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p MicroflowParameter
+			if err := rows.Scan(&p.Microflow, &p.ModuleName, &p.Name, &p.Type, &p.Description, &p.Ordinal); err != nil {
+				ctx.recordQueryError("MicroflowParameters (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(p.ModuleName) {
+				continue
+			}
+			if !yield(p) {
+				return
+			}
+		}
+	}
+}
+
+// FlowExpression is one expression, XPath constraint or bare variable
+// reference of an object in a flow, with the variables it reads
+// (ako/mxcli#1432). Kind is "expression", "xpath" or "variable".
+type FlowExpression struct {
+	ActivityID string
+	Microflow  string
+	ModuleName string
+	OwnerType  string
+	Property   string
+	Kind       string
+	Text       string
+	Variables  []string
+}
+
+// FlowExpressions iterates the expressions of one flow in stored order.
+func (ctx *LintContext) FlowExpressions(flow string) iter.Seq[FlowExpression] {
+	return func(yield func(FlowExpression) bool) {
+		rows, err := ctx.db.Query(`
+			SELECT COALESCE(ActivityId, ''), COALESCE(MicroflowQualifiedName, ''), COALESCE(ModuleName, ''),
+			       COALESCE(OwnerType, ''), COALESCE(Property, ''), COALESCE(Kind, ''), COALESCE(Text, ''),
+			       COALESCE(Variables, '[]')
+			FROM flow_expressions WHERE MicroflowQualifiedName = ?
+			ORDER BY Ordinal`, flow)
+		if err != nil {
+			ctx.recordQueryError("FlowExpressions", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e FlowExpression
+			var vars string
+			if err := rows.Scan(&e.ActivityID, &e.Microflow, &e.ModuleName, &e.OwnerType, &e.Property,
+				&e.Kind, &e.Text, &vars); err != nil {
+				ctx.recordQueryError("FlowExpressions (row scan)", err)
+				continue
+			}
+			_ = json.Unmarshal([]byte(vars), &e.Variables)
+			if !yield(e) {
+				return
+			}
+		}
+	}
+}
+
+// WidgetObject is one item of a pluggable widget's object-list property — a
+// Data grid 2 column, a chart series (ako/mxcli#2633). Properties is the
+// item's settings by property key, as the catalog's JSON.
+type WidgetObject struct {
+	ID                     string
+	WidgetID               string
+	ParentObjectID         string
+	ListKey                string
+	Ordinal                int
+	Properties             string
+	ContainerQualifiedName string
+	ContainerType          string
+	ModuleName             string
+}
+
+// WidgetObjects iterates the object-list items of one widget, or with widgetID
+// "" of every widget outside System and Marketplace modules, in stored order.
+func (ctx *LintContext) WidgetObjects(widgetID string) iter.Seq[WidgetObject] {
+	return func(yield func(WidgetObject) bool) {
+		filter := ctx.documentFilterSQL("o.ContainerQualifiedName")
+		args := []any{}
+		if widgetID != "" {
+			filter = "o.WidgetId = ?"
+			args = append(args, widgetID)
+		}
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT o.Id, COALESCE(o.WidgetId, ''), COALESCE(o.ParentObjectId, ''), COALESCE(o.ListKey, ''),
+			       COALESCE(o.Ordinal, 0), COALESCE(o.Properties, '{}'), COALESCE(o.ContainerQualifiedName, ''),
+			       COALESCE(o.ContainerType, ''), COALESCE(o.ModuleName, '')
+			FROM widget_objects o
+			LEFT JOIN modules m ON o.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY o.ModuleName, o.ContainerQualifiedName, o.WidgetId, o.ParentObjectId, o.ListKey, o.Ordinal
+		`, notPlatformModule("m"), filter), args...)
+		if err != nil {
+			ctx.recordQueryError("WidgetObjects", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o WidgetObject
+			if err := rows.Scan(&o.ID, &o.WidgetID, &o.ParentObjectID, &o.ListKey, &o.Ordinal, &o.Properties,
+				&o.ContainerQualifiedName, &o.ContainerType, &o.ModuleName); err != nil {
+				ctx.recordQueryError("WidgetObjects (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(o.ModuleName) {
+				continue
+			}
+			if !yield(o) {
+				return
+			}
+		}
+	}
+}
+
+// PublishedWebService is a published SOAP web service (ako/mxcli#1295). The
+// version-level fields describe its newest version, which is what is published.
+type PublishedWebService struct {
+	ID                   string
+	QualifiedName        string
+	Name                 string
+	ModuleName           string
+	Folder               string
+	Documentation        string
+	Excluded             bool
+	VersionCount         int
+	OperationCount       int
+	LatestVersion        int
+	TargetNamespace      string
+	HeaderAuthentication string
+	HeaderMicroflow      string // "" when none
+	HeaderImportMapping  string // "" when none
+}
+
+// PublishedWebServices iterates the published SOAP services outside System and
+// Marketplace modules. --document names the service.
+func (ctx *LintContext) PublishedWebServices() iter.Seq[PublishedWebService] {
+	return func(yield func(PublishedWebService) bool) {
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT s.Id, COALESCE(s.QualifiedName, ''), COALESCE(s.Name, ''), COALESCE(s.ModuleName, ''),
+			       COALESCE(s.Folder, ''), COALESCE(s.Documentation, ''), COALESCE(s.Excluded, 0),
+			       COALESCE(s.VersionCount, 0), COALESCE(s.OperationCount, 0), COALESCE(s.LatestVersion, 0),
+			       COALESCE(s.TargetNamespace, ''), COALESCE(s.HeaderAuthentication, ''),
+			       COALESCE(s.HeaderMicroflow, ''), COALESCE(s.HeaderImportMapping, '')
+			FROM published_web_services s
+			LEFT JOIN modules m ON s.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY s.QualifiedName
+		`, notPlatformModule("m"), ctx.documentFilterSQL("s.QualifiedName")))
+		if err != nil {
+			ctx.recordQueryError("PublishedWebServices", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var w PublishedWebService
+			var excluded int64
+			if err := rows.Scan(&w.ID, &w.QualifiedName, &w.Name, &w.ModuleName, &w.Folder,
+				&w.Documentation, &excluded, &w.VersionCount, &w.OperationCount, &w.LatestVersion,
+				&w.TargetNamespace, &w.HeaderAuthentication, &w.HeaderMicroflow,
+				&w.HeaderImportMapping); err != nil {
+				ctx.recordQueryError("PublishedWebServices (row scan)", err)
+				continue
+			}
+			w.Excluded = excluded != 0
+			if ctx.IsExcluded(w.ModuleName) {
+				continue
+			}
+			if !yield(w) {
+				return
+			}
+		}
+	}
+}
+
+// PublishedWebServiceOperation is one operation of one version of a published
+// SOAP web service.
+type PublishedWebServiceOperation struct {
+	ID             string
+	Service        string // qualified service name
+	Version        int
+	Name           string
+	Microflow      string // qualified name of the microflow it runs, "" when none
+	Description    string
+	Documentation  string
+	ParameterCount int
+	ModuleName     string
+}
+
+// PublishedWebServiceOperations iterates the operations of every published SOAP
+// service outside System and Marketplace modules. --document names the service.
+func (ctx *LintContext) PublishedWebServiceOperations() iter.Seq[PublishedWebServiceOperation] {
+	return func(yield func(PublishedWebServiceOperation) bool) {
+		rows, err := ctx.db.Query(fmt.Sprintf(`
+			SELECT o.Id, COALESCE(o.ServiceQualifiedName, ''), COALESCE(o.VersionNumber, 0),
+			       COALESCE(o.Name, ''), COALESCE(o.Microflow, ''), COALESCE(o.Description, ''),
+			       COALESCE(o.Documentation, ''), COALESCE(o.ParameterCount, 0), COALESCE(o.ModuleName, '')
+			FROM published_web_service_operations o
+			LEFT JOIN modules m ON o.ModuleName = m.Name
+			WHERE %s AND %s
+			ORDER BY o.ModuleName, o.ServiceQualifiedName, o.VersionNumber, o.Name
+		`, notPlatformModule("m"), ctx.documentFilterSQL("o.ServiceQualifiedName")))
+		if err != nil {
+			ctx.recordQueryError("PublishedWebServiceOperations", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var o PublishedWebServiceOperation
+			if err := rows.Scan(&o.ID, &o.Service, &o.Version, &o.Name, &o.Microflow,
+				&o.Description, &o.Documentation, &o.ParameterCount, &o.ModuleName); err != nil {
+				ctx.recordQueryError("PublishedWebServiceOperations (row scan)", err)
+				continue
+			}
+			if ctx.IsExcluded(o.ModuleName) {
+				continue
+			}
+			if !yield(o) {
+				return
+			}
+		}
+	}
 }
 
 // Workflows iterates the workflows outside System and Marketplace modules.

@@ -91,6 +91,7 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Partial commit on error (CONV023) - a step that stores data, with error handling that keeps earlier changes, after a commit on the same path
   - Commit before validation (CONV024) - a VAL_ call or validation feedback after a commit on the same path
   - Scattered commits (CONV025, off by default) - an entry point whose call tree commits the same entity in several microflows
+  - Unused variable (QUAL007, off by default) - a variable or parameter its flow never reads, Studio Pro's CW0094
   - Validation stops at first failure (CONV026) - a check that shows its feedback and returns while later checks remain
   - Literal endpoint (CONV027) - a REST call location or consumed REST service base URL written as a literal instead of a constant
   - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data,
@@ -689,6 +690,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewPartialCommitOnErrorRule(),          // CONV023 - a step that keeps earlier commits on error, after a commit
 		rules.NewCommitBeforeValidationRule(),        // CONV024 - validation after a commit on the same path
 		rules.NewScatteredCommitsRule(),              // CONV025 - an entry point committing an entity in several microflows (off by default)
+		rules.NewUnusedVariableRule(),                // QUAL007 - a variable or parameter its flow never reads (off by default)
 		rules.NewValidationStopsAtFirstFailureRule(), // CONV026 - validation that returns after the first failed check
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet

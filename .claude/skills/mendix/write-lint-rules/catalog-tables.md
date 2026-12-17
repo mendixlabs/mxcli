@@ -177,6 +177,42 @@ Returned by `published_rest_operations()`.
 | `deprecated` | bool | Marked deprecated |
 | `module_name` | string | `"Sales"` |
 
+### published_web_service
+Returned by `published_web_services()`. A published SOAP service holds one or
+more versions; the version fields describe the newest one (`latest_version`).
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | Unit ID |
+| `qualified_name` | string | `"Sales.OrderService"` |
+| `name` | string | `"OrderService"` |
+| `module_name` | string | `"Sales"` |
+| `folder` | string | Folder path inside the module |
+| `documentation` | string | Service documentation |
+| `excluded` | bool | Excluded from the project |
+| `version_count` | int | Number of versions |
+| `operation_count` | int | Operations over all versions |
+| `latest_version` | int | Newest version number |
+| `target_namespace` | string | `"http://www.example.com/"` |
+| `header_authentication` | string | As Mendix stores it: `"None"`, `"UsernamePassword"`, `"Custom"` |
+| `header_microflow` | string | Qualified name of the custom authentication microflow, `""` when none |
+| `header_import_mapping` | string | Qualified name of the header import mapping, `""` when none |
+
+### published_web_service_operation
+Returned by `published_web_service_operations()`.
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | Operation element ID |
+| `service` | string | Qualified service name: `"Sales.OrderService"` |
+| `version` | int | Version the operation belongs to |
+| `name` | string | `"GetOrder"` |
+| `microflow` | string | Qualified name of the microflow the operation runs, `""` when none |
+| `description` | string | Operation description |
+| `documentation` | string | Operation documentation |
+| `parameter_count` | int | Number of published parameters |
+| `module_name` | string | `"Sales"` |
+
 ### workflow
 Returned by `workflows()`.
 
@@ -241,6 +277,24 @@ Returned by `widgets()` (full catalog — auto-detected).
 | `tooltip` | string | The tooltip in the project's default language; `""` when none is set |
 | `alternative_text` | string | An image's alternative text in the project's default language; `""` when none is set or the widget is not an image |
 | `image_source` | string | How an image is shown: the Image widget's datasource (`image`, `imageUrl`, `icon`), `background` for a background image (no `<img>` is drawn), `static` / `dynamic` for the older viewers; `""` for any other widget |
+| `properties` | dict | A pluggable widget's settings by the property key its package declares, e.g. `{"itemSelection": "Multi", "itemSelectionMethod": "rowClick", "pagination": "virtualScrolling", "pageSize": "20"}` for a Data grid 2. Every value is a string as stored: an enumeration's key, `"true"` / `"false"`, a number, an expression, a qualified attribute (`"Sales.Order.Placed"`), a text template's text in the default language, a selection (`"None"`, `"Single"`, `"Multi"`), or an action's stored type (`"Forms$MicroflowAction"`). Unset values are left out, so read with `.get(key, "")`. Datasources, widget slots, object lists, icons and images are not in it. Empty for a built-in widget. The keys are the widget package's own, as `describe page` prints them for a setting MDL has no keyword for |
+| `object_id` | string | For a widget placed in an item of a pluggable widget's object list (a Data grid 2 column), that item's `id` in `widget_objects()`; `""` otherwise |
+| `slot` | string | The key of the property the widget is placed in: a column's `"content"` or `"filter"`, a grid's `"emptyPlaceholder"`, a gallery's `"content"`; `""` for a widget not placed in a pluggable widget. Only the widget directly in the slot has it; widgets nested deeper inside do not |
+
+```python
+# Every Data grid 2 column has a filter, and no DateTime column shows dynamicText.
+GRID = "com.mendix.widget.web.datagrid.Datagrid"
+def check():
+    out = []
+    filtered = {w.object_id: True for w in widgets() if w.slot == "filter"}
+    for g in [w for w in widgets() if w.widget_type == GRID]:
+        if g.properties.get("itemSelection", "None") != "Multi":
+            out.append(violation(message=g.name + ": selection must be Multi"))
+        for c in widget_objects(g.id):
+            if c.list_key == "columns" and c.id not in filtered:
+                out.append(violation(message="%s column %d has no filter" % (g.name, c.ordinal + 1)))
+    return out
+```
 
 ```python
 # Inline styles, classes outside an allow-list, and direct delete buttons.
@@ -310,6 +364,48 @@ def check():
 
 `asks` accepts the call anywhere in the nanoflow, not only on the path before
 the delete; a rule that needs the order reads the flow's activities in sequence.
+
+### widget_object
+Returned by `widget_objects(widget_id = "")` (full catalog — auto-detected): one row per item of a pluggable widget's object-list property, in stored order — a Data grid 2's columns, a chart's series. With a `widget_id`, that widget's items only.
+
+| Property | Type | Example |
+|----------|------|---------|
+| `id` | string | The item's UUID; a widget placed in it has this as `object_id` |
+| `widget_id` | string | `id` of the widget in `widgets()` |
+| `parent_object_id` | string | For an item of an object list nested inside another item, that item's `id`; `""` for a list directly on the widget |
+| `list_key` | string | The object-list property's key, e.g. `"columns"` |
+| `ordinal` | int | 0-based position in that list |
+| `properties` | dict | The item's settings by key, as `widget.properties`: for a Data grid 2 column `"showContentAs"` (`"attribute"`, `"dynamicText"`, `"customContent"`), `"attribute"` (`"Sales.Order.Placed"`; over an association, the target attribute), `"hidable"`, `"visible"`, `"header"`, … |
+| `container_qualified_name` | string | `"Sales.Customer_Overview"` |
+| `container_type` | string | `"PAGE"`, `"SNIPPET"` or `"LAYOUT"` |
+| `module_name` | string | `"Sales"` |
+
+### flow_expression
+Returned by `expressions_for(microflow_qualified_name)` (full catalog — auto-detected): one row per expression, XPath constraint or variable reference stored on an object of the flow, loop bodies included, in flow order. Captions and documentation are not rows, and neither is a name an action *defines* (its output variable).
+
+| Property | Type | Example |
+|----------|------|---------|
+| `activity_id` | string | `id` of the object in `activities_for()` it is stored on |
+| `microflow` | string | `"Sales.ACT_Order_Save"` |
+| `module_name` | string | `"Sales"` |
+| `owner_type` | string | The stored `$Type` holding the value: `"Microflows$EndEvent"`, `"Microflows$TemplateParameter"`, `"Microflows$MemberChange"`, `"Microflows$DatabaseRetrieveSource"`, … |
+| `property` | string | The stored property: `"Expression"`, `"ReturnValue"`, `"XpathConstraint"`, `"ChangeVariableName"`, … |
+| `kind` | string | `"expression"`, `"xpath"`, or `"variable"` for a property that names a variable the object works on (a commit's, a loop's list) |
+| `text` | string | `"toString($Order/Total)"`; for `"variable"`, the name without `$` |
+| `variables` | list | The variables it reads, without `$`, sorted: `["Order"]`. String literals are skipped |
+
+```python
+def check():
+    out = []
+    for mf in microflows():
+        read = {v.lower(): True for e in expressions_for(mf.qualified_name) for v in e.variables}
+        for p in microflow_parameters(mf.qualified_name):
+            if p.name.lower() not in read:
+                out.append(violation(message="Parameter '%s' is never read" % p.name,
+                                     location=location(module=mf.module_name, document_type=mf.document_noun_title,
+                                                       document_name=mf.name, document_id=mf.id)))
+    return out
+```
 
 ### permission
 

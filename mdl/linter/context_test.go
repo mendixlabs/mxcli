@@ -45,7 +45,7 @@ func setupModuleFilterDB(t *testing.T) catalog.CatalogDB {
 		Id TEXT, Name TEXT, QualifiedName TEXT, ModuleName TEXT, Folder TEXT,
 		MicroflowType TEXT, Description TEXT, ReturnType TEXT,
 		ParameterCount INTEGER, ActivityCount INTEGER, TotalActivityCount INTEGER DEFAULT 0, Complexity INTEGER,
-			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0
+			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0, ReturnVariableName TEXT DEFAULT ''
 	)`)
 	if err != nil {
 		t.Fatalf("create microflows table: %v", err)
