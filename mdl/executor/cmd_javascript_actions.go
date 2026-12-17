@@ -111,12 +111,10 @@ func describeJavaScriptAction(ctx *ExecContext, name ast.QualifiedName) error {
 	// Clauses are emitted in grammar order (returns, exposed, platform, body) so
 	// the DESCRIBE output re-parses as a CREATE JAVASCRIPT ACTION.
 
-	// Return type
-	if jsa.ReturnType != nil {
-		sb.WriteString("\n  returns ")
-		sb.WriteString(formatJavaActionReturnType(jsa.ReturnType))
-	}
-	sb.WriteString(describeCodeActionReturnName(jsa.ActionDefaultReturnName, jsa.ReturnType != nil))
+	// Return type; Void is stated, as for a Java action (ako/mxcli#3145).
+	sb.WriteString("\n  returns ")
+	sb.WriteString(formatJavaActionReturnType(jsa.ReturnType))
+	sb.WriteString(describeCodeActionReturnName(jsa.ActionDefaultReturnName, true))
 
 	// EXPOSED AS clause
 	if jsa.MicroflowActionInfo != nil && jsa.MicroflowActionInfo.Caption != "" {

@@ -3439,7 +3439,7 @@ func collectErrorHandlerStatementSpans(
 		} else if stmt := formatActivity(ctx, obj, entityNames, microflowNames); stmt != "" {
 			start := len(statements)
 			notes(obj, indentStr)
-			statements = append(statements, indentStr+stmt)
+			statements = append(statements, indentStr+withHandlerBodyErrorSuffix(obj, stmt))
 			spans = append(spans, errorHandlerSpan{id: id, start: start, end: len(statements) - 1})
 		}
 		for _, flow := range findNormalFlows(flowsByOrigin[id]) {
@@ -3449,6 +3449,23 @@ func collectErrorHandlerStatementSpans(
 
 	traverse(startID, stopID, 0)
 	return statements, spans
+}
+
+// withHandlerBodyErrorSuffix adds an activity's own `on error continue` to a
+// statement printed inside an error handler. The main describer adds it in
+// emitActivityStatement; this smaller one printed the bare statement, so a
+// rebuild from DESCRIBE stored the default Rollback (ako/mxcli#3144). A custom
+// handler nested in a handler is not described here: its suffix needs a block.
+func withHandlerBodyErrorSuffix(obj microflows.MicroflowObject, stmt string) string {
+	errType := getActionErrorHandlingType(activity(obj))
+	if hasCustomErrorHandler(errType) {
+		return stmt
+	}
+	suffix := formatErrorHandlingSuffix(errType)
+	if suffix == "" {
+		return stmt
+	}
+	return strings.TrimSuffix(strings.TrimSpace(stmt), ";") + suffix + ";"
 }
 
 func findErrorHandlerSplitMergePoints(

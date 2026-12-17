@@ -933,7 +933,14 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 			// conditional settings appended a second time before it printed each
 			// twice (#721 C).
 			props = appendAppearanceProps(ctx, props, w)
-			formatWidgetProps(ctx.Output, prefix, header, props, "\n")
+			if len(w.ChildSlots) == 0 {
+				formatWidgetProps(ctx.Output, prefix, header, props, "\n")
+			} else {
+				// A background image's content slot (ako/mxcli#3143).
+				formatWidgetProps(ctx.Output, prefix, header, props, " {\n")
+				outputChildSlots(ctx, w.ChildSlots, prefix+"  ", indent+1)
+				fmt.Fprintf(ctx.Output, "%s}\n", prefix)
+			}
 		} else if ((len(w.ExplicitProperties) > 0 && !isKnownCustomWidgetType(widgetType)) || len(w.ObjectLists) > 0 || w.OnClick != "" ||
 			(w.OnChange != "" && !isKnownCustomWidgetType(widgetType)) ||
 			(len(w.NamedActions) > 0 && !isKnownCustomWidgetType(widgetType)) ||
@@ -1477,6 +1484,9 @@ func outputDataGrid2ColumnV3(ctx *ExecContext, prefix string, col rawDataGridCol
 	}
 	if col.Tooltip != "" {
 		props = append(props, fmt.Sprintf("Tooltip: %s", mdlQuote(ctx, col.Tooltip)))
+	}
+	if col.Tooltip != "" && len(col.TooltipParams) > 0 {
+		props = append(props, fmt.Sprintf("TooltipParams: (%s)", strings.Join(formatParametersV3(col.TooltipParams), ", ")))
 	}
 	// Any other column setting that differs from its default, by its own key.
 	props = appendExplicitProps(ctx, props, col.ExtraProps)
@@ -2408,6 +2418,9 @@ func describeImageWidgetProps(ctx *ExecContext, w rawWidget) []string {
 	}
 	if w.OnClickType == "enlarge" {
 		props = append(props, "OnClickType: enlarge")
+	}
+	if w.IsBackgroundImage == "true" {
+		props = append(props, "isBackgroundImage: true")
 	}
 	if w.Action != "" {
 		props = append(props, actionProp("OnClick", w.Action))
