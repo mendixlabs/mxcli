@@ -28,6 +28,11 @@ func ValidateNanoflow(stmt *ast.CreateNanoflowStmt) []linter.Violation {
 // validateNanoflowWith is ValidateNanoflow with a resolver for the return types
 // of the Java/JavaScript actions the body calls (see validateMicroflowWith).
 func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) []linter.Violation {
+	if body := restoreVoidReassignments(stmt.Parameters, stmt.Body, voids); len(body) > 0 && &body[0] != &stmt.Body[0] {
+		c := *stmt
+		c.Body = body
+		stmt = &c
+	}
 	v := &microflowValidator{
 		mfName:     stmt.Name.String(),
 		docType:    "nanoflow",

@@ -409,6 +409,8 @@ func friendlyDocType(docType string) string {
 func CheckScriptDuplicates(prog *ast.Program) []linter.Violation {
 	var violations []linter.Violation
 	reg := newNameRegistry()
+	// movedFrom maps a cross-module move's target to the element moved there.
+	movedFrom := map[string]string{}
 
 	for i, stmt := range prog.Statements {
 		stmtNum := i + 1
@@ -420,8 +422,33 @@ func CheckScriptDuplicates(prog *ast.Program) []linter.Violation {
 			} else if dt := renameDocType(s.ObjectType); dt != "" {
 				oldQN := s.Name.String()
 				newQN := s.Name.Module + "." + s.NewName
+				// Onto a name an earlier statement created (ako/mxcli#933):
+				// exec refuses it when it reaches the rename.
+				if v := checkScriptRenameClash(reg, fmt.Sprintf("rename %s %s to %s", friendlyDocType(dt), oldQN, newQN), dt, oldQN, newQN); v != nil {
+					violations = append(violations, *v)
+				}
 				reg.remove(dt, oldQN)
 				reg.add(dt, newQN, stmtNum)
+			}
+			continue
+		}
+
+		// MOVE to another module — the moved element takes its name there.
+		if s, ok := stmt.(*ast.MoveStmt); ok {
+			if dt, self, target, ok := moveTarget(s); ok {
+				// A target an earlier move of this same element filled is the
+				// element itself, not a clash.
+				key := strings.ToLower(dt + " " + target)
+				itself := ""
+				if movedFrom[key] == strings.ToLower(self) {
+					itself = target
+				}
+				if v := checkScriptRenameClash(reg, fmt.Sprintf("move %s %s to module %s", friendlyDocType(dt), self, s.TargetModule), dt, itself, target); v != nil {
+					violations = append(violations, *v)
+				}
+				reg.remove(dt, self)
+				reg.add(dt, target, stmtNum)
+				movedFrom[key] = strings.ToLower(self)
 			}
 			continue
 		}

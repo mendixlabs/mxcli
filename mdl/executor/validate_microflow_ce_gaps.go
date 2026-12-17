@@ -274,6 +274,15 @@ func (v *microflowValidator) checkDuplicateVariableNames(params []ast.MicroflowP
 			"redundant definition: %s already creates '$%s', and an activity always creates "+
 			"its own output variable rather than writing into an existing one",
 			prev.label, p.name)
+		if p.label == "call microflow" || p.label == "call nanoflow" {
+			// A call does re-assign a variable it can see (ako/mxcli#1257); this
+			// one reached here because the earlier definition is not in scope at
+			// the call, is a loop iterator, or the call has an `on error` clause.
+			suggestion += fmt.Sprintf(". A call re-assigns '$%s' only where the earlier one is in scope "+
+				"(declared before it, not inside a branch or loop the call is outside of), is not a loop "+
+				"iterator, and the call has no `on error` clause — declare '$%s' before the branches to "+
+				"re-assign it in each", p.name, p.name)
+		}
 		if p.label == "create" {
 			// The conditional-create idiom: `declare $X M.E = empty` then a create
 			// per branch, or the same create name in both branches. Both are CE0111

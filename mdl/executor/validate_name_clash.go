@@ -40,6 +40,11 @@ var documentNameSpaces = []documentNameSpace{
 	// [CE0065] "Duplicate name 'X' in module 'M'. Entities, associations and
 	// enumerations cannot share names." — cross-module associations included.
 	{kinds: []string{"entity", "association", "enumeration"}, ce: "CE0065", what: "entities, associations and enumerations"},
+	// [CE0122] … at Knowledge base 'M.X', Model 'M.X' — every pair of the five
+	// agent-editor kinds, in any casing (mx check 11.17.0, ako/mxcli#933). They
+	// are all one storage type, CustomBlobDocument.
+	{kinds: []string{"agent-model", "knowledge-base", "consumed-mcp-service", "published-mcp-service", "agent"}, ce: "CE0122",
+		what: "models, knowledge bases, consumed and published MCP services and agents"},
 }
 
 // nameSpaceOf returns the shared name space docType belongs to, or nil.
@@ -64,11 +69,20 @@ func nameSpaceOf(docType string) *documentNameSpace {
 // handlers already fold the name — a constant, queue or REST client finds
 // M.C_One for M.c_one and refuses or modifies it — so a case-only create of
 // one of those is the handler's to answer, and `or modify` keeps working.
+//
+// The document kinds below them were measured with mx check 11.17.0
+// (ako/mxcli#933): a case-only create — plain or `or modify` — of each wrote a
+// second document and drew CE0122. A data transformer is not listed: its
+// handler folds the name ("already exists" / "Modified"), 0 errors.
 var caseSensitiveCreateKinds = map[string]bool{
 	"microflow": true, "nanoflow": true, "rule": true,
 	"page": true, "snippet": true, "layout": true,
 	"entity": true, "association": true, "enumeration": true,
 	"javaaction": true, "javascriptaction": true, "workflow": true,
+	"json-structure": true, "image-collection": true,
+	"import-mapping": true, "export-mapping": true,
+	"agent-model": true, "knowledge-base": true, "consumed-mcp-service": true,
+	"published-mcp-service": true, "agent": true,
 }
 
 // nameSpaceKinds is every kind whose names docType's names must not collide
@@ -80,7 +94,8 @@ func nameSpaceKinds(docType string) []string {
 		return ns.kinds
 	}
 	switch docType {
-	case "constant", "javaaction", "javascriptaction", "workflow":
+	case "constant", "javaaction", "javascriptaction", "workflow",
+		"json-structure", "image-collection", "import-mapping", "export-mapping":
 		return []string{docType}
 	}
 	return nil
@@ -195,6 +210,10 @@ func loadNameSet(ctx *ExecContext, docType string) *nameSet {
 		names = buildJavaScriptActionQualifiedNames(ctx)
 	case "workflow":
 		names = buildWorkflowQualifiedNames(ctx)
+	case "json-structure", "image-collection", "import-mapping", "export-mapping",
+		"agent-model", "knowledge-base", "consumed-mcp-service", "published-mcp-service", "agent":
+		// The listings the project-conflict check already reads.
+		names = loadProjectNameSets(ctx).setFor(docType)
 	}
 	return newNameSet(names)
 }
@@ -585,6 +604,32 @@ func checkScriptNameClash(reg *nameRegistry, docType, name string) *linter.Viola
 	return nil
 }
 
+// checkScriptRenameClash reports a rename or cross-module move whose target
+// name an element alive in the script at that point already holds — its own
+// kind in any casing, or another kind of its name space (MDL-DUPNAME,
+// ako/mxcli#933). self is the element being renamed, which may keep its own
+// name in another casing; "" for a move, whose element is in another module.
+// Names held by the project are CheckProjectNameClashes'.
+func checkScriptRenameClash(reg *nameRegistry, action, docType, self, target string) *linter.Violation {
+	for _, k := range nameSpaceKinds(docType) {
+		for qn, idx := range reg.alive[k] {
+			if !strings.EqualFold(qn, target) {
+				continue
+			}
+			if k == docType && self != "" && strings.EqualFold(qn, self) {
+				continue // the element itself, renamed in case only
+			}
+			return &linter.Violation{
+				RuleID:     "MDL-DUPNAME",
+				Severity:   linter.SeverityError,
+				Message:    fmt.Sprintf("%s (statement %d)", clashMessage(action, docType, k, qn), idx),
+				Suggestion: "pick another name, or rename the other element first",
+			}
+		}
+	}
+	return nil
+}
+
 // findFold looks name up case-insensitively among the alive names of docType.
 func (r *nameRegistry) findFold(docType, name string) (string, int, bool) {
 	for qn, idx := range r.alive[docType] {
@@ -600,6 +645,8 @@ var nameClashCheckedKinds = []string{
 	"microflow", "nanoflow", "rule", "page", "snippet", "layout",
 	"entity", "association", "enumeration",
 	"constant", "javaaction", "javascriptaction", "workflow",
+	"json-structure", "image-collection", "import-mapping", "export-mapping",
+	"agent-model", "knowledge-base", "consumed-mcp-service", "published-mcp-service", "agent",
 }
 
 // CheckProjectNameClashes walks prog in statement order and reports every
