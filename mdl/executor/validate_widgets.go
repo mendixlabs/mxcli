@@ -1413,6 +1413,8 @@ var staticWidgetKnownProps = func() map[string]bool {
 		// a file manager's own four, read by buildFileManagerV3 and emitted by
 		// describe (mendixlabs/mxcli#151).
 		"Type", "MaxFileSize", "AllowedExtensions", "ShowFileInBrowser",
+		// a classic layout table's grid and its cells' spans (ako/mxcli#2622).
+		"ColumnWidths", "RowSpan", "ColSpan", "Header",
 		// fragment / building-block sentinel-internal keys (USE_FRAGMENT /
 		// USE_BUILDING_BLOCK), consumed by the expander, never serialized
 		"Args", "DataSourceOverride", "ActionOverride",

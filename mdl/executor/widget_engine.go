@@ -1960,7 +1960,8 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 		}
 		// A top-level expression property, by its own key or an alias
 		// (mendixlabs/mxcli#1578). The value's shape decides nothing here: a
-		// quoted, a bare and a bracketed expression are all its text.
+		// quoted and a bare expression are both its text; a bracketed list is
+		// refused by scalarPropertyText (MDL-WIDGET32, ako/mxcli#2809).
 		if mapping.Operation == "expression" {
 			if raw, key, ok := namedPropRaw(mapping, w); ok {
 				text, err := scalarPropertyText(w, key, raw, "expression")

@@ -132,6 +132,7 @@ var nativeWidgetKinds = map[string]nativeWidgetKind{
 		reads: []string{"Caption", "Collapsible", "HeaderMode"}},
 	"tabcontainer": {stored: "Forms$TabControl", tail: true, visible: true},
 	"layoutgrid":   {stored: "Forms$LayoutGrid", tail: true, visible: true, reads: []string{"Width"}},
+	"table":        {stored: "Forms$Table", tail: true, visible: true, reads: []string{"WidthUnit", "ColumnWidths"}},
 	// A top-level `row` / `column` is a container holding a one-row layout
 	// grid: the tail writes the container, the row's or column's own builder
 	// reads the rest.
@@ -167,6 +168,11 @@ var nativeWidgetKinds = map[string]nativeWidgetKind{
 		reads: []string{"Class", "Size", "SizeMode", "ToggleMode"}},
 	"layoutheader region": {stored: "Forms$Header"},
 	"layoutgrid row":      {stored: "Forms$LayoutGridRow", reads: layoutGridRowReads},
+	// A classic table's row has an appearance and a visibility; its cell an
+	// appearance, its spans and the header flag — and no visibility, which
+	// Forms$DbTableCell does not store (ako/mxcli#2622).
+	"table row":  {stored: "Forms$TableRow", reads: withReads(appearanceKeys, visibilityKeys...)},
+	"table cell": {stored: "Forms$DbTableCell", reads: withReads(appearanceKeys, "RowSpan", "ColSpan", "Header")},
 	"layoutgrid column": {stored: "Forms$LayoutGridColumn",
 		reads: withReads(appearanceKeys, "VerticalAlignment", "DesktopWidth", "TabletWidth", "PhoneWidth")},
 	"navigationlist item": {stored: "Forms$NavigationListItem",
@@ -186,6 +192,8 @@ var nativeChildKinds = map[string]string{
 	"scrollcontainer region": "scrollcontainer region",
 	"layoutheader region":    "layoutheader region",
 	"layoutgrid row":         "layoutgrid row",
+	"table row":              "table row",
+	"row cell":               "table cell",
 	"row column":             "layoutgrid column",
 	"navigationlist item":    "navigationlist item",
 	"dataview footer":        "dataview footer",
