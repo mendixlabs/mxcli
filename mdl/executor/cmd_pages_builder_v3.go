@@ -452,6 +452,11 @@ func (pb *pageBuilder) buildWidgetV3(w *ast.WidgetV3) (pages.Widget, error) {
 		widget, err = pb.buildListViewV3(w)
 	case "layoutgrid":
 		widget, err = pb.buildLayoutGridV3(w)
+	case "table":
+		widget, err = pb.buildTableV3(w)
+	case "cell":
+		// Cells are built by their table, which places them in its grid.
+		return nil, mdlerrors.NewValidation("cell must be a direct child of a table row")
 	case "row":
 		// ROW creates a container with LayoutGrid that contains one row
 		widget, err = pb.buildContainerWithRowV3(w)

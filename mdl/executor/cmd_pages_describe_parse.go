@@ -974,12 +974,100 @@ func parseRawWidget(ctx *ExecContext, w map[string]any, parentEntityContext ...s
 
 	case "Forms$Table":
 		widget.TableCells = parseTableCells(w)
+		widget.Table = parseTable(ctx, w, inheritedCtx)
 		return []rawWidget{widget}
 
 	default:
 		// For unknown types, just note them
 		return []rawWidget{widget}
 	}
+}
+
+// parseTable reads a classic table as describe prints it back (ako/mxcli#2622).
+// It returns nil unless placing the stored cells in row-major order, the way
+// buildTableV3 places written ones, puts every cell exactly where it is stored
+// and covers the grid once — Studio Pro's shape (33 of 33 measured tables). A
+// table that is not is left to the commented listing, rather than printed as
+// MDL that would rebuild a different grid.
+func parseTable(ctx *ExecContext, w map[string]any, entityContext string) *rawTable {
+	tbl := &rawTable{WidthUnit: extractString(w["WidthUnit"])}
+	for _, c := range getBsonArrayElements(w["ColumnWidths"]) {
+		cm, ok := c.(map[string]any)
+		if !ok {
+			return nil
+		}
+		tbl.ColumnWidths = append(tbl.ColumnWidths, int(bsonInt(cm["Value"])))
+	}
+	columns := len(tbl.ColumnWidths)
+	for _, r := range getBsonArrayElements(w["Rows"]) {
+		rm, ok := r.(map[string]any)
+		if !ok {
+			return nil
+		}
+		var row rawTableRow
+		extractAppearance(&row.Appearance, rm)
+		extractConditionalSettings(ctx, &row.Appearance, rm)
+		tbl.Rows = append(tbl.Rows, row)
+	}
+	if columns == 0 || len(tbl.Rows) == 0 {
+		return nil
+	}
+	covered := make([][]bool, len(tbl.Rows))
+	for i := range covered {
+		covered[i] = make([]bool, columns)
+	}
+	next := make([]int, len(tbl.Rows)) // the builder's column cursor per row
+	lastRow := 0
+	for _, c := range getBsonArrayElements(w["Cells"]) {
+		cm, ok := c.(map[string]any)
+		if !ok {
+			return nil
+		}
+		row, col := int(bsonInt(cm["TopRowIndex"])), int(bsonInt(cm["LeftColumnIndex"]))
+		rows, cols := int(bsonInt(cm["Height"])), int(bsonInt(cm["Width"]))
+		if row < lastRow || row >= len(tbl.Rows) || rows < 1 || cols < 1 ||
+			row+rows > len(tbl.Rows) || col+cols > columns {
+			return nil
+		}
+		lastRow = row
+		for next[row] < columns && covered[row][next[row]] {
+			next[row]++
+		}
+		if next[row] != col {
+			return nil
+		}
+		for dr := 0; dr < rows; dr++ {
+			for dc := 0; dc < cols; dc++ {
+				if covered[row+dr][col+dc] {
+					return nil
+				}
+				covered[row+dr][col+dc] = true
+			}
+		}
+		next[row] = col + cols
+		cell := rawTableCellMDL{Row: row + 1, Column: col + 1, RowSpan: rows, ColSpan: cols}
+		cell.IsHeader, _ = cm["IsHeader"].(bool)
+		extractAppearance(&cell.Appearance, cm)
+		for _, cw := range getBsonArrayElements(cm["Widgets"]) {
+			if m, ok := cw.(map[string]any); ok {
+				cell.Widgets = append(cell.Widgets, parseRawWidget(ctx, m, entityContext)...)
+			}
+		}
+		tbl.Rows[row].Cells = append(tbl.Rows[row].Cells, cell)
+	}
+	for r := range covered {
+		for _, ok := range covered[r] {
+			if !ok {
+				return nil
+			}
+		}
+		if len(tbl.Rows[r].Cells) == 0 {
+			// A row wholly covered by spans from above has no cell to write
+			// it with; MDL cannot say it.
+			return nil
+		}
+	}
+	return tbl
 }
 
 // parseTableCells reads a legacy table's cells in stored order. A cell's

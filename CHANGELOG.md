@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **MDL creates the classic layout table, `Forms$Table`** (ako/mxcli#2622, #1004) — `table t (ColumnWidths: [20, 80]) { row { cell (Header: true) { … } cell { … } } }`, with `RowSpan` / `ColSpan` on a cell and `Class`, `Style` and `Visible` on a row. It was refused as "`table` is not a widget in this project", and `describe` printed a stored table as a not re-executable comment, so describe → exec dropped it with everything in its cells. `describe` now prints a table as that MDL, with each cell's `cell(row, column)` address as a comment, and the stored shape is Studio Pro's, checked against tables Studio Pro saved in two Marketplace modules. A grid with a gap or an overlap is refused.
+
 ### Fixed
 
 - **A page URL builds on Mendix 9 without a leading slash** (ako/mxcli#1163) — Mendix 9 requires a page URL to start with a slash (CE0560), Mendix 10 and later refuse it (CE0899). `url: 'tasks'` now gets its slash when it is written to a project below 10.0, so the same script builds on every version; `/tasks` is still accepted there. MDL122 no longer refuses the slash-less form on Mendix 9, and treats `tasks` and `/tasks` as one URL when it looks for a conflict.

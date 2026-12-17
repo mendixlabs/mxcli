@@ -899,6 +899,29 @@ type rawTableCell struct {
 	Widgets     []string
 }
 
+// rawTable is a Forms$Table read for describe: its column weights, and its
+// rows with their cells in the order the builder places them back.
+type rawTable struct {
+	WidthUnit    string
+	ColumnWidths []int
+	Rows         []rawTableRow
+}
+
+type rawTableRow struct {
+	// Appearance holds the row's Class / Style / DynamicClasses /
+	// DesignProperties and its visibility, as a layout grid row's does.
+	Appearance rawWidget
+	Cells      []rawTableCellMDL
+}
+
+type rawTableCellMDL struct {
+	Row, Column      int // 1-based, the ALTER PAGE address
+	RowSpan, ColSpan int
+	IsHeader         bool
+	Appearance       rawWidget
+	Widgets          []rawWidget
+}
+
 type rawWidget struct {
 	Type    string
 	Name    string
@@ -992,6 +1015,10 @@ type rawWidget struct {
 	// but ALTER PAGE can address as `table1 cell(row, col)`; describe lists
 	// them so the address is discoverable (mendixlabs/mxcli#1453).
 	TableCells []rawTableCell
+	// Table is a classic Forms$Table as MDL can write it again (ako/mxcli#2622);
+	// nil when the stored grid is not one the builder can rebuild, in which
+	// case describe falls back to the commented TableCells listing.
+	Table *rawTable
 	// Formatting is the widget's Forms$FormattingInfo as MDL properties
 	// (DateFormat, CustomDateFormat, DecimalPrecision, GroupDigits), only the
 	// non-default ones (ako/mxcli#968).

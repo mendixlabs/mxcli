@@ -15,6 +15,7 @@ import "strings"
 // TestBuilderOwnedWidgetKeywordsMatchSwitch keeps this in step with the switch.
 var builderOwnedWidgetKeywords = map[string]bool{
 	"dataview": true, "legacydatagrid": true, "listview": true, "layoutgrid": true,
+	"table": true, "cell": true,
 	"row": true, "column": true, "container": true, "customcontainer": true,
 	"slot": true, "textbox": true, "textarea": true, "datepicker": true,
 	"dropdown": true, "checkbox": true, "filemanager": true, "text": true,

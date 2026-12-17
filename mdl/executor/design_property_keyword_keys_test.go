@@ -252,6 +252,7 @@ func TestKeywordStorageTypesMatchBuilder(t *testing.T) {
   dataview k_dataview
   listview k_listview
   layoutgrid k_layoutgrid
+  table k_table { row { cell { } } }
   dynamictext k_dynamictext (Content: 'a')
   label k_label (Content: 'a')
   title k_title
@@ -310,6 +311,7 @@ func TestKeywordStorageTypesCoverBuilderDispatch(t *testing.T) {
 		"tabpage":        "refused outside a tabcontainer",
 		"region":         "refused outside a scrollcontainer",
 		"item":           "refused outside a navigationlist",
+		"cell":           "refused outside a table row",
 		"text":           "refused: writes Forms$Text, which Mendix does not have",
 		"statictext":     "refused: writes Forms$Text, which Mendix does not have",
 		"image":          "pluggable (com.mendix.widget.web.image.Image) — pluggableKeywordIDs",

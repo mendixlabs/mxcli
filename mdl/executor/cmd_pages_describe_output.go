@@ -1319,26 +1319,83 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 	case "Forms$DataGrid":
 		outputLegacyGridV3(ctx, prefix, w)
 
+	case "Forms$Table":
+		if w.Table != nil {
+			outputTableV3(ctx, prefix, indent, w)
+		} else {
+			outputUnauthorableWidget(ctx, prefix, w)
+		}
+
 	default:
-		// A widget MDL cannot spell. Emitted as a comment naming it, and
-		// labelled with what that costs: describe output is re-executable, so a
-		// commented widget is one the round trip drops. Measured on
-		// Atlas_Core.Atlas_SideBar, whose two Forms$SidebarToggleButton widgets
-		// do not survive describe -> exec — silent without this note, because a
-		// bare `-- Forms$X (name)` line reads as informational.
-		describeDroppedWidget(ctx, w)
-		fmt.Fprintf(ctx.Output, "%s-- %s", prefix, w.Type)
-		if w.Name != "" {
-			fmt.Fprintf(ctx.Output, " (%s)", w.Name)
-		}
-		fmt.Fprint(ctx.Output, "  -- NOT re-executable: mxcli cannot author this widget, so re-running this script would drop it\n")
-		for _, c := range w.TableCells {
-			contents := "(empty)"
-			if len(c.Widgets) > 0 {
-				contents = strings.Join(c.Widgets, ", ")
+		outputUnauthorableWidget(ctx, prefix, w)
+	}
+}
+
+// outputTableV3 prints a classic table (ako/mxcli#2622). The column weights
+// are always printed — they fix the column count — and a cell's address is a
+// trailing comment, since ALTER PAGE addresses a cell by position
+// (`table1 cell(row, column)`) and a span above moves where a cell lands.
+func outputTableV3(ctx *ExecContext, prefix string, indent int, w rawWidget) {
+	header := "table"
+	if w.Name != "" {
+		header += " " + mdlIdent(w.Name)
+	}
+	widths := make([]string, len(w.Table.ColumnWidths))
+	for i, n := range w.Table.ColumnWidths {
+		widths[i] = fmt.Sprint(n)
+	}
+	props := []string{"ColumnWidths: [" + strings.Join(widths, ", ") + "]"}
+	if u := w.Table.WidthUnit; u != "" && u != "Weight" {
+		props = append(props, "WidthUnit: "+u)
+	}
+	props = appendAppearanceProps(ctx, props, w)
+	formatWidgetProps(ctx.Output, prefix, header, props, " {\n")
+	for _, row := range w.Table.Rows {
+		formatWidgetProps(ctx.Output, prefix+"  ", "row", appendAppearanceProps(ctx, nil, row.Appearance), " {\n")
+		for _, c := range row.Cells {
+			var cellProps []string
+			if c.IsHeader {
+				cellProps = append(cellProps, "Header: true")
 			}
-			fmt.Fprintf(ctx.Output, "%s--   cell(%d,%d): %s\n", prefix, c.Row, c.Column, contents)
+			if c.RowSpan > 1 {
+				cellProps = append(cellProps, fmt.Sprintf("RowSpan: %d", c.RowSpan))
+			}
+			if c.ColSpan > 1 {
+				cellProps = append(cellProps, fmt.Sprintf("ColSpan: %d", c.ColSpan))
+			}
+			cellProps = appendAppearanceProps(ctx, cellProps, c.Appearance)
+			formatWidgetProps(ctx.Output, prefix+"    ", "cell", cellProps,
+				fmt.Sprintf(" {  -- cell(%d,%d)\n", c.Row, c.Column))
+			for _, cw := range c.Widgets {
+				outputWidgetMDLV3(ctx, cw, indent+3)
+			}
+			fmt.Fprintf(ctx.Output, "%s    }\n", prefix)
 		}
+		fmt.Fprintf(ctx.Output, "%s  }\n", prefix)
+	}
+	fmt.Fprintf(ctx.Output, "%s}\n", prefix)
+}
+
+// outputUnauthorableWidget prints a widget MDL cannot spell.
+func outputUnauthorableWidget(ctx *ExecContext, prefix string, w rawWidget) {
+	// A widget MDL cannot spell. Emitted as a comment naming it, and
+	// labelled with what that costs: describe output is re-executable, so a
+	// commented widget is one the round trip drops. Measured on
+	// Atlas_Core.Atlas_SideBar, whose two Forms$SidebarToggleButton widgets
+	// do not survive describe -> exec — silent without this note, because a
+	// bare `-- Forms$X (name)` line reads as informational.
+	describeDroppedWidget(ctx, w)
+	fmt.Fprintf(ctx.Output, "%s-- %s", prefix, w.Type)
+	if w.Name != "" {
+		fmt.Fprintf(ctx.Output, " (%s)", w.Name)
+	}
+	fmt.Fprint(ctx.Output, "  -- NOT re-executable: mxcli cannot author this widget, so re-running this script would drop it\n")
+	for _, c := range w.TableCells {
+		contents := "(empty)"
+		if len(c.Widgets) > 0 {
+			contents = strings.Join(c.Widgets, ", ")
+		}
+		fmt.Fprintf(ctx.Output, "%s--   cell(%d,%d): %s\n", prefix, c.Row, c.Column, contents)
 	}
 }
 

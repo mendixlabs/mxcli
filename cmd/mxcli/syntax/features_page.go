@@ -119,7 +119,7 @@ LIST IMPACT OF htmlelement;
 		Features: []string{"pages/pluggable_widgets", "pages/conditional_visibility", "pages/conditional_editability", "pages/responsive_column_widths"},
 		Summary:  "Widget types: containers, data widgets, inputs, actions, display",
 		Keywords: []string{
-			"widget", "layoutgrid", "container", "customcontainer", "dataview", "datagrid",
+			"widget", "layoutgrid", "table", "cell", "rowspan", "colspan", "container", "customcontainer", "dataview", "datagrid",
 			"gallery", "listview", "textbox", "textarea", "datepicker",
 			"combobox", "checkbox", "radiobuttons", "filemanager", "file upload", "actionbutton", "linkbutton",
 			"dynamictext", "title", "snippetcall", "navigationlist", "item",
@@ -131,7 +131,11 @@ LIST IMPACT OF htmlelement;
 			"statictext", "staticimage", "dynamicimage", "dropdown", "referenceselector",
 			"legacydatagrid", "visible", "editable", "conditional visibility",
 		},
-		Syntax: "-- Containers\nLAYOUTGRID name { ROW { COLUMN (DesktopWidth: 6) { ... } } }\nCONTAINER name (Class: 'cls') { ... }\nCONTAINER name (OnClick: CALL MICROFLOW Module.MF) { ... }   -- clickable container\nCUSTOMCONTAINER name (Class: 'cls') { ... }\nGROUPBOX name (Caption: 'C') { ... }\nTABCONTAINER name { TABPAGE tp (Caption: 'One') { ... } TABPAGE tp2 (Caption: 'Two') { ... } }\nTABPAGE tp (Caption: 'Open', Badge: '{1}', BadgeParams: ({1} = OpenCount)) { ... }   -- tab badge (a text template)\n\n" +
+		Syntax: "-- Containers\nLAYOUTGRID name { ROW { COLUMN (DesktopWidth: 6) { ... } } }\n" +
+			"-- The classic layout table (Forms$Table): one weight per column; a cell lands in the\n" +
+			"-- next free slot of its row, as in HTML; every slot must be covered exactly once.\n" +
+			"TABLE name (ColumnWidths: [20, 80]) { ROW { CELL (Header: true) { ... } CELL { ... } } ROW { CELL (ColSpan: 2) { ... } } }\n" +
+			"--   CELL takes Header, RowSpan, ColSpan and Class/Style; ROW takes Class/Style and Visible; WidthUnit: Weight (default) | Pixels\nCONTAINER name (Class: 'cls') { ... }\nCONTAINER name (OnClick: CALL MICROFLOW Module.MF) { ... }   -- clickable container\nCUSTOMCONTAINER name (Class: 'cls') { ... }\nGROUPBOX name (Caption: 'C') { ... }\nTABCONTAINER name { TABPAGE tp (Caption: 'One') { ... } TABPAGE tp2 (Caption: 'Two') { ... } }\nTABPAGE tp (Caption: 'Open', Badge: '{1}', BadgeParams: ({1} = OpenCount)) { ... }   -- tab badge (a text template)\n\n" +
 			"-- Data widgets\nDATAVIEW name (DataSource: $Param) { ... FOOTER { ... } }\nDATAGRID name (DataSource: DATABASE Module.Entity) { COLUMN (Attribute: A) }\nGALLERY name (DataSource: DATABASE Module.Entity, DesktopColumns: 3) { ... }\nLISTVIEW name (DataSource: DATABASE Module.Entity) { ... }\nLISTVIEW name (...) { ... TEMPLATE FOR Module.Specialization { ... } }\n\n" +
 			"-- Data grid 2 column filters go INSIDE the column's own braces\nDATAGRID dg (...) { COLUMN (Attribute: A) { TEXTFILTER tf (Attribute: A) } }\nTEXTFILTER | NUMBERFILTER | DATEFILTER | DROPDOWNFILTER | DROPDOWNSORT\n" +
 			"--   Match the filter to the column's type, or MxBuild refuses it: String ->\n" +
