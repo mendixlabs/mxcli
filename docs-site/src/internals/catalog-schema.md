@@ -74,6 +74,7 @@ CREATE TABLE microflows_data (
     MicroflowType       TEXT,       -- MICROFLOW, NANOFLOW or RULE
     Description         TEXT,
     ReturnType          TEXT,
+    ReturnVariableName  TEXT,       -- "as $Var" name, without $
     ParameterCount      INTEGER,
     ActivityCount       INTEGER,    -- top level only; a loop counts as one
     TotalActivityCount  INTEGER,    -- including loop bodies, at any depth
@@ -216,6 +217,11 @@ CREATE TABLE activities_data (
     WithEvents              INTEGER,
     RetrieveSource          TEXT,       -- database / association
     QueueRef                TEXT,       -- task queue a microflow/Java action call runs in
+    OutputVariable          TEXT,       -- variable the object defines, without $
+    UsesReturnValue         INTEGER,    -- call result put in a variable
+    InputVariable           TEXT,       -- variable a change/commit/delete/rollback works on
+    BackgroundColor         TEXT,       -- action activity colour
+    ReturnValue             TEXT,       -- end event return value expression
     ProjectId               TEXT,
     SnapshotId              TEXT
 );

@@ -36,6 +36,10 @@ var notAutoDescribable = map[string]string{
 	// answer; the previous behaviour emitted `create or modify page` with an
 	// empty body, which re-executed would create a page and which compared equal
 	// to every other template.
+	// Catalogued for lint rules and the reference graph (ako/mxcli#1295); MDL
+	// has no statement for a published SOAP service to describe it as.
+	"PUBLISHED_WEB_SERVICE": "no DESCRIBE handler; MDL has no published SOAP service statement",
+
 	"PAGE_TEMPLATE": "no DESCRIBE handler; a template's content hangs off LayoutCall, which the page path does not read",
 }
 

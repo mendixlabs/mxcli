@@ -176,6 +176,10 @@ func buildMicroflowStatement(ctx parser.IMicroflowStatementContext) ast.Microflo
 		stmt = buildGetWorkflowsStatement(getWfs)
 	} else if getWfRecords := mfCtx.GetWorkflowActivityRecordsStatement(); getWfRecords != nil {
 		stmt = buildGetWorkflowActivityRecordsStatement(getWfRecords)
+	} else if genJump := mfCtx.GenerateJumpToOptionsStatement(); genJump != nil {
+		stmt = buildGenerateJumpToOptionsStatement(genJump)
+	} else if applyJump := mfCtx.ApplyJumpToOptionStatement(); applyJump != nil {
+		stmt = buildApplyJumpToOptionStatement(applyJump)
 	} else if wfOp := mfCtx.WorkflowOperationStatement(); wfOp != nil {
 		stmt = buildWorkflowOperationStatement(wfOp)
 	} else if setOutcome := mfCtx.SetTaskOutcomeStatement(); setOutcome != nil {

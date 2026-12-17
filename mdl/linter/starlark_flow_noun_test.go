@@ -116,7 +116,7 @@ func flowKindsFixtureDB(t *testing.T) catalog.CatalogDB {
 			Id TEXT, Name TEXT, QualifiedName TEXT, ModuleName TEXT, Folder TEXT,
 			MicroflowType TEXT, Description TEXT, ReturnType TEXT,
 			ParameterCount INTEGER, ActivityCount INTEGER, TotalActivityCount INTEGER DEFAULT 0, Complexity INTEGER,
-			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0)`,
+			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0, ReturnVariableName TEXT DEFAULT '')`,
 		`INSERT INTO microflows (Id, Name, QualifiedName, ModuleName, Folder, MicroflowType, Description, ReturnType, ParameterCount, ActivityCount, TotalActivityCount, Complexity) VALUES
 			('f1','Big_MF','Sales.Big_MF','Sales','','MICROFLOW','','',0,100,100,50),
 			('f2','Big_NF','Sales.Big_NF','Sales','','NANOFLOW','','',0,100,100,50),
@@ -132,7 +132,8 @@ func flowKindsFixtureDB(t *testing.T) catalog.CatalogDB {
 			Description TEXT, AutoGenerateCaption INTEGER, ConditionExpression TEXT,
 			ConditionRule TEXT, ErrorHandlingType TEXT, LogLevel TEXT, LogNodeExpression TEXT,
 			LogMessage TEXT, CommitType TEXT, WithEvents INTEGER, RetrieveSource TEXT,
-			QueueRef TEXT, X INTEGER, Y INTEGER, Width INTEGER, Height INTEGER)`,
+			QueueRef TEXT, OutputVariable TEXT, UsesReturnValue INTEGER, InputVariable TEXT,
+			BackgroundColor TEXT, ReturnValue TEXT, X INTEGER, Y INTEGER, Width INTEGER, Height INTEGER)`,
 		`INSERT INTO activities (Id, Name, Caption, ActivityType, ActionType, MicroflowId,
 			MicroflowQualifiedName, ModuleName, EntityRef, ServiceRef, ActionRef,
 			UseRequestTimeout, TimeoutExpression, Sequence, ParentLoopId, LoopDepth) VALUES

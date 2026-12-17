@@ -11,11 +11,11 @@ description: "Write custom Starlark lint rules in .claude/lint-rules/ that run b
 | lines | section |
 |---|---|
 | 25-67 | Rule File Structure |
-| 68-171 | Available Query Functions |
-| 172-579 | Object Properties |
-| 580-593 | Helper Functions |
-| 594-680 | Common Patterns |
-| 681-689 | Validation |
+| 68-177 | Available Query Functions |
+| 178-602 | Object Properties |
+| 603-616 | Helper Functions |
+| 617-703 | Common Patterns |
+| 704-712 | Validation |
 
 <!-- /skill-index -->
 # Writing Custom Starlark Lint Rules
@@ -76,12 +76,15 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `constants()` | list of constant | All non-system constants |
 | `constant_values()` | list of constant_value | The constant values the run configurations set (Settings → Configurations), in constant then configuration order. A configuration that does not override a constant has no entry: it runs on the constant's `default_value` |
 | `widgets()` | list of widget | All non-system page and snippet widgets (full catalog — auto-detected) |
+| `widget_objects(widget_id = "")` | list of widget_object | Items of pluggable widgets' object lists — a Data grid 2's columns — with their settings by key (full catalog — auto-detected). A widget in a column has the column's `id` as `object_id` and its slot (`"content"`, `"filter"`) as `slot` |
 | `snippets()` | list of snippet | All non-system snippets |
 | `scheduled_events()` | list of scheduled_event | All non-system scheduled events (requires MPR reader) |
 | `queues()` | list of queue | All non-system task queues |
 | `java_actions()` | list of java_action | All non-system, non-marketplace Java actions, each carrying its parameters |
 | `database_connections()` | list of database_connection | All non-system external database connections |
 | `documents()` | list of document | Every App Explorer document outside System and Marketplace modules, as one uniform projection with `folder` — for rules about where a document *lives* |
+| `microflow_parameters(microflow_qualified_name = "")` | list of microflow_parameter | The parameters of one microflow, nanoflow or rule in declared order, or with no name those of every flow outside System and Marketplace modules. Pair with `activities_for()` to see which parameters a flow reads or changes |
+| `expressions_for(microflow_qualified_name)` | list of flow_expression | Every expression, XPath constraint and variable reference of one microflow, nanoflow or rule, loop bodies included, in flow order, each with the `$` variables it reads (full catalog — auto-detected). A declared variable no row reads is unused — Studio Pro's CW0094, built in as QUAL007 |
 | `documentable_elements()` | list of documentable | Every element that can carry documentation, across all document types, with its `description` — for documentation sweeps. Leaves out microflows and Java actions; use `microflows()` / `java_actions()` for those |
 | `navigation_targets()` | list of navigation_target | Every page a navigation profile routes to: profile home pages, role home pages and menu items. Login and not-found pages are excluded |
 | `rest_clients()` | list of rest_client | Consumed REST service documents (excluding platform modules) |
@@ -112,12 +115,15 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `strings(language = None)` | list of catalog_string | User-facing and documentary text, one row per text and language; pass `language` (`"nl_NL"`) to narrow. An untranslated language has **no row**. Needs a FULL catalog, which `mxcli lint` builds automatically for a rule that calls it |
 | `layouts()` | list of layout | All non-system layouts |
 | `published_rest_operations()` | list of published_rest_operation | Operations of published REST services, with the microflow behind each |
+| `published_web_services()` | list of published_web_service | Published SOAP web services, with the newest version's namespace and header authentication |
+| `published_web_service_operations()` | list of published_web_service_operation | Operations of published SOAP web services, with the microflow behind each |
 | `workflows()` | list of workflow | The user's workflows, with their parameter entity and activity counts |
 | `workflow_activities()` | list of workflow_activity | Every activity of the user's workflows — boundary-event paths and event sub-processes included — with its kind and the microflow, page or workflow each slot names. Use it for "a system task's microflow is prefixed `WF_`": `refs_to()` says only that the workflow calls a microflow, not from which kind of activity |
 
 The fields of `module`, `folder`, `annotation`, `association`, `entity_event_handler`,
 `navigation_menu_item`, `jar_dependency`, `jar_file`, `catalog_string`, `layout`,
-`published_rest_operation`, `workflow` and `workflow_activity` are in
+`published_rest_operation`, `published_web_service`, `published_web_service_operation`,
+`workflow` and `workflow_activity` are in
 [catalog-tables.md](catalog-tables.md).
 
 ### Graph-analysis functions (architecture rules)
@@ -240,6 +246,18 @@ def check():
 | `document_noun_title` | string | `"Microflow"`, `"Nanoflow"` or `"Rule"` — for `document_type=` and a message that opens with it |
 | `excluded` | bool | "Exclude from project": the flow is not built or run. Most guideline rules should skip it |
 | `apply_entity_access` | bool | The flow's "Apply entity access" setting. Always `false` for a nanoflow, which has no such setting (entity access always applies there) |
+| `return_variable_name` | string | The name the flow's return value is given in a caller (`as $Result` in MDL), without `$`; `""` when none is set |
+
+### microflow_parameter
+One row per parameter, from `microflow_parameters()`.
+| Property | Type | Example |
+|----------|------|---------|
+| `microflow` | string | Qualified name of the flow, `"Sales.ACT_Order_Save"` |
+| `module_name` | string | `"Sales"` |
+| `name` | string | `"Order"` — without `$` |
+| `type` | string | Data type as `return_type` spells it: `"String"`, `"Decimal"`, `"Sales.Order"`, `"List of Sales.Order"` |
+| `ordinal` | int | 0-based position in the parameter list |
+| `description` | string | The parameter's documentation |
 
 ### page
 | Property | Type | Example |
@@ -523,6 +541,11 @@ def count_not(node):
 | `commit_type` | string | Create or change object: exactly `"Yes"`, `"YesWithoutEvents"` or `"No"`. Empty for other actions |
 | `with_events` | bool | True for a commit action with events, and for a create or change object with `commit_type` `"Yes"` |
 | `retrieve_source` | string | Retrieve: exactly `"database"` or `"association"`. For `"database"`, `entity_ref` is the retrieved entity |
+| `output_variable` | string | The variable the object defines, without `$`: an action's output (create, retrieve, call, list operation, …), a declared variable, a loop's iterator. `""` for a call whose result is not used and for objects that define none |
+| `uses_return_value` | bool | Microflow, nanoflow, Java action, JavaScript action or service call: true when its result is put in a variable (`output_variable` set). Studio Pro stores "Use return value" as set on calls to flows that return nothing; those read false here |
+| `input_variable` | string | The variable a change, commit, delete or rollback object, change list or change variable works on, or a loop's list; without `$`. `""` otherwise |
+| `background_color` | string | Action activity: the stored background colour, exactly `"Default"`, `"Red"`, `"Orange"`, `"Yellow"`, `"Green"`, `"Blue"`, `"LightBlue"`, `"Purple"` or `"Gray"`; `""` for other objects |
+| `return_value` | string | End event: the returned value as stored, an expression, e.g. `"$Total"` or `"true"`; `""` for a flow that returns nothing and for other objects |
 | `x` | int | Canvas position: the object's stored **middle** point, as `describe` prints it in `@position(x, y)`. Inside a loop (`parent_loop_id` set) it is relative to the loop's box, so compare positions only between objects with the same `parent_loop_id` |
 | `y` | int | Canvas position, middle point; grows **downwards** |
 | `width` | int | The object's box width on the canvas |

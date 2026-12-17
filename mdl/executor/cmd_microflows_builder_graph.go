@@ -810,6 +810,10 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		return fb.addGetWorkflowsAction(s)
 	case *ast.GetWorkflowActivityRecordsStmt:
 		return fb.addGetWorkflowActivityRecordsAction(s)
+	case *ast.GenerateJumpToOptionsStmt:
+		return fb.addGenerateJumpToOptionsAction(s)
+	case *ast.ApplyJumpToOptionStmt:
+		return fb.addApplyJumpToOptionAction(s)
 	case *ast.WorkflowOperationStmt:
 		return fb.addWorkflowOperationAction(s)
 	case *ast.SetTaskOutcomeStmt:

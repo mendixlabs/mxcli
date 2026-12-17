@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"fmt"
+	"github.com/mendixlabs/mxcli/mdl/backend/mfmutator"
 	"sort"
 	"strings"
 
@@ -51,8 +52,9 @@ func (b *Builder) buildMicroflows() error {
 	mfStmt, err := b.tx.Prepare(`
 		INSERT INTO microflows_data (Id, Name, QualifiedName, ModuleName, Folder, MicroflowType,
 			Description, ReturnType, ParameterCount, ActivityCount, TotalActivityCount,
-			Complexity, Excluded, ApplyEntityAccess, MarkAsUsed, URL, ProjectId, SnapshotId)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			Complexity, Excluded, ApplyEntityAccess, MarkAsUsed, URL, ReturnVariableName,
+			ProjectId, SnapshotId)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return err
@@ -79,9 +81,10 @@ func (b *Builder) buildMicroflows() error {
 				ParentLoopId, LoopDepth,
 				AutoGenerateCaption, ConditionExpression, ConditionRule, ErrorHandlingType,
 				LogLevel, LogNodeExpression, LogMessage, CommitType, WithEvents, RetrieveSource,
-				QueueRef, X, Y, Width, Height, ProjectId, SnapshotId)
+				QueueRef, OutputVariable, UsesReturnValue, InputVariable, BackgroundColor, ReturnValue,
+				X, Y, Width, Height, ProjectId, SnapshotId)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-				?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`)
 		if err != nil {
 			return err
@@ -182,6 +185,7 @@ func (b *Builder) buildMicroflows() error {
 			mf.Excluded,
 			mf.ApplyEntityAccess,
 			mf.MarkAsUsed, mf.URL, // ako/mxcli#2241
+			strings.TrimPrefix(mf.ReturnVariableName, "$"),
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -244,6 +248,7 @@ func (b *Builder) buildMicroflows() error {
 			nf.Excluded,
 			false,             // a nanoflow runs client-side: entity access always applies, there is no setting
 			nf.MarkAsUsed, "", // a nanoflow has no URL
+			strings.TrimPrefix(nf.ReturnVariableName, "$"),
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -303,6 +308,7 @@ func (b *Builder) buildMicroflows() error {
 			rule.Excluded,
 			rule.ApplyEntityAccess,
 			rule.MarkAsUsed, "",
+			strings.TrimPrefix(rule.ReturnVariableName, "$"),
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -613,6 +619,8 @@ func insertFlowActivities(stmt *Stmt, flowID, qualifiedName, moduleName string,
 				boolInt(r.withEvents),
 				r.retrieveSource,
 				r.queueRef,
+				r.outputVariable, boolInt(r.usesReturnValue), r.inputVariable,
+				r.backgroundColor, r.returnValue,
 				pos.X, pos.Y, size.Width, size.Height,
 				projectID, snapshotID,
 			); err != nil {
@@ -746,6 +754,13 @@ type flowObjectRow struct {
 	// queueRef is the task queue a microflow or Java action call runs in —
 	// asynchronously, outside the caller's transaction and loop.
 	queueRef string
+	// The variable the object defines and the one it works on, without `$`
+	// (ako/mxcli#2666); usesReturnValue is a call's "Use return value".
+	outputVariable, inputVariable string
+	usesReturnValue               bool
+	backgroundColor               string
+	// returnValue is an end event's return value expression.
+	returnValue string
 }
 
 // describeFlowObject derives the catalog columns of one flow object.
@@ -775,17 +790,67 @@ func describeFlowObject(obj microflows.MicroflowObject, varEntity map[string]str
 		r.description = o.Documentation
 	case *microflows.LoopedActivity:
 		r.description = o.Documentation
+		if src, ok := o.LoopSource.(*microflows.IterableList); ok {
+			r.outputVariable = bare(src.VariableName)
+			r.inputVariable = bare(src.ListVariableName)
+		}
+	case *microflows.EndEvent:
+		r.returnValue = o.ReturnValue
 	case *microflows.ActionActivity:
 		r.caption = o.Caption
 		r.autoGenerateCaption = o.AutoGenerateCaption
 		r.description = o.Documentation
+		r.backgroundColor = o.BackgroundColor
 		if o.Action != nil {
 			r.actionType = getMicroflowActionType(o.Action)
 			r.name = r.actionType
 			describeAction(o.Action, varEntity, &r)
+			r.outputVariable = bare(mfmutator.OutputVariable(o.Action))
+			r.usesReturnValue = usesReturnValue(o.Action)
+			r.inputVariable = bare(inputVariable(o.Action))
 		}
 	}
 	return r
+}
+
+// bare drops the `$` some stored variable names carry.
+func bare(name string) string { return strings.TrimPrefix(name, "$") }
+
+// usesReturnValue is a call's "Use return value" — true only when it names a
+// variable too. Studio Pro stores UseReturnVariable=true with an empty name on
+// a call to a microflow that returns nothing (67 such calls in ako/TestApp), so
+// the flag alone would report a result where there is none. False for every
+// action that is no call.
+func usesReturnValue(action microflows.MicroflowAction) bool {
+	switch action.(type) {
+	case *microflows.MicroflowCallAction, *microflows.NanoflowCallAction,
+		*microflows.JavaActionCallAction, *microflows.JavaScriptActionCallAction,
+		*microflows.CallExternalAction, *microflows.WorkflowCallAction:
+		// OutputVariable reads the name only when the flag is set.
+		return mfmutator.OutputVariable(action) != ""
+	}
+	return false
+}
+
+// inputVariable is the variable an action works on, as opposed to one it
+// reads in an expression: the object a change, commit, delete or rollback
+// acts on, the list a change-list edits, the variable a change-variable sets.
+func inputVariable(action microflows.MicroflowAction) string {
+	switch a := action.(type) {
+	case *microflows.ChangeObjectAction:
+		return a.ChangeVariable
+	case *microflows.CommitObjectsAction:
+		return a.CommitVariable
+	case *microflows.DeleteObjectAction:
+		return a.DeleteVariable
+	case *microflows.RollbackObjectAction:
+		return a.RollbackVariable
+	case *microflows.ChangeListAction:
+		return a.ChangeVariable
+	case *microflows.ChangeVariableAction:
+		return a.VariableName
+	}
+	return ""
 }
 
 // describeAction fills the action-specific columns.

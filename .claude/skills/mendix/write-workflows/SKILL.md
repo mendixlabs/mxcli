@@ -465,7 +465,7 @@ workflow / its tasks (on a page, a task is finished with `complete task`, above)
   `workflow operation abort|pause|restart|retry|continue $Wf` are also statements.
   A lock or unlock names its workflow definition (`$WfDef` or `Module.Workflow`);
   `pause all` / `unpause all` after it is Studio Pro's "Pause / Unpause instances".
-  A bare `lock workflow all` is refused (MDL-WF17) — it built as CE1825.
+  A bare `lock workflow all` is refused (MDL-WF17) — it built as CE1825. Jump-to: `$D = generate jump to options $Wf;` (a `System.WorkflowJumpToDetails`), then `[$Wf2 =] apply jump to option $D;` — no `on error continue` (CE6035, MDL076); `mxcli syntax microflow.workflow-actions`.
 
 When one click must do domain work and complete the task, a button calls a
 microflow that does the change and then `set task outcome $Task '<Outcome>'` —

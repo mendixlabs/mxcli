@@ -7,6 +7,26 @@ package catalog
 //
 // History:
 //
+//	63 (ako/mxcli#1432): new flow_expressions table, every expression,
+//	    XPath constraint and variable reference of a flow's objects with
+//	    the variables each reads.
+//	62 (ako/mxcli#2725, #2633): widgets_data gains Properties (a pluggable
+//	    widget's settings as JSON keyed by Mendix property key), ObjectId and
+//	    Slot (the object-list item and the property a widget sits in, e.g. a
+//	    Data grid 2 column's "filter"); new widget_objects table, one row per
+//	    object-list item (a Data grid 2 column, a chart series).
+//	61 (ako/mxcli#2666, #1432): activities_data gains OutputVariable,
+//	    UsesReturnValue, InputVariable, BackgroundColor and ReturnValue, and
+//	    microflows_data ReturnVariableName: the variables a flow defines and
+//	    acts on, for an unused-variable rule. A CREATE TABLE IF NOT EXISTS
+//	    does not add a column to a cached catalog, so without the bump
+//	    activities_for() fails with "no such column".
+//	60 (ako/mxcli#1295): published_web_services and
+//	    published_web_service_operations, the published SOAP services and the
+//	    microflow each operation runs; refs gains `publish` edges from each
+//	    operation to its microflow and from the service to a version's header
+//	    microflow. Without the bump a cached catalog lacks the tables and
+//	    keeps reading a microflow only a SOAP operation runs as dead.
 //	59 (ako/mxcli#3021): activities_data gains idx_activities_microflow_name
 //	    (MicroflowQualifiedName, Sequence). No data changes, but a cached
 //	    catalog at the current version is opened without createTables, so
@@ -315,7 +335,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "59"
+const CatalogSchemaVersion = "63"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -549,6 +569,8 @@ func (c *Catalog) createTables() error {
 			-- (ako/mxcli#2241).
 			MarkAsUsed BOOLEAN DEFAULT 0,
 			URL TEXT,
+			-- The "as $Var" name of the flow's return value (ako/mxcli#1432).
+			ReturnVariableName TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1005,6 +1027,18 @@ func (c *Catalog) createTables() error {
 			WithEvents INTEGER DEFAULT 0,
 			RetrieveSource TEXT DEFAULT '',
 			QueueRef TEXT DEFAULT '',
+			-- The variable the object defines (without $): an action's output,
+			-- a declare's name, a loop's iterator; '' for a call whose result is
+			-- not used. UsesReturnValue is a call's "Use return value".
+			-- InputVariable is the variable a change, commit, delete, rollback
+			-- or change-variable works on, or a loop's list (ako/mxcli#2666).
+			OutputVariable TEXT DEFAULT '',
+			UsesReturnValue INTEGER DEFAULT 0,
+			InputVariable TEXT DEFAULT '',
+			-- Stored spelling: Default, Red, Orange, … ('' where none is stored).
+			BackgroundColor TEXT DEFAULT '',
+			-- An end event's return value expression.
+			ReturnValue TEXT DEFAULT '',
 			-- The canvas box: X / Y the stored middle point (describe's
 			-- @position), Width / Height its size.
 			X INTEGER DEFAULT 0,
@@ -1124,10 +1158,69 @@ func (c *Catalog) createTables() error {
 			-- background, static or dynamic; '' for any other widget (A11Y001).
 			AlternativeText TEXT DEFAULT '',
 			ImageSource TEXT DEFAULT '',
+			-- A pluggable widget's own settings, a JSON object keyed by the
+			-- property key its package declares ("pagination", "itemSelection"),
+			-- each value as stored: an enumeration, boolean or number as text,
+			-- an expression, a qualified attribute, a text template's text in
+			-- the default language, a selection, an action's stored $Type.
+			-- Unset values are left out; '{}' for a built-in widget, so
+			-- json_extract never meets malformed JSON (ako/mxcli#2725).
+			Properties TEXT DEFAULT '{}',
+			-- The object-list item (a widget_objects row: a Data grid 2 column)
+			-- the widget is placed in, and the property of that item or of the
+			-- pluggable widget that holds it ("content", "filter",
+			-- "emptyPlaceholder"); '' for neither (ako/mxcli#2633).
+			ObjectId TEXT DEFAULT '',
+			Slot TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
 		viewWithFullSnapshot("widgets"),
+
+		// flow_expressions: every expression, XPath constraint and variable
+		// reference of the objects of a microflow, nanoflow or rule, with the
+		// variables each reads (ako/mxcli#1432). Kind is "expression", "xpath"
+		// or "variable" (a variable named bare, e.g. a commit's object);
+		// Variables is a JSON array of names without $. ActivityId is the
+		// activities row of the object; OwnerType and Property say where in it
+		// the text is stored (Microflows$ChangeActionItem, Value). Full build.
+		// Id is unique by construction (<flow id>#<ordinal>) and not a
+		// PRIMARY KEY: its auto-index was a fifth of the pass's cost.
+		`CREATE TABLE IF NOT EXISTS flow_expressions_data (
+			Id TEXT,
+			ActivityId TEXT,
+			MicroflowId TEXT,
+			MicroflowQualifiedName TEXT,
+			ModuleName TEXT,
+			Ordinal INTEGER DEFAULT 0,
+			OwnerType TEXT,
+			Property TEXT,
+			Kind TEXT,
+			Text TEXT,
+			Variables TEXT DEFAULT '[]',
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("flow_expressions"),
+
+		// widget_objects: one row per item of a pluggable widget's object-list
+		// property — a Data grid 2 column, a chart series (ako/mxcli#2633).
+		// Properties is the item's settings, as widgets.Properties.
+		`CREATE TABLE IF NOT EXISTS widget_objects_data (
+			Id TEXT PRIMARY KEY,
+			WidgetId TEXT,
+			ParentObjectId TEXT DEFAULT '',
+			ListKey TEXT,
+			Ordinal INTEGER DEFAULT 0,
+			Properties TEXT DEFAULT '{}',
+			ContainerId TEXT,
+			ContainerQualifiedName TEXT,
+			ContainerType TEXT,
+			ModuleName TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("widget_objects"),
 
 		// xpath_expressions
 		`CREATE TABLE IF NOT EXISTS xpath_expressions_data (
@@ -1474,6 +1567,47 @@ func (c *Catalog) createTables() error {
 			SnapshotId TEXT
 		)`,
 		viewWithSnapshotDateSource("published_rest_operations"),
+
+		// published_web_services — published SOAP services (ako/mxcli#1295).
+		// A service holds one or more versions; the version-level columns
+		// describe the newest one (LatestVersion), which is what is published.
+		`CREATE TABLE IF NOT EXISTS published_web_services_data (
+			Id TEXT PRIMARY KEY,
+			Name TEXT,
+			QualifiedName TEXT,
+			ModuleName TEXT,
+			Folder TEXT,
+			Documentation TEXT,
+			Excluded INTEGER DEFAULT 0,
+			VersionCount INTEGER DEFAULT 0,
+			OperationCount INTEGER DEFAULT 0,
+			LatestVersion INTEGER DEFAULT 0,
+			TargetNamespace TEXT,
+			HeaderAuthentication TEXT,
+			HeaderMicroflow TEXT,
+			HeaderImportMapping TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("published_web_services"),
+
+		// published_web_service_operations — one row per operation of each
+		// version of a published SOAP service.
+		`CREATE TABLE IF NOT EXISTS published_web_service_operations_data (
+			Id TEXT PRIMARY KEY,
+			ServiceId TEXT,
+			ServiceQualifiedName TEXT,
+			VersionNumber INTEGER DEFAULT 0,
+			Name TEXT,
+			Microflow TEXT,
+			Description TEXT,
+			Documentation TEXT,
+			ParameterCount INTEGER DEFAULT 0,
+			ModuleName TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithSnapshotDateSource("published_web_service_operations"),
 
 		// external_entities — has ProjectName in addition to SnapshotDate/Source
 		`CREATE TABLE IF NOT EXISTS external_entities_data (
@@ -1887,6 +2021,10 @@ func (c *Catalog) createTables() error {
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM published_rest_services
 			UNION ALL
+			SELECT Id, 'PUBLISHED_WEB_SERVICE' as ObjectType, Name, QualifiedName, ModuleName, Folder, Documentation as Description,
+				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
+			FROM published_web_services
+			UNION ALL
 			SELECT Id, 'EXTERNAL_ENTITY' as ObjectType, Name, QualifiedName, ModuleName, '' as Folder, '' as Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM external_entities
@@ -2014,6 +2152,8 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_widgets_container ON widgets_data(ContainerId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_parent ON widgets_data(ParentWidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_objects_widget ON widget_objects_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_flow_expressions_flow ON flow_expressions_data(MicroflowQualifiedName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_kind ON widget_definitions_data(WidgetKind)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_mdlname ON widget_definitions_data(MdlName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_def_props_widget ON widget_definition_properties_data(WidgetId)`,
@@ -2056,6 +2196,8 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_published_rest_name ON published_rest_services_data(Name)`,
 		`CREATE INDEX IF NOT EXISTS idx_published_rest_module ON published_rest_services_data(ModuleName)`,
 		`CREATE INDEX IF NOT EXISTS idx_published_rest_ops_service ON published_rest_operations_data(ServiceId)`,
+		`CREATE INDEX IF NOT EXISTS idx_published_ws_module ON published_web_services_data(ModuleName)`,
+		`CREATE INDEX IF NOT EXISTS idx_published_ws_ops_service ON published_web_service_operations_data(ServiceId)`,
 		`CREATE INDEX IF NOT EXISTS idx_external_entities_service ON external_entities_data(ServiceName)`,
 		`CREATE INDEX IF NOT EXISTS idx_external_entities_module ON external_entities_data(ModuleName)`,
 		`CREATE INDEX IF NOT EXISTS idx_external_actions_service ON external_actions_data(ServiceName)`,
