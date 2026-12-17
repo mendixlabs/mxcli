@@ -38,6 +38,28 @@ type GetWorkflowsStmt struct {
 
 func (*GetWorkflowsStmt) isMicroflowStatement() {}
 
+// GenerateJumpToOptionsStmt represents: [$Details =] GENERATE JUMP TO OPTIONS $WorkflowVar
+// (Microflows$GenerateJumpToOptionsAction, ako/mxcli#2703).
+type GenerateJumpToOptionsStmt struct {
+	OutputVariable   string
+	WorkflowVariable string
+	ErrorHandling    *ErrorHandlingClause
+	Annotations      *ActivityAnnotations
+}
+
+func (*GenerateJumpToOptionsStmt) isMicroflowStatement() {}
+
+// ApplyJumpToOptionStmt represents: [$Result =] APPLY JUMP TO OPTION $DetailsVar
+// (Microflows$ApplyJumpToOptionAction, ako/mxcli#2703).
+type ApplyJumpToOptionStmt struct {
+	OutputVariable        string
+	JumpToDetailsVariable string
+	ErrorHandling         *ErrorHandlingClause
+	Annotations           *ActivityAnnotations
+}
+
+func (*ApplyJumpToOptionStmt) isMicroflowStatement() {}
+
 // GetWorkflowActivityRecordsStmt represents: [$Records =] GET WORKFLOW ACTIVITY RECORDS $WorkflowVar
 type GetWorkflowActivityRecordsStmt struct {
 	OutputVariable   string

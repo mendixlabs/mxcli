@@ -1009,6 +1009,8 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 		*microflows.GetWorkflowDataAction,
 		*microflows.GetWorkflowsAction,
 		*microflows.GetWorkflowActivityRecordsAction,
+		*microflows.GenerateJumpToOptionsAction,
+		*microflows.ApplyJumpToOptionAction,
 		*microflows.WorkflowOperationAction,
 		*microflows.SetTaskOutcomeAction,
 		*microflows.OpenUserTaskAction,

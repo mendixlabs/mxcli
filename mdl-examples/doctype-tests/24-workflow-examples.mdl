@@ -477,6 +477,10 @@ begin
   -- Get activity records
   $records = get workflow activity records $workflow;
 
+  -- Jump to another activity (generate the options, then apply the chosen one)
+  $JumpToDetails = generate jump to options $workflow;
+  apply jump to option $JumpToDetails;
+
   -- Set task outcome
   set task outcome $UserTask 'Approve';
 

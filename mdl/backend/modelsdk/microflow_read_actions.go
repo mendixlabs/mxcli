@@ -742,6 +742,8 @@ func actionFromGen(el element.Element) microflows.MicroflowAction {
 		*genMf.GetWorkflowDataAction,
 		*genMf.GetWorkflowsAction,
 		*genMf.GetWorkflowActivityRecordsAction,
+		*genMf.GenerateJumpToOptionsAction,
+		*genMf.ApplyJumpToOptionAction,
 		*genMf.WorkflowOperationAction,
 		*genMf.OpenWorkflowAction,
 		*genMf.LockWorkflowAction,

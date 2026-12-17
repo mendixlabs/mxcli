@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`generate jump to options` and `apply jump to option`** (ako/mxcli#2703) — the two microflow actions behind Studio Pro's workflow jump-to (Marketplace WorkflowCommons' `ACT_Workflow_JumpTo`, `ACT_WorkflowJumpToDetails_Apply`) described as `-- Unsupported action`, so those flows could not be changed from MDL. `$Details = generate jump to options $Workflow;` returns a `System.WorkflowJumpToDetails`, `[$Wf =] apply jump to option $Details;` applies it, each with the usual `on error` clause; both are written with Studio Pro's exact property set (as WorkflowCommons 4.12.0 stores it), so a describe → exec round trip of WorkflowCommons' four jump-to flows leaves every unit byte-identical, and a drop + create of them passes `mx check` 11.17.0. `on error continue` is refused (MDL076), as mxbuild rejects it with CE6035; the actions need Mendix 9.14+ and 9.15+ (MDL-VERSION01).
+
 ### Fixed
 
 - **`check` refuses a list variable in a retrieve's XPath constraint** (ako/mxcli#3115, upstream mendixlabs/mxcli#2168). `retrieve $Found from M.Parent where M.Parent_Child = $Items;` with `$Items` a List parameter passed `check` and `exec`, and mxbuild rejected it with CE0161 "Error(s) in XPath constraint." — XPath takes one object or one value there. A `list of` parameter or declare, a `create list` and a `tail`/`filter`/`sort`/`union`/`intersect`/`subtract`/`range` result compared whole are now reported as MDL-XPATH05, in microflows and nanoflows, and `exec` refuses them; loop over the list and retrieve per item instead.
