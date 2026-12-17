@@ -67,6 +67,14 @@ type annotationEmitter struct {
 	links *noteLinkGraph
 }
 
+// describeCtx is the describe's context, nil-safe.
+func (e *annotationEmitter) describeCtx() *ExecContext {
+	if e == nil {
+		return nil
+	}
+	return e.ctx
+}
+
 // quote writes a note's or caption's text as a string literal (mdlQuote).
 func (e *annotationEmitter) quote(s string) string {
 	if e == nil {
@@ -415,7 +423,7 @@ func emitAnchorAnnotation(
 	lines *[]string,
 	indentStr string,
 ) {
-	emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, nil, nil, lines, indentStr)
+	emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, nil, nil, nil, lines, indentStr)
 }
 
 func emitAnchorAnnotationWithActivityMap(
@@ -424,6 +432,7 @@ func emitAnchorAnnotationWithActivityMap(
 	flowsByDest map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
 	layout *flowLayoutKeep,
+	ctx *ExecContext,
 	lines *[]string,
 	indentStr string,
 ) {
@@ -433,7 +442,7 @@ func emitAnchorAnnotationWithActivityMap(
 		entries := branchMergeEntries(id, flowsByOrigin, activityMap, layout)
 		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, false,
 			mergeExitAnchor(id, flowsByOrigin, activityMap), entries,
-			enumCaseAnchorFragments(id, flowsByOrigin, activityMap, entries)...)
+			enumCaseAnchorFragments(ctx, id, flowsByOrigin, activityMap, entries)...)
 		return
 	}
 	if _, isSplit := obj.(*microflows.InheritanceSplit); isSplit {
@@ -954,7 +963,13 @@ func hasEnumCaseFlow(flows []*microflows.SequenceFlow) bool {
 // place in describe order, the branch count, where split and target stand — so
 // an ordinary CASE gets no entries. `to:` is only written for a flow into a
 // merge: one into an activity is carried by that activity's own `@anchor(to:)`.
+//
+// The defaults are the layout style's (ako/mxcli#3122): under
+// `case-split: first-right-rest-columns` the first outcome leaves the right
+// corner and every other one the bottom, so a side the script wrote that only
+// the lane layout draws by itself still has to be stated.
 func enumCaseAnchorFragments(
+	ctx *ExecContext,
 	splitID model.ID,
 	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
@@ -970,7 +985,7 @@ func enumCaseAnchorFragments(
 	}
 	var branches []branch
 	byDest := map[model.ID]int{}
-	for _, f := range orderedEnumSplitFlows(findNormalFlows(flowsByOrigin[splitID]), activityMap) {
+	for _, f := range orderedEnumSplitFlowsFor(ctx, findNormalFlows(flowsByOrigin[splitID]), activityMap) {
 		if _, ok := enumCaseValue(f); !ok {
 			continue
 		}
@@ -992,6 +1007,8 @@ func enumCaseAnchorFragments(
 		ys[i] = targetOf(b.dest).Y
 	}
 	origins := enumSplitOriginAnchors(ys, split.GetPosition().Y)
+	columns := describesCaseColumns(ctx) && len(branches) > 1
+	closing := closingMergeID(split, flowsByOrigin, activityMap)
 
 	var out []string
 	for i, b := range branches {
@@ -1003,6 +1020,18 @@ func enumCaseAnchorFragments(
 		for k, f := range b.flows {
 			def := &microflows.SequenceFlow{}
 			slot.apply(def, split.GetPosition(), targetOf(b.dest))
+			if columns {
+				// As addEnumSplit draws them: the first outcome along the
+				// line, the others down into their columns; an empty column
+				// straight into the closing merge's bottom.
+				def.OriginConnectionIndex, def.DestinationConnectionIndex = AnchorRight, AnchorLeft
+				if i > 0 {
+					def.OriginConnectionIndex, def.DestinationConnectionIndex = AnchorBottom, AnchorTop
+					if b.dest == closing {
+						def.DestinationConnectionIndex = AnchorBottom
+					}
+				}
+			}
 			var inner []string
 			if f.OriginConnectionIndex != def.OriginConnectionIndex {
 				inner = append(inner, "from: "+anchorSideKeyword(f.OriginConnectionIndex))
@@ -1354,7 +1383,7 @@ func emitObjectAnnotations(
 		// An if's anchor also carries the flow out of its closing merge, which
 		// has no statement of its own — so a pinned merge keeps the if's anchor.
 		if layout.keepsAnchor(currentID) || layout.keepsAnchor(closingMergeID(obj, flowsByOrigin, activityMap)) {
-			emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, activityMap, layout, lines, indentStr)
+			emitAnchorAnnotationWithActivityMap(obj, flowsByOrigin, flowsByDest, activityMap, layout, annotationsByTarget.describeCtx(), lines, indentStr)
 		}
 		if layout.keepsCurve(currentID) {
 			emitCurveAnnotation(obj, flowsByOrigin, activityMap, lines, indentStr)
