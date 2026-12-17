@@ -77,6 +77,37 @@ func StripUndeclaredProperties(contents []byte, pv *version.Version) ([]byte, er
 type stripper struct {
 	pv      version.Version
 	refused []string
+	// verdicts remembers what the version data says of a key of a type: it is
+	// asked for every occurrence of the key in the unit.
+	verdicts map[typeKey]keyVerdict
+}
+
+type typeKey struct{ typeName, key string }
+
+type keyVerdict struct {
+	gone     bool
+	hasFloor bool
+	since    version.Version
+}
+
+// verdict is whether a key of a type was removed at or before the version, and
+// the version that introduced it.
+func (s *stripper) verdict(typeName, key string) keyVerdict {
+	tk := typeKey{typeName, key}
+	if v, ok := s.verdicts[tk]; ok {
+		return v
+	}
+	var v keyVerdict
+	if gone, ok := measuredRemoved()[typeName+"."+key]; ok && s.pv.Compare(gone) >= 0 {
+		v.gone = true
+	} else {
+		v.since, v.hasFloor = propertyFloor(typeName, key)
+	}
+	if s.verdicts == nil {
+		s.verdicts = map[typeKey]keyVerdict{}
+	}
+	s.verdicts[tk] = v
+	return v
 }
 
 func (s *stripper) err() error {
@@ -117,11 +148,12 @@ func (s *stripper) doc(d *bson.D) bool {
 		// Studio Pro still writes (it marks LayoutGridRow.Columns deleted in
 		// 8.0), and trusting it stripped ~297k live keys from a Studio
 		// Pro-authored 11.13 project.
-		if gone, ok := measuredRemoved()[typeName+"."+e.Key]; ok && s.pv.Compare(gone) >= 0 {
+		v := s.verdict(typeName, e.Key)
+		if v.gone {
 			changed = true
 			continue
 		}
-		since, ok := propertyFloor(typeName, e.Key)
+		since, ok := v.since, v.hasFloor
 		if !ok || s.pv.Compare(since) >= 0 {
 			out = append(out, e)
 			continue
