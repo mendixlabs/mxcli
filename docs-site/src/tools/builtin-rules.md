@@ -21,6 +21,7 @@ The **lint rules** below run with `mxcli lint`. There is also a separate group o
 | Rule | Description |
 |------|-------------|
 | **QUAL006** | Required caption without the default language -- A tab page caption (page, snippet or layout) with no text in the project's `DefaultLanguageCode`. MxBuild refuses it with CE4899 "Empty caption. [German, Germany]". Typically left behind by changing the default language after the pages were written. Error. Measured on Mendix 11.14: of the caption kinds tried (page title, group box, buttons, column header, label, dynamic text, title, enumeration value, menu item, message) only the tab page caption is required; page templates and building blocks are not checked |
+| **QUAL007** | Unused variable (**off by default**) -- A variable or parameter of a microflow, nanoflow or rule that no expression, XPath constraint or object reference of its flow reads: Studio Pro's CW0094 "Variable '…' is never used". Warning ([details](#qual007-details)) |
 
 ## Architecture Rules
 
@@ -311,6 +312,28 @@ rules:
 ```
 
 or for one run, `mxcli lint -p app.mpr --rules CONV025`.
+
+### QUAL007 details {#qual007-details}
+
+The rule reads the catalog's `CATALOG.FLOW_EXPRESSIONS` (full catalog): every
+expression, XPath constraint and variable reference of a flow, with the `$`
+variables each one reads. A parameter or an activity's output variable that none
+of them reads is reported, inside loop bodies too.
+
+Measured against `mx check` (Mendix 11.14) on a test project, it reports exactly
+the CW0094 warnings Studio Pro does. As Studio Pro does, it leaves out the
+unused result of a web-service call and of a consumed OData (external) action.
+It is **off by default** because it needs the full catalog. Turn it on in
+`lint-config.yaml`; `exclude_parameters: true` reports variables only:
+
+```yaml
+rules:
+  QUAL007:
+    options:
+      exclude_parameters: true
+```
+
+or for one run, `mxcli lint -p app.mpr --rules QUAL007`.
 
 ### CONV026 details {#conv026-details}
 

@@ -92,6 +92,8 @@ func checkDisallowedNanoflowAction(stmt ast.MicroflowStatement) string {
 		*ast.GetWorkflowDataStmt,
 		*ast.GetWorkflowsStmt,
 		*ast.GetWorkflowActivityRecordsStmt,
+		*ast.GenerateJumpToOptionsStmt,
+		*ast.ApplyJumpToOptionStmt,
 		*ast.WorkflowOperationStmt,
 		*ast.SetTaskOutcomeStmt,
 		*ast.OpenUserTaskStmt,

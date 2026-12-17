@@ -698,6 +698,31 @@ A flow already stored with such a member describes with a `-- WARNING` on the ch
 line. `create or modify` will not splice over it: without the header it rebuilds the flow
 (which repairs it), and under `mdl 1;` it refuses with the drop-and-create advice.
 
+### MDL-XPATH05: A list variable in a retrieve's XPath constraint
+
+```
+retrieve '$Found' constraint compares $Items, which is a list — Mendix XPath takes a
+single object or a primitive value there, never a list, and mxbuild rejects the retrieve
+with CE0161 "Error(s) in XPath constraint.". [MDL-XPATH05]
+```
+
+**Cause:** An XPath comparand is one object (`[Mod.Parent_Child = $Child]`) or one value
+(`[Name = $S]`). A `list of` parameter or declare, a `create list`, and the result of
+`tail`, `filter`, `sort`, `union`, `intersect`, `subtract` or `range` are lists. Measured on
+mx check 11.17.0, each compared whole in a retrieve constraint — against an association or
+an attribute, in either operand order, in a microflow or a nanoflow — is CE0161, while an
+object or String parameter, `head($Items)`, and a loop iterator in the same position are
+clean (ako/mxcli#3115). `check` and `exec` both refuse it. A database retrieve's list is
+reported as MDL-RETRIEVE03 instead.
+
+**Solution:** Retrieve once per item, or compare one object:
+
+```mdl
+loop $Item in $Items begin
+  retrieve $Found from Mod.Parent where [Mod.Parent_Child = $Item];
+end loop;
+```
+
 ### MDL-EMAIL02 / 03: A `send email` setting Studio Pro would not allow
 
 ```

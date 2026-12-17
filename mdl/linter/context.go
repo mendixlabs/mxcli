@@ -710,6 +710,9 @@ type Microflow struct {
 	// ApplyEntityAccess is the flow's "Apply entity access" setting. Always
 	// false for a nanoflow, which has no such setting.
 	ApplyEntityAccess bool
+	// ReturnVariableName is the `as $Var` name of the flow's return value,
+	// without `$` ("" when none; ako/mxcli#1432).
+	ReturnVariableName string
 }
 
 // DocumentNoun is what to call this document in a lint message and in
@@ -746,7 +749,8 @@ func (ctx *LintContext) Microflows() iter.Seq[Microflow] {
 			SELECT mf.Id, mf.Name, mf.QualifiedName, mf.ModuleName, mf.Folder,
 			       mf.MicroflowType, mf.Description, mf.ReturnType,
 			       mf.ParameterCount, mf.ActivityCount, mf.TotalActivityCount, mf.Complexity,
-			       COALESCE(mf.Excluded, 0), COALESCE(mf.ApplyEntityAccess, 0)
+			       COALESCE(mf.Excluded, 0), COALESCE(mf.ApplyEntityAccess, 0),
+			       COALESCE(mf.ReturnVariableName, '')
 			FROM microflows mf
 			LEFT JOIN modules m ON mf.ModuleName = m.Name
 			WHERE %s AND %s
@@ -763,7 +767,7 @@ func (ctx *LintContext) Microflows() iter.Seq[Microflow] {
 			var desc, retType, folder sql.NullString
 			err := rows.Scan(&mf.ID, &mf.Name, &mf.QualifiedName, &mf.ModuleName, &folder,
 				&mf.MicroflowType, &desc, &retType, &mf.ParameterCount, &mf.ActivityCount, &mf.TotalActivityCount, &mf.Complexity,
-				&mf.Excluded, &mf.ApplyEntityAccess)
+				&mf.Excluded, &mf.ApplyEntityAccess, &mf.ReturnVariableName)
 			if err != nil {
 				ctx.recordQueryError("Microflows (row scan)", err)
 				continue
@@ -1029,6 +1033,14 @@ type Widget struct {
 	// a widget that is not an image (A11Y001).
 	AlternativeText string
 	ImageSource     string
+	// Properties is a pluggable widget's settings by Mendix property key, as
+	// the catalog's JSON (ako/mxcli#2725); "{}" for a built-in widget.
+	// ObjectID and Slot place a widget that sits in a pluggable widget's
+	// property: the widget_objects item (a Data grid 2 column) and the
+	// property's key ("content", "filter") (ako/mxcli#2633).
+	Properties string
+	ObjectID   string
+	Slot       string
 }
 
 // Widgets returns an iterator over all widgets (excluding system modules).
@@ -1040,7 +1052,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			       w.MicroflowRef, w.NanoflowRef, w.PageRef, w.SnippetRef,
 			       w.ParentWidgetId, w.Depth, w.Class, w.Style, w.DynamicClasses,
 			       w.ActionType, w.HasConfirmation, w.Caption, w.Tooltip,
-			       w.AlternativeText, w.ImageSource
+			       w.AlternativeText, w.ImageSource,
+			       COALESCE(w.Properties, '{}'), COALESCE(w.ObjectId, ''), COALESCE(w.Slot, '')
 			FROM widgets w
 			LEFT JOIN modules m ON w.ModuleName = m.Name
 			WHERE %s AND %s
@@ -1059,7 +1072,8 @@ func (ctx *LintContext) Widgets() iter.Seq[Widget] {
 			var depth, hasConfirmation sql.NullInt64
 			err := rows.Scan(&w.ID, &w.Name, &w.WidgetType, &containerID, &containerQName,
 				&containerType, &w.ModuleName, &entityRef, &attrRef, &mfRef, &nfRef, &pageRef, &snippetRef,
-				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip, &alt, &imageSource)
+				&parentID, &depth, &class, &style, &dynClasses, &actionType, &hasConfirmation, &caption, &tooltip, &alt, &imageSource,
+				&w.Properties, &w.ObjectID, &w.Slot)
 			if err != nil {
 				ctx.recordQueryError("Widgets (row scan)", err)
 				continue
@@ -1653,6 +1667,18 @@ type Activity struct {
 	// asynchronously, so a loop-scoped rule should not follow it
 	// (mendixlabs/mxcli#1305).
 	QueueRef string
+	// OutputVariable is the variable the object defines, without `$`: an
+	// action's output, a declare's name, a loop's iterator; "" for a call
+	// whose result is not used. UsesReturnValue is a call's "Use return
+	// value" with a variable named. InputVariable is the variable a change,
+	// commit, delete, rollback or change-variable works on, or a loop's list.
+	// BackgroundColor is the stored colour (Default, Red, Orange, …) and
+	// ReturnValue an end event's return value expression (ako/mxcli#2666).
+	OutputVariable  string
+	UsesReturnValue bool
+	InputVariable   string
+	BackgroundColor string
+	ReturnValue     string
 	// X / Y is the object's stored middle point on the canvas (describe's
 	// @position) and Width / Height its size (ako/mxcli#1299). Y grows
 	// downwards.
@@ -1682,6 +1708,8 @@ const activitiesInQuery = `
 			       COALESCE(LogLevel, ''), COALESCE(LogNodeExpression, ''), COALESCE(LogMessage, ''),
 			       COALESCE(CommitType, ''), COALESCE(WithEvents, 0), COALESCE(RetrieveSource, ''),
 			       COALESCE(QueueRef, ''),
+			       COALESCE(OutputVariable, ''), COALESCE(UsesReturnValue, 0), COALESCE(InputVariable, ''),
+			       COALESCE(BackgroundColor, ''), COALESCE(ReturnValue, ''),
 			       COALESCE(X, 0), COALESCE(Y, 0), COALESCE(Width, 0), COALESCE(Height, 0)
 			FROM activities
 			WHERE MicroflowQualifiedName = ?
@@ -1709,7 +1737,7 @@ func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool)
 			var a Activity
 			var name, caption, actionType, entityRef sql.NullString
 			var serviceRef, actionRef sql.NullString
-			var useRequestTimeout, autoCaption, withEvents int
+			var useRequestTimeout, autoCaption, withEvents, usesReturn int
 			err := rows.Scan(&a.ID, &name, &caption, &a.ActivityType, &actionType,
 				&a.MicroflowID, &a.MicroflowQualifiedName, &a.ModuleName, &entityRef,
 				&serviceRef, &actionRef,
@@ -1721,6 +1749,7 @@ func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool)
 				&a.LogLevel, &a.LogNodeExpression, &a.LogMessage,
 				&a.CommitType, &withEvents, &a.RetrieveSource,
 				&a.QueueRef,
+				&a.OutputVariable, &usesReturn, &a.InputVariable, &a.BackgroundColor, &a.ReturnValue,
 				&a.X, &a.Y, &a.Width, &a.Height)
 			if err != nil {
 				ctx.recordQueryError("ActivitiesFor (row scan)", err)
@@ -1735,6 +1764,7 @@ func (ctx *LintContext) ActivitiesIn(microflowQualifiedName string, nested bool)
 			a.UseRequestTimeout = useRequestTimeout != 0
 			a.AutoGenerateCaption = autoCaption != 0
 			a.WithEvents = withEvents != 0
+			a.UsesReturnValue = usesReturn != 0
 
 			if !yield(a) {
 				return

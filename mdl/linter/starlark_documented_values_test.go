@@ -119,7 +119,7 @@ func everyKindFixtureDB(t *testing.T) catalog.CatalogDB {
 			Id TEXT, Name TEXT, QualifiedName TEXT, ModuleName TEXT, Folder TEXT,
 			MicroflowType TEXT, Description TEXT, ReturnType TEXT,
 			ParameterCount INTEGER, ActivityCount INTEGER, TotalActivityCount INTEGER DEFAULT 0, Complexity INTEGER,
-			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0)`,
+			Excluded INTEGER DEFAULT 0, ApplyEntityAccess INTEGER DEFAULT 0, ReturnVariableName TEXT DEFAULT '')`,
 		`INSERT INTO microflows (Id, Name, QualifiedName, ModuleName, Folder, MicroflowType, Description, ReturnType, ParameterCount, ActivityCount, TotalActivityCount, Complexity) VALUES
 			('f1','MF','Sales.MF','Sales','','MICROFLOW','','',0,0,0,1),
 			('f2','NF','Sales.NF','Sales','','NANOFLOW','','',0,0,0,1),
