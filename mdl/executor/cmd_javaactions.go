@@ -102,12 +102,12 @@ func describeJavaAction(ctx *ExecContext, name ast.QualifiedName) error {
 	writeCodeActionParams(&sb, ja.Parameters, formatJavaActionType)
 	sb.WriteString(")")
 
-	// Return type, and the return value's name
-	if ja.ReturnType != nil {
-		sb.WriteString(" returns ")
-		sb.WriteString(formatJavaActionReturnType(ja.ReturnType))
-	}
-	sb.WriteString(describeCodeActionReturnName(ja.ActionDefaultReturnName, ja.ReturnType != nil))
+	// Return type, and the return value's name. Void is stated: a missing
+	// `returns` is Boolean on create, so leaving it out turned a rewrite from
+	// DESCRIBE into a Boolean action (ako/mxcli#3145).
+	sb.WriteString(" returns ")
+	sb.WriteString(formatJavaActionReturnType(ja.ReturnType))
+	sb.WriteString(describeCodeActionReturnName(ja.ActionDefaultReturnName, true))
 
 	// EXPOSED AS clause
 	if ja.MicroflowActionInfo != nil && ja.MicroflowActionInfo.Caption != "" {
