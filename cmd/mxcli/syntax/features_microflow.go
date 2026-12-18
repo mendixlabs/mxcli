@@ -645,8 +645,13 @@ func init() {
 			"$currentObject -- the same variable the aggregate expressions use:\n\n" +
 			"  FILTER $Orders WHERE $currentObject/Amount > 0\n\n" +
 			"A bare attribute name after WHERE means the same thing; mxcli resolves it\n" +
-			"against the list's entity and writes $currentObject/Attr. Naming any\n" +
-			"other variable there is MDL-LISTOP01.\n\n" +
+			"against the list's entity and writes $currentObject/Attr. Other\n" +
+			"variables in scope are fine as values -- parameters, earlier results, a\n" +
+			"loop's iterator:\n\n" +
+			"  FILTER $Orders WHERE $currentObject/Amount > $Min\n" +
+			"  FIND $Orders WHERE $currentObject/Name = $Ref/Name\n\n" +
+			"Only the item under test must be $currentObject (or a bare attribute);\n" +
+			"a variable that is not in scope is MDL-LISTOP01.\n\n" +
 			"Because the operand is a variable, activities cannot nest. Give each\n" +
 			"its own statement:\n\n" +
 			"  $Approved = FILTER $Orders WHERE $currentObject/Status = 'Approved';\n" +
