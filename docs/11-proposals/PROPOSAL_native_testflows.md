@@ -1,0 +1,225 @@
+---
+title: Native Mendix testflows (11.18)
+status: draft
+date: 2026-12-18
+---
+
+# Proposal: Native Mendix testflows
+
+**Status:** Draft — the BSON section is provisional until a Studio Pro-authored
+testflow has been dumped (Open question 1)
+**Date:** 2026-12-18
+
+## Problem Statement
+
+Mendix 11.18 (the 11 LTS) ships integrated testing as a public beta. It adds a new
+document type, the **testflow**, and a new microflow activity, **Assert**. The runtime
+discovers testflows from the model and runs them through a development-mode endpoint.
+
+Today, `mxcli test` has to bring its own machinery. It:
+
+- injects an `MxTest` module and a `mxtest/` request handler;
+- generates `MxTest.Test_*` microflows from annotated `.test.mdl` files;
+- authenticates with a per-run `MXCLI_TEST_TOKEN`;
+- cleans all of that up again afterwards.
+
+See `cmd/mxcli/testrunner/endpoint.go`, [proposal-mdl-test-framework](proposal-mdl-test-framework.md)
+and [PROPOSAL_test_setup_annotation](PROPOSAL_test_setup_annotation.md).
+
+Mendix now stores tests in the model and runs them itself. That leaves mxcli with two gaps:
+
+1. **It cannot author or read the tests Mendix now stores.** A testflow made in Studio Pro
+   is an unknown `$Type` to mxcli. The decoder keeps it as raw bytes, so it survives a
+   round trip, but `describe`, `show`, the catalog and the linter cannot see it. MDL cannot
+   create one either.
+2. **It runs tests in a way Mendix no longer needs.** On 11.18, the runtime can run
+   model-resident testflows directly. There is no injected module, no build-time code
+   generation and no cleanup step.
+
+The users who benefit:
+
+- An agent writing tests that land in the project as first-class Studio Pro artefacts, which
+  a developer can open, edit and re-run there.
+- CI, which can run a project's own testflows headless through `mxcli test`.
+
+## Evidence Gathered (11.18.0)
+
+### Model, from the Studio Pro registry and DLLs
+
+| Item | Source | Finding |
+|------|--------|---------|
+| `Microflows$Testflow` | `Mendix.Modeler.Microflows.dll` strings; registry `main.js` | Document type. `Testflow = ServerSideMicroflow.extend({type:"Testflow"})`, with **no properties of its own**. It inherits `MicroflowBase` and `applyEntityAccess` from `ServerSideMicroflow`. |
+| `Microflows$AssertAction` | same | `MicroflowAction.extend({ actualExpression: expression.optional(), failureMessageTemplate: StringTemplate })`. The failure message is a template with parameters, like the Log message action. |
+| `Projects$ModuleImpl.TestFolderName` | `Mendix.Modeler.Core.dll`; `mx convert` output | String; `""` on converted and new modules. It probably names the module folder that holds testflows, but this is **unverified**. |
+| "Testflow activities" | `Mendix.Modeler.Microflows.dll` | A toolbox category. Assert is probably restricted to testflows, but this is **unverified**. |
+
+### Runtime, from `com.mendix.mxruntime.jar` (verified on a booted 11.18 app)
+
+- `com.mendix.basis.tests.*`: `TestsRegistry`, `TestflowDiscovery` (resolves a case id to a
+  `ModelTestflow`, or `NotFound`), `TestRunService`, `TestCaseRun` (collects
+  `AssertionResult`s), `SystemTestContextProvider`, and `DevServletTestEndpoint`.
+- Endpoint: `POST /dev/tests_run` on the **admin port**, with the `X-M2EE-Authentication`
+  header (base64 of the admin password). It exists in development mode only, like
+  `/dev/preview_execute_oql`, which `mxcli oql` already uses.
+- Request body: `{"caseIds": ["Module.TF_Name", ...]}`.
+- Response body: `{"events": [...]}`. The events are:
+  - `runStarted`
+  - `testStarted`
+  - `assertionRecorded`
+  - `testFinished`, with `status` (`passed`, `failed`, `error` or `notFound`), `durationMs`
+    and `message`
+  - `runFinished`
+- An unknown id returns `notFound`. This was verified live.
+- The runtime can refuse a run with "Another test run is still running." or "The app is
+  still starting up…".
+- Runtime setting `Testing.SkipLifecycleMicroflows`: probably skips after-startup and
+  before-shutdown for test boots, but this is **unverified**.
+- `mx` (11.18) has no test command, so running tests needs a booted runtime.
+
+## BSON Structure (provisional)
+
+**Do not implement from this section until Open question 1 is answered.** These are
+inferred from the metamodel; field names follow the storage-name convention, but the
+stored property set is not yet measured.
+
+`Microflows$Testflow`, a document in a module or folder, expected to carry the
+`Microflows$Microflow` property set minus whatever the inheritance chain drops:
+
+| Field | Expected | Verify |
+|-------|----------|--------|
+| `$Type` | `Microflows$Testflow` | storage name confirmed in DLL |
+| `Name`, `Documentation`, `Excluded`, `ExportLevel` | as Microflow | present? `ExportLevel` default (11.18 flips app-module default to `API`) |
+| `ObjectCollection`, `Flows`, `Parameters`? | as Microflow | does a testflow accept parameters? |
+| `MicroflowReturnType` / `ReturnVariableName` | ? | likely absent or fixed `Void` |
+| `AllowedModuleRoles` | ? | does a testflow have security? |
+| `ApplyEntityAccess` | bool | default value |
+| `MarkAsUsed`, `ConcurrencyErrorMessage`, `Url`… | ? | which Microflow-only properties are dropped |
+
+`Microflows$AssertAction` lives in an `ActionActivity.Action`:
+
+| Field | Expected |
+|-------|----------|
+| `ActualExpression` | expression string (boolean); optional in the metamodel |
+| `FailureMessageTemplate` | `Microflows$StringTemplate` (`Text` + `Parameters`), as `LogMessageAction.MessageTemplate` |
+| `ErrorHandlingType` | inherited from `MicroflowAction`; does Assert allow custom error handling? |
+
+Every row in this table must be confirmed against the dumped document. The real
+property set then becomes the `canon.CompletePropertySets` rows, `since 11.18.0`.
+
+## Proposed MDL Syntax
+
+The proposed syntax follows `.claude/skills/design-mdl-syntax.md` and ADR-0013. A
+testflow is a microflow-shaped document, so its body is ordinary microflow MDL. Only the
+document keyword and one activity are new.
+
+```sql
+create testflow Sales.TF_OrderTotal
+begin
+  $Order = create Sales.Order (Number: 'T-1');
+  $Line  = create Sales.OrderLine (Sales.OrderLine_Order: $Order, Amount: 10.5);
+  $Total = call microflow Sales.CalculateTotal (Order: $Order);
+
+  assert $Total = 10.5
+    (FailureMessage: 'Expected 10.5, got {1}' with ({1} = toString($Total)));
+end;
+```
+
+- The verb is the Studio Pro activity name, `assert`. The operand is the boolean
+  `ActualExpression`. Settings go in one `( Key: value )` list, keyed after the document
+  property: `FailureMessage` maps to `FailureMessageTemplate`. The `with (...)` template
+  parameters reuse the existing `log` message-template form.
+- `create or modify testflow`, `drop testflow`, `describe testflow`, `show testflows [in Module]`
+  mirror microflows. `describe` round-trips the form above.
+- Outside a testflow, `assert` is a check-time error (MDL-ASSERT01), but only if Studio Pro
+  restricts the activity (Open question 3).
+- `mdl` version gating: refuse `create testflow` on a project older than 11.18 with a clear
+  message, rather than writing a type older Studio Pro cannot load.
+
+### CLI: a native `mxcli test` path
+
+```bash
+mxcli test -p app.mpr                       # runs all testflows the model contains (11.18+)
+mxcli test -p app.mpr Sales.TF_OrderTotal   # selected testflows
+mxcli test -p app.mpr tests/                # existing .test.mdl path, unchanged
+```
+
+On an 11.18+ project with testflows and no `.test.mdl` input, `mxcli test`:
+
+1. boots the app as it does today (`run --local` or docker);
+2. enumerates `Microflows$Testflow` from the model;
+3. sends one `POST /dev/tests_run`;
+4. maps the events onto the existing results and JUnit reporter (`results.go`, `junit.go`);
+5. exits non-zero on `failed` or `error`.
+
+There is no injection, generation or cleanup. The existing `.test.mdl` path stays for older
+projects and for annotation-style tests. A later step could have `.test.mdl` files compile to
+testflows instead of `MxTest.Test_*` microflows. That reconciliation is a separate proposal.
+
+## Implementation Plan
+
+### Phase A — model (read, then write)
+
+| File | Change |
+|------|--------|
+| `modelsdk/gen/microflows/` | Confirm `Testflow` / `AssertAction` from 11.18 reflection data (regenerate if absent) |
+| `modelsdk/codec/` | Decode and encode `Microflows$Testflow` and `Microflows$AssertAction` |
+| `modelsdk/canon/studiopro_property_defaults.json` | Record the measured property sets (`MXCLI_PROPERTY_SETS_RECORD`) |
+| `mdl/grammar/MDLParser.g4`, `MDLLexer.g4` | `testflow` document keyword; `assert` activity |
+| `mdl/ast/`, `mdl/visitor/` | `CreateTestflowStmt` (reusing the microflow body), `AssertStmt` |
+| `mdl/executor/` | create/modify/drop/describe/show, sharing the microflow handlers |
+| `mdl/backend/` + `mdl/backend/modelsdk/` | testflow read/write behind the backend interface, wired to `canon.Reconcile` |
+| `mdl/catalog/` | testflows in the catalog (`show testflows`, `select … from testflows`) |
+| `mdl/linter/` | MDL-ASSERT01; version gate |
+
+### Phase B — runner
+
+| File | Change |
+|------|--------|
+| `cmd/mxcli/docker/m2ee.go` | `devTestsRunPath = "/dev/tests_run"`, next to `devPreviewOQLPath` |
+| `cmd/mxcli/testrunner/native.go` (new) | enumerate testflows, POST, parse events, map to `results` |
+| `cmd/mxcli/testrunner/runner.go` | choose native vs `.test.mdl` path; retry on "still starting up" |
+| `cmd/mxcli/cmd_test.go` | positional testflow names; help text |
+
+Phase B does not depend on Phase A's write path. It only needs to enumerate testflow names,
+and a raw `$Type` scan can do that. It could ship first, to run Studio Pro-authored
+testflows.
+
+## Version Compatibility
+
+- Testflow, AssertAction and TestFolderName are introduced in 11.18.0. Gate creation on the
+  project version, and record property-set rows with `since 11.18.0`.
+- The feature is a public beta in 11.18, so the event schema may change. The parser should
+  ignore unknown event types and fields, and report an unknown `status` as `error` with the
+  raw value.
+- A pre-11.18 project behaves as today.
+
+## Test Plan
+
+- **Codec:** a round trip of the Studio Pro-authored testflow is byte-identical. Encoding an
+  MDL-created testflow yields exactly the measured property set (#1373 gate).
+- **Doctype script:** `mdl-examples/doctype-tests/testflow.mdl`: create, describe, modify and
+  drop, plus `mx check` with 0 errors on 11.18.
+- **Studio Pro control:** open the MDL-created testflow in Studio Pro 11.18 and run it from the
+  Test Explorer. This is the only proof the stored form is accepted.
+- **Runner:** unit tests over recorded `/dev/tests_run` event streams covering passed, failed,
+  error, notFound and "still starting up". Add an integration test (`-tags integration`,
+  11.18 matrix entry) that boots the app and gets one pass and one fail.
+- **Control:** the failing-assert testflow must make `mxcli test` exit non-zero. A suite with
+  only passing tests proves nothing about failure reporting.
+
+## Open Questions
+
+1. **Studio Pro example needed (blocking Phase A).** A minimal 11.18 project with:
+   - one testflow containing a passing Assert and a failing Assert whose failure message has a
+     template parameter;
+   - a call to a microflow;
+   - if possible, a testflow placed in a test folder, so `TestFolderName` can be observed.
+2. **Data isolation.** Does a test run roll back its changes? `TestCaseRun` and
+   `SystemTestContextProvider` suggest a per-case context, but no rollback was observed.
+   Measure it: count rows before and after a testflow that creates an object.
+3. **Assert outside testflows.** Can Assert appear in a microflow? This decides
+   MDL-ASSERT01.
+4. **Testflow security.** Does a testflow have `AllowedModuleRoles`, and which user does it
+   run as?
+5. **Reconciling `.test.mdl`.** Should annotation tests compile to native testflows on 11.18+,
+   and retire the injected `MxTest` module? This is a follow-up proposal.
