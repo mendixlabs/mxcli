@@ -42,7 +42,9 @@ func (m TranslationMode) String() string {
 // [IN Module | WITHOUT MARKETPLACE] FOR <lang> ( 'src' AS 'target', … ).
 type CreateTranslationsStmt struct {
 	Language string
-	Module   string // optional scope; empty means the whole project
+	// Module is the optional scope: a module, or `Module.Document` for one
+	// document (ako/mxcli#3172); empty means the whole project.
+	Module string
 	// WithoutMarketplace (`without marketplace`) leaves Marketplace modules out
 	// of an unscoped run: the next module update replaces what is written
 	// there (ako/mxcli#970). Mutually exclusive with Module in the grammar.

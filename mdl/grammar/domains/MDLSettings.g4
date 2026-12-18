@@ -543,11 +543,13 @@ booleanLiteral
  * module update replaces (ako/mxcli#970). Additive: without it the statement
  * still reaches the whole project, as it always has, and warns when it wrote
  * into a Marketplace module. `IN <Module>` already names one module, so the two
- * are alternatives rather than combinable.
+ * are alternatives rather than combinable. `IN <Module>.<Document>` names one
+ * document: a source text used elsewhere with another meaning keeps its own
+ * translation (ako/mxcli#3172).
  * See docs/11-proposals/PROPOSAL_translations.md.
  */
 createTranslationsStatement
-    : TRANSLATIONS (IN identifierOrKeyword | WITHOUT MARKETPLACE)? FOR identifierOrKeyword
+    : TRANSLATIONS (IN qualifiedName | WITHOUT MARKETPLACE)? FOR identifierOrKeyword
       LPAREN (translationEntry (COMMA translationEntry)* COMMA?)? RPAREN
     ;
 

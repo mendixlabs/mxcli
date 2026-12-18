@@ -22,6 +22,9 @@ func translationScope(ctx *ExecContext, moduleName string, withoutMarketplace bo
 	if moduleName == "" && !withoutMarketplace {
 		return nil, nil
 	}
+	if mod, doc, ok := strings.Cut(moduleName, "."); ok {
+		return documentTranslationScope(ctx, mod, doc)
+	}
 	modules, err := ctx.Backend.ListModules()
 	if err != nil {
 		return nil, mdlerrors.NewBackend("list modules", err)
@@ -58,6 +61,42 @@ func translationScope(ctx *ExecContext, moduleName string, withoutMarketplace bo
 	return func(unitID model.ID) bool {
 		return h.FindModuleID(unitID) == moduleID || unitID == moduleID
 	}, nil
+}
+
+// documentTranslationScope restricts the walk to one document,
+// `in Module.Document`: the same source text elsewhere in the module, with
+// another meaning or another translation, is left alone (ako/mxcli#3172). A
+// name two kinds of document share is refused rather than guessed.
+func documentTranslationScope(ctx *ExecContext, moduleName, docName string) (translations.Scope, error) {
+	if _, err := findModule(ctx, moduleName); err != nil {
+		return nil, err
+	}
+	units, err := ctx.Backend.FindDocumentUnits(moduleName, docName)
+	if err != nil {
+		return nil, mdlerrors.NewBackend("find document", err)
+	}
+	switch len(units) {
+	case 0:
+		return nil, mdlerrors.NewNotFound("document", moduleName+"."+docName)
+	case 1:
+		id := units[0].ID
+		return func(unitID model.ID) bool { return unitID == id }, nil
+	}
+	kinds := make([]string, 0, len(units))
+	for _, u := range units {
+		kinds = append(kinds, u.Kind)
+	}
+	return nil, mdlerrors.NewValidationf("%s.%s names %d documents (%s); translations cannot tell which one is meant",
+		moduleName, docName, len(units), strings.Join(kinds, ", "))
+}
+
+// scopeNoun names a translations statement's `in` for its report: a module,
+// or one document.
+func scopeNoun(scope string) string {
+	if strings.Contains(scope, ".") {
+		return "document " + scope
+	}
+	return "module " + scope
 }
 
 // sourceLanguage is the language a translation file's left-hand column is
@@ -267,14 +306,16 @@ func reportOutOfScopeEntries(ctx *ExecContext, s *ast.CreateTranslationsStmt, mi
 		}
 		return
 	}
-	if s.Module == "" {
+	// Naming one document means it: leaving the text's other occurrences
+	// alone is what `in Module.Document` is for (ako/mxcli#3172).
+	if s.Module == "" || strings.Contains(s.Module, ".") {
 		return
 	}
 	fmt.Fprintf(ctx.Output,
-		"\nNot considered: %d of this file's source string(s) also occur OUTSIDE module %s,\n"+
+		"\nNot considered: %d of this file's source string(s) also occur OUTSIDE %s,\n"+
 			"and `in %s` did not reach them. The navigation is a project-level document, so a\n"+
 			"scoped run leaves the menu in the source language while the pages switch:\n\n",
-		len(missed), s.Module, s.Module)
+		len(missed), scopeNoun(s.Module), s.Module)
 	for _, srcStr := range quoteAll(ctx, missed) {
 		fmt.Fprintf(ctx.Output, "  %s\n", srcStr)
 	}
