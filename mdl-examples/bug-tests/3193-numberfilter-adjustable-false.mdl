@@ -1,0 +1,22 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3193 (mendixlabs/mxcli#2222) — `set ('adjustable': false)` on a
+-- Data grid 2 column filter
+-- ============================================================================
+--
+-- The number filter's editorConfig hides screenReaderButtonCaption when
+-- adjustable is off. Studio Pro stores a hidden text template null; the
+-- 2026-12-17 nightly left it filled and mx check 11.18.0 reported CE0463
+-- "The definition of this widget has changed" at Number filter 'nf1'.
+-- Since #3158 the SET resets what it hides. Expected after exec: describe
+-- prints `adjustable: false`, and mx check reports no CE0463.
+create module NfAdjust;
+create persistent entity NfAdjust.Order (Number: Integer);
+create page NfAdjust.Order_Overview (Title: 'Orders', Layout: Atlas_Core.Atlas_Default) {
+  datagrid dgOrders (DataSource: DATABASE NfAdjust.Order) {
+    column (Attribute: Number) { numberfilter nf1 (Attribute: Number) }
+  }
+};
+alter page NfAdjust.Order_Overview {
+  set ('adjustable': false) on nf1;
+};
