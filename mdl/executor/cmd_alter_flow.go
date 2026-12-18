@@ -137,6 +137,30 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 				return fail(err)
 			}
 		}
+		if op.Op == ast.AlterFlowDrop && op.UnwrapKeep != "" {
+			// A decision taken out with one of its paths kept
+			// (ako/mxcli#3173): the other path goes with it.
+			unw, ok := mut.(interface {
+				UnwrapDecision(model.ID, string) ([]model.ID, error)
+			})
+			if !ok {
+				return fail(fmt.Errorf("this backend cannot take out a decision and keep one of its paths"))
+			}
+			removed, err := unw.UnwrapDecision(target.ID, op.UnwrapKeep)
+			if err != nil {
+				return fail(err)
+			}
+			for _, c := range append([]mfmutator.Candidate{target}, a.candidatesOf(removed)...) {
+				outputChecks = append(outputChecks, func() error {
+					if err := a.checkOutputUnused(c, nil); err != nil {
+						return fail(err)
+					}
+					return nil
+				})
+				a.noteRemoved(c, nil)
+			}
+			continue
+		}
 		// A decision taken out takes the activities on its paths with it
 		// (ako/mxcli#1694): their outputs are judged like the target's.
 		takenOut := []mfmutator.Candidate{target}

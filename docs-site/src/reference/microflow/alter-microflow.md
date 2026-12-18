@@ -107,6 +107,16 @@ makes it — for a decision inside a loop body, `REPLACE BODY OF` that loop.
 Re-running the script that created a flow after another script spliced a
 decision into it takes that decision out again, when it has the shape above.
 
+A decision whose two paths both end — each reaches a `return` or a `raise
+error` without rejoining the other, as a guard `if … then return; end if` and
+the rest of the flow do — which the script now states as one of its paths
+alone ("this check is no longer needed"), is taken out too: the path the script keeps stays
+as stored, element IDs and positions included, and the other path goes with
+the decision. The path kept is the one sharing more statements with the
+script; a script that shares as much with both is refused, as it does not say
+which (ako/mxcli#3173). `alter` has no statement for this: write the flow as
+it should read and run it with `create or modify`.
+
 A statement changed where it stands edits its stored activity, as above, and
 so does each of several adjacent statements changed in their own places. The
 report says which: `Modified microflow: M.F (spliced: 1 edited in place)` for

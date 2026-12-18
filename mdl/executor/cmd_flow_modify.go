@@ -966,6 +966,18 @@ func (pd *patchDiff) add(op ast.AlterFlowOpKind, c mfmutator.Candidate, body []a
 // graph (only a loop nests a collection), so a branch is spliced the same way.
 func (pd *patchDiff) statements(declared, stored []ast.MicroflowStatement) error {
 	pairs := lcsStatements(declared, stored)
+	if u, ok := unwrappedDecision(declared, stored, pairs); ok {
+		c, err := pd.loc.locate(stored[u.at])
+		if err != nil {
+			return err
+		}
+		if err := pd.statements(declared[:u.declaredAt], stored[:u.at]); err != nil {
+			return err
+		}
+		pd.add(ast.AlterFlowDrop, c, nil)
+		pd.ops[len(pd.ops)-1].UnwrapKeep = u.keep
+		return pd.statements(declared[u.declaredAt:], u.path)
+	}
 	di, si := 0, 0
 	for p := 0; p <= len(pairs); p++ {
 		dEnd, sEnd := len(declared), len(stored)
@@ -2422,4 +2434,87 @@ func (pd *patchDiff) statedCurves(op *ast.AlterFlowOperation, ins []ast.Microflo
 	if ann := statementAnnotations(ins[len(ins)-1]); ann != nil {
 		op.OutCurve = ann.Curve
 	}
+}
+
+// unwrap is a stored decision the script takes out, keeping one of its paths.
+type unwrap struct {
+	at         int                      // the decision's index in the stored run
+	declaredAt int                      // where the kept path starts in the declared run
+	keep       string                   // "true" or "false": the path kept
+	path       []ast.MicroflowStatement // the kept path, as stored
+}
+
+// unwrappedDecision finds a stored decision that the script no longer states
+// and whose two paths both end on their own, declared as one of those paths:
+// "this check is no longer needed" (ako/mxcli#3173). The canonical spelling of
+// such a decision is a guard — `if c then …return; end if` — with the false
+// path following it to the end of the run, so the run must end on its own
+// too. Keeping one path and dropping the other changes no other path, since
+// nothing follows the decision. The path kept is the one sharing more
+// statements with what the script declares after the statements it keeps
+// before the decision; a tie, or nothing shared, is not an unwrap.
+func unwrappedDecision(declared, stored []ast.MicroflowStatement, pairs [][2]int) (unwrap, bool) {
+	if !endsOnItsOwn(stored) {
+		return unwrap{}, false
+	}
+	for k, st := range stored {
+		g, ok := st.(*ast.IfStmt)
+		if !ok || len(g.ElseBody) > 0 || !endsOnItsOwn(g.ThenBody) || k+1 == len(stored) {
+			continue
+		}
+		dk, paired := 0, false
+		for _, p := range pairs {
+			if p[1] == k {
+				paired = true
+			}
+			if p[1] < k {
+				dk = p[0] + 1
+			}
+		}
+		if paired || dk == len(declared) {
+			return unwrap{}, false
+		}
+		rest, falsePath := declared[dk:], stored[k+1:]
+		// The script still states this decision, spelled another way — the
+		// true path followed out of it (ako/mxcli#2958): not an unwrap.
+		for _, d := range rest {
+			if di, ok := d.(*ast.IfStmt); ok && declaredMatches(di.Condition, g.Condition) {
+				return unwrap{}, false
+			}
+		}
+		t, f := sharedStatements(rest, g.ThenBody), sharedStatements(rest, falsePath)
+		switch {
+		case t > f:
+			return unwrap{at: k, declaredAt: dk, keep: "true", path: g.ThenBody}, true
+		case f > t:
+			return unwrap{at: k, declaredAt: dk, keep: "false", path: falsePath}, true
+		}
+		return unwrap{}, false
+	}
+	return unwrap{}, false
+}
+
+// sharedStatements counts the statements other than returns that the declared
+// run shares with a stored path.
+func sharedStatements(declared, path []ast.MicroflowStatement) int {
+	n := 0
+	for _, p := range lcsStatements(declared, path) {
+		if _, ret := path[p[1]].(*ast.ReturnStmt); !ret {
+			n++
+		}
+	}
+	return n
+}
+
+// endsOnItsOwn reports whether a branch ends its path: its last statement is
+// a return or a raise error.
+func endsOnItsOwn(body []ast.MicroflowStatement) bool {
+	if len(body) == 0 {
+		return false
+	}
+	switch body[len(body)-1].(type) {
+	case *ast.ReturnStmt, *ast.RaiseErrorStmt:
+		return true
+	}
+	return false
 }

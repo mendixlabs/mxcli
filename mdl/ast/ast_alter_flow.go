@@ -68,6 +68,13 @@ type AlterFlowOperation struct {
 	// `create or modify`, for an `if` that differs from the stored one in its
 	// condition; the branches are diffed by operations of their own.
 	SetCondition bool
+	// UnwrapKeep, on a drop of a decision, names the path that stays ("true",
+	// "false"): the split and its other path go, and the flows that entered
+	// the split enter the kept path's first node (ako/mxcli#3173). Set only by
+	// `create or modify`, for a stored `if` whose paths end on their own and
+	// whose declared statements are one of its branches; that branch is
+	// diffed by operations of its own.
+	UnwrapKeep string
 	// SetCaseValues, on a replace of a `case` decision, says Body is a single
 	// `case` to put on the stored one in place (ako/mxcli#2618): values moved
 	// between or added to its branches, branches taken out and new ones added.
