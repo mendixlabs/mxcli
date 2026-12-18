@@ -169,10 +169,9 @@ func showCallersOf(ctx *ExecContext, targetName, targetType string, transitive, 
 	if targetType != "" {
 		seed += ` and TargetType = '` + sqlQuote(targetType) + `'`
 	}
-	cols := "Caller, min(Depth) as Depth"
-	if labelled {
-		cols = "Caller, CallerType as Type, min(Depth) as Depth"
-	}
+	// Type is always shown: a nanoflow caller described as a microflow is
+	// "not found", and read as a caller that does not exist (ako/mxcli#3178).
+	cols := "Caller, CallerType as Type, min(Depth) as Depth"
 	var query string
 	if transitive {
 		query = `
@@ -254,14 +253,14 @@ func showCallees(ctx *ExecContext, sourceName string, transitive bool) error {
 				join callees_cte c on r.SourceName = c.Callee and r.SourceType = c.CalleeType
 				where r.RefKind = 'call' and c.Depth < 10
 			)
-			select distinct Callee, min(Depth) as Depth
+			select Callee, CalleeType as Type, min(Depth) as Depth
 			from callees_cte
-			GROUP by Callee
+			GROUP by Callee, CalleeType
 			ORDER by Depth, Callee
 		`
 	} else {
 		query = `
-			select distinct TargetName as Callee, 1 as Depth
+			select distinct TargetName as Callee, TargetType as Type, 1 as Depth
 			from refs
 			where SourceName = ` + src + ` and SourceType in ('MICROFLOW', 'NANOFLOW') and RefKind = 'call'
 			ORDER by Callee

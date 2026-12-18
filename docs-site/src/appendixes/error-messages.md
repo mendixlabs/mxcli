@@ -618,6 +618,21 @@ $n        = count $Approved;
 
 The same applies to both operands of `union`/`intersect`/`subtract`.
 
+### MDL-ERRORATTR01: An error object's attribute read where entity access applies
+
+```
+log template {1} reads an attribute of $latestError (System.Error), but MyModule.ACT_Save
+applies entity access, and Mendix does not allow reading System.Error or System.SoapFault
+attributes there (CE0150). [MDL-ERRORATTR01]
+```
+
+**Cause:** a microflow with `@applyentityaccess` reads `$latestError/<attribute>` or
+`$latestSoapFault/<attribute>`, typically to log the error message in an error handler.
+Mendix refuses it at build time with CE0150.
+
+**Solution:** pass `$latestError` (the object, not its attribute) to a microflow that does not
+apply entity access and read it there, or remove `@applyentityaccess` from this microflow.
+
 ### MDL-SET01: `set` on an object variable
 
 ```

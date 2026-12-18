@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -34,7 +35,9 @@ import (
 // mxPath may be empty, in which case mx is resolved from the version's cache.
 func SyncJavaDependencies(projectPath, mxPath, version string, w io.Writer) error {
 	if mxPath == "" {
-		mxPath = CachedMxPath(version)
+		// Studio Pro's own mx of the exact version is as right as a cached
+		// one; only the cache was looked at, so it drew a note (ako/mxcli#3167).
+		mxPath = localMxForVersion(version)
 	}
 	if mxPath == "" {
 		// No mx for this exact version. Fall back to any available one — a
@@ -43,9 +46,8 @@ func SyncJavaDependencies(projectPath, mxPath, version string, w io.Writer) erro
 		// the mpr format and the message reads as a corrupt project.
 		if resolved, err := ResolveMxForVersion("", version); err == nil && resolved != "" {
 			mxPath = resolved
-			if w != nil {
-				fmt.Fprintf(w, "  Note: no mx for Mendix %s; using %s. Run 'mxcli setup mxbuild --version %s' if this misbehaves.\n",
-					version, mxPath, version)
+			if note := mxFallbackNote(runtime.GOOS, version, mxPath, localMxForVersion(version)); note != "" && w != nil {
+				fmt.Fprintln(w, note)
 			}
 		}
 	}
@@ -186,13 +188,15 @@ func jarVendored(vendorlib string, d JarDependencyRef) bool {
 			return true
 		}
 		// Gradle keeps the newest version a dependency graph asks for, and
-		// another jar's transitive dependency can ask for a newer patch than
-		// the one declared: a declared bcprov-jdk18on 1.81 is vendored as
-		// 1.81.1, and reporting it "still missing" after a clean sync was
-		// wrong (ako/mxcli#2248). A newer patch of the same major.minor
-		// satisfies the declaration; another minor is a different jar.
+		// another jar's transitive dependency can ask for a newer one than the
+		// declared: a declared bcprov-jdk18on 1.81 is vendored as 1.81.1
+		// (ako/mxcli#2248), a declared commons-lang3 3.12.0 as 3.14.0 because
+		// commons-text 1.12.0 asks for it (ako/mxcli#3164). Reporting either
+		// "still missing" after a clean sync was wrong. A newer release of the
+		// same major satisfies the declaration; another major is a different
+		// jar.
 		for _, v := range vendoredJarVersions(vendorlib, d.Artifact) {
-			if newerPatch(v, d.Version) {
+			if newerSameMajor(v, d.Version) {
 				return true
 			}
 		}
@@ -231,21 +235,46 @@ func vendoredJarVersions(vendorlib, artifact string) []string {
 	return out
 }
 
-// newerPatch reports whether vendored is a newer release of the same
-// major.minor as declared: 1.81 -> 1.81.1, 3.18.0 -> 3.18.1, not 1.81 -> 1.82
+// newerSameMajor reports whether vendored is a newer release of the same
+// major as declared: 1.81 -> 1.81.1, 3.12.0 -> 3.14.0, not 3.12.0 -> 4.0.0
 // and never a qualifier such as 1.81-beta.
-func newerPatch(vendored, declared string) bool {
+func newerSameMajor(vendored, declared string) bool {
 	pv, pd := splitJarVersion(vendored), splitJarVersion(declared)
 	if len(pd) < 2 || len(pv) < 2 {
 		return false
 	}
-	for i := 0; i < 2; i++ {
-		if !isJarVersionNumber(pd[i]) || compareJarVersionPart(pv[i], pd[i]) != 0 {
+	for i := 0; i < len(pv); i++ {
+		if !isJarVersionNumber(pv[i]) {
 			return false
 		}
 	}
+	if !isJarVersionNumber(pd[0]) || compareJarVersionPart(pv[0], pd[0]) != 0 {
+		return false
+	}
 	return compareJarVersions(vendored, declared) > 0
 }
+
+// mxFallbackNote is the note printed when sync-java-dependencies runs an mx
+// that may not be the project's version; exact is the exact-version mx, if
+// any. It advises what changes the outcome on goos: `setup mxbuild` fetches
+// a Linux mx only, so on Windows and macOS installing Studio Pro of that
+// version is the advice (ako/mxcli#3167).
+func mxFallbackNote(goos, version, mx, exact string) string {
+	if mx == "" || mx == exact {
+		return ""
+	}
+	if goos == "linux" {
+		return fmt.Sprintf("  Note: no mx for Mendix %s; using %s. Run 'mxcli setup mxbuild --version %s' if this misbehaves.",
+			version, mx, version)
+	}
+	return fmt.Sprintf("  Note: no mx for Mendix %s; using %s. Install Studio Pro %s if this misbehaves "+
+		"(the Mendix CDN publishes only a Linux mx, which cannot run natively here).", version, mx, version)
+}
+
+// StudioProSetupForceHint follows "Using Studio Pro mxbuild" in `setup
+// mxbuild` on Windows and macOS. --force fetches a Linux binary, which is for
+// a Linux container, not an alternative on this machine (ako/mxcli#3167).
+const StudioProSetupForceHint = "(No download needed. --force downloads the Linux CDN binary instead, for use in a Linux container such as Docker; it cannot run natively on this machine.)"
 
 // DescribeUnvendored adds to each missing coordinate the versions of that
 // artifact vendorlib does hold, so a "still missing" names the cause:

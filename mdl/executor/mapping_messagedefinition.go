@@ -295,6 +295,15 @@ func buildImportMappingFromMessageDefinition(moduleName string, def *ast.ImportM
 	elem.ObjectHandling = handling
 	elem.ObjectHandlingBackup = def.Backup
 	elem.BackupAllowOverride = def.BackupOverridable
+	if def.CustomHandler != nil {
+		// As on the JSON path: the microflow IS the find (#264, ako/mxcli#3147).
+		ch, err := buildCustomHandler(def.CustomHandler, moduleName, elem.JsonPath, b, nil)
+		if err != nil {
+			return nil, err
+		}
+		elem.CustomHandler = ch
+		elem.ObjectHandling = "Custom"
+	}
 
 	for _, child := range def.Children {
 		childNode := messageDefChild(node, child.JsonName)
@@ -374,6 +383,17 @@ func buildExportMappingFromMessageDefinition(moduleName string, def *ast.ExportM
 	elem.ObjectHandling = "Find"
 	if isRoot {
 		elem.ObjectHandling = "Parameter"
+	}
+	// `Entity by MF(...)` is ObjectHandling "Custom", as on the JSON path. It
+	// was parsed and then never read here, so the handler was dropped and the
+	// element stored as Find with no association: CE0224 (ako/mxcli#3147).
+	if def.CustomHandler != nil {
+		ch, err := buildCustomHandler(def.CustomHandler, moduleName, elem.JsonPath, b, nil)
+		if err != nil {
+			return nil, err
+		}
+		elem.CustomHandler = ch
+		elem.ObjectHandling = "Custom"
 	}
 
 	for _, child := range def.Children {

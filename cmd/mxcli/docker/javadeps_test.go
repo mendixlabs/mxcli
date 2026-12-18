@@ -38,11 +38,12 @@ func TestUnvendoredJarDependencies(t *testing.T) {
 	}
 }
 
-// A different version of a vendored artifact is still missing: the file name
-// carries the version, and the wrong jar is not the right jar.
+// A different major of a vendored artifact is still missing: the file name
+// carries the version, and the wrong jar is not the right jar. (A newer minor
+// of the same major satisfies it: ako/mxcli#3164.)
 func TestUnvendoredJarDependencies_WrongVersionVendored(t *testing.T) {
 	dir := t.TempDir()
-	writeVendoredJar(t, dir, "commons-lang3-3.14.0.jar")
+	writeVendoredJar(t, dir, "commons-lang3-4.0.0.jar")
 	deps := []JarDependencyRef{{Group: "org.apache.commons", Artifact: "commons-lang3", Version: "3.12.0"}}
 	got := UnvendoredJarDependencies(dir, deps)
 	if len(got) != 1 || got[0] != "org.apache.commons:commons-lang3:3.12.0" {

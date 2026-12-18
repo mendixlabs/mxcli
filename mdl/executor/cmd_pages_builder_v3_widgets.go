@@ -1676,7 +1676,18 @@ func (pb *pageBuilder) buildSnippetCallParams(sc *pages.SnippetCallWidget, snipp
 			break
 		}
 	}
-	if targetSnippet == nil || len(targetSnippet.Parameters) == 0 {
+	if targetSnippet == nil {
+		return nil
+	}
+	// An argument naming no parameter of the snippet has nowhere to go, and
+	// dropping it is how a call written before the script's own `create or modify
+	// snippet` added that parameter reached mxbuild as CE1571 (ako/mxcli#3175).
+	for _, p := range supplied {
+		if !snippetDeclaresParam(targetSnippet.Parameters, p.ParamName) {
+			return mdlerrors.NewValidation(snippetCallUnknownArgumentMessage(sc.Name, snippetQName, p.ParamName))
+		}
+	}
+	if len(targetSnippet.Parameters) == 0 {
 		// Snippet has no declared parameters — nothing to validate or map.
 		return nil
 	}
@@ -1747,6 +1758,27 @@ func (pb *pageBuilder) buildSnippetCallParams(sc *pages.SnippetCallWidget, snipp
 	}
 
 	return nil
+}
+
+// snippetDeclaresParam reports whether params has one named name ($ optional).
+func snippetDeclaresParam(params []*pages.SnippetParameter, name string) bool {
+	name = strings.TrimPrefix(name, "$")
+	for _, p := range params {
+		if p != nil && strings.EqualFold(p.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// snippetCallUnknownArgumentMessage is exec's and check's refusal of an
+// argument for a parameter the snippet does not have when the call is built.
+func snippetCallUnknownArgumentMessage(call, snippet, param string) string {
+	param = strings.TrimPrefix(param, "$")
+	return fmt.Sprintf("snippetcall %s: snippet %s has no parameter $%s when this statement runs, so the argument "+
+		"`%s = …` has nowhere to go (mxbuild would report CE1571 for a parameter added later). If this script adds "+
+		"$%s, put the snippet's CREATE OR MODIFY before this statement; otherwise remove the argument",
+		call, snippet, param, param, param)
 }
 
 // isContextArgument reports whether a SNIPPETCALL argument names the enclosing

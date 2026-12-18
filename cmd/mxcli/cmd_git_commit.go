@@ -86,7 +86,7 @@ func commitRun(mprPath, message string, push, dryRun bool, out io.Writer) error 
 	// a lock Studio Pro left behind on a crash must not deadlock the user.
 	if !mpr.AllowWritesWhileStudioProOpen && os.Getenv(mpr.AllowStudioProOpenEnv) != "1" {
 		if lock, mod := mpr.StudioProLockFile(abs); lock != "" {
-			return &mpr.StudioProOpenError{MprPath: abs, LockPath: lock, LockTime: mod}
+			return mpr.NewStudioProOpenError(abs, lock, mod)
 		}
 	}
 	repo, err := openGitNoteRepo(mprPath)

@@ -3,12 +3,15 @@
 package mpr
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mendixlabs/mxcli/internal/procalive"
 )
 
 // Studio Pro open-project guard (mendixlabs/mxcli#849).
@@ -43,15 +46,56 @@ type StudioProOpenError struct {
 	MprPath  string
 	LockPath string
 	LockTime time.Time
+	// LockPID is the ProcessId the lock file names, 0 when it names none
+	// readable; LockPIDRunning whether a process of that id runs on this
+	// machine (ako/mxcli#3170).
+	LockPID        int
+	LockPIDRunning bool
 }
 
 func (e *StudioProOpenError) Error() string {
-	return fmt.Sprintf("refusing to write %s: Studio Pro has this project open (lock file %s, last modified %s). "+
-		"Studio Pro does not reload the model from disk, so its next save would silently discard this change. "+
-		"Close the project in Studio Pro and retry, or write through Studio Pro with --mcp. "+
-		"If Studio Pro is not running (a lock left behind by a crash), delete the lock file, "+
-		"or re-run with --force (exec) or %s=1 to write anyway",
-		filepath.Base(e.MprPath), e.LockPath, e.LockTime.Format(time.RFC3339), AllowStudioProOpenEnv)
+	head := fmt.Sprintf("refusing to write %s: Studio Pro has this project open (lock file %s, last modified %s). "+
+		"Studio Pro does not reload the model from disk, so its next save would silently discard this change. ",
+		filepath.Base(e.MprPath), e.LockPath, e.LockTime.Format(time.RFC3339))
+	override := fmt.Sprintf("re-run with --force (exec) or %s=1 to write anyway", AllowStudioProOpenEnv)
+	switch {
+	case e.LockPID > 0 && !e.LockPIDRunning:
+		// The refusal stays: the choice to write is the caller's. But an
+		// agent cannot tell a crash's leftover from an open project, and the
+		// lock can (ako/mxcli#3170).
+		return head + fmt.Sprintf("The lock names process %d, which is not running on this machine: "+
+			"probably left behind by a Studio Pro crash. Delete the lock file, or %s",
+			e.LockPID, override)
+	case e.LockPID > 0:
+		return head + fmt.Sprintf("The lock names process %d, which is running: "+
+			"close the project in Studio Pro and retry, or write through Studio Pro with --mcp", e.LockPID)
+	}
+	return head + "Close the project in Studio Pro and retry, or write through Studio Pro with --mcp. " +
+		"If Studio Pro is not running (a lock left behind by a crash), delete the lock file, or " + override
+}
+
+// NewStudioProOpenError is the refusal for mprPath's lock file at lock,
+// with the process the lock names looked up (ako/mxcli#3170).
+func NewStudioProOpenError(mprPath, lock string, mod time.Time) *StudioProOpenError {
+	pid := lockProcessID(lock)
+	return &StudioProOpenError{MprPath: mprPath, LockPath: lock, LockTime: mod,
+		LockPID: pid, LockPIDRunning: pid > 0 && procalive.Alive(pid)}
+}
+
+// lockProcessID reads the ProcessId Studio Pro writes into its lock file
+// ({"SessionId":"…","ProcessId":1234}); 0 when there is none to read.
+func lockProcessID(lockPath string) int {
+	data, err := os.ReadFile(lockPath)
+	if err != nil {
+		return 0
+	}
+	var lock struct {
+		ProcessId int
+	}
+	if json.Unmarshal(data, &lock) != nil || lock.ProcessId <= 0 {
+		return 0
+	}
+	return lock.ProcessId
 }
 
 // StudioProLockFile returns the path of the Studio Pro lock file beside mprPath,
@@ -122,7 +166,7 @@ func studioProOpenGuard(mprPath string) error {
 	if lock == "" {
 		return nil
 	}
-	return &StudioProOpenError{MprPath: mprPath, LockPath: lock, LockTime: mod}
+	return NewStudioProOpenError(mprPath, lock, mod)
 }
 
 // guardWrite applies the guard to this writer's project. Every write passes
