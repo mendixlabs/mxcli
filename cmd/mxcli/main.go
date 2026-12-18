@@ -15,7 +15,6 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/diaglog"
 	"github.com/mendixlabs/mxcli/mdl/executor"
-	"github.com/mendixlabs/mxcli/mdl/repl"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	mpr "github.com/mendixlabs/mxcli/modelsdk/mpr"
 	"github.com/spf13/cobra"
@@ -242,14 +241,8 @@ beta language; --mdl 0 starts them in the alpha language, and in the REPL an
 			logger := diaglog.Init(version, "repl")
 			defer logger.Close()
 
-			r := repl.New(os.Stdin, os.Stdout)
+			r := newSessionREPL(os.Stdin, os.Stdout, os.Stderr)
 			r.SetLanguage(mdlFlag(cmd))
-			// Honor --mcp in interactive mode; the REPL ignored it and used its
-			// own local backend. The unified factory routes writes to the model
-			// engine or to a live Studio Pro as configured. Must precede the
-			// auto-connect below, since CONNECT consumes the factory.
-			r.SetBackendFactory(newBackendFactory())
-			r.SetTracer(mcpTracer())
 			r.SetLogger(logger)
 			defer r.Close()
 
