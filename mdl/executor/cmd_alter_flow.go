@@ -270,6 +270,7 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		}
 		// A stated @position on the fragment is where it goes (ako/mxcli#818).
 		frag.Placed = firstStatementPlaced(op.Body)
+		frag.EntryTo, frag.ExitFrom = fragmentEndAnchors(op.Body)
 		if !frag.Placed && laterStatementPlaced(op.Body) {
 			return fail(fmt.Errorf("a later inserted statement states @position but the first does not; the " +
 				"inserted statements are placed as a whole, so state @position on the first one too, or on none"))
@@ -1822,4 +1823,30 @@ func flowVectors(c *ast.FlowCurve) *backend.FlowVectors {
 		return &backend.FlowVectors{Origin: "0;0", Destination: "0;0"}
 	}
 	return &backend.FlowVectors{Origin: end(c.From), Destination: end(c.To)}
+}
+
+// fragmentEndAnchors reads the sides the script states for the connectors at a
+// fragment's ends: its first statement's `@anchor(to: …)` for the flow into
+// it, its last statement's `@anchor(from: …)` for the flow out of it
+// (ako/mxcli#3149). A block statement's own anchor names one of its branches
+// or its body, not the flow after it, so a fragment ending in one states no
+// exit side.
+func fragmentEndAnchors(body []ast.MicroflowStatement) (entryTo, exitFrom *int) {
+	if len(body) == 0 {
+		return nil, nil
+	}
+	if a := stmtOwnAnchor(body[0]); a != nil && a.To != ast.AnchorSideUnset {
+		v := int(a.To)
+		entryTo = &v
+	}
+	last := body[len(body)-1]
+	switch last.(type) {
+	case *ast.IfStmt, *ast.LoopStmt, *ast.WhileStmt, *ast.EnumSplitStmt, *ast.InheritanceSplitStmt:
+		return entryTo, nil
+	}
+	if a := stmtOwnAnchor(last); a != nil && a.From != ast.AnchorSideUnset {
+		v := int(a.From)
+		exitFrom = &v
+	}
+	return entryTo, exitFrom
 }

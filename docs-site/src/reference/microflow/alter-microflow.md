@@ -32,6 +32,15 @@ against the flow as stored before any operation runs.
 A fragment is written exactly as the same statements are in `CREATE
 MICROFLOW`, between `BEGIN` and `END`.
 
+Layout lines work in a fragment as they do there. Without `@position` the
+fragment is placed in the gap it is inserted into, and what follows moves along
+when it does not fit. With `@position` on its first statement it is drawn where
+stated, and what follows moves along when the fragment would be drawn over it;
+a stated position on top of an activity that stays (the one the fragment
+follows, say) is refused. `@anchor(to: …)` on the first statement and
+`@anchor(from: …)` on the last set the sides of the two connectors the splice
+draws into and out of the fragment.
+
 ### Editing an activity
 
 `REPLACE` by one activity of the same kind — the same action, with a
