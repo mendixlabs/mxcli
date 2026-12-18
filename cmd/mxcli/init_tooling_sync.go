@@ -188,9 +188,13 @@ type toolingSyncResult struct {
 	// another file already defines their rule ID ("name (ID in file)").
 	LintRulesKept     []string
 	LintRulesShadowed []string
-	Docs              []string // owned docs whose mxcli section was rewritten
-	NoMarkers         []string // owned docs left alone: no markers to refresh between
-	StampWritten      bool
+	// Commands are bundled slash commands written, "<tool dir>/commands/<name>";
+	// CommandsKept those left alone because the project edited them.
+	Commands     []string
+	CommandsKept []string
+	Docs         []string // owned docs whose mxcli section was rewritten
+	NoMarkers    []string // owned docs left alone: no markers to refresh between
+	StampWritten bool
 	// RefusedFor is set when the sync did nothing because this binary is older
 	// than the one that wrote the tooling.
 	RefusedFor *toolingStamp
@@ -226,6 +230,20 @@ func syncProjectTooling(projectDir string) (toolingSyncResult, error) {
 		return res, fmt.Errorf("syncing lint rules: %w", err)
 	}
 	res.LintRules, res.LintRulesKept, res.LintRulesShadowed = lint.Written, lint.Kept, lint.Shadowed
+
+	for _, dir := range commandDests(projectDir) {
+		cmds, err := syncBundledCommands(dir)
+		if err != nil {
+			return res, fmt.Errorf("syncing commands: %w", err)
+		}
+		rel, _ := filepath.Rel(projectDir, dir)
+		for _, n := range cmds.Written {
+			res.Commands = append(res.Commands, filepath.ToSlash(filepath.Join(rel, n)))
+		}
+		for _, n := range cmds.Kept {
+			res.CommandsKept = append(res.CommandsKept, filepath.ToSlash(filepath.Join(rel, n)))
+		}
+	}
 
 	// The docs embed the .mpr path, so without one there is nothing correct to
 	// render; init would write a placeholder, a refresh must not.
@@ -278,6 +296,14 @@ func reportToolingSync(w, errw io.Writer, res toolingSyncResult) {
 	// when the kept files first miss an update — not on every session start.
 	if res.StampWritten {
 		printKeptLintRules(w, "", res.LintRulesKept, res.LintRulesShadowed)
+	}
+	if len(res.Commands) > 0 {
+		fmt.Fprintf(w, "Refreshed %d bundled command(s) to match this mxcli: %s\n",
+			len(res.Commands), abridge(res.Commands))
+	}
+	if res.StampWritten && len(res.CommandsKept) > 0 {
+		fmt.Fprintf(w, "Kept %d edited bundled command(s) — this mxcli's version was not written; delete the file to take it: %s\n",
+			len(res.CommandsKept), abridge(res.CommandsKept))
 	}
 	if len(res.Docs) > 0 {
 		fmt.Fprintf(w, "Refreshed the mxcli section of %s\n", strings.Join(res.Docs, ", "))
