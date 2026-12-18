@@ -30,7 +30,7 @@ func TestRevokeWithNothingToRevokeSaysUnchanged(t *testing.T) {
 		GetDomainModelFunc:         func(model.ID) (*domainmodel.DomainModel, error) { return dm, nil },
 		GetModuleSecurityFunc:      func(model.ID) (*security.ModuleSecurity, error) { return ms, nil },
 		ListModuleSecurityFunc:     func() ([]*security.ModuleSecurity, error) { return []*security.ModuleSecurity{ms}, nil },
-		RemoveEntityAccessRuleFunc: func(model.ID, string, []string) (int, error) { return 0, nil },
+		RemoveEntityAccessRuleFunc: func(model.ID, string, []string, *string) (int, error) { return 0, nil },
 	}
 	ctx, out := newMockCtx(t, withBackend(mb), withHierarchy(mkHierarchy(mod)))
 	assertNoError(t, execRevokeEntityAccess(ctx, &ast.RevokeEntityAccessStmt{

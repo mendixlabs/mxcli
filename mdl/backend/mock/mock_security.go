@@ -172,9 +172,9 @@ func (m *MockBackend) AddEntityAccessRule(params backend.EntityAccessRuleParams)
 	return nil
 }
 
-func (m *MockBackend) RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string) (int, error) {
+func (m *MockBackend) RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string, where *string) (int, error) {
 	if m.RemoveEntityAccessRuleFunc != nil {
-		return m.RemoveEntityAccessRuleFunc(unitID, entityName, roleNames)
+		return m.RemoveEntityAccessRuleFunc(unitID, entityName, roleNames, where)
 	}
 	return 0, nil
 }

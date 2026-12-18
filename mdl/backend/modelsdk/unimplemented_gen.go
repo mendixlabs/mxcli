@@ -1048,7 +1048,7 @@ func (unimplemented) RemoveDemoUser(_ model.ID, _ string) error {
 	return errUnimplemented("RemoveDemoUser")
 }
 
-func (unimplemented) RemoveEntityAccessRule(_ model.ID, _ string, _ []string) (int, error) {
+func (unimplemented) RemoveEntityAccessRule(_ model.ID, _ string, _ []string, _ *string) (int, error) {
 	var r0 int
 	return r0, errUnimplemented("RemoveEntityAccessRule")
 }

@@ -132,7 +132,7 @@ func (b *Backend) AddEntityAccessRule(params backend.EntityAccessRuleParams) err
 
 // RemoveEntityAccessRule is unsupported over MCP: PED refuses to remove a
 // DomainModels$AccessRule.
-func (b *Backend) RemoveEntityAccessRule(_ model.ID, entityName string, roleNames []string) (int, error) {
+func (b *Backend) RemoveEntityAccessRule(_ model.ID, entityName string, roleNames []string, _ *string) (int, error) {
 	return 0, fmt.Errorf("cannot revoke entity access over MCP: PED cannot remove access rules "+
 		"(role(s) %s on %s) — do it in Studio Pro or run without --mcp against a local .mpr",
 		strings.Join(roleNames, ", "), entityName)
