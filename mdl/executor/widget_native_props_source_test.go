@@ -491,9 +491,9 @@ func TestNativeWidgetProps_MatchBuilderReads(t *testing.T) {
 			tail[strings.ToLower(k)] = true
 		}
 	}
-	want := lowerSet(append(append(append([]string(nil), appearanceKeys...), visibilityKeys...), "Editable", "EditableIf"))
+	want := lowerSet(append(append(append(append([]string(nil), appearanceKeys...), tabIndexKeys...), visibilityKeys...), "Editable", "EditableIf"))
 	if strings.Join(sortedNameSet(tail), ",") != strings.Join(sortedNameSet(want), ",") {
-		t.Errorf("buildWidgetV3's tail reads %v, want %v (appearanceKeys + visibilityKeys + editability)",
+		t.Errorf("buildWidgetV3's tail reads %v, want %v (appearanceKeys + tabIndexKeys + visibilityKeys + editability)",
 			sortedNameSet(tail), sortedNameSet(want))
 	}
 }

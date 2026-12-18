@@ -376,6 +376,7 @@ LIST IMPACT OF htmlelement;
 			"  Class: 'css-class-name'                 -- static CSS classes\n" +
 			"  Style: 'color: red; padding: 8px;'      -- inline CSS\n" +
 			"  DynamicClasses: '<expression>'          -- runtime-computed (stacks on Class)\n" +
+			"  TabIndex: <n>                           -- keyboard tab order; 0 = document order\n" +
 			"  DesignProperties: ('Spacing top': 'Large')\n" +
 			"  DesignProperties: ('Full width': ON)\n\n" +
 			"ON A PAGE THAT ALREADY EXISTS, without rewriting it:\n\n" +

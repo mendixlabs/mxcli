@@ -956,6 +956,7 @@ type rawWidget struct {
 	Class          string // CSS class from Appearance
 	Style          string // Inline CSS style from Appearance
 	DynamicClasses string // Dynamic-classes expression from Appearance
+	TabIndex       int    // Forms$ widget TabIndex; 0 is Studio Pro's default
 	Parameters     []string
 	Children       []rawWidget
 	FilterWidgets  []rawWidget // For Gallery filter widgets

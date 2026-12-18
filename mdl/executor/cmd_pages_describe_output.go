@@ -197,6 +197,11 @@ func appendAppearanceProps(ctx *ExecContext, props []string, w rawWidget) []stri
 	if w.Style != "" {
 		props = append(props, fmt.Sprintf("Style: %s", mdlQuote(ctx, w.Style)))
 	}
+	// Only when set: 0 is what Studio Pro stores on every widget nobody gave
+	// a tab index (ako/mxcli#3168).
+	if w.TabIndex != 0 {
+		props = append(props, fmt.Sprintf("TabIndex: %d", w.TabIndex))
+	}
 	if w.DynamicClasses != "" {
 		props = append(props, fmt.Sprintf("DynamicClasses: %s", w.DynamicClasses)) // an expression, printed as-is
 	}

@@ -3411,6 +3411,8 @@ func setRawWidgetPropertyMut(widget bson.D, propName string, value any) error {
 			bsonnav.DSet(widget, "ButtonStyle", s)
 		}
 		return nil
+	case "tabindex":
+		return setWidgetTabIndexMut(widget, value)
 	case "class":
 		if appearance := bsonnav.DGetDoc(widget, "Appearance"); appearance != nil {
 			if s, ok := value.(string); ok {
@@ -4726,4 +4728,39 @@ func setColumnAttributeBinding(valDoc bson.D, propName, kind string, b backend.A
 		{Key: "EntityRef", Value: widgetobj.AttributeEntityRefBSON(b.Steps)},
 	})
 	return nil
+}
+
+// setWidgetTabIndexMut sets a widget's TabIndex, which every Forms$ widget
+// stores (ako/mxcli#3168). The stored integer width is kept: Studio Pro writes
+// int64 and older mxcli builds int32, and changing the width churns the unit.
+// A widget that stores no TabIndex is refused rather than given one.
+func setWidgetTabIndexMut(widget bson.D, value any) error {
+	var n int64
+	switch v := value.(type) {
+	case int:
+		n = int64(v)
+	case int32:
+		n = int64(v)
+	case int64:
+		n = v
+	case float64:
+		if v != float64(int64(v)) {
+			return fmt.Errorf("TabIndex must be a whole number, got %v", v)
+		}
+		n = int64(v)
+	default:
+		return fmt.Errorf("TabIndex must be a whole number, got %v", value)
+	}
+	for i := range widget {
+		if widget[i].Key != "TabIndex" {
+			continue
+		}
+		if _, ok := widget[i].Value.(int32); ok {
+			widget[i].Value = int32(n)
+		} else {
+			widget[i].Value = n
+		}
+		return nil
+	}
+	return fmt.Errorf("a %s stores no TabIndex", bsonnav.DGetString(widget, "$Type"))
 }
