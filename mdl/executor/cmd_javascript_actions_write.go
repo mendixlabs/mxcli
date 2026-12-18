@@ -132,12 +132,14 @@ func execCreateJavaScriptAction(ctx *ExecContext, s *ast.CreateJavaScriptActionS
 		defaultReturnName = s.ReturnName
 	}
 
+	// An absent @excluded keeps the stored exclusion (#914); a present one
+	// excludes (ako/mxcli#3160).
 	jsa := &types.JavaScriptAction{
 		BaseElement:             model.BaseElement{ID: newID, TypeName: "JavaScriptActions$JavaScriptAction"},
 		ContainerID:             containerID,
 		Name:                    s.Name.Name,
 		Documentation:           s.Documentation,
-		Excluded:                existingExcluded,
+		Excluded:                s.Excluded || existingExcluded,
 		ExportLevel:             exportLevel,
 		ActionDefaultReturnName: defaultReturnName,
 		Platform:                platformOrDefault(s.Platform),

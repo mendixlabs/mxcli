@@ -122,3 +122,41 @@ AS $$ return null; $$;`
 		t.Error("ENUM return type should be ExplicitEnum")
 	}
 }
+
+// TestJavaScriptAction_ExcludedAnnotation — `@excluded` before CREATE JAVASCRIPT
+// ACTION sets the statement's Excluded, as it does for a microflow or a page
+// (ako/mxcli#3160). The annotation is recorded under the kind name the grammar
+// derives, which is the key documentAnnotations must list for MDL059 to let it
+// through.
+func TestJavaScriptAction_ExcludedAnnotation(t *testing.T) {
+	prog, errs := Build(`@excluded
+create javascript action M.JS_Ping (Text: String) returns Boolean platform Web
+as $$
+return Promise.resolve(true);
+$$;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	stmt, ok := prog.Statements[0].(*ast.CreateJavaScriptActionStmt)
+	if !ok {
+		t.Fatalf("expected CreateJavaScriptActionStmt, got %T", prog.Statements[0])
+	}
+	if !stmt.Excluded {
+		t.Error("@excluded did not set Excluded")
+	}
+	if len(prog.DocumentAnnotations) != 1 {
+		t.Fatalf("document annotations = %+v", prog.DocumentAnnotations)
+	}
+	if got := prog.DocumentAnnotations[0]; got.Kind != "javascriptaction" || got.Name != "excluded" {
+		t.Errorf("annotation = %+v, want kind javascriptaction, name excluded", got)
+	}
+
+	// Control: without the annotation the statement is not excluded.
+	prog, errs = Build(`create javascript action M.JS_Ping () returns Boolean as $$ return true; $$;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	if prog.Statements[0].(*ast.CreateJavaScriptActionStmt).Excluded {
+		t.Error("Excluded set without @excluded")
+	}
+}

@@ -15,7 +15,7 @@ import (
 // with the kind of document it was written on.
 //
 // The grammar attaches `annotation*` to createStatement itself, so ANY of the
-// forty-odd create kinds accepts one while only seven read one. An annotation on
+// forty-odd create kinds accepts one while only a handful read one. An annotation on
 // a document that does not read it — or with a typo in it — therefore parsed and
 // did nothing, which is exactly the failure MDL059 refuses one node family over.
 //
