@@ -71,12 +71,14 @@ func viewSourceAttributeErrors(ctx *ExecContext, oql string, sc *scriptContext) 
 		return nil
 	}
 	masked := maskOQLQuotedText(oql)
+	scopes := newOQLAliasScopes(oql)
 	refs := newFlowMemberRefs(ctx, sc)
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range oqlAliasMember.FindAllStringSubmatchIndex(masked, -1) {
 		alias, name := masked[m[2]:m[3]], masked[m[4]:m[5]]
-		entityQN, ok := aliases[alias]
+		// Resolved in the subquery the read is in (ako/mxcli#3152).
+		entityQN, ok := scopes.entity(alias, m[2])
 		if !ok || strings.EqualFold(name, "ID") {
 			continue
 		}
