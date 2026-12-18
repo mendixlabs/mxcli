@@ -163,10 +163,14 @@ func syncViewEntityAssociations(ctx *ExecContext, moduleID model.ID, moduleName 
 		keep[c.Name] = true
 	}
 
-	// Drop the ones this view entity used to have and no longer declares.
+	// Drop the ones this view entity used to have and no longer declares. A
+	// column is matched by the association's Reference, not its name: the two
+	// are stored apart, and an association renamed in Studio Pro keeps its
+	// Reference — matching on the name deleted it and made a new one under the
+	// alias, so whatever used the old name broke (ako/mxcli#3138).
 	var dropped []string
 	for _, a := range dm.Associations {
-		if a.Source == domainmodel.OqlViewAssociationSource && a.ParentID == viewEntity.ID && !keep[a.Name] {
+		if a.Source == domainmodel.OqlViewAssociationSource && a.ParentID == viewEntity.ID && !keep[viewAssociationReference(a.Name, a.ViewSourceReference)] {
 			if err := ctx.Backend.DeleteAssociation(dm.ID, a.ID); err != nil {
 				return mdlerrors.NewBackend("remove stale view association", err)
 			}
@@ -174,7 +178,7 @@ func syncViewEntityAssociations(ctx *ExecContext, moduleID model.ID, moduleName 
 		}
 	}
 	for _, ca := range dm.CrossAssociations {
-		if ca.Source == domainmodel.OqlViewAssociationSource && ca.ParentID == viewEntity.ID && !keep[ca.Name] {
+		if ca.Source == domainmodel.OqlViewAssociationSource && ca.ParentID == viewEntity.ID && !keep[viewAssociationReference(ca.Name, ca.ViewSourceReference)] {
 			if err := ctx.Backend.DeleteCrossAssociation(dm.ID, ca.ID); err != nil {
 				return mdlerrors.NewBackend("remove stale view association", err)
 			}
@@ -221,8 +225,29 @@ func upsertViewAssociation(ctx *ExecContext, moduleID model.ID, moduleName strin
 	// cross-module only ever refers to where the TARGET lives.
 	crossModule := targetModule != moduleName
 
+	// The view's own association for this column, found by its Reference
+	// whatever it is called now; failing that, anything named like the column,
+	// which is either the same association written without a Reference or a
+	// clash.
+	owned := func(name, ref, source string, parent model.ID) bool {
+		return parent == viewEntity.ID && source == domainmodel.OqlViewAssociationSource &&
+			viewAssociationReference(name, ref) == col.Name
+	}
+	hasOwned := false
 	for _, a := range dm.Associations {
-		if a.Name != col.Name {
+		hasOwned = hasOwned || owned(a.Name, a.ViewSourceReference, a.Source, a.ParentID)
+	}
+	for _, ca := range dm.CrossAssociations {
+		hasOwned = hasOwned || owned(ca.Name, ca.ViewSourceReference, ca.Source, ca.ParentID)
+	}
+	matches := func(name, ref, source string, parent model.ID) bool {
+		if hasOwned {
+			return owned(name, ref, source, parent)
+		}
+		return name == col.Name
+	}
+	for _, a := range dm.Associations {
+		if !matches(a.Name, a.ViewSourceReference, a.Source, a.ParentID) {
 			continue
 		}
 		if a.ParentID != viewEntity.ID {
@@ -245,7 +270,7 @@ func upsertViewAssociation(ctx *ExecContext, moduleID model.ID, moduleName strin
 		return nil
 	}
 	for _, ca := range dm.CrossAssociations {
-		if ca.Name != col.Name {
+		if !matches(ca.Name, ca.ViewSourceReference, ca.Source, ca.ParentID) {
 			continue
 		}
 		if ca.ParentID != viewEntity.ID {
@@ -300,6 +325,15 @@ func upsertViewAssociation(ctx *ExecContext, moduleID model.ID, moduleName strin
 	}
 	fmt.Fprintf(ctx.Output, "Created view association: %s.%s -> %s\n", moduleName, col.Name, col.Entity)
 	return nil
+}
+
+// viewAssociationReference is the OQL column a view association stands for:
+// its stored Reference, or its name when it has none.
+func viewAssociationReference(name, reference string) string {
+	if reference != "" {
+		return reference
+	}
+	return name
 }
 
 // viewAssociationNameClash reports an alias colliding with something else in the

@@ -261,7 +261,12 @@ func (b *Backend) RenameViewEntitySourceDocument(moduleName, oldName, newName st
 }
 
 // FindAllViewEntitySourceDocumentIDs returns every ViewEntitySourceDocument unit
-// named docName in the given module.
+// named docName in the given module, at its root or in any of its folders.
+//
+// Studio Pro lets a modeller keep the OQL documents in a folder. Looking among
+// the module's direct children only missed those, so `create or modify view
+// entity` wrote a second document beside the foldered one — CE1613 — and
+// describe printed no query (ako/mxcli#3138).
 func (b *Backend) FindAllViewEntitySourceDocumentIDs(moduleName, docName string) ([]model.ID, error) {
 	mod, err := b.GetModuleByName(moduleName)
 	if err != nil || mod == nil {
@@ -271,9 +276,10 @@ func (b *Backend) FindAllViewEntitySourceDocumentIDs(moduleName, docName string)
 	if err != nil {
 		return nil, err
 	}
+	inModule := b.containerSetForModule(string(mod.ID)) // module + nested folders
 	var ids []model.ID
 	for _, u := range units {
-		if string(u.ContainerID) == string(mod.ID) && u.Element.Name() == docName {
+		if inModule[string(u.ContainerID)] && u.Element.Name() == docName {
 			ids = append(ids, model.ID(u.Element.ID()))
 		}
 	}

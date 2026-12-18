@@ -86,6 +86,23 @@ func (b *Backend) populateViewEntityOql(dms []*domainmodel.DomainModel) {
 	for _, m := range modules {
 		moduleNames[m.ID] = m.Name
 	}
+	// A document in a folder belongs to the folder's module: Studio Pro lets
+	// the OQL documents live in one, and describe printed no query for those
+	// (ako/mxcli#3138).
+	if folders, ferr := b.reader.ListFolders(); ferr == nil {
+		for changed := true; changed; {
+			changed = false
+			for _, f := range folders {
+				if _, done := moduleNames[f.ID]; done {
+					continue
+				}
+				if mod, ok := moduleNames[f.ContainerID]; ok {
+					moduleNames[f.ID] = mod
+					changed = true
+				}
+			}
+		}
+	}
 	oqlByQN := make(map[string]string, len(units))
 	for _, u := range units {
 		name := u.Element.Name()
