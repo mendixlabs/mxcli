@@ -231,10 +231,12 @@ func (pb *pageBuilder) buildColumnSpecFromAST(child *ast.WidgetV3) (*backend.Dat
 		resolvedAttr = finalQN
 		attrSteps = steps
 	}
+	_, captionStated := child.Properties["Caption"].(string)
 	col := backend.DataGridColumnSpec{
 		Attribute:         resolvedAttr,
 		AttributeRefSteps: attrSteps,
 		Caption:           child.GetCaption(),
+		CaptionStated:     captionStated,
 		CaptionParams:     pb.buildClientTemplateParams(child.GetCaptionParams()),
 		ShowContentAs:     child.GetStringProp("ShowContentAs"),
 		Content:           child.GetContent(),
