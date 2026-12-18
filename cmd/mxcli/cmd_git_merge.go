@@ -212,7 +212,7 @@ func mergeRun(mprPath, ref, message, strategy, plan string, push bool, runners m
 	}
 	if !mpr.AllowWritesWhileStudioProOpen && os.Getenv(mpr.AllowStudioProOpenEnv) != "1" {
 		if lock, mod := mpr.StudioProLockFile(abs); lock != "" {
-			return &mpr.StudioProOpenError{MprPath: abs, LockPath: lock, LockTime: mod}
+			return mpr.NewStudioProOpenError(abs, lock, mod)
 		}
 	}
 	repo, err := openGitNoteRepo(mprPath)
