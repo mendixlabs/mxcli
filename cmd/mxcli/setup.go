@@ -100,7 +100,7 @@ Examples:
 			nativePath, guidance, err := docker.NativeMxBuildForSetup(runtime.GOOS, versionStr)
 			if nativePath != "" {
 				fmt.Fprintf(os.Stdout, "Using Studio Pro mxbuild for %s: %s\n", versionStr, nativePath)
-				fmt.Fprintf(os.Stdout, "(No download needed. Re-run with --force to download the Linux CDN binary instead.)\n")
+				fmt.Fprintln(os.Stdout, docker.StudioProSetupForceHint)
 				return
 			}
 			if err != nil {
