@@ -793,6 +793,9 @@ func execAlterMessageDefinition(ctx *ExecContext, s *ast.AlterMessageDefinitionS
 		return err
 	}
 
+	// pathMoves is what a SET changes in the paths of the mappings built on
+	// this definition (ako/mxcli#3148).
+	var pathMoves map[string]messageDefPath
 	switch s.Op {
 	case "ADD":
 		name := memberName(s.Member)
@@ -828,7 +831,9 @@ func execAlterMessageDefinition(ctx *ExecContext, s *ast.AlterMessageDefinitionS
 		// SET changes the ExposedName and nothing else. It is not a model
 		// rename: the underlying attribute or association is untouched, which is
 		// why the keyword is SET rather than RENAME.
+		before := messageDefPathTable(def.Root)
 		child.ExposedName = s.ExposedName
+		pathMoves = messageDefPathMoves(before, messageDefPathTable(def.Root))
 	default:
 		return mdlerrors.NewValidation("unsupported ALTER MESSAGE DEFINITION operation")
 	}
@@ -837,6 +842,15 @@ func execAlterMessageDefinition(ctx *ExecContext, s *ast.AlterMessageDefinitionS
 		return err
 	}
 	ctx.ReportMutation("Modified", "message definition: %s", label)
+	if len(pathMoves) > 0 {
+		moved, err := moveMappingPaths(ctx, label, pathMoves)
+		if err != nil {
+			return mdlerrors.NewBackend("update mappings on the message definition", err)
+		}
+		for _, m := range moved {
+			ctx.ReportMutation("Modified", "%s: follows the new member name", m)
+		}
+	}
 	return nil
 }
 
