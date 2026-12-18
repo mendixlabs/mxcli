@@ -89,6 +89,7 @@ REVOKE WRITE (Email) ON ENTITY Shop.Customer FROM Shop.User;
 Change the XPath of one of a role's rules, keeping its others:
 
 ```sql
+mdl 1;
 REVOKE ALL ON ENTITY Shop.Order FROM Shop.Agent WHERE [Total > 0];
 GRANT READ * ON ENTITY Shop.Order TO Shop.Agent WHERE [Total > 0 or Region = 'A'];
 ```
