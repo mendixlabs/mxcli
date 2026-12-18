@@ -11,6 +11,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/domainmodel"
+	"github.com/mendixlabs/mxcli/sdk/microflows"
 )
 
 // renameAttrCall records one RenameReferences invocation.
@@ -50,6 +51,9 @@ func renameAttrTestCtx(t *testing.T, hits int, attrs ...string) (*ExecContext, *
 		ListModulesFunc:      func() ([]*model.Module, error) { return []*model.Module{mod}, nil },
 		ListDomainModelsFunc: func() ([]*domainmodel.DomainModel, error) { return []*domainmodel.DomainModel{dm}, nil },
 		GetDomainModelFunc:   func(id model.ID) (*domainmodel.DomainModel, error) { return dm, nil },
+		// No flows: the expression pass (ako/mxcli#3146) finds nothing to do.
+		ListMicroflowsFunc: func() ([]*microflows.Microflow, error) { return nil, nil },
+		ListNanoflowsFunc:  func() ([]*microflows.Nanoflow, error) { return nil, nil },
 		UpdateEntityFunc: func(dmID model.ID, e *domainmodel.Entity) error {
 			order = append(order, "UpdateEntity")
 			return nil
@@ -115,27 +119,20 @@ func TestAlterEntityRenameAttributeReportsReferenceCount(t *testing.T) {
 	}
 }
 
-// TestAlterEntityRenameAttributeWarnsAboutExpressions pins that the rename says
-// what it did NOT do. Microflow expressions name an attribute in free text,
-// where a bare name is only resolvable from the type of what precedes it, so the
-// reference scan leaves them alone and mxbuild reports them as CE0117. A rename
-// that reports only its successes reads as complete.
-//
-// It must not also claim that about XPath constraints, which are rewritten — a
-// warning that names something already handled trains the reader to ignore it.
-func TestAlterEntityRenameAttributeWarnsAboutExpressions(t *testing.T) {
+// TestAlterEntityRenameAttributeNoStaleExpressionNote pins that the rename no
+// longer claims expressions were left alone: it rewrites them where the path
+// resolves (ako/mxcli#3146), and warns only about the ones it could not. A
+// note that names something already handled trains the reader to ignore it.
+func TestAlterEntityRenameAttributeNoStaleExpressionNote(t *testing.T) {
 	ctx, _, _ := renameAttrTestCtx(t, 0, "PuzzleNo")
 
 	assertNoError(t, execAlterEntity(ctx, renameAttrStmt("PuzzleNo", "PuzzleNumber")))
 
 	out := ctx.Output.(interface{ String() string }).String()
-	for _, want := range []string{"expressions", "PuzzleNo"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("the rename does not mention %q in its note about text uses, got: %q", want, out)
+	for _, stale := range []string{"were not rewritten", "XPath constraints are stored as text"} {
+		if strings.Contains(out, stale) {
+			t.Errorf("the rename still says %q, got: %q", stale, out)
 		}
-	}
-	if strings.Contains(out, "XPath constraints are stored as text") {
-		t.Errorf("the note still claims XPath constraints are not rewritten, got: %q", out)
 	}
 }
 
