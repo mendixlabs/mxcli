@@ -113,6 +113,11 @@ func (b *Backend) UpdateSnippet(snippet *pages.Snippet) error {
 	if err != nil {
 		return fmt.Errorf("UpdateSnippet: encode: %w", err)
 	}
+	if b.reader != nil {
+		if stored, err := b.reader.GetRawUnitBytes(string(snippet.ID)); err == nil {
+			contents = carryStoredWidgetLabels(contents, stored)
+		}
+	}
 	if err := b.writer.UpdateRawUnit(string(snippet.ID), contents); err != nil {
 		return fmt.Errorf("UpdateSnippet: update: %w", err)
 	}
