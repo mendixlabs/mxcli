@@ -82,11 +82,73 @@ func (m *Mutator) ResetHiddenItemProperties(itemRef string, rules []types.Widget
 		primitiveValuesByKey(owner, buildPropKeyMap(owner)), item.item.listKey, rules, explicit, m.newTemplate)
 }
 
+// ResetHiddenWidgetProperties is ResetHiddenColumnProperties for a pluggable
+// widget's own (top-level) properties. `set (filterType: 'none')` on a combo
+// box hid noOptionsText and left its template filled: check and exec passed
+// and the build failed with CE0463 (ako/mxcli#3158) — what CREATE avoids since
+// ako/mxcli#1861 by writing a hidden property as Studio Pro does. A hidden
+// primitive goes back to the default the stored Type declares, a hidden text
+// template is stored null, and a hidden property the statement itself set
+// (setProps, by MDL name) is refused.
+func (m *Mutator) ResetHiddenWidgetProperties(widgetRef string, rules []types.WidgetVisibilityRule, setProps []string) ([]string, error) {
+	result := m.widgetFinder(m.rawData, widgetRef)
+	if result == nil || result.item != nil || len(result.colPropKeys) > 0 {
+		return nil, nil
+	}
+	obj := bsonnav.DGetDoc(result.widget, "Object")
+	if obj == nil {
+		return nil, nil
+	}
+	keys := buildPropKeyMap(result.widget)
+	explicit := make(map[string]bool, len(setProps))
+	for _, p := range setProps {
+		for _, key := range keys {
+			if strings.EqualFold(key, p) {
+				explicit[key] = true
+			}
+		}
+	}
+	return resetHiddenProps(obj, keys, buildPropKindMap(result.widget), widgetPropDefaults(result.widget),
+		primitiveValuesByKey(result.widget, keys), "", rules, explicit, m.newTemplate, false)
+}
+
+// widgetPropDefaults reads the declared DefaultValue of every top-level
+// property of a pluggable widget from its stored Type, keyed by schema key.
+func widgetPropDefaults(widgetDoc bson.D) map[string]string {
+	out := map[string]string{}
+	objType := bsonnav.DGetDoc(bsonnav.DGetDoc(widgetDoc, "Type"), "ObjectType")
+	for _, pt := range bsonnav.DGetArrayElements(bsonnav.DGet(objType, "PropertyTypes")) {
+		ptDoc, ok := pt.(bson.D)
+		if !ok {
+			continue
+		}
+		key := bsonnav.DGetString(ptDoc, "PropertyKey")
+		vt := bsonnav.DGetDoc(ptDoc, "ValueType")
+		if key == "" || vt == nil {
+			continue
+		}
+		if d, ok := bsonnav.DGet(vt, "DefaultValue").(string); ok {
+			out[key] = d
+		}
+	}
+	return out
+}
+
 // resetHiddenItemProps is the document-level half, separate so it can be tested
 // without a page. itemKeys/itemKinds map TypePointer ids to schema keys and
 // value kinds; defaults and widgetValues are keyed by schema key.
 func resetHiddenItemProps(item bson.D, itemKeys, itemKinds, defaults, widgetValues map[string]string,
 	listKey string, rules []types.WidgetVisibilityRule, explicit map[string]bool, newTemplate func() bson.D) ([]string, error) {
+	return resetHiddenProps(item, itemKeys, itemKinds, defaults, widgetValues, listKey, rules, explicit, newTemplate, true)
+}
+
+// resetHiddenProps is resetHiddenItemProps; fillRevealed says whether a text
+// template the configuration shows and that is stored null is given its
+// default (or refused). A widget's own properties pass false: there a null
+// template that is shown is what Studio Pro stores for an optional text, and
+// only the hiding half is measured (ako/mxcli#3158).
+func resetHiddenProps(item bson.D, itemKeys, itemKinds, defaults, widgetValues map[string]string,
+	listKey string, rules []types.WidgetVisibilityRule, explicit map[string]bool, newTemplate func() bson.D, fillRevealed bool) ([]string, error) {
 	reset := map[string]bool{}
 	// A reset can hide another property in turn (`minWidth` back to "auto"
 	// hides `minWidthLimit`), so repeat until nothing changes. Each pass only
@@ -109,6 +171,9 @@ func resetHiddenItemProps(item bson.D, itemKeys, itemKinds, defaults, widgetValu
 			key := rule.PropertyKey
 			isTemplate := newTemplate != nil && keyKind(itemKeys, itemKinds, key) == "TextTemplate"
 			if isTemplate && determinable && !fires && !templateFilled(item, itemKeys, key) {
+				if !fillRevealed {
+					continue
+				}
 				// Visible, stored null. With a declared default it gets a
 				// template holding that; without one there is no text to
 				// write — an empty required text is CE4899, measured on
@@ -140,7 +205,7 @@ func resetHiddenItemProps(item bson.D, itemKeys, itemKinds, defaults, widgetValu
 				}
 				if explicit[key] {
 					return nil, fmt.Errorf(
-						"property %q is hidden under this item's configuration (%s), so it cannot be set — "+
+						"property %q is hidden under this configuration (%s), so it cannot be set — "+
 							"a hidden text with a value fails the build with CE0463", key, describeConditions(rule))
 				}
 				nullTemplate(item, itemKeys, key)
@@ -155,7 +220,7 @@ func resetHiddenItemProps(item bson.D, itemKeys, itemKinds, defaults, widgetValu
 			}
 			if explicit[key] {
 				return nil, fmt.Errorf(
-					"column property %q is hidden under this column's configuration (%s), so it must keep its default %q — "+
+					"property %q is hidden under this configuration (%s), so it must keep its default %q — "+
 						"a hidden property with another value fails the build with CE0463",
 					key, describeConditions(rule), def)
 			}
