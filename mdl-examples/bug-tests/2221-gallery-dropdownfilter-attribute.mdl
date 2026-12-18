@@ -1,0 +1,25 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3192 (upstream mendixlabs/mxcli#2221) — `dropdownfilter (Attribute: A)` in a gallery
+-- ============================================================================
+--
+-- The drop-down filter's definition mapped only the list spelling
+-- `Attributes: [A]` (#1519), so the singular `Attribute: A` matched nothing:
+-- the filter was stored with attrChoice "auto" and no `attr`, check, exec and
+-- mx check were clean, and in a gallery's filter bar — no column to inherit
+-- from — the running page showed "Unable to get filter store".
+--
+-- Expected now: describe prints `dropdownfilter ddState (Attributes: [State])`,
+-- re-executing it is `Unchanged` (the two spellings store the same widget), and
+-- mx check 11.18.0 reports 0 errors.
+
+create module Bug2221;
+create enumeration Bug2221.OrderState (Open 'Open', Closed 'Closed');
+create persistent entity Bug2221.Order (State: Enumeration(Bug2221.OrderState));
+create page Bug2221.Order_Gallery (Title: 'Orders', Layout: Atlas_Core.Atlas_Default) {
+  gallery galOrders (DataSource: database from Bug2221.Order) {
+    filter { dropdownfilter ddState (Attribute: State) }
+    template { dynamictext textG (Content: 'item') }
+  }
+};
+describe page Bug2221.Order_Gallery;

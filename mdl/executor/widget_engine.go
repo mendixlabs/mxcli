@@ -1261,7 +1261,13 @@ func (e *PluggableWidgetEngine) applyOperation(builder backend.WidgetObjectBuild
 	case "action":
 		builder.SetAction(propKey, ctx.Action)
 	case "attributeObjects":
-		builder.SetAttributeObjects(propKey, ctx.AttributePaths)
+		paths := ctx.AttributePaths
+		if len(paths) == 0 && ctx.AttributePath != "" {
+			// The singular `Attribute: A` feeding a list property — a text,
+			// number or date filter's `attributes` (ako/mxcli#3192).
+			paths = []string{ctx.AttributePath}
+		}
+		builder.SetAttributeObjects(propKey, paths)
 	default:
 		return mdlerrors.NewValidationf("unknown operation %q for property %s", opName, propKey)
 	}
