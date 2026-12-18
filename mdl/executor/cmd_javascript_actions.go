@@ -96,6 +96,12 @@ func describeJavaScriptAction(ctx *ExecContext, name ast.QualifiedName) error {
 		sb.WriteString(" */\n")
 	}
 
+	// @excluded, which the statement reads back (ako/mxcli#3160). It used to be
+	// a trailing `-- EXCLUDED: true` comment, which re-executing dropped.
+	if jsa.Excluded {
+		sb.WriteString("@excluded\n")
+	}
+
 	// Type parameters have no clause of their own: as for Java actions, each is
 	// declared by an `entity <T>` parameter. The `Name<T>` this used to print
 	// after the action name does not parse.
@@ -162,9 +168,6 @@ func describeJavaScriptAction(ctx *ExecContext, name ast.QualifiedName) error {
 	}
 	if jsa.ExportLevel != "" && jsa.ExportLevel != "Hidden" {
 		fmt.Fprintf(ctx.Output, "-- export level: %s\n", jsa.ExportLevel)
-	}
-	if jsa.Excluded {
-		fmt.Fprintln(ctx.Output, "-- EXCLUDED: true")
 	}
 	if extraCode != "" {
 		fmt.Fprintln(ctx.Output, "-- EXTRA CODE:")

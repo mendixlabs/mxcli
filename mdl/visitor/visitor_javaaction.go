@@ -175,6 +175,15 @@ func (b *Builder) ExitCreateJavaScriptActionStatement(ctx *parser.CreateJavaScri
 		if parent.OR() != nil && (parent.MODIFY() != nil || parent.REPLACE() != nil) {
 			stmt.CreateOrModify = true
 		}
+		// @excluded, as on a microflow or a page (ako/mxcli#3160). Any other
+		// name is refused by MDL059 via documentAnnotations.
+		for _, ann := range parent.AllAnnotation() {
+			annCtx, ok := ann.(*parser.AnnotationContext)
+			if ok && annCtx.AnnotationName() != nil &&
+				strings.EqualFold(annCtx.AnnotationName().GetText(), "excluded") {
+				stmt.Excluded = true
+			}
+		}
 	}
 	if stmt.Documentation == "" {
 		if stmtCtx := findParentStatement(ctx); stmtCtx != nil {
