@@ -3,6 +3,7 @@
 ## Synopsis
 
 ```sql
+[ @excluded ]
 CREATE [ OR MODIFY ] JAVASCRIPT ACTION module.Name [ FOLDER 'folder_path' ] ( parameters )
     RETURNS type [ AS $return_name ]
     [ EXPOSED AS 'caption' IN 'category' ]
@@ -61,6 +62,16 @@ on `CREATE OR MODIFY` keeps what is stored. See
 
 The optional `PLATFORM` clause restricts where the action runs: `Web`, `Native`,
 `Hybrid`, or `All`. When omitted it defaults to **Web**.
+
+### Excluded Actions
+
+`@excluded` before `CREATE` excludes the action from the project, as Studio Pro's
+**Exclude from project** does. DESCRIBE prints it for an excluded action, so its
+output re-executes to the same state. On `CREATE OR MODIFY` an omitted
+`@excluded` keeps the stored exclusion; it does not include the action again.
+
+A call to an excluded action fails the build with CE1613, and
+`check --references` reports it.
 
 ### Exposed Actions
 

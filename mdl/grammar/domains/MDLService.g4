@@ -492,7 +492,7 @@ businessEventConsumeDef
 // spelling.
 businessEventMessageDef
     : MESSAGE identifierOrKeyword
-      LPAREN businessEventAttrDef (COMMA businessEventAttrDef)* RPAREN
+      LPAREN businessEventMessageItem (COMMA businessEventMessageItem)* RPAREN
       ( LBRACE businessEventOperationDef* RBRACE
       | (PUBLISH | SUBSCRIBE) /* @alias MDL-DEPR075 */
         (ENTITY qualifiedName)?
@@ -508,8 +508,23 @@ businessEventOperationDef
       SEMICOLON?
     ;
 
+// A string value parses so that `Channel: '…'` on a consume or an operation
+// gets an error that says where the channel comes from (ako/mxcli#1407).
 businessEventOpProp
-    : identifierOrKeyword COLON qualifiedName
+    : identifierOrKeyword COLON (qualifiedName | STRING_LITERAL)
+    ;
+
+// A message's property list holds its payload attributes and, for a published
+// service, `Channel: '<id>'`: the channel the broker derives the Kafka topic
+// from (`businessevents.<channel id>.<space>`, ako/mxcli#1407). The two are
+// told apart by the value: an attribute's is a type, never a string literal.
+businessEventMessageItem
+    : businessEventMessageProp
+    | businessEventAttrDef
+    ;
+
+businessEventMessageProp
+    : identifierOrKeyword COLON STRING_LITERAL
     ;
 
 businessEventAttrDef

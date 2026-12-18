@@ -190,7 +190,7 @@ func printImportMappingElement(w io.Writer, elem *model.ImportMappingElement, de
 			if entity == "" {
 				entity = "."
 			}
-			fmt.Fprintf(w, "%s%s %s%s%s {\n", indent, handling, entity, by, backup)
+			fmt.Fprintf(w, "%s%s %s%s%s {\n", indent, handling, entityBeforeBy(entity, by), by, backup)
 		} else {
 			// Nested object element:
 			//   CREATE Assoc/Entity = jsonKey   — normal association path
@@ -217,10 +217,10 @@ func printImportMappingElement(w io.Writer, elem *model.ImportMappingElement, de
 				// bare entity does. The `by` and backup clauses belong here too —
 				// this element is Custom-handled in every real example, and
 				// dropping them rebuilt a plain Create (#260 item 3).
-				fmt.Fprintf(w, "%s%s %s%s%s = %s", indent, handling, entity, by, backup,
+				fmt.Fprintf(w, "%s%s %s%s%s = %s", indent, handling, entityBeforeBy(entity, by), by, backup,
 					quoteMemberPath(mappingMemberName(parentPath, elem.JsonPath, elem.ExposedName)))
 			} else {
-				fmt.Fprintf(w, "%s%s %s/%s%s%s = %s", indent, handling, assoc, entity, by, backup, quoteMemberPath(mappingMemberName(parentPath, elem.JsonPath, elem.ExposedName)))
+				fmt.Fprintf(w, "%s%s %s/%s%s%s = %s", indent, handling, assoc, entityBeforeBy(entity, by), by, backup, quoteMemberPath(mappingMemberName(parentPath, elem.JsonPath, elem.ExposedName)))
 			}
 			if len(printableImportChildren(elem)) > 0 {
 				fmt.Fprintln(w, " {")

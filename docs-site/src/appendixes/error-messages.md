@@ -539,6 +539,54 @@ clean. A name the entity *inherits* from `BusinessEvents.PublishedBusinessEvent`
 
 **Solution:** rename the message attribute (e.g. `idValue`) and give the entity an attribute of
 that name. Quoting does not help: the platform checks the bare name.
+
+### MDL-BE09: A business event channel that makes no topic
+
+```
+business event service Shop.OrderEvents, message OrderCreated: Channel 'Orders Placed!' cannot be
+part of a Kafka topic name (businessevents.<channel>.<space>): use letters, digits, '.', '_' and
+'-' only. mx check accepts it; the broker refuses the topic at run time
+```
+
+**Severity:** error, refusing `exec`.
+
+**Cause:** a published message's `Channel:` is embedded verbatim in the Kafka topic the
+BusinessEvents module publishes to, `[<ByokTopicPrefix>.]businessevents.<channel>.<space>`.
+Kafka accepts only letters, digits, `.`, `_` and `-` in a topic name. Measured on mx 11.17.0 with
+BusinessEvents 3.12.1 (ako/mxcli#1407): mx check accepts any string — `Orders Placed!`, `x:y/z`
+and an empty one included — and the deployment carries it into the service's AsyncAPI contract
+unchanged, so nothing before the running broker objects. An empty channel is refused too: it
+names no topic, and every service with one would share it.
+
+**Solution:** state the channel the producing app already uses (`describe business event
+service` prints it), or leave `Channel:` out and a channel is kept or minted. Studio Pro mints 32
+lowercase hex characters.
+
+### MDL-BE10: Two business event messages on one channel
+
+```
+business event service Shop.OrderEvents: messages OrderCreated and OrderShipped both state Channel
+'abc'. mx check accepts it; the deployment fails ("An item with the same key has already been
+added. Key: abc")
+```
+
+**Severity:** error, refusing `exec`.
+
+**Cause:** each channel is one topic. Measured on mxbuild 11.17.0 (ako/mxcli#1407):
+
+- two messages of **one** service on one channel pass mx check and fail
+  `mxbuild --target=deploy` with "Extension BusinessEvents deployment failed!
+  System.ArgumentException: An item with the same key has already been added. Key: <channel>";
+- two **services** on one channel pass mx check and deploy — each contract names the channel —
+  and the runtime then derives one topic for both, so each service's subscribers receive the
+  other's events.
+
+`check` sees the script; `check -p … --references` and `exec` also see every published service
+stored in the project, apart from those the script rewrites or drops.
+
+**Solution:** give each message its own channel, or leave `Channel:` out of one and a fresh one is
+minted.
+
 ### MDL-LISTOP02: A list operation nested inside another one
 
 ```
@@ -569,6 +617,21 @@ $n        = count $Approved;
 ```
 
 The same applies to both operands of `union`/`intersect`/`subtract`.
+
+### MDL-ERRORATTR01: An error object's attribute read where entity access applies
+
+```
+log template {1} reads an attribute of $latestError (System.Error), but MyModule.ACT_Save
+applies entity access, and Mendix does not allow reading System.Error or System.SoapFault
+attributes there (CE0150). [MDL-ERRORATTR01]
+```
+
+**Cause:** a microflow with `@applyentityaccess` reads `$latestError/<attribute>` or
+`$latestSoapFault/<attribute>`, typically to log the error message in an error handler.
+Mendix refuses it at build time with CE0150.
+
+**Solution:** pass `$latestError` (the object, not its attribute) to a microflow that does not
+apply entity access and read it there, or remove `@applyentityaccess` from this microflow.
 
 ### MDL-SET01: `set` on an object variable
 

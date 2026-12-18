@@ -197,7 +197,8 @@ func (s *scanner) walkValue(v any, enclosing string) {
 // node that carries it, falling back to the entity the node sits inside.
 //
 //   - "Entity" (a qualified name string) — Microflows$DatabaseRetrieveSource
-//   - "EntityRef".QualifiedName — the page/widget XPath data sources
+//   - "EntityRef".Entity — the page/widget XPath data sources (DirectEntityRef);
+//     "EntityRef".QualifiedName is accepted too
 //   - enclosing — DomainModels$AccessRule, which carries no entity of its own
 func targetEntityOf(doc bson.D, enclosing string) string {
 	for _, e := range doc {
@@ -209,7 +210,11 @@ func targetEntityOf(doc bson.D, enclosing string) string {
 		case "EntityRef":
 			if ref, ok := e.Value.(bson.D); ok {
 				for _, r := range ref {
-					if r.Key == "QualifiedName" {
+					// "Entity" is what a page stores: a DomainModels$DirectEntityRef
+					// holding the qualified name (measured on 11.12.8, data grid 2
+					// and list view; ako/mxcli#3146). An IndirectEntityRef (a path
+					// over associations) has neither and falls through.
+					if r.Key == "QualifiedName" || r.Key == "Entity" {
 						if s, ok := r.Value.(string); ok && s != "" {
 							return s
 						}

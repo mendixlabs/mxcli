@@ -123,6 +123,9 @@ type RevokeEntityAccessStmt struct {
 	Roles  []QualifiedName
 	Entity QualifiedName
 	Rights []EntityAccessRight // nil = full revoke, non-nil = partial
+	// Where, when set, limits the revoke to the rules whose XPath constraint
+	// is this one; "" is the rule without a constraint (ako/mxcli#3169).
+	Where *string
 }
 
 func (s *RevokeEntityAccessStmt) isStatement() {}

@@ -734,6 +734,19 @@ func applyWidgetAppearance(widget pages.Widget, w *ast.WidgetV3, theme *ThemeReg
 		}
 	}
 
+	// The tab index every Forms$ widget stores (ako/mxcli#3168). Read only
+	// when written: GetIntProp reads 0 for an absent key, which is also the
+	// stored default, but a builder may have set it already.
+	for key := range w.Properties {
+		if !strings.EqualFold(key, "TabIndex") {
+			continue
+		}
+		if bw, ok := widget.(interface{ GetBaseWidget() *pages.BaseWidget }); ok {
+			bw.GetBaseWidget().TabIndex = w.GetIntProp("TabIndex")
+		}
+		break
+	}
+
 	// Apply the DynamicClasses expression (a runtime-computed class list on the
 	// widget's Forms$Appearance). Every widget that embeds BaseWidget supports it.
 	if dynamicClasses := w.GetDynamicClasses(); dynamicClasses != "" {
@@ -831,6 +844,14 @@ func astDesignPropToValueChecked(p ast.DesignPropertyEntryV3, themeProps []Theme
 				"A single value is stored as an Option and mxbuild refuses it with CE6084.",
 			p.Key, p.Key, p.Value))
 	}
+	if len(p.Nested) == 0 && p.Value != "" {
+		for i := range themeProps {
+			if strings.EqualFold(themeProps[i].Name, p.Key) && isSpacingProperty(&themeProps[i]) {
+				return pages.DesignPropertyValue{}, false, mdlerrors.NewValidation(
+					spacingFlatValueMessage(&themeProps[i], p.Value) + ".")
+			}
+		}
+	}
 	dp, ok := astDesignPropToValueInner(p, themeProps)
 	return dp, ok, nil
 }
@@ -889,6 +910,13 @@ func astDesignPropToValueInner(p ast.DesignPropertyEntryV3, themeProps []ThemePr
 // "option" (an invalid value is reported separately by MDL-WIDGET12). Falls back
 // to "option" when no theme metadata is available (backward compatible).
 func resolveDesignPropertyValueType(key, value string, themeProps []ThemeProperty) string {
+	// An option of ANY same-named property is an option: an app theme may add a
+	// second `Text color` whose options the first lacks (ako/mxcli#3174).
+	for _, tp := range themeProps {
+		if tp.Name == key && themeOptionAllowed(tp.Options, value) {
+			return "option"
+		}
+	}
 	for _, tp := range themeProps {
 		if tp.Name != key {
 			continue

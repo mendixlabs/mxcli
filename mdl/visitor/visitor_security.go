@@ -289,6 +289,10 @@ func (b *Builder) ExitRevokeEntityAccessStatement(ctx *parser.RevokeEntityAccess
 			stmt.Rights = append(stmt.Rights, right)
 		}
 	}
+	if ctx.WHERE() != nil {
+		where := stripExpressionIdentifierQuotes(bracketedXPathText(ctx.AllXpathConstraint()))
+		stmt.Where = &where
+	}
 	if ctx.ENTITY() == nil {
 		b.recordReversedEntityRevoke(ctx)
 	}

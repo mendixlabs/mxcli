@@ -343,6 +343,12 @@ func applyStylingMutator(mutator backend.PageMutator, s *ast.AlterStylingStmt, t
 					"ALTER PAGE REPLACE.",
 				a.Property, a.Property, firstOptionName(multi, a.Value)))
 		}
+		if sp := spacingPropertyNamed(theme, a.Property); sp != nil {
+			return mdlerrors.NewUnsupported(fmt.Sprintf(
+				"%s. `alter styling` writes one value, so set it inline instead: "+
+					"`DesignProperties: (%s)` on the widget, in CREATE PAGE or an ALTER PAGE REPLACE.",
+				spacingFlatValueMessage(sp, a.Value), spacingCompoundSpelling(sp, a.Value)))
+		}
 	}
 	return applyStylingMutatorInner(mutator, s)
 }

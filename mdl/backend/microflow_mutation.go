@@ -53,6 +53,13 @@ type MicroflowFragment struct {
 	// the script describes and the next run of it finds nothing to change
 	// (ako/mxcli#2311). nil keeps the splice's own vectors (an `alter`).
 	InCurve, OutCurve *FlowVectors
+	// EntryTo and ExitFrom are the sides the script states for the connector
+	// into the fragment's entry (its first statement's `@anchor(to: …)`) and
+	// out of its exit (its last statement's `@anchor(from: …)`), as Mendix
+	// numbers them. nil lets the splice face each end towards its neighbour.
+	// They were dropped: the fragment's own flows took them, the two the splice
+	// draws did not (ako/mxcli#3149).
+	EntryTo, ExitFrom *int
 }
 
 // FlowVectors are a sequence flow's two bezier control vectors as stored,

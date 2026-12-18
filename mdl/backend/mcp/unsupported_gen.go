@@ -1153,7 +1153,7 @@ func (unsupportedBackend) RemoveDemoUser(_ model.ID, _ string) (err0 error) {
 	return
 }
 
-func (unsupportedBackend) RemoveEntityAccessRule(_ model.ID, _ string, _ []string) (r0 int, err1 error) {
+func (unsupportedBackend) RemoveEntityAccessRule(_ model.ID, _ string, _ []string, _ *string) (r0 int, err1 error) {
 	err1 = errUnsupported("RemoveEntityAccessRule")
 	return
 }

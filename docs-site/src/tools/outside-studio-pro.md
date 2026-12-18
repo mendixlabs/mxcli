@@ -209,6 +209,7 @@ made outside Studio Pro:
 mxcli git commit -m "Add order history page" -p app.mpr
 mxcli git commit -m "Fix stock filter" -p app.mpr --push
 mxcli git commit -m "WIP" -p app.mpr --dry-run
+mxcli git commit -m "Add Thing" -p app.mpr --tracked-only
 ```
 
 In order it:
@@ -232,6 +233,13 @@ commit the conflict markers. `--dry-run` verifies and reports (including
 ContentsHash drift, which it does not repair — a dry run writes nothing),
 and reports what it would commit without committing. It stages into a copy of
 the index, so whatever you had staged is left exactly as it was.
+
+`--tracked-only` stages less in step 2: the model (the `.mpr` and
+`mprcontents/`, a new document's new unit file included), the changes to files
+git already tracks, and what you staged yourself — but no other new file. A
+scratch script left in the project folder stays out of the commit, and the run
+lists the untracked files it left out. Use it when an agent commits unattended,
+where nobody reads the `--dry-run` listing.
 
 ## Merging branches: `mxcli git merge`
 

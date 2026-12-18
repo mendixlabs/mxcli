@@ -16,6 +16,7 @@ It is quiet when everything is already current.
 |-----------|------------------------------|-----------------------|
 | Skills | `.ai-context/skills/` and `.claude/skills/` | skill directories mxcli does not ship |
 | Lint rules | the bundled rules in `.claude/lint-rules/`, while each file is a version mxcli shipped | a bundled rule you edited; any rule file under another name — your own rules |
+| Commands | the bundled slash commands in `.claude/commands/` and `.opencode/commands/` (where that tool folder exists), while each file is a version mxcli shipped; a missing one is written | a bundled command you edited (reported on the first sync by a new mxcli; delete it to take the current version); any command under another name |
 | `CLAUDE.md`, `AGENTS.md` | the part between the `<!-- mxcli:begin … -->` and `<!-- mxcli:end -->` markers | everything outside the markers; a file that does not exist is not created |
 | Version stamp | `.ai-context/mxcli-tooling.json` | — |
 

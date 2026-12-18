@@ -1416,8 +1416,7 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 		return false, mdlerrors.NewNotConnected()
 	}
 	if cachedCatalogMode(ctx) != "source" {
-		fmt.Fprintln(ctx.diagnostics(), "Building the source index so the search covers flow, page and expression bodies "+
-			"(once; later searches keep it up to date incrementally — pass --no-build to skip it)…")
+		fmt.Fprintln(ctx.diagnostics(), sourceIndexBuildNotice)
 	}
 	defer beginUntimed(ctx.Context, "source mode")()
 	if implicitCatalogBuildHook != nil {
@@ -1425,6 +1424,13 @@ func ensureSearchCatalog(ctx *ExecContext, opts SearchOptions) (incomplete bool,
 	}
 	return false, buildCatalog(ctx, true, true, false, 0)
 }
+
+// sourceIndexBuildNotice is printed before the implicit source-index build.
+// --no-build is a flag of the separate `mxcli search` command, not of the
+// SEARCH statement run through -c, so the notice names that command
+// (ako/mxcli#3166).
+const sourceIndexBuildNotice = "Building the source index so the search covers flow, page and expression bodies " +
+	"(once; later searches keep it up to date incrementally — to skip it, run `mxcli search -p <app.mpr> <term> --no-build`)…"
 
 // catalogHasSourceIndex reports whether the loaded catalog was built with the
 // source index. Keyed off the build mode the catalog records, never the row

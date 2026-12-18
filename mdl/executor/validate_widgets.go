@@ -1363,9 +1363,9 @@ var staticWidgetKnownProps = func() map[string]bool {
 		"DataSource", "Attribute", "Binds", "Action", "OnClick", "OnChange", "Placeholder",
 		"Caption", "Label",
 		"Attr", "Content", "RenderMode", "ContentParams", "CaptionParams", "ButtonStyle",
-		"Class", "Style", "DesktopWidth", "TabletWidth", "PhoneWidth", "Selection",
+		"Class", "Style", "TabIndex", "DesktopWidth", "TabletWidth", "PhoneWidth", "Selection",
 		"Snippet", "Params", "Attributes", "FilterType", "DesignProperties", "Width",
-		"Height", "Visible", "Editable", "Tooltip",
+		"Height", "Visible", "Editable", "Tooltip", "TooltipParams",
 		// keys the builders/visitor consume and the conditional-binding metadata
 		"CaptionAttribute", "Collapsible", "DatabaseHost", "DefaultLanguage", "Footer",
 		"FormOrientation", "HeaderMode", "LabelWidth", "Prefix", "ShowContentAs", "Title",

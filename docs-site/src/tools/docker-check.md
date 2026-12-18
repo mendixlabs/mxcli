@@ -135,6 +135,27 @@ Error: project check failed: exit status 1
 - **CI pipelines** -- fail fast on invalid projects before spending time on a full build
 - **Iterative development** -- check after each MDL script execution to catch errors early
 
+## Keeping scratch files out of the copy
+
+`docker check` and `docker build` copy the project to `$TMPDIR` before running
+`mx`. Build output, caches and VCS folders are left out; anything else in the
+project folder goes along — test data, screenshots, a browser profile an agent
+keeps there. A `.mxcliignore` at the project root names what to leave out as
+well, one gitignore-style pattern per line:
+
+```text
+# agent scratch space
+scratch/
+/docs/media/
+*.mp4
+```
+
+A trailing `/` matches folders only; a `/` before the end anchors the pattern
+to the project root, otherwise it matches a name at any depth. Negation (`!`)
+and `**` are not supported and are refused. The `.mpr` and `mprcontents/` are
+copied whatever the file says. The project's `.gitignore` is not read: a team
+may ignore a file `mx` needs because CI produces it.
+
 ## Integration with mxcli docker build
 
 The `mxcli docker build` command runs `mx check` automatically as a pre-build step. If the check fails, the build is aborted. You can skip this with:

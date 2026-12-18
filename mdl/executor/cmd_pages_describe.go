@@ -884,6 +884,7 @@ type rawDataGridColumn struct {
 	Visible           string      // expression, e.g. "true"
 	DynamicCellClass  string      // expression
 	Tooltip           string      // text
+	TooltipParams     []string    // parameters of the tooltip's placeholders (ako/mxcli#3153)
 	// ExtraProps are the column settings MDL has no keyword for (minWidth,
 	// allowEventPropagation, …) that differ from their defaults, printed under
 	// the key the widget declares. OmittedProps names those that could not be.
@@ -955,6 +956,7 @@ type rawWidget struct {
 	Class          string // CSS class from Appearance
 	Style          string // Inline CSS style from Appearance
 	DynamicClasses string // Dynamic-classes expression from Appearance
+	TabIndex       int    // Forms$ widget TabIndex; 0 is Studio Pro's default
 	Parameters     []string
 	Children       []rawWidget
 	FilterWidgets  []rawWidget // For Gallery filter widgets
@@ -1176,6 +1178,9 @@ type rawWidget struct {
 	DefaultImage string
 	IconSize     string // the Image widget's iconSize, in pixels; "14" is the default
 	OnClickType  string // "action", "enlarge"
+	// IsBackgroundImage is the Image widget's isBackgroundImage, "true" when it
+	// is a background with widgets in its content slot (ako/mxcli#3143).
+	IsBackgroundImage string
 }
 
 // rawExplicitProp represents a non-default property extracted from a CustomWidget.

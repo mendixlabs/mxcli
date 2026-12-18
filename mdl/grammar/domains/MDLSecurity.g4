@@ -82,8 +82,11 @@ grantEntityAccessStatement
 // R5 (ako/mxcli#753): the revoke mirrors the grant — rights first, then
 // `on entity`, the roles after `from`. `all` removes the roles' access rule
 // altogether; a rights list takes those rights away and keeps the rule.
+// `where [XPath]` picks the one rule with that constraint, of a role that has
+// several (ako/mxcli#3169).
 revokeEntityAccessStatement
     : REVOKE (ALL | entityAccessRightList) ON ENTITY qualifiedName FROM moduleRoleList
+      (WHERE xpathConstraint+)?
     | REVOKE moduleRoleList ON qualifiedName /* @alias MDL-DEPR082 */
       (LPAREN entityAccessRightList RPAREN)?
     ;

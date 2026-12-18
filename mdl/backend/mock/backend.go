@@ -179,7 +179,7 @@ type MockBackend struct {
 	UpdatePublishedRestServiceRolesFunc  func(unitID model.ID, roles []string) error
 	RemoveFromAllowedRolesFunc           func(unitID model.ID, roleName string) (bool, error)
 	AddEntityAccessRuleFunc              func(params backend.EntityAccessRuleParams) error
-	RemoveEntityAccessRuleFunc           func(unitID model.ID, entityName string, roleNames []string) (int, error)
+	RemoveEntityAccessRuleFunc           func(unitID model.ID, entityName string, roleNames []string, where *string) (int, error)
 	RevokeEntityMemberAccessFunc         func(unitID model.ID, entityName string, roleNames []string, revocation types.EntityAccessRevocation) (int, error)
 	RemoveRoleFromAllEntitiesFunc        func(unitID model.ID, roleName string) (int, error)
 	ReconcileMemberAccessesFunc          func(unitID model.ID, moduleName string) (int, error)

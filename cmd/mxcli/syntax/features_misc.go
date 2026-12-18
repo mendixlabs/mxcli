@@ -742,14 +742,18 @@ ALTER NAVIGATION Responsive {
 			"translations", "translate", "language", "languages", "i18n",
 			"localisation", "localization", "multilingual", "nl_NL", "de_DE",
 		},
-		Syntax: `DESCRIBE TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang>;
-CREATE [OR MODIFY|REPLACE] TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang> (
+		Syntax: `DESCRIBE TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang>;
+CREATE [OR MODIFY|REPLACE] TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang> (
     '<source>' AS '<translation>',
     ...
 );
 
 Entries use AS, not a colon: a translation maps a user-provided name to
 another name, the same shape CUSTOM NAME map uses.
+
+IN <Module>.<Document> limits the run to one page, snippet, microflow or
+other document: the same source text elsewhere, with another meaning or
+another translation, is left alone.
 
 The thing that exists is the LANGUAGE, so the three verbs read directly:
 

@@ -991,6 +991,73 @@ func buildJavaScriptActionQualifiedNames(ctx *ExecContext) map[string]bool {
 	return result
 }
 
+// excludedOnlyJavaActionNames and excludedOnlyJavaScriptActionNames are the
+// actions whose every copy is excluded from the project. A call to one passes a
+// plain existence check — the document is there — and mxbuild reports CE1613
+// "The selected … action '…' no longer exists" (ako/mxcli#3160). A name with a
+// live copy too is not in the set: that call resolves to the live one.
+func excludedOnlyJavaActionNames(ctx *ExecContext) map[string]bool {
+	h, err := getHierarchy(ctx)
+	if err != nil {
+		return nil
+	}
+	jas, err := ctx.Backend.ListJavaActions()
+	if err != nil {
+		return nil
+	}
+	live, excluded := map[string]bool{}, map[string]bool{}
+	for _, ja := range jas {
+		if ja == nil {
+			continue
+		}
+		qn := h.GetQualifiedName(ja.ContainerID, ja.Name)
+		if ja.Excluded {
+			excluded[qn] = true
+		} else {
+			live[qn] = true
+		}
+	}
+	for qn := range live {
+		delete(excluded, qn)
+	}
+	return excluded
+}
+
+func excludedOnlyJavaScriptActionNames(ctx *ExecContext) map[string]bool {
+	h, err := getHierarchy(ctx)
+	if err != nil {
+		return nil
+	}
+	jsas, err := ctx.Backend.ListJavaScriptActions()
+	if err != nil {
+		return nil
+	}
+	live, excluded := map[string]bool{}, map[string]bool{}
+	for _, jsa := range jsas {
+		if jsa == nil {
+			continue
+		}
+		qn := h.GetQualifiedName(jsa.ContainerID, jsa.Name)
+		if jsa.Excluded {
+			excluded[qn] = true
+		} else {
+			live[qn] = true
+		}
+	}
+	for qn := range live {
+		delete(excluded, qn)
+	}
+	return excluded
+}
+
+// excludedCodeActionMessage is the check's answer to a call of an excluded
+// action, in mxbuild's words.
+func excludedCodeActionMessage(kind, mxKind, qn string) string {
+	return fmt.Sprintf("%s %s is excluded from the project (referenced by call %s) — mxbuild reports CE1613 "+
+		"\"The selected %s '%s' no longer exists.\" Include it again in Studio Pro, or call another action",
+		kind, qn, kind, mxKind, qn)
+}
+
 // ----------------------------------------------------------------------------
 // Executor method wrappers (for callers in unmigrated files)
 // ----------------------------------------------------------------------------

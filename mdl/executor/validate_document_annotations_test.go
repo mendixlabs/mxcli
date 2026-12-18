@@ -22,6 +22,7 @@ var visitorFilesWithDocumentAnnotations = []string{
 	"../visitor/visitor_association.go",
 	"../visitor/visitor_entity.go",
 	"../visitor/visitor_import_export_mapping.go",
+	"../visitor/visitor_javaaction.go",
 	"../visitor/visitor_microflow.go",
 	"../visitor/visitor_page_v3.go",
 }
@@ -172,6 +173,9 @@ func TestValidateDocumentAnnotations(t *testing.T) {
 		{"position on an entity", ast.DocumentAnnotation{Kind: "entity", Name: "position"}, false},
 		{"anchor on an association", ast.DocumentAnnotation{Kind: "association", Name: "anchor"}, false},
 		{"excluded on a page", ast.DocumentAnnotation{Kind: "page", Name: "excluded"}, false},
+		// ako/mxcli#3160: Studio Pro can exclude a JavaScript action, and DESCRIBE
+		// says so, so the statement has to be able to say it too.
+		{"excluded on a javascript action", ast.DocumentAnnotation{Kind: "javascriptaction", Name: "excluded"}, false},
 		// A create statement that did not parse has no kind, and a syntax error
 		// is already reported for it — a second complaint would be noise.
 		{"unparsed create statement", ast.DocumentAnnotation{Name: "excluded"}, false},

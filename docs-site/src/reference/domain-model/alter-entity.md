@@ -131,7 +131,7 @@ ALTER ENTITY Sales.Customer
 ## Notes
 
 - Each `ALTER ENTITY` statement performs a single operation. Chain multiple statements for multiple changes.
-- `RENAME ATTRIBUTE` updates references in microflows, pages and access rules, and rewrites XPath constraints. It does not rewrite microflow expressions (`$obj/Attr`); use `LIST IMPACT OF` to find the documents to check, or build and read the CE0117s.
+- `RENAME ATTRIBUTE` updates references in microflows, pages and access rules, rewrites XPath constraints, and rewrites flow expressions (`$obj/Attr`, `$currentObject/Attr` in a list operation) where the path provably reaches the renamed entity or a specialization of it. An expression whose path cannot be resolved is listed and left unchanged. Message definition members exposing the attribute keep their exposed name and follow the attribute's new name (no CE6524). Page and snippet expressions (conditional visibility, text templates) are not rewritten; use `LIST IMPACT OF` to find the documents to check.
 - `DROP` removes the attribute's validation rules and index entries automatically.
 
 ## See Also

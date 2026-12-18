@@ -9,7 +9,7 @@ CREATE [ OR MODIFY ] BUSINESS EVENT SERVICE module.Name
     EventNamePrefix: 'prefix'
 )
 {
-    MESSAGE MessageName ( attr: Type [, ...] ) {
+    MESSAGE MessageName ( [ Channel: 'channel_id', ] attr: Type [, ...] ) {
         PUBLISH ( Entity: module.PBE_Entity ) ;
         SUBSCRIBE ( Entity: module.CBE_Entity [, Microflow: module.Handler] ) ;
     } ;
@@ -35,6 +35,26 @@ The service declaration includes two required properties:
 
 - **ServiceName** -- The logical service name used for event routing on the Mendix Business Events broker.
 - **EventNamePrefix** -- A prefix prepended to message names to form the fully qualified event name. Can be empty (`''`).
+
+### Message Channel
+
+Each message of a published service is stored in a channel, and the channel id is what the
+BusinessEvents module names the Kafka topic after:
+`[<ByokTopicPrefix>.]businessevents.<channel id>.<EventBrokerSpace>`. Other apps subscribe to
+that topic, so the id must not change once the service is deployed.
+
+`Channel: 'channel_id'` in a message's property list states it. Without it, `CREATE OR MODIFY`
+keeps the stored channel of the message of the same name, and a new message gets a freshly
+minted one (32 hex characters, the shape Studio Pro mints). `DESCRIBE` prints the channel of
+every message, so the described statement reproduces the topics when it is executed in
+another project, after a `DROP` and `CREATE`, or with a message renamed — each of which would
+otherwise mint a new channel and leave the subscribers of the old topic without events.
+
+- The id must be usable in a Kafka topic name: letters, digits, `.`, `_` and `-`, not empty
+  ([MDL-BE09](../../appendixes/error-messages.md#mdl-be09-a-business-event-channel-that-makes-no-topic)).
+- No two messages may use one channel, in the service or in the project
+  ([MDL-BE10](../../appendixes/error-messages.md#mdl-be10-two-business-event-messages-on-one-channel)).
+- A consumed service takes no `Channel:`: its channels come from the producer's contract.
 
 ### Message Attributes
 
@@ -66,6 +86,9 @@ Each operation's `Entity` property links it to a Mendix entity. For a subscribe 
 
 `MESSAGE MessageName`
 :   The name of a message within the service.
+
+`Channel: 'channel_id'`
+:   Optional. The channel the message is published on; the Kafka topic is named after it.
 
 `attr: Type`
 :   An attribute definition within a message. Multiple attributes are comma-separated.

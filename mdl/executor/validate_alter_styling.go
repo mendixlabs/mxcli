@@ -116,6 +116,18 @@ func validateAlterStylingDesignProps(prog *ast.Program, reg *ThemeRegistry) []li
 							"on the widget in CREATE PAGE, or in an ALTER PAGE REPLACE.",
 							a.Property, firstOptionName(multi, a.Value)),
 					})
+				} else if sp := spacingPropertyNamed(reg, a.Property); sp != nil {
+					out = append(out, linter.Violation{
+						RuleID:   "MDL-WIDGET12",
+						Severity: linter.SeverityWarning,
+						Message: fmt.Sprintf("%s: design property %q on %q is a set of per-side spacing "+
+							"steps, and ALTER STYLING can only write one value — mxbuild refuses the result "+
+							"with CE6084", label, a.Property, s.WidgetName),
+						Location: linter.Location{DocumentType: "page", DocumentName: s.ContainerName.String()},
+						Suggestion: fmt.Sprintf("Set it inline instead: `DesignProperties: (%s)` "+
+							"on the widget in CREATE PAGE, or in an ALTER PAGE REPLACE.",
+							spacingCompoundSpelling(sp, a.Value)),
+					})
 				}
 				continue
 			}

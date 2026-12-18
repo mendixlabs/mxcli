@@ -202,6 +202,9 @@ type EntityAccessRevocation struct {
 	RevokeWriteMembers []string
 	RevokeReadAll      bool
 	RevokeWriteAll     bool
+	// Where, when set, limits the revocation to the rules whose XPath
+	// constraint is this one (types.SameXPathConstraint; ako/mxcli#3169).
+	Where *string
 }
 
 // CustomWidgetInstance is one stored pluggable-widget instance, with the context

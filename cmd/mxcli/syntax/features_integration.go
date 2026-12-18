@@ -679,18 +679,25 @@ DESCRIBE DATABASE CONNECTION Ops.Erp;`,
 		Keywords: []string{
 			"create business event", "drop business event",
 			"message", "publish", "subscribe", "entity",
-			"event name prefix",
+			"event name prefix", "channel", "topic",
 			"consume", "contract", "contractfile", "asyncapi", "consumed",
 		},
 		Syntax: "-- PUBLISHED: declares its own messages. A message's operations are its\n" +
 			"-- children (R2); a message the service both publishes and consumes has both.\n" +
 			"CREATE [OR MODIFY] BUSINESS EVENT SERVICE Module.Name\n(\n  ServiceName: 'Name',\n  EventNamePrefix: ''\n)\n{\n" +
-			"  MESSAGE EventName (Attr: Type, ...) {\n    PUBLISH (Entity: Module.PBE_Entity);\n" +
+			"  MESSAGE EventName ([Channel: '<id>',] Attr: Type, ...) {\n    PUBLISH (Entity: Module.PBE_Entity);\n" +
 			"    SUBSCRIBE (Entity: Module.CBE_Entity, Microflow: Module.Handler);\n  };\n};\n" +
 			"-- Declare each message once: the same name twice fails the deployment.\n" +
 			"-- A String's length must match the entity attribute's: String(n) and\n" +
 			"-- String(unlimited) are stored; a bare String stores none, which the build\n" +
-			"-- reads as 200.\n\n" +
+			"-- reads as 200.\n" +
+			"-- Channel: '<id>' is the channel the Kafka topic is named after\n" +
+			"-- (businessevents.<id>.<space>). DESCRIBE prints it; state it to keep the\n" +
+			"-- topic across a describe -> exec into another project, a drop + create\n" +
+			"-- or a message rename. Omitted: the stored one is kept, else one is minted.\n" +
+			"-- Letters, digits, '.', '_', '-' (MDL-BE09); one message per channel in the\n" +
+			"-- project (MDL-BE10). A CONSUMED service takes no Channel: it is the\n" +
+			"-- contract's.\n\n" +
 			"-- CONSUMED: names the producer's AsyncAPI contract and binds events from it.\n" +
 			"-- Exactly one of Contract / ContractFile; neither may be mixed with\n" +
 			"-- ServiceName, EventNamePrefix or MESSAGE.\n" +
@@ -698,7 +705,7 @@ DESCRIBE DATABASE CONNECTION Ops.Erp;`,
 			"  CONSUME EventName (Entity: Module.CBE_Entity, Microflow: Module.HandleBE_Event);\n};\n\n" +
 			"DROP BUSINESS EVENT SERVICE Module.Name;",
 		Example: "mdl 1;\nCREATE BUSINESS EVENT SERVICE Module.CustomerEventsApi\n(\n  ServiceName: 'CustomerEventsApi',\n  EventNamePrefix: ''\n)\n{\n" +
-			"  MESSAGE CustomerChangedEvent (CustomerId: Long) {\n    PUBLISH (Entity: Module.PBE_CustomerChangedEvent);\n  };\n};\n\n" +
+			"  MESSAGE CustomerChangedEvent (Channel: 'f2477dc90f714d69bb12df0df1ee9cce', CustomerId: Long) {\n    PUBLISH (Entity: Module.PBE_CustomerChangedEvent);\n  };\n};\n\n" +
 			"-- A message the app publishes and consumes itself (an in-app bus):\n" +
 			"CREATE BUSINESS EVENT SERVICE Module.AgentBus\n(\n  ServiceName: 'AgentBus',\n  EventNamePrefix: ''\n)\n{\n" +
 			"  MESSAGE AgentMessage (TaskId: String(36), Text: String(unlimited)) {\n" +
@@ -846,6 +853,9 @@ DESCRIBE DATABASE CONNECTION Ops.Erp;`,
 			"  ADD MEMBER [IF NOT EXISTS] <member> [IN path]\n" +
 			"  | DROP MEMBER [IF EXISTS] Name [IN path]\n" +
 			"  | SET MEMBER Name [IN path] AS 'Exposed';\n\n" +
+			"SET MEMBER changes the name the message uses, not the model. The import\n" +
+			"and export mappings built on the definition follow it -- each is named in\n" +
+			"the output -- so they keep aligning with the schema (no CE5015).\n\n" +
 			"FOLDER goes after the name, before FOR, as in every document statement.\n" +
 			"A mapping names the definition in two parts: WITH MESSAGE DEFINITION\n" +
 			"Module.Name. EXAMPLE sets an element's sample text; a published REST\n" +

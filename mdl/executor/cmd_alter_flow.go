@@ -137,6 +137,30 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 				return fail(err)
 			}
 		}
+		if op.Op == ast.AlterFlowDrop && op.UnwrapKeep != "" {
+			// A decision taken out with one of its paths kept
+			// (ako/mxcli#3173): the other path goes with it.
+			unw, ok := mut.(interface {
+				UnwrapDecision(model.ID, string) ([]model.ID, error)
+			})
+			if !ok {
+				return fail(fmt.Errorf("this backend cannot take out a decision and keep one of its paths"))
+			}
+			removed, err := unw.UnwrapDecision(target.ID, op.UnwrapKeep)
+			if err != nil {
+				return fail(err)
+			}
+			for _, c := range append([]mfmutator.Candidate{target}, a.candidatesOf(removed)...) {
+				outputChecks = append(outputChecks, func() error {
+					if err := a.checkOutputUnused(c, nil); err != nil {
+						return fail(err)
+					}
+					return nil
+				})
+				a.noteRemoved(c, nil)
+			}
+			continue
+		}
 		// A decision taken out takes the activities on its paths with it
 		// (ako/mxcli#1694): their outputs are judged like the target's.
 		takenOut := []mfmutator.Candidate{target}
@@ -270,6 +294,7 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		}
 		// A stated @position on the fragment is where it goes (ako/mxcli#818).
 		frag.Placed = firstStatementPlaced(op.Body)
+		frag.EntryTo, frag.ExitFrom = fragmentEndAnchors(op.Body)
 		if !frag.Placed && laterStatementPlaced(op.Body) {
 			return fail(fmt.Errorf("a later inserted statement states @position but the first does not; the " +
 				"inserted statements are placed as a whole, so state @position on the first one too, or on none"))
@@ -283,8 +308,16 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		// (ako/mxcli#1399). Whether it does is known once every operation
 		// is applied, as for the outputs.
 		declaring := frag
+		// A replacement that declares what the activity it replaces declared
+		// keeps the flow's names as they are: a second stored activity with
+		// that output is a duplicate the flow already had, as Studio Pro gives
+		// each Void call its own `$R` (ako/mxcli#3156).
+		replacedOutput := ""
+		if op.Op == ast.AlterFlowReplace {
+			replacedOutput = target.OutputVariable
+		}
 		outputChecks = append(outputChecks, func() error {
-			if err := a.checkDeclaredUnclashed(declaring); err != nil {
+			if err := a.checkDeclaredUnclashed(declaring, replacedOutput); err != nil {
 				return fail(err)
 			}
 			return nil
@@ -1740,13 +1773,17 @@ func (a *alterFlowContext) checkOutputUnused(target mfmutator.Candidate, replace
 		return fmt.Errorf("$%s is read by what an operation of this alter adds: %s", v, strings.Join(readers, "; "))
 	}
 	ref := regexp.MustCompile(`\$` + regexp.QuoteMeta(v) + `\b`)
+	// An activity that stores its own result in $v writes it, and reads it
+	// only if the rest of its statement does: `$R = call …` is no use of the
+	// $R being taken away (ako/mxcli#3156).
+	assigns := regexp.MustCompile(`^\s*\$` + regexp.QuoteMeta(v) + `\s*=`)
 	var users []string
 	for _, c := range a.cands {
 		if c.ID == target.ID || a.takenAway(c.ID) || a.declaredOnPath(v, c.ID, ast.AlterFlowReplace) {
 			continue
 		}
 		for _, text := range append([]string{c.Statement}, c.Alternates...) {
-			if ref.MatchString(withoutStringLiterals(text)) {
+			if ref.MatchString(assigns.ReplaceAllString(withoutStringLiterals(text), "")) {
 				users = append(users, c.Statement)
 				break
 			}
@@ -1778,14 +1815,14 @@ func (a *alterFlowContext) isParameter(v string) bool {
 // runs once every operation is applied, like checkOutputUnused: a producer
 // moved upstream is inserted by one operation and dropped by another, in
 // either order (ako/mxcli#1399).
-func (a *alterFlowContext) checkDeclaredUnclashed(frag *backend.MicroflowFragment) error {
+func (a *alterFlowContext) checkDeclaredUnclashed(frag *backend.MicroflowFragment, replacedOutput string) error {
 	for _, obj := range frag.Objects {
 		act, ok := obj.(*microflows.ActionActivity)
 		if !ok {
 			continue
 		}
 		v := mfmutator.OutputVariable(act.Action)
-		if v == "" {
+		if v == "" || v == replacedOutput {
 			continue
 		}
 		for _, c := range a.cands {
@@ -1810,4 +1847,30 @@ func flowVectors(c *ast.FlowCurve) *backend.FlowVectors {
 		return &backend.FlowVectors{Origin: "0;0", Destination: "0;0"}
 	}
 	return &backend.FlowVectors{Origin: end(c.From), Destination: end(c.To)}
+}
+
+// fragmentEndAnchors reads the sides the script states for the connectors at a
+// fragment's ends: its first statement's `@anchor(to: …)` for the flow into
+// it, its last statement's `@anchor(from: …)` for the flow out of it
+// (ako/mxcli#3149). A block statement's own anchor names one of its branches
+// or its body, not the flow after it, so a fragment ending in one states no
+// exit side.
+func fragmentEndAnchors(body []ast.MicroflowStatement) (entryTo, exitFrom *int) {
+	if len(body) == 0 {
+		return nil, nil
+	}
+	if a := stmtOwnAnchor(body[0]); a != nil && a.To != ast.AnchorSideUnset {
+		v := int(a.To)
+		entryTo = &v
+	}
+	last := body[len(body)-1]
+	switch last.(type) {
+	case *ast.IfStmt, *ast.LoopStmt, *ast.WhileStmt, *ast.EnumSplitStmt, *ast.InheritanceSplitStmt:
+		return entryTo, nil
+	}
+	if a := stmtOwnAnchor(last); a != nil && a.From != ast.AnchorSideUnset {
+		v := int(a.From)
+		exitFrom = &v
+	}
+	return entryTo, exitFrom
 }

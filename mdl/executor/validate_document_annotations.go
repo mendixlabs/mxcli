@@ -3,7 +3,7 @@
 // Check-time (no-project) validation for annotations written before a CREATE.
 //
 // MDL's grammar attaches `annotation*` to createStatement itself, so all forty-odd
-// create kinds accept one while only six read one. Everything else parsed and did
+// create kinds accept one while only a handful read one. Everything else parsed and did
 // nothing — the failure MDL059 already refuses one node family over, and the same
 // one #884 was filed for: an annotation that parses and does nothing loses
 // whatever it was meant to express, silently.
@@ -52,6 +52,9 @@ var documentAnnotations = map[string]map[string]bool{
 	// excluded mapping (#1185), so the statement reads it back.
 	"importmapping": {"excluded": true},
 	"exportmapping": {"excluded": true},
+	// visitor_javaaction.go — DESCRIBE prints @excluded for an excluded
+	// JavaScript action (ako/mxcli#3160).
+	"javascriptaction": {"excluded": true},
 }
 
 // ValidateDocumentAnnotations reports (MDL059) an annotation the document it is
@@ -93,7 +96,7 @@ func documentAnnotationSuggestion(kind string) string {
 	if len(accepted) == 0 {
 		return fmt.Sprintf("A %s reads no annotations at all. Annotations before CREATE "+
 			"belong to entity (@position), association (@anchor), page/nanoflow/import mapping/"+
-			"export mapping (@excluded) "+
+			"export mapping/javascript action (@excluded) "+
 			"and microflow/rule (@excluded, @applyentityaccess); activity annotations "+
 			"(@position, @caption, @colour, …) go inside the flow body, on the statement "+
 			"they belong to.", kind)

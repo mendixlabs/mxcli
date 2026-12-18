@@ -198,7 +198,7 @@ func nonDefaultPropsByKey(ctx *ExecContext, objProps []any, schemas map[string]w
 			}
 			props = append(props, expressionByKeyProp(ctx, sc.Key, expr))
 		case "TextTemplate":
-			text, tt := extractTextTemplateText(value)
+			text, tt := extractTextTemplateText(ctx, value)
 			params := []string(nil)
 			if tt != nil {
 				params = extractTextTemplateParameters(ctx, tt)

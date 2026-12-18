@@ -441,9 +441,15 @@ func buildMappingCustomHandler(ctx parser.IMappingCustomHandlerContext) *ast.Map
 			def.Source = "parameter"
 		case p.NUMBER_LITERAL() != nil:
 			// `Param: parent(2)` — the keyword is an identifier here so the
-			// grammar stays free of a PARENT token; the executor rejects any
-			// word other than "parent".
+			// grammar stays free of a PARENT token. The leveled form is the
+			// executor's "ancestor" source, the one it writes LevelOfParent
+			// for; passing the word through as "parent" stored level -1 and
+			// mxbuild refused it with CE0284 (ako/mxcli#3147). Any other word
+			// stays as written, and the executor rejects it.
 			def.Source = strings.ToLower(identifierOrKeywordText(ids[1]))
+			if def.Source == "parent" {
+				def.Source = "ancestor"
+			}
 			if n, err := strconv.Atoi(p.NUMBER_LITERAL().GetText()); err == nil {
 				def.Level = n
 			}

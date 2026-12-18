@@ -1105,7 +1105,8 @@ func pluralItIsTheyAre(n int) string {
 }
 
 // applyJarDepAction applies one action to ms. A non-empty skip is the notice
-// for an ADD … IF NOT EXISTS whose coordinate is already declared: ms is left
+// for an ADD … IF NOT EXISTS whose coordinate is already declared, or an ADD
+// EXCLUSION already present (ako/mxcli#3163): ms is left
 // as it was, and the caller decides whether to print it (exec) or not (check's
 // replay, which calls this same function so the two cannot disagree).
 func applyJarDepAction(ms *types.ModuleSettings, action ast.JarDepAction, moduleName string) (skip string, err error) {
@@ -1158,9 +1159,14 @@ func applyJarDepActionTo(ms *types.ModuleSettings, action ast.JarDepAction, modu
 		if dep == nil {
 			return fmt.Errorf("jar dependency '%s' not found in module '%s'", a.Coordinate, moduleName)
 		}
+		// An exclusion is a set member: when it is already there the statement's
+		// outcome holds, and a re-run is unchanged rather than an error that
+		// rolls back the whole script (ako/mxcli#3163).
 		for _, e := range dep.Exclusions {
 			if e.GroupID+":"+e.ArtifactID == a.Exclusion {
-				return fmt.Errorf("exclusion '%s' already exists on '%s'", a.Exclusion, a.Coordinate)
+				*skip = fmt.Sprintf("Exclusion '%s' is already on jar dependency '%s' in module '%s' — unchanged",
+					a.Exclusion, a.Coordinate, moduleName)
+				return nil
 			}
 		}
 		parts := strings.SplitN(a.Exclusion, ":", 2)

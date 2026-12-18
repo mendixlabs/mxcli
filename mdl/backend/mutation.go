@@ -535,6 +535,12 @@ type ColumnHiddenPropertyResetter interface {
 	ResetHiddenColumnProperties(gridRef, columnRef string, rules []types.WidgetVisibilityRule, setProps []string) ([]string, error)
 }
 
+// WidgetHiddenPropertyResetter is ColumnHiddenPropertyResetter for a pluggable
+// widget's own properties (ako/mxcli#3158). Optional, like that one.
+type WidgetHiddenPropertyResetter interface {
+	ResetHiddenWidgetProperties(widgetRef string, rules []types.WidgetVisibilityRule, setProps []string) ([]string, error)
+}
+
 // SourceScope is what one data source hands to the widgets it governs: the
 // entity it names, or the microflow/nanoflow whose return entity it is — which
 // lives in the flow document, so only a caller holding the model can resolve it.

@@ -1518,15 +1518,17 @@ func execAlterEntity(ctx *ExecContext, s *ast.AlterEntityStmt) error {
 			fmt.Fprintf(ctx.Output, "Updated %d reference(s) in %d document(s)\n", n, len(hits))
 		}
 		reportXPathRename(ctx, xres)
-		// Microflow expressions ($obj/Attr) are the one place left. A bare name
-		// there is only resolvable from the type of what precedes it, which needs
-		// the resolver in PROPOSAL_expression_type_checking; mxbuild reports the
-		// leftovers as CE0117, so say so rather than let a half-done rename look
-		// finished.
-		fmt.Fprintf(ctx.Output,
-			"Note: uses in microflow expressions ($obj/%s) are stored as text and were "+
-				"not rewritten — run 'mxcli docker check' to find them.\n",
-			s.AttributeName)
+		// Flow expressions name the attribute as the last step of a member
+		// path; a step is rewritten where the path provably reaches this entity
+		// (ako/mxcli#3146), and reported where it cannot be shown.
+		eres, err := renameAttributeInExpressions(ctx, s.Name.String(), s.AttributeName, s.NewName)
+		if err != nil {
+			return mdlerrors.NewBackend("update attribute references in expressions", err)
+		}
+		reportExpressionRename(ctx, eres)
+		if _, err := renameAttributeInMessageDefinitions(ctx, s.Name.String()+"."+s.NewName, s.AttributeName, s.NewName); err != nil {
+			return mdlerrors.NewBackend("update message definition members", err)
+		}
 
 	case ast.AlterEntityDropDefault:
 		// Clearing a default is its own operation because MODIFY ATTRIBUTE cannot

@@ -435,6 +435,45 @@ func applySetPropertyMutator(ctx *ExecContext, mutator backend.PageMutator, op *
 		}
 		return resetHiddenColumnProperties(ctx, mutator, op.Target, names)
 	}
+	if op.Target.Widget != "" {
+		names := make([]string, 0, len(op.Properties))
+		for k := range op.Properties {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		return resetHiddenWidgetProperties(ctx, mutator, op.Target, names)
+	}
+	return nil
+}
+
+// resetHiddenWidgetProperties is resetHiddenColumnProperties for a pluggable
+// widget's own properties: after the SET, every property the widget's
+// editorConfig now hides goes back to how CREATE stores a hidden one.
+// `set (filterType: 'none')` on a combo box left noOptionsText filled: CE0463
+// (ako/mxcli#3158). A built-in widget, and a pluggable one whose package
+// declares no rules, is left as it was.
+func resetHiddenWidgetProperties(ctx *ExecContext, mutator backend.PageMutator, target ast.WidgetRef, setProps []string) error {
+	resetter, ok := mutator.(backend.WidgetHiddenPropertyResetter)
+	if !ok {
+		return nil
+	}
+	stater, ok := mutator.(interface {
+		PluggableWidgetState(widgetRef string) (backend.PluggableWidgetState, bool)
+	})
+	if !ok {
+		return nil
+	}
+	st, ok := stater.PluggableWidgetState(target.Widget)
+	if !ok {
+		return nil
+	}
+	rules := resolveWidgetVisibilityRules(ctx.MprPath, st.WidgetID)
+	if len(rules) == 0 {
+		return nil
+	}
+	if _, err := resetter.ResetHiddenWidgetProperties(target.Widget, rules, setProps); err != nil {
+		return mdlerrors.NewBackend("set on "+target.Name(), err)
+	}
 	return nil
 }
 

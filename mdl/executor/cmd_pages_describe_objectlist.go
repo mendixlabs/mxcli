@@ -232,7 +232,7 @@ func extractObjectListItem(ctx *ExecContext, itemObj map[string]any, nestedMap m
 		}
 		// TextTemplate sub-property (e.g. chart series `staticName`, a File
 		// Uploader custom button's `buttonCaption`).
-		if text, _ := extractTextTemplateText(value); text != "" {
+		if text, _ := extractTextTemplateText(ctx, value); text != "" {
 			item.Props = append(item.Props, rawExplicitProp{Key: objectListMDLKey(key), Value: text})
 			// …and its PARAMETERS. A template carrying `{1}` with no parameter is
 			// CE0720 ("Place holder index 1 is greater than 0, the number of

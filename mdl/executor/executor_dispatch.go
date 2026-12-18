@@ -21,6 +21,14 @@ func (e *Executor) executeInner(ctx context.Context, stmt ast.Statement) error {
 	// would clobber the live connection with it and silently disconnect the
 	// session (next statement fails with "not connected to a project").
 	before := e.backend
+	// Publish the project's default language to the writers before the
+	// statement runs. It was resolved lazily, by the first thing that read it: a
+	// page's title did, a snippet has none, so a new snippet's texts before its
+	// first dynamic text were stored as en_US in an nl_NL app (ako/mxcli#3150).
+	// Cached per session and reset on a settings or disk change.
+	if ectx.Backend != nil && ectx.Backend.IsConnected() {
+		describeDefaultLanguage(ectx)
+	}
 	err := e.registry.Dispatch(ectx, stmt)
 	// What the statement wrote beside the model, after its own report and
 	// whether or not it then failed: a file on disk is there either way.

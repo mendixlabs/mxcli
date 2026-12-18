@@ -199,7 +199,8 @@ func TestSpliceDecision1694_AlterDropAndReplace(t *testing.T) {
 }
 
 // Every other decision shape is still refused, by check and exec alike,
-// writing nothing, with the part of the shape that is out of reach.
+// writing nothing, with the part of the shape that is out of reach — except
+// that create or modify takes out a decision whose path ends (ako/mxcli#3173).
 func TestSpliceDecision1694_OtherShapesRefused(t *testing.T) {
 	exec, out, _ := openPedAppCopy(t)
 	cases := []struct {
@@ -226,12 +227,25 @@ func TestSpliceDecision1694_OtherShapesRefused(t *testing.T) {
 			// instead (ako/mxcli#1399).
 			driftStoredLayout(t, exec, tc.name)
 			stored := unitBytesOf(t, exec, tc.name)
-			agreeVerdict(t, exec, without, tc.want)
+			unwraps := strings.HasSuffix(tc.want, "return") || strings.HasSuffix(tc.want, "raise error")
+			if !unwraps {
+				agreeVerdict(t, exec, without, tc.want)
+			}
 			agreeVerdict(t, exec, "mdl 1;\nalter microflow MyFirstModule."+tc.name+" {\n  drop '$F/Subject = empty';\n};", tc.want)
 			agreeVerdict(t, exec, "mdl 1;\nalter microflow MyFirstModule."+tc.name+" {\n"+
 				"  replace '$F/Subject = empty' with begin log info node 'X' 'instead'; end;\n};", tc.want)
 			if !bytes.Equal(stored, unitBytesOf(t, exec, tc.name)) {
 				t.Error("a refused statement wrote")
+			}
+			if unwraps {
+				// A decision whose path ends, with nothing stated in its
+				// place, is the check no longer needed: create or modify takes
+				// it out and keeps the path that goes on (ako/mxcli#3173).
+				// alter has no statement for that, so it stays refused above.
+				agreeVerdict(t, exec, without, "")
+				if d := describeFlow(t, exec, tc.name); strings.Contains(d, "if ") {
+					t.Errorf("the decision is still there:\n%s", d)
+				}
 			}
 		})
 	}
