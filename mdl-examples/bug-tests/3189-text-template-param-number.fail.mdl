@@ -1,0 +1,27 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3189 (mendixlabs/mxcli#2219) — a number in a text-template parameter
+-- ============================================================================
+--
+-- NEGATIVE TEST (.fail.mdl): `mxcli check` MUST reject this file
+-- (MDL-TEMPLATE03). The reporter's mx check 11.18.0 on this page:
+--
+--   [error] [CE0117] "Error(s) in expression." at Text 'textDays'
+--
+-- A text-template parameter written as an expression must return a String.
+-- Wrapping it in toString(…) builds; so does binding an attribute
+-- (`{1} = DueDate`), which the runtime formats by its type.
+create module TplParamKind;
+create persistent entity TplParamKind.Order (DueDate: DateTime);
+create page TplParamKind.Order_Edit (
+  Title: 'Order',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ( $Order: TplParamKind.Order )
+) {
+  dataview dataView1 (DataSource: $Order) {
+    dynamictext textDays (
+      Content: '{1} days overdue',
+      ContentParams: ({1} = floor(daysBetween($currentObject/DueDate, [%CurrentDateTime%])))
+    )
+  }
+};
