@@ -484,7 +484,17 @@ func (m *Mutator) makeRoomPast(g *graph, fb *fragmentBox, f flowRef, x, y *node)
 
 // placedClear refuses a placed fragment drawn over an object that stays.
 func (m *Mutator) placedClear(g *graph, fb *fragmentBox, scope string, f flowRef) error {
-	if err := fb.checkRoomIn(g, scope, "", f.id); err != nil {
+	// The start event is not counted: it is drawn beside the first activity,
+	// and a script that places a new first statement states @start with it,
+	// so where the start stands is the statement's own layout, not stored
+	// work the fragment would cover.
+	skip := ""
+	for _, n := range g.order {
+		if n.loop == scope && n.typ == "Microflows$StartEvent" {
+			skip = n.id
+		}
+	}
+	if err := fb.checkRoomIn(g, scope, skip, f.id); err != nil {
 		return fmt.Errorf("%w; state an @position where there is room, or leave @position out so that the "+
 			"statements are placed in the gap and what follows moves along", err)
 	}
