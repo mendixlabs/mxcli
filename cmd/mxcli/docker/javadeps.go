@@ -186,13 +186,15 @@ func jarVendored(vendorlib string, d JarDependencyRef) bool {
 			return true
 		}
 		// Gradle keeps the newest version a dependency graph asks for, and
-		// another jar's transitive dependency can ask for a newer patch than
-		// the one declared: a declared bcprov-jdk18on 1.81 is vendored as
-		// 1.81.1, and reporting it "still missing" after a clean sync was
-		// wrong (ako/mxcli#2248). A newer patch of the same major.minor
-		// satisfies the declaration; another minor is a different jar.
+		// another jar's transitive dependency can ask for a newer one than the
+		// declared: a declared bcprov-jdk18on 1.81 is vendored as 1.81.1
+		// (ako/mxcli#2248), a declared commons-lang3 3.12.0 as 3.14.0 because
+		// commons-text 1.12.0 asks for it (ako/mxcli#3164). Reporting either
+		// "still missing" after a clean sync was wrong. A newer release of the
+		// same major satisfies the declaration; another major is a different
+		// jar.
 		for _, v := range vendoredJarVersions(vendorlib, d.Artifact) {
-			if newerPatch(v, d.Version) {
+			if newerSameMajor(v, d.Version) {
 				return true
 			}
 		}
@@ -231,18 +233,21 @@ func vendoredJarVersions(vendorlib, artifact string) []string {
 	return out
 }
 
-// newerPatch reports whether vendored is a newer release of the same
-// major.minor as declared: 1.81 -> 1.81.1, 3.18.0 -> 3.18.1, not 1.81 -> 1.82
+// newerSameMajor reports whether vendored is a newer release of the same
+// major as declared: 1.81 -> 1.81.1, 3.12.0 -> 3.14.0, not 3.12.0 -> 4.0.0
 // and never a qualifier such as 1.81-beta.
-func newerPatch(vendored, declared string) bool {
+func newerSameMajor(vendored, declared string) bool {
 	pv, pd := splitJarVersion(vendored), splitJarVersion(declared)
 	if len(pd) < 2 || len(pv) < 2 {
 		return false
 	}
-	for i := 0; i < 2; i++ {
-		if !isJarVersionNumber(pd[i]) || compareJarVersionPart(pv[i], pd[i]) != 0 {
+	for i := 0; i < len(pv); i++ {
+		if !isJarVersionNumber(pv[i]) {
 			return false
 		}
+	}
+	if !isJarVersionNumber(pd[0]) || compareJarVersionPart(pv[0], pd[0]) != 0 {
+		return false
 	}
 	return compareJarVersions(vendored, declared) > 0
 }
