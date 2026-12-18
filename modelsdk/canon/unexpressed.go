@@ -49,8 +49,9 @@ import (
 // and, measured on the Marketplace modules FactoryManagement ships
 // (ako/mxcli#2106, AgentCommons and MxGenAIConnector on 11.16.1):
 //
-//   - A widget's TabIndex. Studio Pro stores what the author set (1, -1); MDL
-//     cannot state it and the writer writes 0 (carryTabIndex).
+//   - A pluggable widget's TabIndex. Studio Pro stores what the author set
+//     (-1 on a combo box); MDL cannot state it there and the writer writes 0
+//     (carryTabIndex). A built-in widget's it can, since ako/mxcli#3168.
 //   - The parameters of an input widget's label template. MDL states a label
 //     as text only, so a check box labelled '{1}' came back with none, and the
 //     label would have read "{1}" (carryLabelParameters).
@@ -383,13 +384,21 @@ func anyIDUsedOutside(items bson.A, used map[string]bool, replaced bson.A) bool 
 	return clash
 }
 
-// carryTabIndex keeps a widget's stored TabIndex when the writer wrote 0. No
-// MDL statement sets one, so a 0 written over a stored value is never a change
-// the author asked for.
+// carryTabIndex keeps a pluggable widget's stored TabIndex when the writer
+// wrote 0. MDL cannot state one on a pluggable widget, so a 0 written over a
+// stored value there is never a change the author asked for.
+//
+// A built-in (Forms$) widget's is not carried: MDL states it there
+// (`TabIndex:` in create and alter … set, printed by describe; ako/mxcli#3168),
+// and carrying it turned `set (TabIndex: 0)` into a silent no-op. Before that it
+// was carried for every widget (ako/mxcli#2106).
 //
 // Studio Pro stores it as int64 and the writer as int32, so both widths count;
 // the stored value is put back as it was stored.
 func carryTabIndex(d, old bson.D) bool {
+	if t, _ := docLookup(old, "$Type").(string); strings.HasPrefix(t, "Forms$") {
+		return false
+	}
 	stored := docLookup(old, "TabIndex")
 	if n, ok := bsonInt(stored); !ok || n == 0 {
 		return false

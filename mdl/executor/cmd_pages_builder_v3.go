@@ -734,6 +734,19 @@ func applyWidgetAppearance(widget pages.Widget, w *ast.WidgetV3, theme *ThemeReg
 		}
 	}
 
+	// The tab index every Forms$ widget stores (ako/mxcli#3168). Read only
+	// when written: GetIntProp reads 0 for an absent key, which is also the
+	// stored default, but a builder may have set it already.
+	for key := range w.Properties {
+		if !strings.EqualFold(key, "TabIndex") {
+			continue
+		}
+		if bw, ok := widget.(interface{ GetBaseWidget() *pages.BaseWidget }); ok {
+			bw.GetBaseWidget().TabIndex = w.GetIntProp("TabIndex")
+		}
+		break
+	}
+
 	// Apply the DynamicClasses expression (a runtime-computed class list on the
 	// widget's Forms$Appearance). Every widget that embeds BaseWidget supports it.
 	if dynamicClasses := w.GetDynamicClasses(); dynamicClasses != "" {

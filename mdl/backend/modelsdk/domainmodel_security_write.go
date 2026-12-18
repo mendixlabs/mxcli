@@ -167,7 +167,7 @@ func (b *Backend) RevokeEntityMemberAccess(unitID model.ID, entityName string, r
 	var targets []*genDm.AccessRule
 	for _, el := range ent.AccessRulesItems() {
 		rule, ok := el.(*genDm.AccessRule)
-		if !ok {
+		if !ok || !ruleIsWhere(rule, rev.Where) {
 			continue
 		}
 		var in, out []string
@@ -267,8 +267,9 @@ func narrowAccessRule(rule *genDm.AccessRule, rev types.EntityAccessRevocation, 
 
 // RemoveEntityAccessRule removes the named module roles from an entity's access
 // rules: a rule left with no roles is dropped, one with remaining roles is kept
-// (with the role removed). Returns the number of rules modified. Mirrors legacy.
-func (b *Backend) RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string) (int, error) {
+// (with the role removed). where, when set, limits it to the rules with that
+// XPath constraint (ako/mxcli#3169). Returns the number of rules modified.
+func (b *Backend) RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string, where *string) (int, error) {
 	if b.writer == nil {
 		return 0, fmt.Errorf("RemoveEntityAccessRule: not connected for writing")
 	}
@@ -292,7 +293,7 @@ func (b *Backend) RemoveEntityAccessRule(unitID model.ID, entityName string, rol
 	rules := ent.AccessRulesItems()
 	for i := len(rules) - 1; i >= 0; i-- {
 		rule, ok := rules[i].(*genDm.AccessRule)
-		if !ok {
+		if !ok || !ruleIsWhere(rule, where) {
 			continue
 		}
 		cur := rule.ModuleRolesQualifiedNames()
@@ -974,4 +975,11 @@ func attrRefBelongsTo(attrRef, moduleName, entityName string) bool {
 		return false
 	}
 	return strings.EqualFold(attrRef[:idx], moduleName+"."+entityName)
+}
+
+// ruleIsWhere reports whether rule is one a revoke's `where [XPath]` picks:
+// any rule when where is nil, else the rules whose constraint is that XPath,
+// compared as GRANT compares them (ako/mxcli#3169).
+func ruleIsWhere(rule *genDm.AccessRule, where *string) bool {
+	return where == nil || types.SameXPathConstraint(rule.XPathConstraint(), *where)
 }

@@ -72,6 +72,11 @@ var (
 	// plain value to Visible, `Attr in (…)` to VisibleWhen, `roles (…)` to
 	// VisibleRoles. One property, four keys.
 	visibilityKeys = []string{"Visible", "VisibleIf", "VisibleWhen", "VisibleRoles"}
+	// Every Forms$ widget stores a TabIndex (applyWidgetBase writes it), so
+	// the tail takes it for every kind it runs for (ako/mxcli#3168). Not part
+	// of appearanceKeys: a table row or cell, a layout grid column, takes those
+	// and stores no TabIndex.
+	tabIndexKeys = []string{"TabIndex"}
 )
 
 // inputReads are what every attribute-bound input's builder reads. OnEnter /
@@ -326,7 +331,7 @@ var nativeWidgetKeyAliases = map[string]string{"onclick": "Action"}
 func nativeWidgetKeySets(k nativeWidgetKind) [][]string {
 	sets := [][]string{k.reads}
 	if k.tail {
-		sets = append(sets, appearanceKeys)
+		sets = append(sets, appearanceKeys, tabIndexKeys)
 		if k.visible {
 			sets = append(sets, visibilityKeys)
 		}

@@ -845,8 +845,14 @@ func (b *Builder) ExitDescribeStatement(ctx *parser.DescribeStatementContext) {
 			return
 		}
 		stmt := &ast.DescribeTranslationsStmt{Language: identifierOrKeywordText(ids[len(ids)-1])}
+		// `IN Module[.Document] FOR lang`: every identifier before the
+		// language is the scope (ako/mxcli#3172).
 		if len(ids) > 1 {
-			stmt.Module = identifierOrKeywordText(ids[0])
+			parts := make([]string, 0, len(ids)-1)
+			for _, id := range ids[:len(ids)-1] {
+				parts = append(parts, identifierOrKeywordText(id))
+			}
+			stmt.Module = strings.Join(parts, ".")
 		}
 		stmt.WithoutMarketplace = ctx.MARKETPLACE() != nil
 		b.statements = append(b.statements, stmt)

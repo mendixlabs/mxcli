@@ -765,7 +765,7 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 
 	if len(s.Rights) > 0 {
 		// Partial revoke — downgrade specific rights
-		revocation := types.EntityAccessRevocation{}
+		revocation := types.EntityAccessRevocation{Where: s.Where}
 		// A member access is stored against the entity that DECLARES the
 		// member, so an inherited one is `System.FileDocument.HasContents`,
 		// not `Mod.Doc.HasContents`. Qualifying every name with this entity
@@ -852,16 +852,22 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 		if modified == 0 {
 			ctx.reportAccessRule(heldReport{notice: true, text: nothingToRevoke(s.Entity, roleNames)})
 		} else {
-			text := fmt.Sprintf("Revoked partial access on %s.%s from %s\n", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", "))
+			text := fmt.Sprintf("Revoked partial access on %s.%s from %s%s\n", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", "), whereSuffix(s.Where))
 			if !ctx.Quiet {
-				text += formatAccessRuleResult(ctx, s.Entity.Module, s.Entity.Name, roleNames, "", true)
+				// With a where, the rule narrowed is that one, not whichever
+				// rule of the roles comes first.
+				xpath := ""
+				if s.Where != nil {
+					xpath = *s.Where
+				}
+				text += formatAccessRuleResult(ctx, s.Entity.Module, s.Entity.Name, roleNames, xpath, s.Where == nil)
 			}
 			ctx.reportAccessRule(heldReport{text: text,
 				unchanged: fmt.Sprintf("entity access: %s.%s (%s)", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", "))})
 		}
 	} else {
 		// Full revoke — remove entire access rule
-		modified, err := ctx.Backend.RemoveEntityAccessRule(dm.ID, s.Entity.Name, roleNames)
+		modified, err := ctx.Backend.RemoveEntityAccessRule(dm.ID, s.Entity.Name, roleNames, s.Where)
 		if err != nil {
 			return mdlerrors.NewBackend("revoke entity access", err)
 		}
@@ -869,8 +875,10 @@ func execRevokeEntityAccess(ctx *ExecContext, s *ast.RevokeEntityAccessStmt) err
 		if modified == 0 {
 			ctx.reportAccessRule(heldReport{notice: true, text: nothingToRevoke(s.Entity, roleNames)})
 		} else {
-			text := fmt.Sprintf("Revoked access on %s.%s from %s\n", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", "))
-			if !ctx.Quiet {
+			text := fmt.Sprintf("Revoked access on %s.%s from %s%s\n", s.Entity.Module, s.Entity.Name, strings.Join(roleNames, ", "), whereSuffix(s.Where))
+			// With a where, only that rule went: the roles' other rules stay,
+			// so "no access" would be wrong.
+			if !ctx.Quiet && s.Where == nil {
 				text += "  Result: (no access)\n"
 			}
 			ctx.reportAccessRule(heldReport{text: text,
@@ -2260,4 +2268,12 @@ func refuseSystemEntityGrant(moduleName, entityName string) error {
 // ako/mxcli#874), laid out for Studio Pro's editor.
 func accessRuleXPathConstraint(ctx *ExecContext, xpath, entity string) string {
 	return visitor.FormatXPathConstraint(storedModelXPathConstraint(ctx, xpath, entity))
+}
+
+// whereSuffix names the rule a revoke's `where [XPath]` picked, for its report.
+func whereSuffix(where *string) string {
+	if where == nil {
+		return ""
+	}
+	return " where " + *where
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -79,6 +80,10 @@ var checkCopySkipAnywhere = map[string]bool{
 // tool writing to the copy cannot write through it into the original; a symlinked
 // folder is recreated as a link.
 func copyProjectTree(src, dst string, skip ...string) error {
+	ignore, err := readCopyIgnore(src)
+	if err != nil {
+		return err
+	}
 	var skipInfos []fs.FileInfo
 	for _, s := range skip {
 		if info, err := os.Stat(s); err == nil && info.IsDir() {
@@ -102,6 +107,9 @@ func copyProjectTree(src, dst string, skip ...string) error {
 			if rel != "." && (checkCopySkipAnywhere[d.Name()] || (!strings.ContainsRune(rel, filepath.Separator) && checkCopySkipRoot[rel])) {
 				return filepath.SkipDir
 			}
+			if rel != "." && ignore.matches(filepath.ToSlash(rel), true) {
+				return filepath.SkipDir
+			}
 			if rel != "." && len(skipInfos) > 0 {
 				if info, err := d.Info(); err == nil {
 					for _, s := range skipInfos {
@@ -112,6 +120,9 @@ func copyProjectTree(src, dst string, skip ...string) error {
 				}
 			}
 			return os.MkdirAll(target, 0o755)
+		}
+		if ignore.matches(filepath.ToSlash(rel), false) {
+			return nil
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			info, err := os.Stat(p)
@@ -130,6 +141,95 @@ func copyProjectTree(src, dst string, skip ...string) error {
 		}
 		return copyFile(p, target)
 	})
+}
+
+// copyIgnoreFile names the file, at the project root, that lists what the
+// project copy leaves out (ako/mxcli#3171). Agents keep test data, screenshots
+// and browser profiles in the project folder; the copy took gigabytes of them to
+// every check and build. Its patterns are gitignore's, minus negation and `**`:
+//
+//	# a comment
+//	scratch/        a folder of that name, at any depth
+//	/docs/media/    anchored to the project root (a slash before the end)
+//	*.mp4           a file or folder name, at any depth
+//
+// The project's .gitignore is not read: a team may ignore a file mx needs
+// (a built widget .mpk, a vendored jar) because CI produces it. The .mpr and
+// mprcontents/ are copied whatever the file says.
+const copyIgnoreFile = ".mxcliignore"
+
+type copyIgnorePattern struct {
+	glob     string
+	anchored bool // matched against the path from the project root
+	dirOnly  bool
+}
+
+type copyIgnore []copyIgnorePattern
+
+// readCopyIgnore reads projectDir's .mxcliignore; no file is no patterns.
+func readCopyIgnore(projectDir string) (copyIgnore, error) {
+	data, err := os.ReadFile(filepath.Join(projectDir, copyIgnoreFile))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out copyIgnore
+	for i, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "!") || strings.Contains(line, "**") {
+			return nil, fmt.Errorf("%s line %d: %q — negation (!) and ** are not supported; "+
+				"name the folder or file instead", copyIgnoreFile, i+1, line)
+		}
+		p := copyIgnorePattern{}
+		if strings.HasSuffix(line, "/") {
+			p.dirOnly = true
+			line = strings.TrimRight(line, "/")
+		}
+		if strings.Contains(line, "/") {
+			p.anchored = true
+			line = strings.TrimPrefix(line, "/")
+		}
+		if _, err := path.Match(line, ""); err != nil {
+			return nil, fmt.Errorf("%s line %d: %q is not a valid pattern: %v", copyIgnoreFile, i+1, line, err)
+		}
+		p.glob = line
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// matches reports whether rel (slash-separated, from the project root) is left
+// out of the copy.
+func (ig copyIgnore) matches(rel string, isDir bool) bool {
+	if len(ig) == 0 || copyAlwaysKept(rel) {
+		return false
+	}
+	for _, p := range ig {
+		if p.dirOnly && !isDir {
+			continue
+		}
+		subject := path.Base(rel)
+		if p.anchored {
+			subject = rel
+		}
+		if ok, _ := path.Match(p.glob, subject); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// copyAlwaysKept is what no ignore pattern removes: the model itself.
+func copyAlwaysKept(rel string) bool {
+	if !strings.Contains(rel, "/") && strings.EqualFold(path.Ext(rel), ".mpr") {
+		return true
+	}
+	return rel == "mprcontents" || strings.HasPrefix(rel, "mprcontents/")
 }
 
 // pathRewriter forwards output line by line with the temporary copy's path

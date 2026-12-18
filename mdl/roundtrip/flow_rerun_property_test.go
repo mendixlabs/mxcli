@@ -280,8 +280,10 @@ end;
 	if _, _, changed := rerun(strings.Replace(script, "$N + 1", "$N + 2", 1)); len(changed) == 0 {
 		t.Error("a changed activity wrote nothing: the property cannot see a change")
 	}
-	// A change the splice cannot make is a refusal under mdl 1 ...
-	guardRemoved := strings.Replace(script, "  if $N < 0 then\n    return 0;\n  end if;\n", "", 1)
+	// A change the splice cannot make is a refusal under mdl 1: the guard
+	// stays, its return goes, so the path it ended would go on. (Taking the
+	// whole guard out is spliced since ako/mxcli#3173, so it is no refusal.)
+	guardRemoved := strings.Replace(script, "    return 0;\n  end if;\n", "    log info node 'X' 'negative';\n  end if;\n", 1)
 	if err, _, _ := rerun(guardRemoved); err == nil {
 		t.Error("taking out a guard's return was not refused under mdl 1: the property cannot see a refusal")
 	}

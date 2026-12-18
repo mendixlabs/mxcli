@@ -853,6 +853,9 @@ DESCRIBE DATABASE CONNECTION Ops.Erp;`,
 			"  ADD MEMBER [IF NOT EXISTS] <member> [IN path]\n" +
 			"  | DROP MEMBER [IF EXISTS] Name [IN path]\n" +
 			"  | SET MEMBER Name [IN path] AS 'Exposed';\n\n" +
+			"SET MEMBER changes the name the message uses, not the model. The import\n" +
+			"and export mappings built on the definition follow it -- each is named in\n" +
+			"the output -- so they keep aligning with the schema (no CE5015).\n\n" +
 			"FOLDER goes after the name, before FOR, as in every document statement.\n" +
 			"A mapping names the definition in two parts: WITH MESSAGE DEFINITION\n" +
 			"Module.Name. EXAMPLE sets an element's sample text; a published REST\n" +

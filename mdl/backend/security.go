@@ -103,7 +103,7 @@ type EntityAccessBackend interface {
 	UpdatePublishedRestServiceRoles(unitID model.ID, roles []string) error
 	RemoveFromAllowedRoles(unitID model.ID, roleName string) (bool, error)
 	AddEntityAccessRule(params EntityAccessRuleParams) error
-	RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string) (int, error)
+	RemoveEntityAccessRule(unitID model.ID, entityName string, roleNames []string, where *string) (int, error)
 	RevokeEntityMemberAccess(unitID model.ID, entityName string, roleNames []string, revocation types.EntityAccessRevocation) (int, error)
 	RemoveRoleFromAllEntities(unitID model.ID, roleName string) (int, error)
 	ReconcileMemberAccesses(unitID model.ID, moduleName string) (int, error)

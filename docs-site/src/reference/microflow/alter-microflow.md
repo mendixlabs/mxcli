@@ -32,6 +32,15 @@ against the flow as stored before any operation runs.
 A fragment is written exactly as the same statements are in `CREATE
 MICROFLOW`, between `BEGIN` and `END`.
 
+Layout lines work in a fragment as they do there. Without `@position` the
+fragment is placed in the gap it is inserted into, and what follows moves along
+when it does not fit. With `@position` on its first statement it is drawn where
+stated, and what follows moves along when the fragment would be drawn over it;
+a stated position on top of an activity that stays (the one the fragment
+follows, say) is refused. `@anchor(to: …)` on the first statement and
+`@anchor(from: …)` on the last set the sides of the two connectors the splice
+draws into and out of the fragment.
+
 ### Editing an activity
 
 `REPLACE` by one activity of the same kind — the same action, with a
@@ -97,6 +106,16 @@ added, removed, reordered or changed inside a loop body is spliced; under
 makes it — for a decision inside a loop body, `REPLACE BODY OF` that loop.
 Re-running the script that created a flow after another script spliced a
 decision into it takes that decision out again, when it has the shape above.
+
+A decision whose two paths both end — each reaches a `return` or a `raise
+error` without rejoining the other, as a guard `if … then return; end if` and
+the rest of the flow do — which the script now states as one of its paths
+alone ("this check is no longer needed"), is taken out too: the path the script keeps stays
+as stored, element IDs and positions included, and the other path goes with
+the decision. The path kept is the one sharing more statements with the
+script; a script that shares as much with both is refused, as it does not say
+which (ako/mxcli#3173). `alter` has no statement for this: write the flow as
+it should read and run it with `create or modify`.
 
 A statement changed where it stands edits its stored activity, as above, and
 so does each of several adjacent statements changed in their own places. The

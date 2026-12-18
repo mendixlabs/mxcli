@@ -129,7 +129,21 @@ func bsonInt(v any) int {
 	return 0
 }
 
+// parseRawWidget parses one stored widget. The tab index is read here, once,
+// rather than in each type's branch: every Forms$ widget stores it, and a branch
+// that forgot it made describe drop a `TabIndex:` exec had written
+// (ako/mxcli#3168). Only when the parse yields the widget itself — a branch
+// that flattens a widget into its children has no element to carry it.
 func parseRawWidget(ctx *ExecContext, w map[string]any, parentEntityContext ...string) []rawWidget {
+	out := parseRawWidgetBody(ctx, w, parentEntityContext...)
+	typeName, _ := w["$Type"].(string)
+	if len(out) == 1 && out[0].Type == typeName && strings.HasPrefix(typeName, "Forms$") {
+		out[0].TabIndex = bsonInt(w["TabIndex"])
+	}
+	return out
+}
+
+func parseRawWidgetBody(ctx *ExecContext, w map[string]any, parentEntityContext ...string) []rawWidget {
 	inheritedCtx := ""
 	if len(parentEntityContext) > 0 {
 		inheritedCtx = parentEntityContext[0]

@@ -27,11 +27,11 @@ How far each language is, per module and document, and which translations lost a
 ## Statements
 
 ```sql
-DESCRIBE TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang>;
+DESCRIBE TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang>;
 
-CREATE            TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang> ( '<source>' AS '<target>', ... );
-CREATE OR MODIFY  TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang> ( ... );
-CREATE OR REPLACE TRANSLATIONS [IN <Module> | WITHOUT MARKETPLACE] FOR <lang> ( ... );
+CREATE            TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang> ( '<source>' AS '<target>', ... );
+CREATE OR MODIFY  TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang> ( ... );
+CREATE OR REPLACE TRANSLATIONS [IN <Module>[.<Document>] | WITHOUT MARKETPLACE] FOR <lang> ( ... );
 ```
 
 Entries use `AS`, not a colon: a translation maps a user-provided name to another
@@ -45,6 +45,22 @@ name.
 
 `IN <Module>` scopes both directions, and under `OR REPLACE` it **bounds the
 deletion** — without it, per-module files would wipe each other on every run.
+
+`IN <Module>.<Document>` scopes to one document — a page, snippet, microflow,
+or any other document of the module. A translation is keyed on its source text,
+so a module-wide run gives every use of `'Aantal'` the same translation, also
+where the same word means something else. Naming the document translates the new
+text where it was added and leaves the rest alone:
+
+```sql
+mdl 1;
+create or modify translations in MyModule.Order_Edit for en_GB (
+  'Aantal' as 'Quantity',
+);
+```
+
+A name that two kinds of document share in the module is refused rather than
+guessed.
 
 ### Marketplace modules
 

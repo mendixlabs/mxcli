@@ -352,13 +352,24 @@ func (m *Mutator) spliceOnFlow(g *graph, f flowRef, frag *backend.MicroflowFragm
 	var entrySide, exitSide int
 	if frag.Placed {
 		// The script stated where the fragment goes: it stays where the
-		// builder put it, nothing is moved to make room, and each new end
-		// faces the node it connects to.
+		// builder put it, what follows it moves along when it would be drawn
+		// over (ako/mxcli#3149), and each new end faces the node it connects to.
+		if err := m.makeRoomPast(g, fb, f, x, y); err != nil {
+			return err
+		}
 		if entrySide, exitSide, err = placedSides(frag, x, y); err != nil {
 			return err
 		}
 	} else if entrySide, exitSide, err = m.makeRoom(g, fb, f, x, y); err != nil {
 		return err
+	}
+	// A side the script states for an end wins over the one facing the
+	// neighbour (ako/mxcli#3149).
+	if frag.EntryTo != nil {
+		entrySide = *frag.EntryTo
+	}
+	if frag.ExitFrom != nil {
+		exitSide = *frag.ExitFrom
 	}
 	destIdx, destVec := flowEnd(f.doc, "Destination")
 	if err := m.addFragmentIn(frag, scope); err != nil {
@@ -432,6 +443,62 @@ func (m *Mutator) makeRoom(g *graph, fb *fragmentBox, f flowRef, x, y *node) (en
 		return 0, 0, err
 	}
 	return side(ax, -s), side(ax, s), nil
+}
+
+// makeRoomPast is makeRoom for a fragment the script places itself: the
+// fragment stays where it is stated, and when its far edge, plus a gap, runs
+// into y, everything from y on along the flow moves along by what is missing.
+// `insert after $X begin @position(600, 200) log … end` drew the log 80px into
+// the commit after it, which then connected back right to left
+// (ako/mxcli#3149). Without a stated position the gap is made the same way
+// (makeRoom).
+//
+// What follows is left where it is when the script states its position too —
+// a create or modify that draws the whole flow says where everything goes —
+// and a fragment the script draws over something that stays is refused.
+func (m *Mutator) makeRoomPast(g *graph, fb *fragmentBox, f flowRef, x, y *node) error {
+	ax, s, err := flowAxis(x, y)
+	if err != nil {
+		return nil // no axis to make room along; placedSides says what it can
+	}
+	scope := x.loop
+	a := x.pos.get(ax) + s*x.size.get(ax)/2 // x's far edge
+	near, far := fb.min.get(ax), fb.max.get(ax)
+	if s < 0 {
+		near, far = far, near
+	}
+	if s*(near-a) < 0 {
+		// Drawn before x, against the flow: nothing past it to move.
+		return m.placedClear(g, fb, scope, f)
+	}
+	b := y.pos.get(ax) - s*y.size.get(ax)/2 // y's near edge
+	if deficit := s*(far-b) + minGap; deficit > 0 {
+		cut := float64(a+near) / 2
+		if m.pinnedPast(g, scope, ax, s, cut, "") != nil {
+			return nil // what follows is drawn where the script states
+		}
+		m.shiftIn(g, scope, ax, s, cut, s*deficit, "")
+	}
+	return m.placedClear(g, fb, scope, f)
+}
+
+// placedClear refuses a placed fragment drawn over an object that stays.
+func (m *Mutator) placedClear(g *graph, fb *fragmentBox, scope string, f flowRef) error {
+	// The start event is not counted: it is drawn beside the first activity,
+	// and a script that places a new first statement states @start with it,
+	// so where the start stands is the statement's own layout, not stored
+	// work the fragment would cover.
+	skip := ""
+	for _, n := range g.order {
+		if n.loop == scope && n.typ == "Microflows$StartEvent" {
+			skip = n.id
+		}
+	}
+	if err := fb.checkRoomIn(g, scope, skip, f.id); err != nil {
+		return fmt.Errorf("%w; state an @position where there is room, or leave @position out so that the "+
+			"statements are placed in the gap and what follows moves along", err)
+	}
+	return nil
 }
 
 // placedSides returns the sides a placed fragment's new flow ends connect at:

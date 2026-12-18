@@ -19,11 +19,15 @@ import (
 //     with no parameter — the label would read "{1}".
 
 func tabWidget(tab int32, labelParams bson.A, labelText string) []byte {
+	return tabWidgetOfType("Forms$CheckBox", tab, labelParams, labelText)
+}
+
+func tabWidgetOfType(typ string, tab int32, labelParams bson.A, labelText string) []byte {
 	params := bson.A{int32(2)}
 	params = append(params, labelParams...)
 	w := bson.D{
 		{Key: "$ID", Value: id16(0x10)},
-		{Key: "$Type", Value: "Forms$CheckBox"},
+		{Key: "$Type", Value: typ},
 		{Key: "LabelTemplate", Value: bson.D{
 			{Key: "$ID", Value: id16(0x20)},
 			{Key: "$Type", Value: "Forms$ClientTemplate"},
@@ -55,9 +59,11 @@ func labelParam(expr string) bson.D {
 	}
 }
 
+// A pluggable widget's TabIndex is carried: MDL cannot state it there.
 func TestUnexpressed_TabIndexIsCarried(t *testing.T) {
-	stored := tabWidget(1, nil, "Save")
-	written := tabWidget(0, nil, "Save")
+	const cw = "CustomWidgets$CustomWidget"
+	stored := tabWidgetOfType(cw, 1, nil, "Save")
+	written := tabWidgetOfType(cw, 0, nil, "Save")
 	if eq, _ := Equal(written, stored); eq {
 		t.Fatal("control: the documents should differ before the carry")
 	}
@@ -66,7 +72,7 @@ func TestUnexpressed_TabIndexIsCarried(t *testing.T) {
 	}
 	// Studio Pro stores TabIndex as int64; the writer writes int32.
 	var doc bson.D
-	_ = bson.Unmarshal(tabWidget(-1, nil, "Save"), &doc)
+	_ = bson.Unmarshal(tabWidgetOfType(cw, -1, nil, "Save"), &doc)
 	w := doc[2].Value.(bson.A)[1].(bson.D)
 	for i := range w {
 		if w[i].Key == "TabIndex" {
@@ -76,6 +82,17 @@ func TestUnexpressed_TabIndexIsCarried(t *testing.T) {
 	stored64, _ := bson.Marshal(doc)
 	if _, unchanged := Reconcile(written, stored64); !unchanged {
 		t.Error("a TabIndex stored as int64 (Studio Pro's width) was reset to 0")
+	}
+}
+
+// ako/mxcli#3168: a built-in widget's TabIndex is stated by MDL (create,
+// alter … set, describe), so a 0 written over a stored value is the author's
+// and lands; carrying it made `set (TabIndex: 0)` report Unchanged.
+func TestUnexpressed_BuiltInTabIndexIsNotCarried(t *testing.T) {
+	stored := tabWidget(1, nil, "Save")
+	written := tabWidget(0, nil, "Save")
+	if _, unchanged := Reconcile(written, stored); unchanged {
+		t.Error("an explicit TabIndex 0 on a built-in widget was carried back to 1")
 	}
 }
 

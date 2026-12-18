@@ -191,7 +191,10 @@ The check never modifies the project: both mx steps run on a temporary
 copy (in $TMPDIR), because mx writes into the project it checks — it
 compiles the theme into theme-cache/ and deployment/, and update-widgets
 rewrites the model. Build output, caches and VCS folders (deployment/,
-releases/, theme-cache/, .git/, node_modules/, ...) are not copied.
+releases/, theme-cache/, .git/, node_modules/, ...) are not copied, nor
+anything a .mxcliignore at the project root names (gitignore-style
+patterns, one per line: scratch/, /docs/media/, *.mp4). The .mpr and
+mprcontents/ are always copied.
 
 It checks the project as stored, which is what MxBuild and 'mxcli run --local'
 build, and the exit status is the stored project's. When the check finds CE0463
