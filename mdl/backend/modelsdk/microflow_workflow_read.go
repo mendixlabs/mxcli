@@ -144,7 +144,7 @@ func workflowOperationFromRaw(raw bson.Raw) microflows.WorkflowOperation {
 	case "Microflows$AbortOperation":
 		op := &microflows.AbortOperation{WorkflowVariable: variable}
 		if reason, ok := opDoc.Lookup("Reason").DocumentOK(); ok {
-			op.Reason = rawStr(reason, "Text")
+			op.Reason, op.ReasonParameters = stringTemplateFromRaw(reason)
 		}
 		return op
 	case "Microflows$ContinueOperation":

@@ -106,6 +106,8 @@ func templateTextSites(stmt ast.MicroflowStatement) []templateTextSite {
 		add("show message: the message", s.Message, len(s.TemplateArgs))
 	case *ast.ValidationFeedbackStmt:
 		add("validation feedback: the message", s.Message, len(s.TemplateArgs))
+	case *ast.WorkflowOperationStmt:
+		add("workflow operation abort: the reason", s.Reason, maxTemplateParamIndex(s.ReasonParams))
 	case *ast.SendEmailStmt:
 		add("send email: the subject", s.Subject.Text, maxTemplateParamIndex(s.Subject.Params))
 		if b := s.BodyText; b != nil {
