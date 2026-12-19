@@ -1,0 +1,3 @@
+mdl 1;
+create enumeration Sp.Color ( Red 'Red', Blue 'Blue' );
+create microflow Sp.F166 ($C: enum Sp.Color) begin if $C = Sp.Color.Green then log info node 'x' 'y'; end if; end;

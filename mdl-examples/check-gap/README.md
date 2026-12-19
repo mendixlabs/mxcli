@@ -212,3 +212,29 @@ microflow` naming a nanoflow), f140 (two widgets with one name).
 
 Measured with the fixes: a nanoflow set as a Responsive (web) profile's home passes `check -p` and is
 refused by `exec` ("a web profile's home is a page or a microflow") — not yet in `check`.
+
+## Seventh sweep: f146–f167, MxBuild 11.16.1, 2026-12-19
+
+Fixtures for entity access, user and demo roles, published OData, business events, nanoflow
+`synchronize`, snippet cycles, log nodes, Java action arguments and enumeration comparisons. Numbers
+154 and 162–164 were drafts dropped before measuring: `check` already refused them, or (163) MDL has no
+spelling for them; 155 and 156 (business events) were written without the operation every message
+needs, so `exec` refused them for that and measured nothing. Rows here passed `check -p` while
+`mx check` rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f151 | a published OData entity that is non-persistent, read from the database | CE6603 'Read from database' is not supported |
+| f152 | a published OData entity exposing an attribute it does not have | CE1613 |
+| f153 | one entity published twice in one OData service | CE0304 already published; CE7035 / CE7036 same exposed name |
+| f157 | `synchronize` of a String variable in a nanoflow | CE6789 should be an object or a list |
+| f158 | a snippet that calls itself | CE0534 a cycle was found |
+| f159 | a `log` whose node is an Integer | CE0117 |
+| f160 | a Java action object parameter given a list | CE0117 |
+
+Already refused by `check -p`: f149 (a user role naming a module role that does not exist), f150 (a demo
+user with a user role that does not exist), f161 (a nanoflow retrieve sorted by a missing attribute),
+f166 (a comparison with an enumeration value that does not exist), f167 (`create System.User` with a
+member it does not have); by `check` and `exec`: f165 (`grant execute` to a module role that does not
+exist). Build clean, so no gap: f146 (an access rule granting write without read), f147 (an XPath access
+rule on a non-persistent entity), f148 (create and delete rights on a non-persistent entity).

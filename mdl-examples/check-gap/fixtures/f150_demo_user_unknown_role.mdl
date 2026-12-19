@@ -1,0 +1,2 @@
+mdl 1;
+create demo user 'demo_x' ( Password: 'Demo!2345678901', UserRoles: (NoSuchRole) );
