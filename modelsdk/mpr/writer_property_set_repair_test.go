@@ -245,3 +245,54 @@ func TestCompleteStoredPropertySets_StripsAnUndeclaredEmptyKey(t *testing.T) {
 		t.Fatal("the undeclared key is still stored")
 	}
 }
+
+// ako/mxcli#1097: the bulk of the issue's inventory — IsDefaultType on 50
+// value mapping elements an older mxcli wrote. Mendix declares it on the object
+// mapping element only and `mx convert` strips it from the value ones, so
+// `mxcli fix property-sets` must too; the object element keeps its own.
+func TestCompleteStoredPropertySets_StripsIsDefaultTypeFromValueMappingElements(t *testing.T) {
+	bin := func(b byte) bson.Binary {
+		d := uuidToBlob(repairUnitID)
+		d[0] = b
+		return bson.Binary{Subtype: 0, Data: d}
+	}
+	value := bson.D{
+		{Key: "$ID", Value: bin(3)},
+		{Key: "$Type", Value: "ImportMappings$ValueMappingElement"},
+		{Key: "ExposedName", Value: "name"},
+		{Key: "IsDefaultType", Value: false},
+	}
+	stored, err := bson.Marshal(bson.D{
+		{Key: "$ID", Value: bson.Binary{Subtype: 0, Data: uuidToBlob(repairUnitID)}},
+		{Key: "$Type", Value: "ImportMappings$ImportMapping"},
+		{Key: "Name", Value: "IMM_Root"},
+		{Key: "Elements", Value: bson.A{int32(2), bson.D{
+			{Key: "$ID", Value: bin(2)},
+			{Key: "$Type", Value: "ImportMappings$ImportObjectMappingElement"},
+			{Key: "IsDefaultType", Value: false},
+			{Key: "Children", Value: bson.A{int32(2), value}},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, path := newV2WriterForCommitTest(t, repairUnitID, stored)
+	w.reader.projectVersion = pv(11, 13, 0)
+
+	rep, err := w.CompleteStoredPropertySets(repairUnitID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Stripped != 1 {
+		t.Fatalf("repair = %+v, want 1 stripped", rep)
+	}
+	after, _ := os.ReadFile(path)
+	obj := bson.Raw(after).Lookup("Elements").Array().Index(1).Document()
+	if _, err := obj.LookupErr("IsDefaultType"); err != nil {
+		t.Error("the object mapping element lost IsDefaultType, which it declares")
+	}
+	val := obj.Lookup("Children").Array().Index(1).Document()
+	if _, err := val.LookupErr("IsDefaultType"); err == nil {
+		t.Error("the value mapping element still stores IsDefaultType")
+	}
+}
