@@ -603,3 +603,41 @@ $$;`
 		}
 	}
 }
+
+// TestJavaAction_ExcludedAnnotation — `@excluded` before CREATE JAVA ACTION sets
+// the statement's Excluded, as it does for a JavaScript action (the Java half of
+// ako/mxcli#3160). The annotation is recorded under the kind name the grammar
+// derives, which is the key documentAnnotations must list for MDL059 to let it
+// through.
+func TestJavaAction_ExcludedAnnotation(t *testing.T) {
+	prog, errs := Build(`@excluded
+create java action M.JA_Ping (Text: String) returns Boolean
+as $$
+return true;
+$$;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	stmt, ok := prog.Statements[0].(*ast.CreateJavaActionStmt)
+	if !ok {
+		t.Fatalf("expected CreateJavaActionStmt, got %T", prog.Statements[0])
+	}
+	if !stmt.Excluded {
+		t.Error("@excluded did not set Excluded")
+	}
+	if len(prog.DocumentAnnotations) != 1 {
+		t.Fatalf("document annotations = %+v", prog.DocumentAnnotations)
+	}
+	if got := prog.DocumentAnnotations[0]; got.Kind != "javaaction" || got.Name != "excluded" {
+		t.Errorf("annotation = %+v, want kind javaaction, name excluded", got)
+	}
+
+	// Control: without the annotation the statement is not excluded.
+	prog, errs = Build(`create java action M.JA_Ping () returns Boolean as $$ return true; $$;`)
+	if len(errs) > 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	if prog.Statements[0].(*ast.CreateJavaActionStmt).Excluded {
+		t.Error("Excluded set without @excluded")
+	}
+}

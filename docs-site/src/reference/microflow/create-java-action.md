@@ -3,6 +3,7 @@
 ## Synopsis
 
 ```sql
+[ @excluded ]
 CREATE [ OR MODIFY ] JAVA ACTION module.Name [ < T [, ...] > ] [ FOLDER 'folder_path' ] ( parameters )
     RETURNS type [ AS $return_name ]
     [ EXPOSED AS 'caption' IN 'category' ]
@@ -68,6 +69,15 @@ On `CREATE OR MODIFY` an omitted `EXTRA CODE` keeps the stored section, as an
 omitted `EXPOSED AS` keeps the toolbox entry; `EXTRA CODE $$ $$` clears it.
 `DESCRIBE JAVA ACTION` prints the imports a developer added and the section, so
 executing its output on another project rebuilds the same file (ako/mxcli#1702).
+
+### Excluded Actions
+
+`@excluded` before `CREATE` excludes the action from the project, as Studio Pro's
+**Exclude from project** does. DESCRIBE prints it for an excluded action, so its
+output re-executes to the same state. On `CREATE OR MODIFY` an omitted
+`@excluded` keeps the stored exclusion; it does not include the action again.
+
+A call to an excluded action fails the build, and `check --references` reports it.
 
 ### Exposed Actions
 
