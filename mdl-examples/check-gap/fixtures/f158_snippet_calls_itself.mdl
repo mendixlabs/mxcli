@@ -1,0 +1,3 @@
+mdl 1;
+create snippet Sp.S158 { dynamictext t (content: 'x') };
+alter snippet Sp.S158 { insert after t { snippetcall sc (snippet: Sp.S158) } };
