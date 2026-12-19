@@ -87,6 +87,7 @@ func (b *Backend) UpdatePage(page *pages.Page) error {
 	if b.reader != nil {
 		if stored, err := b.reader.GetRawUnitBytes(string(page.ID)); err == nil {
 			contents = carryStoredPopupClose(contents, stored)
+			contents = carryStoredWidgetLabels(contents, stored)
 		}
 	}
 	if err := b.writer.UpdateRawUnit(string(page.ID), contents); err != nil {

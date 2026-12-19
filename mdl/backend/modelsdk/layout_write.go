@@ -326,6 +326,11 @@ func (b *Backend) UpdateLayout(layout *pages.Layout) error {
 	if err != nil {
 		return fmt.Errorf("UpdateLayout: %w", err)
 	}
+	if b.reader != nil {
+		if stored, err := b.reader.GetRawUnitBytes(string(layout.ID)); err == nil {
+			contents = carryStoredWidgetLabels(contents, stored)
+		}
+	}
 	if err := b.writer.UpdateRawUnit(string(layout.ID), contents); err != nil {
 		return fmt.Errorf("UpdateLayout: update: %w", err)
 	}
