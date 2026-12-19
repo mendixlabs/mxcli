@@ -191,6 +191,7 @@ func validateWidgetPropertiesOf(stmt ast.Statement, registry *WidgetRegistry) []
 				out = append(out, validateAlterSetLegacyExpressionText(o, "alter "+s.PageName.String())...)
 				out = append(out, validateAlterSetColumnVisibleScope(o, "alter "+s.PageName.String())...)
 				out = append(out, validateAlterSetVisibleInListExpression(o, "alter "+s.PageName.String())...)
+				out = append(out, validateAlterSetTemplateParamKinds(o, "alter "+s.PageName.String())...)
 			}
 		}
 		return out
@@ -343,6 +344,8 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 		// A quoted template parameter that reads like an expression is stored
 		// as its text (ako/mxcli#969).
 		out = append(out, validateQuotedTemplateParams(w, locationPrefix)...)
+		// …and an unquoted one whose expression is not a String: CE0117 (ako/mxcli#3189).
+		out = append(out, validateTemplateParamKinds(w, locationPrefix)...)
 		out = append(out, validateDatasourceXPathAssociationEmpty(w, locationPrefix)...)
 		out = append(out, validateDatasourceXPathVariableTraversal(w, locationPrefix)...)
 		out = append(out, validateComboBoxAssociation(w, locationPrefix)...)
