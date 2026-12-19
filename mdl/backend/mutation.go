@@ -640,6 +640,7 @@ type DataGridColumnSpec struct {
 	Attribute         string                           // Fully qualified attribute path (empty for action/custom-content columns)
 	AttributeRefSteps []pages.AttributeRefStep         // association hops when Attribute navigates associations (AttributeRef.EntityRef)
 	Caption           string                           // Column header caption (may be a template like "{1}")
+	CaptionStated     bool                             // Caption was written in the script, so an empty one is an empty header, not the attribute's name (ako/mxcli#3191)
 	CaptionParams     []*pages.ClientTemplateParameter // Header TextTemplate parameters (populated when Caption uses placeholders)
 	ShowContentAs     string                           // "", "attribute" (default), "dynamicText", or "customContent" (auto-inferred when ChildWidgets is non-empty)
 	Content           string                           // Cell body template for ShowContentAs: dynamicText

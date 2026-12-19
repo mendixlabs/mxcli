@@ -64,6 +64,28 @@
       ]
     },
     {
+      "name": "singleAttribute",
+      "condition": "hasAttribute",
+      "description": "Custom attribute, singular spelling — `Attribute: A`, as every other widget takes it, stored exactly as `attributes: [A]` is. Without this mode the singular spelling matched no mapping and the filter stayed attrChoice \"auto\" with no attribute: check, exec and mx check clean, and in a gallery's filter bar the page failed with \"Unable to get filter store\" (ako/mxcli#3192).",
+      "propertyMappings": [
+        {
+          "propertyKey": "attrChoice",
+          "value": "linked",
+          "operation": "primitive"
+        },
+        {
+          "propertyKey": "attr",
+          "source": "Attribute",
+          "operation": "attribute"
+        },
+        {
+          "propertyKey": "onChange",
+          "source": "OnChange",
+          "operation": "action"
+        }
+      ]
+    },
+    {
       "name": "default",
       "description": "Auto — no attribute given: the filter takes the attribute of the Data grid 2 column it sits in (attrChoice \"auto\"), so it only works inside a column.",
       "propertyMappings": [

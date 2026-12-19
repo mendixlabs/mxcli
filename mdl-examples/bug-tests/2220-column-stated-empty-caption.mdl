@@ -1,0 +1,31 @@
+mdl 1;
+-- ============================================================================
+-- ako/mxcli#3191 (upstream mendixlabs/mxcli#2220) — `Caption: ''` on an attribute column
+-- ============================================================================
+--
+-- A Data grid 2 column with an attribute and `Caption: ''` (an icon or action
+-- column with no header) was stored with the attribute's name as its header,
+-- as if Caption had been left out (#2066). Both create page and alter page did
+-- it, and describe printed no Caption for an empty header, so a round trip
+-- refilled the name.
+--
+-- Expected now: describe prints `column (Attribute: State, Caption: '')` for
+-- both State columns, `Caption: 'Number'` for the column without Caption,
+-- re-executing the describe output is `Unchanged`, and mx check 11.18.0
+-- reports 0 errors.
+
+create module Bug2220;
+create enumeration Bug2220.OrderState (Open 'Open', Closed 'Closed');
+create persistent entity Bug2220.Order (Number: Integer, State: Enumeration(Bug2220.OrderState));
+create page Bug2220.Order_Overview (Title: 'Orders', Layout: Atlas_Core.Atlas_Default) {
+  datagrid dgOrders (DataSource: database from Bug2220.Order) {
+    column (Attribute: Number)
+    column (Attribute: State, Caption: '')
+  }
+};
+alter page Bug2220.Order_Overview {
+  insert after dgOrders column(Number) {
+    column (Attribute: State, Caption: '') { actionbutton btnEdit (Caption: 'Edit', Action: close page) }
+  }
+};
+describe page Bug2220.Order_Overview;

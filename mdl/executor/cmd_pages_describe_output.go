@@ -1420,11 +1420,13 @@ func outputDataGrid2ColumnV3(ctx *ExecContext, prefix string, col rawDataGridCol
 	}
 	if col.Caption != "" {
 		props = append(props, fmt.Sprintf("Caption: %s", mdlQuote(ctx, col.Caption)))
-	} else if col.Attribute == "" {
-		// An untitled actions column (mendixlabs/mxcli#1520): say the empty
-		// header outright rather than leave the column with no identifying
-		// property. The writer stores `Caption: ''` as the empty template
-		// Studio Pro writes — the shape that was read here.
+	} else if len(col.CaptionParams) == 0 {
+		// An empty header is said outright: on an untitled actions column
+		// (mendixlabs/mxcli#1520) it is the column's only identifying property,
+		// and on an attribute column leaving it out would read back as "no
+		// Caption" and refill the attribute's name (ako/mxcli#3191). The writer
+		// stores `Caption: ''` as the empty template Studio Pro writes — the
+		// shape that was read here.
 		props = append(props, "Caption: ''")
 	}
 	if len(col.CaptionParams) > 0 {

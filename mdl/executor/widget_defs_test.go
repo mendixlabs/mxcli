@@ -772,11 +772,13 @@ func TestApplyColumnHeaderFallback(t *testing.T) {
 		t.Errorf("Case 4: fallback for unqualified path = %v", spec4.Properties)
 	}
 
-	// Case 5 (ledger #54): an explicit empty caption (`Caption: ''`) reaches the
-	// engine as a texttemplate header with empty text and no params. Studio Pro
-	// rejects an empty column header with CE0463, so it must be treated like an
-	// absent one — filled IN PLACE with the attribute leaf, not left empty and
-	// not duplicated.
+	// Case 5 (ako/mxcli#3191, upstream mendixlabs/mxcli#2220): an explicit
+	// `Caption: ''` on an attribute column reaches the engine as a texttemplate
+	// header with empty text and no params. It is a stated EMPTY header — what
+	// clearing it in Studio Pro stores — not an absent one, so it is written as
+	// one empty translation and never filled with the attribute's name (ledger
+	// #54 believed an empty header was CE0463; #535 measured it is not — only a
+	// null TextTemplate is). Only a header left OUT falls back (Case 3).
 	spec5 := &backend.ObjectListItemSpec{
 		Properties: []backend.ObjectListItemProperty{
 			{PropertyKey: "header", Operation: "texttemplate", TextTemplate: ""},
@@ -787,8 +789,8 @@ func TestApplyColumnHeaderFallback(t *testing.T) {
 	if len(spec5.Properties) != 2 {
 		t.Fatalf("Case 5 (empty caption): expected 2 properties (no duplicate), got %d", len(spec5.Properties))
 	}
-	if h := spec5.Properties[0]; h.PropertyKey != "header" || h.Operation != "texttemplate" || h.TextTemplate != "Amount" {
-		t.Errorf("Case 5: empty header not filled in place: %+v, want TextTemplate=Amount", spec5.Properties[0])
+	if h := spec5.Properties[0]; h.PropertyKey != "header" || h.Operation != "texttemplate" || h.TextTemplate != "" || !h.EmptyText {
+		t.Errorf("Case 5: stated empty header = %+v, want an empty texttemplate with EmptyText=true (not the attribute name)", spec5.Properties[0])
 	}
 
 	// Case 6: a template header WITH params (e.g. Caption: '{1}') is NOT empty —
