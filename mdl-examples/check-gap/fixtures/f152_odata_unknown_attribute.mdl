@@ -1,0 +1,5 @@
+mdl 1;
+create persistent entity Sp.Keyed ( Code: String(20) unique, Label: String(50) );
+create published odata service Sp.Api152 ( path: 'odata/a152/', version: '1.0.0', ODataVersion: OData4, namespace: 'Sp.A152' ) {
+  publish entity Sp.Keyed as 'Items' ( ReadMode: source ) expose ( Code (KEY), Nope );
+};

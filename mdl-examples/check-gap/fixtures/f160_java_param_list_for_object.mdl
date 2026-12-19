@@ -1,0 +1,3 @@
+mdl 1;
+create java action Sp.JA160 ( I: Sp.Item ) returns Boolean as $$ return true; $$;
+create microflow Sp.F160 ($L: List of Sp.Item) returns Boolean as $R begin $b = call java action Sp.JA160 (I = $L); return $b; end;
