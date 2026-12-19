@@ -26,3 +26,22 @@ func TestReplaceQualifiedToken(t *testing.T) {
 		}
 	}
 }
+
+// ako/mxcli#3187: an entity is one step of an XPath path. A constant reference
+// that happens to spell the same qualified name (`@M.Customer`) is a different
+// document and is left alone.
+func TestReplaceQualifiedToken_Entity(t *testing.T) {
+	const old, repl = "M.Customer", "M.Client"
+	cases := []struct{ in, want string }{
+		{"[M.Order_Customer/M.Customer/Name = 'Acme']", "[M.Order_Customer/M.Client/Name = 'Acme']"},
+		{"[M.Order_Customer/M.Customer[Name = 'x']]", "[M.Order_Customer/M.Client[Name = 'x']]"},
+		{"[M.Customer_Order/M.Order/Number > 1]", "[M.Customer_Order/M.Order/Number > 1]"},
+		{"[M.Order_Customer/M.Customer/Name = @M.Customer]", "[M.Order_Customer/M.Client/Name = @M.Customer]"},
+		{"[M.Order_Customer/M.CustomerNote/Text != empty]", "[M.Order_Customer/M.CustomerNote/Text != empty]"},
+	}
+	for _, c := range cases {
+		if got, _ := replaceQualifiedToken(c.in, old, repl); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+}
