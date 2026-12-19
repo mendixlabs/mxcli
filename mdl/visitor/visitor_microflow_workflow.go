@@ -170,6 +170,9 @@ func buildWorkflowOperationStatement(ctx parser.IWorkflowOperationStatementConte
 			if expr := ot.Expression(); expr != nil {
 				stmt.Reason = buildExpression(expr)
 			}
+			if tp := ot.TemplateParams(); tp != nil {
+				stmt.ReasonParams = buildTemplateParams(tp)
+			}
 		} else if ot.CONTINUE() != nil {
 			stmt.OperationType = "continue"
 		} else if ot.PAUSE() != nil {

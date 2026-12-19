@@ -1241,8 +1241,20 @@ func formatWorkflowOperationAction(ctx *ExecContext, a *microflows.WorkflowOpera
 	}
 	switch op := a.Operation.(type) {
 	case *microflows.AbortOperation:
-		if op.Reason != "" {
-			return fmt.Sprintf("workflow operation abort $%s reason %s;", op.WorkflowVariable, mdlQuote(ctx, op.Reason))
+		if op.Reason != "" || len(op.ReasonParameters) > 0 {
+			with := ""
+			if len(op.ReasonParameters) > 0 {
+				ps := make([]string, 0, len(op.ReasonParameters))
+				for i, p := range op.ReasonParameters {
+					d := describeExpr(ctx, p)
+					if d == "" {
+						d = "''"
+					}
+					ps = append(ps, fmt.Sprintf("{%d} = %s", i+1, d))
+				}
+				with = " with (" + strings.Join(ps, ", ") + ")"
+			}
+			return fmt.Sprintf("workflow operation abort $%s reason %s%s;", op.WorkflowVariable, mdlQuote(ctx, op.Reason), with)
 		}
 		return fmt.Sprintf("workflow operation abort $%s;", op.WorkflowVariable)
 	case *microflows.ContinueOperation:

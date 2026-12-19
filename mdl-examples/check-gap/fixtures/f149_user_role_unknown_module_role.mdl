@@ -1,0 +1,2 @@
+mdl 1;
+create user role Clerk ( ModuleRoles: (Sp.Nope) );

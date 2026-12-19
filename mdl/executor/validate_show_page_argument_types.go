@@ -9,6 +9,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/linter"
+	"github.com/mendixlabs/mxcli/sdk/pages"
 )
 
 // showPageArgTypeRule is the rule ID for "`show page` passes a value the page
@@ -210,6 +211,13 @@ func primitiveTypeName(k ast.DataTypeKind) string {
 // with its entity, any other parameter with "". A page the script already declares
 // keeps the script's parameters.
 func loadProjectPageParams(b backend.FullBackend, into map[string]map[string]string) {
+	loadProjectPageParamsWhere(b, into, nil)
+}
+
+// loadProjectPageParamsWhere is loadProjectPageParams keeping only the
+// parameters keep accepts (all of them when keep is nil). A page whose
+// parameters are all dropped is still added, with none, so it reads as found.
+func loadProjectPageParamsWhere(b backend.FullBackend, into map[string]map[string]string, keep func(*pages.PageParameter) bool) {
 	if b == nil {
 		return
 	}
@@ -235,7 +243,7 @@ func loadProjectPageParams(b backend.FullBackend, into map[string]map[string]str
 		}
 		ps := map[string]string{}
 		for _, pp := range p.Parameters {
-			if pp != nil {
+			if pp != nil && (keep == nil || keep(pp)) {
 				ps[pp.Name] = pp.EntityName
 			}
 		}

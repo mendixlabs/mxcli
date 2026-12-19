@@ -171,6 +171,9 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 		}
 	}
 
+	// Each dropped entity's generalization, for repointing demo users (#3186).
+	droppedGeneralization := map[string]string{}
+
 	// Delete entities in domain models belonging to this module
 	if dms, err := ctx.Backend.ListDomainModels(); err == nil {
 		for _, dm := range dms {
@@ -185,6 +188,7 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 				}
 				// Delete all entities in this domain model
 				for _, entity := range dm.Entities {
+					droppedGeneralization[s.Name+"."+entity.Name] = entity.GeneralizationRef
 					if err := ctx.Backend.DeleteEntity(dm.ID, entity.ID); err != nil {
 						fmt.Fprintf(ctx.Output, "Warning: failed to delete entity %s: %v\n", entity.Name, err)
 					} else {
@@ -353,6 +357,11 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 		}
 	}
 
+	// Demo users bound to a dropped entity (the module's account entity).
+	if err := repointDroppedDemoUserEntities(ctx, droppedGeneralization); err != nil {
+		return mdlerrors.NewBackend("repoint demo users", err)
+	}
+
 	// Delete the module itself (and clean up themesource directory)
 	if err := ctx.Backend.DeleteModuleWithCleanup(targetModule.ID, s.Name); err != nil {
 		return mdlerrors.NewBackend("delete module", err)
@@ -406,6 +415,57 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 		fmt.Fprintf(ctx.Output, "Dropped module: %s (empty)\n", s.Name)
 	}
 	return nil
+}
+
+// repointDroppedDemoUserEntities moves every demo user whose Entity is one of
+// the entities just dropped onto the nearest generalization that survives the
+// drop — System.User for a Marketplace Administration.Account. Left alone the
+// demo user names an entity that no longer exists: mx check CE1613 "The selected
+// entity 'Administration.Account' no longer exists." at each demo user
+// (ako/mxcli#3186). Measured on a blank 11.18.0 app, the same demo users
+// repointed at System.User check clean.
+//
+// The demo user keeps its name, password and roles: it is a sample login, and
+// the roles were already cleaned of the dropped module's by the caller.
+func repointDroppedDemoUserEntities(ctx *ExecContext, dropped map[string]string) error {
+	if len(dropped) == 0 {
+		return nil
+	}
+	ps, err := ctx.Backend.GetProjectSecurity()
+	if err != nil {
+		return err
+	}
+	for _, du := range ps.DemoUsers {
+		if _, gone := dropped[du.Entity]; !gone {
+			continue
+		}
+		target := survivingGeneralization(du.Entity, dropped)
+		if err := ctx.Backend.AddDemoUser(ps.ID, du.UserName, du.Password, target, du.UserRoles); err != nil {
+			return err
+		}
+		if !ctx.Quiet {
+			fmt.Fprintf(ctx.Output, "Repointed demo user '%s' from %s to %s\n", du.UserName, du.Entity, target)
+		}
+	}
+	return nil
+}
+
+// survivingGeneralization walks entity's generalization chain past every
+// dropped entity. A dropped entity with no generalization recorded falls back
+// to System.User, the root every demo-user entity specializes.
+func survivingGeneralization(entity string, dropped map[string]string) string {
+	cur := entity
+	for i := 0; i <= len(dropped); i++ {
+		gen, gone := dropped[cur]
+		if !gone {
+			return cur
+		}
+		if gen == "" {
+			break
+		}
+		cur = gen
+	}
+	return "System.User"
 }
 
 // Executor method wrapper — kept during migration for callers not yet

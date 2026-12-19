@@ -1,3 +1,5 @@
 [
-  {"type":"Microflows$CloseFormAction","key":"NumberOfPages","since":"8.11.0","seen":"11.15.0"}
+  {"type":"Microflows$CloseFormAction","key":"NumberOfPages","since":"8.11.0","seen":"11.15.0"},
+  {"type":"ImportMappings$ValueMappingElement","key":"IsDefaultType","since":"9.0.0","seen":"11.13.0"},
+  {"type":"ExportMappings$ValueMappingElement","key":"IsDefaultType","since":"9.0.0","seen":"11.13.0"}
 ]

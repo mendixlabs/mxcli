@@ -278,7 +278,12 @@ var (
 )
 
 // propertyRemovedEntry is one measured removal: a key Mendix declared once and
-// removed in Since, which `mx convert` on Seen (or later) strips.
+// removed in Since, which `mx convert` on Seen (or later) strips. A key Mendix
+// never declared on the type, but which the generated data attributes to it
+// through a shared base, has Since at the oldest Mendix mxcli supports (9.0.0):
+// IsDefaultType on Import/ExportMappings$ValueMappingElement, which gen hangs
+// on Mappings$Element and Mendix declares on the object element only
+// (ako/mxcli#1097, upstream #882).
 type propertyRemovedEntry struct {
 	Type  string `json:"type"`
 	Key   string `json:"key"`

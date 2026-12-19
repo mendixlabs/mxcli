@@ -1560,11 +1560,14 @@ type WorkflowOperation interface {
 	isWorkflowOperation()
 }
 
-// AbortOperation aborts a workflow with a reason.
+// AbortOperation aborts a workflow with a reason. The reason is a
+// Microflows$StringTemplate: Reason is its text, with {n} placeholders, and
+// ReasonParameters holds the expression for each {n}, in order.
 type AbortOperation struct {
 	model.BaseElement
-	Reason           string `json:"reason,omitempty"`
-	WorkflowVariable string `json:"workflowVariable,omitempty"`
+	Reason           string   `json:"reason,omitempty"`
+	ReasonParameters []string `json:"reasonParameters,omitempty"`
+	WorkflowVariable string   `json:"workflowVariable,omitempty"`
 }
 
 func (AbortOperation) isWorkflowOperation() {}

@@ -95,6 +95,7 @@ func (b *Builder) ExitCreateJavaActionStatement(ctx *parser.CreateJavaActionStat
 		if parent.OR() != nil && (parent.MODIFY() != nil || parent.REPLACE() != nil) {
 			stmt.CreateOrModify = true
 		}
+		stmt.Excluded = hasExcludedAnnotation(parent)
 	}
 
 	// Also check for doc comment at statement level (grammar allows it at both levels)
@@ -175,15 +176,7 @@ func (b *Builder) ExitCreateJavaScriptActionStatement(ctx *parser.CreateJavaScri
 		if parent.OR() != nil && (parent.MODIFY() != nil || parent.REPLACE() != nil) {
 			stmt.CreateOrModify = true
 		}
-		// @excluded, as on a microflow or a page (ako/mxcli#3160). Any other
-		// name is refused by MDL059 via documentAnnotations.
-		for _, ann := range parent.AllAnnotation() {
-			annCtx, ok := ann.(*parser.AnnotationContext)
-			if ok && annCtx.AnnotationName() != nil &&
-				strings.EqualFold(annCtx.AnnotationName().GetText(), "excluded") {
-				stmt.Excluded = true
-			}
-		}
+		stmt.Excluded = hasExcludedAnnotation(parent)
 	}
 	if stmt.Documentation == "" {
 		if stmtCtx := findParentStatement(ctx); stmtCtx != nil {
@@ -345,4 +338,18 @@ func buildJavaActionReturn(ret parser.IJavaActionReturnTypeContext) (ast.DataTyp
 		name = strings.TrimPrefix(v.GetText(), "$")
 	}
 	return dt, name
+}
+
+// hasExcludedAnnotation reports `@excluded` before a CREATE JAVA ACTION or
+// CREATE JAVASCRIPT ACTION, as on a microflow or a page (ako/mxcli#3160). Any
+// other name is refused by MDL059 via documentAnnotations.
+func hasExcludedAnnotation(parent *parser.CreateStatementContext) bool {
+	for _, ann := range parent.AllAnnotation() {
+		annCtx, ok := ann.(*parser.AnnotationContext)
+		if ok && annCtx.AnnotationName() != nil &&
+			strings.EqualFold(annCtx.AnnotationName().GetText(), "excluded") {
+			return true
+		}
+	}
+	return false
 }

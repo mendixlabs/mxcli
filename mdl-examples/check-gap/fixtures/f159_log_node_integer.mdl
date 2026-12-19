@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.F159 ($N: Integer) begin log info node $N 'x'; end;

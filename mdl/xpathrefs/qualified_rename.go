@@ -139,8 +139,11 @@ func replaceQualifiedToken(s, qn, repl string) (string, int) {
 	return b.String(), count
 }
 
+// gluedBefore also counts '@': `@M.Name` is a constant reference, a different
+// document from an entity or association that shares the qualified name
+// (ako/mxcli#3187).
 func gluedBefore(s string, i int) bool {
-	return i > 0 && (isIdentChar(s[i-1]) || s[i-1] == '.')
+	return i > 0 && (isIdentChar(s[i-1]) || s[i-1] == '.' || s[i-1] == '@')
 }
 
 func gluedAfter(s string, j int) bool {
