@@ -1950,6 +1950,13 @@ func watchAndApply(opts LocalRunOptions, serve *ServeServer, rt *LocalRuntime, b
 			scaffold.record(opts.ProjectPath, themeBefore, time.Now())
 			scaffold.recordJava(opts.ProjectPath, javaBefore, time.Now())
 			opts.State.Scaffold(scaffold)
+			// A change that landed while mxbuild built is one its serve process
+			// now takes as built: the follow-up build this change triggers goes
+			// to a fresh process (ako/mxcli#3139, #3110). Only after the
+			// scaffold is recorded, so the build's own rewrites do not count.
+			if source().After(now) {
+				builds.EditedDuringBuild()
+			}
 			if err != nil {
 				fmt.Fprintf(opts.Stderr, "  build error: %v\n", err)
 				fail("build", err.Error(), nil)
