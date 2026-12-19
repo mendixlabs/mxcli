@@ -89,13 +89,25 @@ func execRenameEntity(ctx *ExecContext, s *ast.RenameStmt) error {
 	if err != nil {
 		return mdlerrors.NewBackend("scan references", err)
 	}
+	// The sweep replaces whole strings; an XPath path walks to the entity as one
+	// step among others — `[M.Order_Customer/M.Customer/Name = 'Acme']` — and kept
+	// the old name: CE1613 at the retrieve (ako/mxcli#3187). The same token-wise
+	// pass `rename association` runs (#3056).
+	inline, err := xpathrefs.RenameQualifiedName(ctx.Backend, oldQualifiedName, newQualifiedName, s.DryRun)
+	if err != nil {
+		return mdlerrors.NewBackend("rewrite XPath and expression uses", err)
+	}
 
 	if s.DryRun {
 		printRenameReport(ctx, oldQualifiedName, newQualifiedName, hits)
+		if inline.Strings > 0 {
+			fmt.Fprintf(ctx.Output, "Would update %d XPath constraint(s) and expression(s) in %d document(s)\n",
+				inline.Strings, inline.Units)
+		}
 		return nil
 	}
 
-	// Re-read the domain model: the sweep above rewrote the raw unit, and the
+	// Re-read the domain model: the sweeps above rewrote the raw unit, and the
 	// semantic model read before it is stale wherever the sweep reached into this
 	// module — a same-module `extends Module.Old`, for one. Persisting the stale
 	// copy put every one of those names back (ako/mxcli#817).
@@ -140,6 +152,10 @@ func execRenameEntity(ctx *ExecContext, s *ast.RenameStmt) error {
 	fmt.Fprintf(ctx.Output, "Renamed entity: %s → %s\n", oldQualifiedName, newQualifiedName)
 	if len(hits) > 0 {
 		fmt.Fprintf(ctx.Output, "Updated %d reference(s) in %d document(s)\n", totalRefCount(hits), len(hits))
+	}
+	if inline.Strings > 0 {
+		fmt.Fprintf(ctx.Output, "Updated %d XPath constraint(s) and expression(s) in %d document(s)\n",
+			inline.Strings, inline.Units)
 	}
 	return nil
 }
