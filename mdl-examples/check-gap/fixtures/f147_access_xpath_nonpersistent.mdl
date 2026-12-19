@@ -1,0 +1,4 @@
+mdl 1;
+create module role Sp.User;
+create non-persistent entity Sp.Draft ( T: String(10) );
+grant read * on entity Sp.Draft to Sp.User where [T = 'x'];
