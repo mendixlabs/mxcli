@@ -331,6 +331,14 @@ func validateNavigationTargets(ctx *ExecContext, prog *ast.Program, sc *scriptCo
 
 	var errs []error
 	for i, stmt := range prog.Statements {
+		// What the profile cannot take — a nanoflow home on a web profile, a
+		// login page on a native one: exec's own refusal (checkProfileClauses),
+		// against the same stored profile kind.
+		if s, isNav := stmt.(*ast.CreateNavigationStmt); isNav {
+			if err := checkProfileClauses(ctx, s, native(s.ProfileName)); err != nil {
+				errs = append(errs, fmt.Errorf("statement %d: %w", i+1, err))
+			}
+		}
 		label, targets, ok := navigationTargets(stmt, native)
 		if !ok {
 			continue
