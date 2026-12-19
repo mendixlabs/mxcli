@@ -895,7 +895,8 @@ func init() {
 			"$Records = GET WORKFLOW ACTIVITY RECORDS $Wf;           -- the instance's activity history\n" +
 			"$Details = GENERATE JUMP TO OPTIONS $Wf;                -- a System.WorkflowJumpToDetails (9.14+)\n" +
 			"[$Wf2 =] APPLY JUMP TO OPTION $Details;                 -- move the instance; a System.Workflow (9.15+)\n" +
-			"WORKFLOW OPERATION ABORT $Wf [REASON <expression>];\n" +
+			"WORKFLOW OPERATION ABORT $Wf [REASON '<text {1}>' [WITH ({1} = <expression>, …)] | REASON <expression>];\n" +
+			"  -- the reason is a text template; an expression is the whole reason, stored as '{1}'\n" +
 			"WORKFLOW OPERATION PAUSE | UNPAUSE | RETRY | RESTART | CONTINUE $Wf;\n" +
 			"OPEN WORKFLOW $Wf;                                      -- show the instance's admin page\n" +
 			"OPEN USER TASK $Task;                                   -- show the task's page\n" +
