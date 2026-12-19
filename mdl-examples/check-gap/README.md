@@ -211,4 +211,5 @@ enumeration attribute), f136 (a user task with the same outcome twice), f139 (`g
 microflow` naming a nanoflow), f140 (two widgets with one name).
 
 Measured with the fixes: a nanoflow set as a Responsive (web) profile's home passes `check -p` and is
-refused by `exec` ("a web profile's home is a page or a microflow") — not yet in `check`.
+refused by `exec` ("a web profile's home is a page or a microflow") — now `check -p`, which asks exec's own
+profile-clause check.
