@@ -4,12 +4,14 @@ package executor
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
+	"github.com/mendixlabs/mxcli/sdk/pages"
 )
 
 // The page batch of the third check-gap parity sweep (mdl-examples/check-gap
@@ -454,8 +456,11 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 //	home page P for Administrator (the same)     contains a required parameter
 //	                                             and can not be used as home page."
 //	login page P (the same page)                 clean
+//	home page P (P's only parameter is optional) clean (ako/mxcli#3194)
 //
-// A page's parameters come from the script, then the project.
+// Only a required parameter counts: an `optional` one (#1640, IsRequired
+// false) is one the page can be opened without. A page's parameters come from
+// the script, then the project.
 func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBackend) []linter.Violation {
 	if prog == nil {
 		return nil
@@ -486,7 +491,9 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		if s, ok := stmt.(*ast.CreatePageStmtV3); ok {
 			ps := map[string]string{}
 			for _, p := range s.Parameters {
-				ps[p.Name] = p.EntityType.String()
+				if !p.Optional {
+					ps[p.Name] = p.EntityType.String()
+				}
 			}
 			params[strings.ToLower(s.Name.String())] = ps
 		}
@@ -497,7 +504,7 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		ps, ok := params[key]
 		if !ok && !loaded && open != nil {
 			loaded = true
-			loadProjectPageParams(open(), params)
+			loadProjectPageParamsWhere(open(), params, func(p *pages.PageParameter) bool { return p.IsRequired })
 			ps, ok = params[key]
 		}
 		if !ok || len(ps) == 0 {
@@ -511,6 +518,7 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		for n := range ps {
 			names = append(names, "$"+n)
 		}
+		sort.Strings(names)
 		out = append(out, linter.Violation{
 			RuleID: homePageParameterRule, Severity: linter.SeverityError,
 			Location: linter.Location{Module: h.Target.Module, DocumentType: "page", DocumentName: h.Target.Name},

@@ -6,7 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mendixlabs/mxcli/mdl/backend"
+	"github.com/mendixlabs/mxcli/mdl/backend/mock"
+	"github.com/mendixlabs/mxcli/mdl/linter"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
+	"github.com/mendixlabs/mxcli/model"
+	"github.com/mendixlabs/mxcli/sdk/pages"
 )
 
 // Check-gap sweep 3, the page batch (f51 f52 f53 f54 f56 f57): each passed
@@ -170,5 +175,56 @@ func TestHomePageParameter_ControlsAccepted(t *testing.T) {
 		if got := pageProgramViolations(t, homeBase+nav+"\n", "MDL123"); len(got) != 0 {
 			t.Errorf("%s: control reported %q", nav, got)
 		}
+	}
+}
+
+// ako/mxcli#3194 (upstream mendixlabs/mxcli#2223): CE0529 is about a REQUIRED
+// parameter. A page whose only parameter is `optional` (#1640) builds clean as
+// the home page; one with an optional and a required one is still refused, and
+// names only the required one.
+func TestHomePageParameter_OptionalAccepted(t *testing.T) {
+	base := homeBase +
+		"create page PH.OptOnly ( title: 'h', layout: Atlas_Core.Atlas_Default, params: ( $I: PH.Item optional ) ) { dynamictext t (content: 'x') };\n" +
+		"create page PH.Mixed ( title: 'h', layout: Atlas_Core.Atlas_Default, params: ( $Opt: PH.Item optional, $Req: PH.Item ) ) { dynamictext t (content: 'x') };\n"
+	for _, nav := range []string{
+		"create or modify navigation Responsive home page PH.OptOnly;",
+		"create or modify navigation Responsive home page PH.Plain home page PH.OptOnly for Administrator;",
+	} {
+		if got := pageProgramViolations(t, base+nav+"\n", "MDL123"); len(got) != 0 {
+			t.Errorf("%s: optional-only home page reported %q", nav, got)
+		}
+	}
+	got := pageProgramViolations(t, base+"create or modify navigation Responsive home page PH.Mixed;\n", "MDL123")
+	if len(got) != 1 || !strings.Contains(got[0], "$Req") || strings.Contains(got[0], "$Opt") {
+		t.Errorf("mixed: want one MDL123 naming $Req only, got %q", got)
+	}
+}
+
+// The same for a home page that lives in the project: its parameters'
+// IsRequired decides, not their count.
+func TestHomePageParameter_ProjectOptionalAccepted(t *testing.T) {
+	mod := &model.Module{Name: "PH"}
+	mod.ID = "mod1"
+	opt := &pages.Page{Name: "StoredOpt", Parameters: []*pages.PageParameter{{Name: "I", EntityName: "PH.Item", IsRequired: false}}}
+	opt.ContainerID = "mod1"
+	req := &pages.Page{Name: "StoredReq", Parameters: []*pages.PageParameter{{Name: "I", EntityName: "PH.Item", IsRequired: true}}}
+	req.ContainerID = "mod1"
+	mb := &mock.MockBackend{
+		IsConnectedFunc: func() bool { return true },
+		ListModulesFunc: func() ([]*model.Module, error) { return []*model.Module{mod}, nil },
+		ListPagesFunc:   func() ([]*pages.Page, error) { return []*pages.Page{opt, req}, nil },
+	}
+	run := func(page string) []linter.Violation {
+		prog, errs := visitor.Build("mdl 1;\ncreate or modify navigation Responsive home page PH." + page + ";\n")
+		if len(errs) > 0 {
+			t.Fatalf("parse: %v", errs[0])
+		}
+		return ValidateHomePageParameters(prog, func() backend.FullBackend { return mb })
+	}
+	if got := run("StoredOpt"); len(got) != 0 {
+		t.Errorf("stored optional-only home page reported %v", got)
+	}
+	if got := run("StoredReq"); len(got) != 1 || got[0].RuleID != "MDL123" {
+		t.Errorf("stored required: want one MDL123, got %v", got)
 	}
 }
