@@ -91,6 +91,13 @@ func describeJavaAction(ctx *ExecContext, name ast.QualifiedName) error {
 		sb.WriteString(" */\n")
 	}
 
+	// @excluded, which the statement reads back (the Java half of
+	// ako/mxcli#3160). It used to be a trailing `-- EXCLUDED: true` comment,
+	// which re-executing dropped.
+	if ja.Excluded {
+		sb.WriteString("@excluded\n")
+	}
+
 	// Build CREATE JAVA ACTION statement
 	sb.WriteString("create or modify java action ")
 	sb.WriteString(qualifiedName)
@@ -163,9 +170,6 @@ func describeJavaAction(ctx *ExecContext, name ast.QualifiedName) error {
 	// Additional info as comments
 	if line := javaActionExportLevelComment(ja.ExportLevel); line != "" {
 		fmt.Fprintln(ctx.Output, line)
-	}
-	if ja.Excluded {
-		fmt.Fprintln(ctx.Output, "-- EXCLUDED: true")
 	}
 
 	return nil
@@ -568,7 +572,9 @@ func execCreateJavaAction(ctx *ExecContext, s *ast.CreateJavaActionStmt) error {
 			ID:       newID,
 			TypeName: "JavaActions$JavaAction",
 		},
-		Excluded:                existingExcluded,
+		// An absent @excluded keeps the stored exclusion (#914); a present one
+		// excludes (ako/mxcli#3160).
+		Excluded:                s.Excluded || existingExcluded,
 		ContainerID:             containerID,
 		Name:                    s.Name.Name,
 		Documentation:           s.Documentation,
