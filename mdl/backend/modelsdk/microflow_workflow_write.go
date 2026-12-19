@@ -129,9 +129,7 @@ func workflowOperationToGen(op microflows.WorkflowOperation) element.Element {
 	switch o := op.(type) {
 	case *microflows.AbortOperation:
 		g := newElem("Microflows$AbortOperation", string(o.ID))
-		reason := newElem("Microflows$StringTemplate", "")
-		addStr(reason, "Text", o.Reason)
-		addPart(g, "Reason", reason)
+		addPart(g, "Reason", stringTemplateElem(o.Reason, o.ReasonParameters))
 		addStr(g, "WorkflowVariable", o.WorkflowVariable)
 		return g
 	case *microflows.ContinueOperation:

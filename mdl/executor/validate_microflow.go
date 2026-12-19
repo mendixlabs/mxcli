@@ -676,6 +676,9 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		v.checkExprFunctions("import from mapping offset", stmt.OffsetExpr)
 	case *ast.WorkflowOperationStmt:
 		v.checkExprFunctions("workflow operation reason", stmt.Reason)
+		for _, p := range stmt.ReasonParams {
+			v.checkExprFunctions("workflow operation reason", p.Value)
+		}
 	case *ast.SendEmailStmt:
 		for _, e := range stmt.Expressions() {
 			v.checkExprFunctions("send email", e)

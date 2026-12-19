@@ -1,0 +1,25 @@
+-- ako/mxcli#3188 (upstream mendixlabs/mxcli#2218): the reason of
+-- `workflow operation abort` is a text template (Microflows$StringTemplate).
+-- An expression after `reason` used to be stored as the template TEXT, so the
+-- workflow aborted with the literal reason "trim($Reason)"; check, exec and
+-- mx check all passed.
+--
+-- Now an expression is stored as '{1}' with the expression as its parameter,
+-- and the template form takes `with ({n} = …)`. Describe prints both as the
+-- template form. Measured on mxbuild 11.18.0: 0 errors.
+
+mdl 1;
+
+create microflow MyFirstModule.SUB_AbortExpr ($Workflow: System.Workflow, $Reason: String)
+returns Boolean
+begin
+  workflow operation abort $Workflow reason trim($Reason);
+  return true;
+end;
+
+create microflow MyFirstModule.SUB_AbortTemplate ($Workflow: System.Workflow, $Reason: String)
+returns Boolean
+begin
+  workflow operation abort $Workflow reason 'Aborted by {1}: {2}' with ({1} = '[%CurrentUser%]', {2} = trim($Reason));
+  return true;
+end;

@@ -70,11 +70,12 @@ type GetWorkflowActivityRecordsStmt struct {
 
 func (*GetWorkflowActivityRecordsStmt) isMicroflowStatement() {}
 
-// WorkflowOperationStmt represents: WORKFLOW OPERATION <type> $WorkflowVar [REASON '...']
+// WorkflowOperationStmt represents: WORKFLOW OPERATION <type> $WorkflowVar [REASON '...' [WITH ({1} = ...)]]
 type WorkflowOperationStmt struct {
 	OperationType    string // ABORT, CONTINUE, PAUSE, RESTART, RETRY, UNPAUSE
 	WorkflowVariable string
-	Reason           Expression // Only for ABORT
+	Reason           Expression      // Only for ABORT: the text template, or an expression for the whole text
+	ReasonParams     []TemplateParam // Only for ABORT: `with ({1} = …)`, filling Reason's {n}
 	ErrorHandling    *ErrorHandlingClause
 	Annotations      *ActivityAnnotations
 }
