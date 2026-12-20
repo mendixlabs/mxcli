@@ -32,6 +32,7 @@ var createGuardCases = map[string]createGuardCase{
 	"microflow":        {src: "create microflow if not exists M.X () begin return; end;", lister: "ListMicroflowsFunc"},
 	"nanoflow":         {src: "create nanoflow if not exists M.X () begin return; end;", lister: "ListNanoflowsFunc"},
 	"rule":             {src: "create rule if not exists M.X ($c: M.C) returns Boolean begin return true; end;", lister: "ListRulesFunc"},
+	"testflow":         {src: "create testflow if not exists M.X begin assert true; end;", lister: "ListTestflowsFunc"},
 	"javaaction":       {src: "create java action if not exists M.X() returns String as $$return \"\";$$;", lister: "ListJavaActionsFunc"},
 	"javascriptaction": {src: "create javascript action if not exists M.X() returns Boolean platform Web as $$return true;$$;", lister: "ListJavaScriptActionsFunc"},
 	"page":             {src: "create page if not exists M.X (Title: 'X', Layout: Atlas_Core.Atlas_Default) { dynamictext t (Content: 'x') };", lister: "ListPagesFunc"},

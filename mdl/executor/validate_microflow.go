@@ -683,6 +683,10 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		for _, e := range stmt.Expressions() {
 			v.checkExprFunctions("send email", e)
 		}
+	case *ast.AssertStmt:
+		for _, e := range stmt.Expressions() {
+			v.checkExprFunctions("assert", e)
+		}
 	case *ast.IncrementCounterStmt:
 		for _, e := range stmt.Expressions() {
 			v.checkExprFunctions("increment counter", e)

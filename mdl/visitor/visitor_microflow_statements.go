@@ -156,6 +156,8 @@ func buildMicroflowStatement(ctx parser.IMicroflowStatementContext) ast.Microflo
 		stmt = buildRestCallStatement(restCall)
 	} else if sendEmail := mfCtx.SendEmailStatement(); sendEmail != nil {
 		stmt = buildSendEmailStatement(sendEmail)
+	} else if assertCtx := mfCtx.AssertStatement(); assertCtx != nil {
+		stmt = buildAssertStatement(assertCtx)
 	} else if incCounter := mfCtx.IncrementCounterStatement(); incCounter != nil {
 		stmt = buildIncrementCounterStatement(incCounter)
 	} else if setGauge := mfCtx.SetGaugeStatement(); setGauge != nil {

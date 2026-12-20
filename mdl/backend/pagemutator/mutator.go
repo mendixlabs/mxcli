@@ -3608,19 +3608,6 @@ func setScrollContainerLayoutModeMut(widget bson.D, value any) error {
 	return nil
 }
 
-// dynamicTextRenderModes are the values a Forms$DynamicText's RenderMode takes —
-// the same set CREATE PAGE writes from `dynamictext x (RenderMode: …)`.
-var dynamicTextRenderModes = []pages.TextRenderMode{
-	pages.TextRenderModeText,
-	pages.TextRenderModeParagraph,
-	pages.TextRenderModeH1,
-	pages.TextRenderModeH2,
-	pages.TextRenderModeH3,
-	pages.TextRenderModeH4,
-	pages.TextRenderModeH5,
-	pages.TextRenderModeH6,
-}
-
 // isDynamicTextWidget reports whether a stored widget is a dynamic text. Stored
 // documents carry Forms$DynamicText; Pages$DynamicText is the SDK spelling.
 func isDynamicTextWidget(widget bson.D) bool {
@@ -3638,19 +3625,17 @@ func isDynamicTextWidget(widget bson.D) bool {
 // Pro cannot open.
 func setDynamicTextRenderModeMut(widget bson.D, value any) error {
 	s, _ := value.(string)
-	for _, mode := range dynamicTextRenderModes {
-		if s != "" && strings.EqualFold(s, string(mode)) {
-			if !bsonnav.DSet(widget, "RenderMode", string(mode)) {
-				// Studio Pro writes RenderMode on every dynamic text; a document
-				// without it is not one this setter should guess a position for.
-				return fmt.Errorf("dynamic text %q has no stored RenderMode property to set",
-					bsonnav.DGetString(widget, "Name"))
-			}
-			return nil
+	if mode, ok := pages.CanonicalTextRenderMode(s); ok && s != "" {
+		if !bsonnav.DSet(widget, "RenderMode", string(mode)) {
+			// Studio Pro writes RenderMode on every dynamic text; a document
+			// without it is not one this setter should guess a position for.
+			return fmt.Errorf("dynamic text %q has no stored RenderMode property to set",
+				bsonnav.DGetString(widget, "Name"))
 		}
+		return nil
 	}
-	names := make([]string, len(dynamicTextRenderModes))
-	for i, mode := range dynamicTextRenderModes {
+	names := make([]string, len(pages.TextRenderModes))
+	for i, mode := range pages.TextRenderModes {
 		names[i] = string(mode)
 	}
 	return fmt.Errorf("invalid RenderMode %q for dynamic text %q: expected one of %s",

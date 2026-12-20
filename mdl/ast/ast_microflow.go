@@ -222,6 +222,32 @@ type CreateRuleStmt struct {
 
 func (s *CreateRuleStmt) isStatement() {}
 
+// CreateTestflowStmt represents: CREATE TESTFLOW Module.Name BEGIN body END
+// (Mendix 11.18, Microflows$Testflow). A testflow shares a microflow's body but
+// takes no parameters and returns nothing, and stores no security, concurrency
+// or URL settings, so the fields are CreateRuleStmt's minus those.
+type CreateTestflowStmt struct {
+	CreateGuard
+	Name              QualifiedName
+	Body              []MicroflowStatement
+	Documentation     string
+	DocumentationSet  bool   // see mendixlabs/mxcli#1018: absent preserves, empty clears
+	Folder            string // Folder path within module
+	CreateOrModify    bool
+	Excluded          bool  // @excluded — document excluded from project
+	ApplyEntityAccess *bool // @applyentityaccess; nil preserves what is stored
+}
+
+func (s *CreateTestflowStmt) isStatement() {}
+
+// DropTestflowStmt represents: DROP TESTFLOW Module.Name
+type DropTestflowStmt struct {
+	DropGuard
+	Name QualifiedName
+}
+
+func (s *DropTestflowStmt) isStatement() {}
+
 // DropRuleStmt represents: DROP RULE Module.Name
 type DropRuleStmt struct {
 	DropGuard
@@ -1535,6 +1561,37 @@ func (s *SetGaugeStmt) isMicroflowStatement() {}
 // Expressions returns the statement's expressions, for variable-reference walks.
 func (s *SetGaugeStmt) Expressions() []Expression {
 	return meterExpressions(s.Tags, s.Name, s.Value)
+}
+
+// AssertStmt is the Mendix 11.18 Assert activity (Microflows$AssertAction):
+// `assert <boolean expression> [( FailureMessage: '…' [with ({1} = …)] )]`.
+// Expression is stored as ActualExpression; FailureMessage becomes the
+// FailureMessageTemplate, a string template like a log message's.
+type AssertStmt struct {
+	Expression     Expression
+	FailureMessage *EmailTemplateClause // nil: an empty template
+	Annotations    *ActivityAnnotations
+}
+
+func (s *AssertStmt) isMicroflowStatement() {}
+
+// Expressions returns the statement's expressions, for variable-reference walks.
+func (s *AssertStmt) Expressions() []Expression {
+	var out []Expression
+	if s.Expression != nil {
+		out = append(out, s.Expression)
+	}
+	if s.FailureMessage != nil {
+		if s.FailureMessage.Text != nil {
+			out = append(out, s.FailureMessage.Text)
+		}
+		for _, p := range s.FailureMessage.Params {
+			if p.Value != nil {
+				out = append(out, p.Value)
+			}
+		}
+	}
+	return out
 }
 
 // MeterTag is one metric tag (Microflows$MeterTagMapping); key and value are

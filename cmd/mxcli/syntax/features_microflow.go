@@ -993,6 +993,34 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "microflow.testflow",
+		Features: []string{"testing/testflow", "testing/assert"},
+		Summary:  "CREATE TESTFLOW / ASSERT — Mendix 11.18 native tests, run with mxcli test --testflows",
+		Keywords: []string{
+			"testflow", "testflows", "create testflow", "list testflows", "describe testflow",
+			"drop testflow", "assert", "unit test", "test", "native test", "tests_run",
+		},
+		Syntax: "CREATE [OR MODIFY] TESTFLOW Module.Name [()]\n[FOLDER 'path']\nBEGIN\n  <statements>\n  ASSERT <boolean expression> [( FailureMessage: '<template>' [WITH ({1} = <expr>, ...)] )];\nEND;\n\n" +
+			"LIST TESTFLOWS [IN Module];\nDESCRIBE TESTFLOW Module.Name;\nDROP TESTFLOW Module.Name;\n\n" +
+			"Mendix 11.18+. A testflow (Microflows$Testflow) takes no parameters and\n" +
+			"returns nothing; its body is a microflow body plus ASSERT. An assert\n" +
+			"fails the test when its expression is false; the failure message is a\n" +
+			"template like a log message's, with {1}, {2}, ... filled from WITH.\n\n" +
+			"ASSERT is allowed only in a testflow: in a microflow mxbuild reports\n" +
+			"CE0009, and `mxcli check` refuses it first (MDL-ASSERT01); nanoflows and\n" +
+			"rules refuse it too.\n\n" +
+			"Run testflows against a running app with `mxcli test --testflows`.",
+		Example: "mdl 1;\n" +
+			"create or modify testflow Sales.TF_OrderTotal\n" +
+			"folder 'Tests'\n" +
+			"begin\n" +
+			"  $Total = call microflow Sales.SUB_Total(Quantity = 3, Price = 2);\n" +
+			"  assert $Total = 6 (FailureMessage: 'Expected 6, got {1}' with ({1} = toString($Total)));\n" +
+			"end;\n",
+		SeeAlso: []string{"microflow.create", "microflow.rule"},
+	})
+
+	Register(SyntaxFeature{
 		Path:    "microflow.rule",
 		Summary: "CREATE RULE — reusable decision logic, callable only from a decision",
 		Keywords: []string{

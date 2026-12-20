@@ -137,7 +137,7 @@ create or modify page M931.StylingOK (
   LAYOUTGRID lg1 {
     ROW {
       COLUMN (DesktopWidth: AutoFill) {
-        DYNAMICTEXT t1 (Content: 'design property target', RenderMode: P)
+        DYNAMICTEXT t1 (Content: 'design property target', RenderMode: Paragraph)
       }
     }
   }

@@ -23,6 +23,7 @@ showStatement
     | showOrList MICROFLOWS (IN (qualifiedName | IDENTIFIER))?
     | showOrList NANOFLOWS (IN (qualifiedName | IDENTIFIER))?
     | showOrList RULES (IN (qualifiedName | IDENTIFIER))?
+    | showOrList TESTFLOWS (IN (qualifiedName | IDENTIFIER))?
     | showOrList WORKFLOWS (IN (qualifiedName | IDENTIFIER))?
     // The project-level workflow groups (App Settings > Workflows > Groups),
     // not a per-module listing: they are settings, so there is no IN <module>.
@@ -174,6 +175,7 @@ describeStatement
     | DESCRIBE MICROFLOW qualifiedName NORMALIZED? (WITH HANDLES)?   // NORMALIZED folds a recombinable irreducible graph into nested ifs (Mode 3); WITH HANDLES prints each activity's alter target
     | DESCRIBE NANOFLOW qualifiedName
     | DESCRIBE RULE qualifiedName
+    | DESCRIBE TESTFLOW qualifiedName
     | DESCRIBE WORKFLOW qualifiedName
     | DESCRIBE PAGE qualifiedName
     | DESCRIBE SNIPPET qualifiedName

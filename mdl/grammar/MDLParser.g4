@@ -60,6 +60,54 @@ func IsPrivateWord(word string) bool {
 	}
 	return true
 }
+
+// OpensSettingsList reports whether the tokens ahead are a name, whitespace, and
+// `( Word :` — an activity's ADR-0013 settings list after an operand that ends
+// in a name (`assert Order/IsPaid ( FailureMessage: … )`, after a variable), not a call of that
+// name. Without it the name and the list parsed as one function call, because
+// a space may separate a function from its `(` and `:` is OQL division inside
+// an expression: the operand became a division by `IsPaid(FailureMessage : …)` and
+// the settings were silently lost. A real call is not affected unless it has a
+// space before `(` AND its first argument is a bare word divided with `:`.
+func OpensSettingsList(ts antlr.TokenStream) bool {
+	k := 1
+	prev := ts.LT(k)
+	if prev == nil || !isSettingsWord(prev.GetText()) {
+		return false
+	}
+	for {
+		next := ts.LT(k + 1)
+		if next == nil {
+			return false
+		}
+		if next.GetTokenType() == MDLParserDOT {
+			k += 2
+			prev = ts.LT(k)
+			if prev == nil || !isSettingsWord(prev.GetText()) {
+				return false
+			}
+			continue
+		}
+		if next.GetTokenType() != MDLParserLPAREN || next.GetStart() <= prev.GetStop()+1 {
+			return false
+		}
+		key, colon := ts.LT(k+2), ts.LT(k+3)
+		return key != nil && colon != nil && isSettingsWord(key.GetText()) && colon.GetTokenType() == MDLParserCOLON
+	}
+}
+
+func isSettingsWord(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, c := range []byte(s) {
+		letter := c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+		if !letter && (i == 0 || c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
 }
 
 import
@@ -235,6 +283,7 @@ createStatement
       | createAgentStatement
       | createNanoflowStatement
       | createRuleStatement
+      | createTestflowStatement
       | createMenuStatement
       | createTranslationsStatement
       )
@@ -933,6 +982,7 @@ dropStatement
     | DROP MICROFLOW ifExists? qualifiedName
     | DROP NANOFLOW ifExists? qualifiedName
     | DROP RULE ifExists? qualifiedName
+    | DROP TESTFLOW ifExists? qualifiedName
     | DROP PAGE ifExists? qualifiedName
     | DROP LAYOUT ifExists? qualifiedName
     | DROP SNIPPET ifExists? qualifiedName

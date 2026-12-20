@@ -22,6 +22,11 @@ type TestResult struct {
 	// visible — a suite whose green cannot be told apart from a vacuous one is
 	// the failure this whole area exists to prevent.
 	Assertions int
+	// AssertionsUncounted marks a result whose assertion count is unknown: a
+	// native testflow's runtime reports only the assertions that failed, so
+	// zero would claim a vacuous pass it cannot see. Such a result prints and
+	// exports no count, and is never counted as vacuous.
+	AssertionsUncounted bool
 	// SourceFile is the test file the case came from, so a multi-file run's
 	// report can say where a failure lives.
 	SourceFile string
@@ -112,6 +117,7 @@ func resultNote(t TestResult) string {
 	switch {
 	case t.Status == StatusSkip || t.Status == StatusError:
 		// Neither reached its assertions, so a count would say nothing.
+	case t.AssertionsUncounted:
 	case t.Assertions == 0:
 		parts = append(parts, "no assertions")
 	case t.Assertions == 1:
@@ -127,7 +133,7 @@ func resultNote(t TestResult) string {
 func (sr *SuiteResult) VacuousCount() int {
 	n := 0
 	for _, t := range sr.Tests {
-		if t.Assertions == 0 && (t.Status == StatusPass || t.Status == StatusFail) {
+		if t.Assertions == 0 && !t.AssertionsUncounted && (t.Status == StatusPass || t.Status == StatusFail) {
 			n++
 		}
 	}

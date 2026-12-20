@@ -167,6 +167,7 @@ func init() {
 			"DROP MICROFLOW Module.Name;\n" +
 			"DROP NANOFLOW Module.Name;\n" +
 			"DROP RULE Module.Name;\n" +
+			"DROP TESTFLOW Module.Name;\n" +
 			"DROP JAVA ACTION Module.Name;\n" +
 			"DROP JAVASCRIPT ACTION Module.Name;\n" +
 			"DROP WORKFLOW Module.Name;\n" +

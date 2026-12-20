@@ -101,6 +101,8 @@ func ValidateEntityTypeArguments(prog *ast.Program) []linter.Violation {
 			check("nanoflow", s.Name, s.Body)
 		case *ast.CreateRuleStmt:
 			check("rule", s.Name, s.Body)
+		case *ast.CreateTestflowStmt:
+			check("testflow", s.Name, s.Body)
 		}
 	}
 	return out

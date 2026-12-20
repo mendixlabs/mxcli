@@ -310,7 +310,7 @@ func collectOperandDefs(at antlr.Tree, variable string) operandDefs {
 	var flow antlr.Tree
 	for t := at; t != nil && flow == nil; t = t.GetParent() {
 		switch t.(type) {
-		case *parser.CreateMicroflowStatementContext, *parser.CreateNanoflowStatementContext, *parser.CreateRuleStatementContext:
+		case *parser.CreateMicroflowStatementContext, *parser.CreateNanoflowStatementContext, *parser.CreateRuleStatementContext, *parser.CreateTestflowStatementContext:
 			flow = t
 		}
 	}

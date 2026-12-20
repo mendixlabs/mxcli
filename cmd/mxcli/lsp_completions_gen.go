@@ -438,6 +438,9 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "INCREMENT", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "COUNTER", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "GAUGE", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
+	{Label: "ASSERT", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
+	{Label: "TESTFLOW", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
+	{Label: "TESTFLOWS", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 
 	// Service keyword
 	{Label: "RECEIVE", Kind: protocol.CompletionItemKindKeyword, Detail: "Service keyword"},

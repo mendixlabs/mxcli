@@ -179,3 +179,38 @@ func (m *MockBackend) ReadBackNanoflow(nf *microflows.Nanoflow) (*microflows.Nan
 	}
 	return nil, fmt.Errorf("MockBackend.ReadBackNanoflow not configured")
 }
+
+func (m *MockBackend) ListTestflows() ([]*microflows.Testflow, error) {
+	if m.ListTestflowsFunc != nil {
+		return m.ListTestflowsFunc()
+	}
+	return nil, fmt.Errorf("MockBackend.ListTestflows not configured")
+}
+
+func (m *MockBackend) GetTestflow(id model.ID) (*microflows.Testflow, error) {
+	if m.GetTestflowFunc != nil {
+		return m.GetTestflowFunc(id)
+	}
+	return nil, fmt.Errorf("MockBackend.GetTestflow not configured")
+}
+
+func (m *MockBackend) CreateTestflow(tf *microflows.Testflow) error {
+	if m.CreateTestflowFunc != nil {
+		return m.CreateTestflowFunc(tf)
+	}
+	return fmt.Errorf("MockBackend.CreateTestflow not configured")
+}
+
+func (m *MockBackend) UpdateTestflow(tf *microflows.Testflow) error {
+	if m.UpdateTestflowFunc != nil {
+		return m.UpdateTestflowFunc(tf)
+	}
+	return fmt.Errorf("MockBackend.UpdateTestflow not configured")
+}
+
+func (m *MockBackend) DeleteTestflow(id model.ID) error {
+	if m.DeleteTestflowFunc != nil {
+		return m.DeleteTestflowFunc(id)
+	}
+	return fmt.Errorf("MockBackend.DeleteTestflow not configured")
+}

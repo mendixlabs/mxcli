@@ -48,3 +48,4 @@
 | `bug-patterns/the-platform-ci-does-not-run.md` | bug-pattern | defects whose only habitat is a machine no automated run inhabits: an unprivileged Windows account, a non-root devcontainer, an unpinned Mendix version |
 | `bug-patterns/the-visitor-walks-a-failed-parse.md` | bug-pattern | `Build()` walks error-recovered trees on purpose, so a required grammar child is not a guarantee — the crash class that follows |
 | `bug-patterns/two-meanings-one-script.md` | bug-pattern | while ADR-0011 keeps two MDL meanings live: where the gate is consulted, what the upgrade can rewrite, and which spelling a value is read in |
+| `bug-patterns/per-version-property-sets.md` | bug-pattern | every Mendix minor adds keys the table has not measured: the release routine, why a key MDL cannot state also needs a carry, and when a new shape is not a row |
