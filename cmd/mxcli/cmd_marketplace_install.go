@@ -57,6 +57,12 @@ module, the design-property rename (CE6087), the same steps as 'mxcli fix
 widgets' / 'mxcli fix design-properties', which keep MPR v2. When mx for the
 project's version cannot be resolved, those commands are printed instead.
 
+A marketplace package declares no dependencies, so install cannot fetch them.
+After a module install it reads the module's references instead and lists each
+module and pluggable widget the project lacks (mxbuild's CE1613 / CE0462), with
+the 'marketplace install <id>' command that adds it, or a 'marketplace search'
+when the catalog has no single match by name.
+
 --file <package.mpk> installs a package from disk through the same writer, with
 no marketplace lookup and no PAT: the kind (module or widget) is read from the
 package's own package.xml. That is the route for a module distributed as a file
@@ -108,7 +114,8 @@ func runMarketplaceInstall(cmd *cobra.Command, args []string) error {
 		if versionNumber != "" {
 			return fmt.Errorf("--version selects a marketplace release; it does not apply to --file")
 		}
-		return installFromFile(cmd.Context(), filePath, mprPath, allowFormatChange, cmd.OutOrStdout())
+		profile, _ := cmd.Flags().GetString("profile")
+		return installFromFile(cmd.Context(), filePath, mprPath, allowFormatChange, offlineDepCatalog(profile), cmd.OutOrStdout())
 	}
 	if len(args) != 1 {
 		return fmt.Errorf("a content id is required (or --file <package.mpk> for a package on disk)")
@@ -154,7 +161,9 @@ func runMarketplaceInstall(cmd *cobra.Command, args []string) error {
 				return err
 			}
 		}
-		return installModule(cmd.Context(), client, contentID, version, mprPath, allowFormatChange, out)
+		profile, _ := cmd.Flags().GetString("profile")
+		return installModule(cmd.Context(), client, contentID, version, mprPath, allowFormatChange,
+			onlineDepCatalog(cmd.Context(), client, profile), out)
 	default:
 		// Theme / Starter App / Sample / unknown: download + instruct rather
 		// than guess a placement we can't verify.
@@ -172,7 +181,7 @@ func runMarketplaceInstall(cmd *cobra.Command, args []string) error {
 // own package.xml says what it is: a module (installed through the transplant
 // writer, exactly as an online install would be) or a widget (placed under
 // widgets/). Anything else is refused rather than guessed at.
-func installFromFile(ctx context.Context, mpkPath, mprPath string, allowFormatChange bool, out io.Writer) error {
+func installFromFile(ctx context.Context, mpkPath, mprPath string, allowFormatChange bool, catalog depCatalog, out io.Writer) error {
 	if _, err := os.Stat(mpkPath); err != nil {
 		return fmt.Errorf("package not found: %s", mpkPath)
 	}
@@ -183,7 +192,7 @@ func installFromFile(ctx context.Context, mpkPath, mprPath string, allowFormatCh
 	switch {
 	case pkg.ModelerProject.Module.Name != "":
 		return installModuleFromFile(ctx, mpkPath, mprPath, allowFormatChange, 0, "", "",
-			"from "+filepath.Base(mpkPath), out)
+			"from "+filepath.Base(mpkPath), catalog, out)
 	case pkg.ClientModule.Name != "":
 		return placeWidgetFile(mpkPath, mprPath, out)
 	}
@@ -236,7 +245,7 @@ func resyncInstalledWidget(out io.Writer, mprPath string) {
 
 // installModule imports a module .mpk into the project, but only when the module
 // is not already present. An existing module is reported, not modified.
-func installModule(ctx context.Context, client *marketplace.Client, contentID int, v *marketplace.Version, mprPath string, allowFormatChange bool, out io.Writer) error {
+func installModule(ctx context.Context, client *marketplace.Client, contentID int, v *marketplace.Version, mprPath string, allowFormatChange bool, catalog depCatalog, out io.Writer) error {
 	// Download to a temp .mpk so we can inspect it and hand it to mx.
 	tmpDir, err := os.MkdirTemp("", "mxcli-install-")
 	if err != nil {
@@ -248,7 +257,7 @@ func installModule(ctx context.Context, client *marketplace.Client, contentID in
 		return err
 	}
 	return installModuleFromFile(ctx, mpkPath, mprPath, allowFormatChange, contentID, v.VersionNumber, v.VersionID,
-		"version "+v.VersionNumber, out)
+		"version "+v.VersionNumber, catalog, out)
 }
 
 // installModuleFromFile is the part of a module install that starts once the
@@ -256,9 +265,10 @@ func installModule(ctx context.Context, client *marketplace.Client, contentID in
 // --file (which has no download). versionNumber and versionID are the
 // marketplace identity to record on the module; both are empty for a package
 // from disk, which has none, and so is contentID (0). label is how the package
-// is named in output.
+// is named in output. catalog turns a missing dependency into an install
+// command; nil prints a search command instead.
 func installModuleFromFile(ctx context.Context, mpkPath, mprPath string, allowFormatChange bool,
-	contentID int, versionNumber, versionID, label string, out io.Writer) error {
+	contentID int, versionNumber, versionID, label string, catalog depCatalog, out io.Writer) error {
 
 	moduleName, err := moduleNameFromMpk(mpkPath)
 	if err != nil {
@@ -288,7 +298,7 @@ func installModuleFromFile(ctx context.Context, mpkPath, mprPath string, allowFo
 		if ierr != nil {
 			return ierr
 		}
-		reportTransplantInstall(out, mprPath, mendixVer, moduleName, label, res)
+		reportTransplantInstall(out, mprPath, mendixVer, moduleName, label, res, catalog)
 		return nil
 	}
 
@@ -312,6 +322,7 @@ func installModuleFromFile(ctx context.Context, mpkPath, mprPath string, allowFo
 	fmt.Fprintf(out, "Imported module %q %s into %s\n", moduleName, label, filepath.Base(mprPath))
 	reportFormatChange(mprPath, out)
 	syncInstalledJarDependencies(out, mprPath)
+	reportMissingDependencies(out, mprPath, moduleName, catalog)
 	return nil
 }
 
@@ -319,7 +330,7 @@ func installModuleFromFile(ctx context.Context, mpkPath, mprPath string, allowFo
 // then runs the repairs a headless install leaves (CE0463, CE6087) — the same
 // calls 'mxcli fix widgets' / 'mxcli fix design-properties' make, which keep the
 // MPR v2 storage format (mendixlabs/mxcli#1527). Without mx it prints them.
-func reportTransplantInstall(out io.Writer, mprPath, mendixVer, moduleName, label string, res *mp.UpdateResult) {
+func reportTransplantInstall(out io.Writer, mprPath, mendixVer, moduleName, label string, res *mp.UpdateResult, catalog depCatalog) {
 	fmt.Fprintf(out, "Installed module %q %s into %s\n",
 		moduleName, label, filepath.Base(mprPath))
 	fmt.Fprintf(out, "  %d units copied, %d bundled file(s) installed.\n",
@@ -329,6 +340,7 @@ func reportTransplantInstall(out io.Writer, mprPath, mendixVer, moduleName, labe
 	reportSecurityReconcile(out, res)
 	// Before the repairs, whose output ends with the Next step.
 	syncInstalledJarDependencies(out, mprPath)
+	reportMissingDependencies(out, mprPath, moduleName, catalog)
 	runPostInstallRepairs(out, out, mprPath, mendixVer, moduleRepairs)
 }
 
