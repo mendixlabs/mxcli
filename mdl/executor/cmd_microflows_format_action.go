@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/langver"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/microflows"
@@ -2270,8 +2271,18 @@ func formatSendEmailAction(ctx *ExecContext, a *microflows.SendEmailAction) stri
 	if a.SecurityType != "" && a.SecurityType != microflows.EmailSecurityTLS {
 		set("SecurityType", strings.ToLower(string(a.SecurityType)))
 	}
-	if a.CheckServerIdentity {
-		set("CheckServerIdentity", "true")
+	// Omit exactly the version's default (ako/mxcli#3223): on from 11.18 for
+	// tls and ssl, so there a stated false is what describe prints.
+	var pv *types.ProjectVersion
+	if ctx != nil && ctx.Backend != nil {
+		pv = ctx.Backend.ProjectVersion()
+	}
+	sec := a.SecurityType
+	if sec == "" {
+		sec = microflows.EmailSecurityTLS
+	}
+	if a.CheckServerIdentity != defaultCheckServerIdentity(pv, sec) {
+		set("CheckServerIdentity", fmt.Sprintf("%t", a.CheckServerIdentity))
 	}
 	if a.ConnectionTimeout != 0 && a.ConnectionTimeout != microflows.DefaultEmailConnectionTimeout {
 		set("ConnectionTimeout", fmt.Sprintf("%d", a.ConnectionTimeout))

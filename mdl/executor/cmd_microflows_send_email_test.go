@@ -176,9 +176,13 @@ func TestSendEmail_CheckRules(t *testing.T) {
 		{"SecurityType: ssl, CheckServerIdentity: true", map[string]string{}},
 		{"SecurityType: none", map[string]string{}},
 		{"Headers: ('X-Correlation-Id': 'abc')", map[string]string{}},
-		// MDL-EMAIL02: a warning, because mxbuild 11.15.0-rc.4 accepts it.
-		{"SecurityType: tls, CheckServerIdentity: true", map[string]string{"MDL-EMAIL02": "warning"}},
-		{"CheckServerIdentity: true", map[string]string{"MDL-EMAIL02": "warning"}},
+		// MDL-EMAIL02: a warning, because mxbuild accepts it. Only without
+		// security: from 11.18 the check applies to tls (STARTTLS) as well as
+		// ssl, and is on by default there (ako/mxcli#3223).
+		{"SecurityType: none, CheckServerIdentity: true", map[string]string{"MDL-EMAIL02": "warning"}},
+		{"SecurityType: none, CheckServerIdentity: false", map[string]string{}},
+		{"SecurityType: tls, CheckServerIdentity: true", map[string]string{}},
+		{"CheckServerIdentity: true", map[string]string{}},
 		// MDL-EMAIL03: Studio Pro's header rules, also accepted by mxbuild.
 		{"Headers: ('Bad Name!': 'v')", map[string]string{"MDL-EMAIL03": "warning"}},
 		{"Headers: ('X-Empty': '')", map[string]string{"MDL-EMAIL03": "warning"}},
@@ -247,4 +251,65 @@ func fmtMap(m map[string]string) string {
 	}
 	sort.Strings(keys)
 	return strings.Join(keys, ",")
+}
+
+// ako/mxcli#3223: Mendix 11.18 turns Check server identity on for new Send
+// email actions over STARTTLS (MDL `tls`) and SSL, and the upgrade turns it on
+// for existing ones (11.18.0 release notes; ako/TestApp's converted
+// Email.EmailMF stores true with TLS). Below 11.18 the option is SSL-only and
+// off by default. An unstated CheckServerIdentity follows that default, and
+// describe omits exactly the default, so describe → exec is a fixed point on
+// both sides of 11.18.
+func TestSendEmail_CheckServerIdentityDefaultFollowsVersion(t *testing.T) {
+	at := func(major, minor int) *ExecContext {
+		ctx, _ := newMockCtx(t, withBackend(&mock.MockBackend{
+			IsConnectedFunc: func() bool { return true },
+			ProjectVersionFunc: func() *types.ProjectVersion {
+				return &types.ProjectVersion{MajorVersion: major, MinorVersion: minor}
+			},
+		}))
+		return ctx
+	}
+	build := func(ctx *ExecContext, settings string) (*microflows.SendEmailAction, string) {
+		t.Helper()
+		stmt := parseMicroflowStmt(t, "create microflow M.SUB_Send () begin\n  send email (From: 'a@x.com', To: 'b@x.com', Host: 'h', Port: 25"+settings+");\nend;")
+		bf, err := buildMicroflowFromStmt(ctx, stmt, buildFlowOpts{})
+		if err != nil {
+			t.Fatalf("build %q: %v", settings, err)
+		}
+		a := sendEmailActionOf(t, bf.Microflow.ObjectCollection)
+		return a, strings.Join(formatMicroflowActivities(ctx, bf.Microflow, nil, nil), "\n")
+	}
+	for _, tc := range []struct {
+		major, minor int
+		settings     string
+		want         bool
+		described    string // "" = describe omits the key
+	}{
+		{11, 17, "", false, ""},
+		{11, 17, ", SecurityType: ssl", false, ""},
+		{11, 17, ", SecurityType: ssl, CheckServerIdentity: true", true, "CheckServerIdentity: true"},
+		{11, 18, "", true, ""},
+		{11, 18, ", SecurityType: ssl", true, ""},
+		{11, 18, ", SecurityType: none", false, ""},
+		{11, 18, ", CheckServerIdentity: false", false, "CheckServerIdentity: false"},
+		{11, 18, ", SecurityType: ssl, CheckServerIdentity: false", false, "CheckServerIdentity: false"},
+		{11, 18, ", CheckServerIdentity: true", true, ""},
+		{12, 0, "", true, ""},
+	} {
+		t.Run(fmt.Sprintf("%d.%d%s", tc.major, tc.minor, tc.settings), func(t *testing.T) {
+			ctx := at(tc.major, tc.minor)
+			a, described := build(ctx, tc.settings)
+			if a.CheckServerIdentity != tc.want {
+				t.Errorf("CheckServerIdentity = %v, want %v", a.CheckServerIdentity, tc.want)
+			}
+			has := strings.Contains(described, "CheckServerIdentity")
+			if tc.described == "" && has {
+				t.Errorf("describe printed the version's default:\n%s", described)
+			}
+			if tc.described != "" && !strings.Contains(described, tc.described) {
+				t.Errorf("describe lost the non-default setting %q:\n%s", tc.described, described)
+			}
+		})
+	}
 }

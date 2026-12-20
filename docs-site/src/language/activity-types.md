@@ -318,8 +318,14 @@ reports a missing one as CE0166.
 - **Attachment** is a `System.FileDocument` variable, a list of them, or a
   specialization.
 - **Defaults**, which `DESCRIBE` leaves out: `SecurityType: tls`,
-  `ConnectionTimeout: 20000` (milliseconds), no `CheckServerIdentity` (it applies
-  to SSL only), no authentication.
+  `ConnectionTimeout: 20000` (milliseconds), no authentication, and the
+  project's default for `CheckServerIdentity`. From Mendix 11.18 that default is
+  `true` for `tls` (STARTTLS) and `ssl`, as Studio Pro sets it for new actions
+  and the 11.18 upgrade sets it for existing ones; before 11.18 it is `false`,
+  and the option applies to SSL only. With `SecurityType: none` it is always
+  `false`. State `CheckServerIdentity: false` on 11.18 for a mail server with a
+  self-signed certificate, or add its certificate authority to the
+  `CACertificates` runtime setting.
 
 Studio Pro's *Test Email* tab is an editor tool and is not part of MDL; rewriting
 the microflow stores it empty.
