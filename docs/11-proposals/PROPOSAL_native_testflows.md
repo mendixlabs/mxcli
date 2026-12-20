@@ -7,7 +7,7 @@ date: 2026-12-18
 # Proposal: Native Mendix testflows
 
 **Status:** Draft — BSON measured from Studio Pro-authored testflows (ako/TestApp);
-Phase B (the runner) implemented
+Phase A (MDL `create testflow` / `assert`) and Phase B (the runner) implemented
 **Date:** 2026-12-18
 
 ## Problem Statement
@@ -195,8 +195,8 @@ end;
   parameters reuse the existing `log` message-template form.
 - `create or modify testflow`, `drop testflow`, `describe testflow`, `show testflows [in Module]`
   mirror microflows. `describe` round-trips the form above.
-- Outside a testflow, `assert` is a check-time error (MDL-ASSERT01), but only if Studio Pro
-  restricts the activity (Open question 3).
+- Outside a testflow, `assert` is a check-time error (MDL-ASSERT01): mxbuild 11.18.0
+  reports CE0009 for an assert in a microflow (Open question 3, answered).
 - `mdl` version gating: refuse `create testflow` on a project older than 11.18 with a clear
   message, rather than writing a type older Studio Pro cannot load.
 
@@ -222,7 +222,24 @@ testflows instead of `MxTest.Test_*` microflows. That reconciliation is a separa
 
 ## Implementation Plan
 
-### Phase A — model (read, then write)
+### Phase A — model (read, then write) (implemented)
+
+Implemented as planned, with these differences:
+
+- `Testflow` and `AssertAction` are hand-written supplements in
+  `modelsdk/gen/microflows/supplement_testflows.go`: the bundled reflection data predates
+  11.18. Their property sets are checked against the two Studio Pro testflows from
+  ako/TestApp (`mdl/backend/modelsdk/testdata/`).
+- The catalog does not index testflows yet; `list testflows` reads the model.
+- `create or modify testflow` rebuilds the body as `create or modify rule` does: the first
+  run over a Studio Pro testflow reports it replaced (object order, captions, NoCase case
+  values), and re-runs report it unchanged.
+- The `assert` settings list after a name (`assert $O/Flag (FailureMessage: …)`) used to
+  parse as a function call and lose the list. The same defect hit `increment counter … by
+  $O/Count (Tags: …)`; the grammar now treats `name (Word:` as a settings list.
+- Measured on 11.18.0: the MDL doctype script `46-testflow-examples.mdl` gives 0 errors in
+  mx check, and both its testflows pass through `mxcli test --testflows`.
+
 
 | File | Change |
 |------|--------|
@@ -288,8 +305,9 @@ a message.
 2. **Data isolation.** Does a test run roll back its changes? `TestCaseRun` and
    `SystemTestContextProvider` suggest a per-case context, but no rollback was observed.
    Measure it: count rows before and after a testflow that creates an object.
-3. **Assert outside testflows.** Can Assert appear in a microflow? This decides
-   MDL-ASSERT01.
+3. **Assert outside testflows.** *Answered:* no. mxbuild 11.18.0 reports CE0009 "This
+   action is not supported in microflows." for an Assert in a microflow, so it is
+   MDL-ASSERT01 at check time.
 4. **Which user a testflow runs as.** It stores no `AllowedModuleRoles` (measured), so it
    has no security of its own. Which user and roles the runtime gives it is not yet known.
 5. **Reconciling `.test.mdl`.** Should annotation tests compile to native testflows on 11.18+,

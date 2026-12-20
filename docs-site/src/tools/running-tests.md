@@ -553,6 +553,29 @@ none is shown or exported.
 `--reuse-build` or `--require-assertions`, and it takes testflow names, not test
 files. `.test.mdl` suites run as before.
 
+### Writing testflows in MDL
+
+A testflow can also be written in MDL. Its body is a microflow body plus
+`assert`:
+
+```sql
+create or modify testflow Sales.TF_OrderTotal
+folder 'Tests'
+begin
+  $Total = call microflow Sales.SUB_Total(Quantity = 3, Price = 2);
+  assert $Total = 6 (FailureMessage: 'Expected 6, got {1}' with ({1} = toString($Total)));
+end;
+```
+
+`list testflows [in Module]`, `describe testflow` and `drop testflow` work as
+they do for microflows. A testflow takes no parameters and returns nothing.
+`assert` is allowed only in a testflow: mxbuild reports CE0009 for an assert in a
+microflow, and `mxcli check` refuses it first (MDL-ASSERT01). Both need Mendix
+11.18+. `create or modify testflow` rebuilds the body as `create or modify rule`
+does, so the first run over a testflow made in Studio Pro reports it replaced, and
+later runs report it unchanged. Run `mxcli syntax microflow.testflow` for the
+full syntax.
+
 ## Isolated Testing Pattern
 
 For manual testing or debugging, you can replicate the test runner's workflow:
