@@ -225,9 +225,9 @@ needs, so `exec` refused them for that and measured nothing. Rows here passed `c
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f151 | a published OData entity that is non-persistent, read from the database | CE6603 'Read from database' is not supported |
-| f152 | a published OData entity exposing an attribute it does not have | CE1613 |
-| f153 | one entity published twice in one OData service | CE0304 already published; CE7035 / CE7036 same exposed name |
+| f151 | a published OData entity that is non-persistent, read from the database | CE6603 'Read from database' is not supported | — now `check -p`
+| f152 | a published OData entity exposing an attribute it does not have | CE1613 | — now `check -p`
+| f153 | one entity published twice in one OData service | CE0304 already published; CE7035 / CE7036 same exposed name | — now `check -p`
 | f157 | `synchronize` of a String variable in a nanoflow | CE6789 should be an object or a list |
 | f158 | a snippet that calls itself | CE0534 a cycle was found |
 | f159 | a `log` whose node is an Integer | CE0117 |
