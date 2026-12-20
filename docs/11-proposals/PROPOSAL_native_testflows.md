@@ -102,6 +102,11 @@ own. Full stored key set (alphabetical, as stored):
 | `ObjectCollection` | `Microflows$MicroflowObjectCollection` | start event, actions, end event; no parameters were observed |
 | `ReturnVariableName` | `"WorksAsExpected"` | on both testflows, with a Void return type. Probably Studio Pro's default for a new testflow; confirm against a fresh one |
 
+This matches Studio Pro's testflow properties dialog. It offers only Return type
+(default *Nothing*), Name, Documentation, Mark as used and Apply entity access, with no
+security roles, URL or concurrency settings. So MDL needs `returns` but none of a
+microflow's security or URL clauses.
+
 A `Microflows$Microflow` in the same project stores nine keys the testflow does not:
 `AllowConcurrentExecution`, `AllowedModuleRoles`, `ConcurrencyErrorMicroflow`,
 `ConcurrenyErrorMessage`, `MicroflowActionInfo`, `StableId`, `Url`,
@@ -242,7 +247,10 @@ testflows.
    - an Assert whose failure message has a template parameter;
    - a testflow that calls a microflow (expected to be an ordinary call activity);
    - what sets `Projects$ModuleImpl.TestFolderName`: it stays `""` next to a folder named
-     `Tests`.
+     `Tests`. Studio Pro 11.18 offers **no visible setting** for it: neither the testflow
+     dialog nor the module shows one. The Test Explorer groups testflows by module and folder
+     without it. So it is treated as internal: write `""` and carry a stored value. MDL needs
+     no syntax for it.
 
    Also open: whether `ReturnVariableName: "WorksAsExpected"` is the default for a new
    testflow.
