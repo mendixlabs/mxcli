@@ -15,12 +15,12 @@ description: "CREATE PAGE syntax reference — parameters, variables, layouts, a
 | 47-230 | Syntax |
 | 231-301 | Basic Examples |
 | 302-326 | Modifying Existing Pages |
-| 327-448 | Conditional Visibility and Editability |
-| 449-618 | Known Limitations |
-| 619-627 | Tips |
-| 628-654 | Related Commands |
-| 655-679 | PLUGGABLEWIDGET Escape Hatch |
-| 680-683 | See Also |
+| 327-452 | Conditional Visibility and Editability |
+| 453-622 | Known Limitations |
+| 623-631 | Tips |
+| 632-658 | Related Commands |
+| 659-683 | PLUGGABLEWIDGET Escape Hatch |
+| 684-687 | See Also |
 
 <!-- /skill-index -->
 # CREATE PAGE - MDL Syntax Guide
@@ -422,6 +422,10 @@ Mendix expressions have no roles function.
 > build rather than as a parse error. See the Mendix reference guide:
 > [XPath constraint functions](https://docs.mendix.com/refguide/xpath-constraint-functions/),
 > [XPath keywords](https://docs.mendix.com/refguide/xpath-keywords-and-system-variables/).
+>
+> **A page expression is a client expression:** `formatDecimal(value)` takes no format or language
+> tag there (it formats by the user's locale), and `parseDecimal(value [, default])` no format —
+> both CE0117 (`check` flags them as E006/E005). For a fixed pattern, fill a String attribute in a microflow.
 
 > **An unparseable conditional is an error, not a silent drop.** If the
 > expression in `visible:` / `editable:` can't be parsed, the

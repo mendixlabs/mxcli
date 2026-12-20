@@ -27,6 +27,9 @@ type CheckAdapter struct {
 	returnKind exprcheck.TypeKind
 	// returnRef names the enumeration when returnKind is KindEnumeration.
 	returnRef string
+	// client is set for the duration of a nanoflow's walk: its built-ins are
+	// typed by the client signatures (ako/mxcli#3219).
+	client bool
 	// callResult types the output variable of a call statement (a microflow,
 	// nanoflow or Java action call), or KindUnknown (ako/mxcli#2464).
 	callResult func(ast.MicroflowStatement) exprcheck.TypeKind
@@ -105,6 +108,8 @@ func (c *CheckAdapter) CheckNanoflow(stmt *ast.CreateNanoflowStmt) *Result {
 		return r
 	}
 	c.returnKind, c.returnRef = c.declaredTarget(returnDataType(stmt.ReturnType))
+	c.client = true
+	defer func() { c.client = false }()
 	c.walkFlow(stmt.Body, stmt.Parameters, stmt.Name.String(), r)
 	return r
 }
@@ -305,6 +310,7 @@ func (c *CheckAdapter) checkExprAsRef(expr ast.Expression, slot, mf string, targ
 		Scope:     c.kinds,
 		Target:    target,
 		TargetRef: targetRef,
+		Client:    c.client,
 	})
 	r.Hints = append(r.Hints, hints...)
 }
