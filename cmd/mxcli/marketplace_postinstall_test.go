@@ -118,8 +118,9 @@ func TestPostInstallRepairs_StepFailureWarnsAndContinues(t *testing.T) {
 // printing them as a "Next" step.
 func TestReportTransplantInstall_RunsRepairs(t *testing.T) {
 	calls := stubPostInstall(t, nil, nil)
+	stubMissingDeps(t, mp.MissingDependencies{}, nil)
 	var out bytes.Buffer
-	reportTransplantInstall(&out, "/p/app.mpr", "11.15.0", "Connector", "version 1.0.0", &mp.UpdateResult{UnitsCopied: 7})
+	reportTransplantInstall(&out, "/p/app.mpr", "11.15.0", "Connector", "version 1.0.0", &mp.UpdateResult{UnitsCopied: 7}, nil)
 	if got := strings.Join(*calls, ","); got != "update-widgets,rename-design-properties" {
 		t.Fatalf("tools run = %q, want both repairs\noutput:\n%s", got, out.String())
 	}
