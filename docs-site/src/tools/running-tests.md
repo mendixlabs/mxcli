@@ -521,6 +521,38 @@ parsed out of its log. `--legacy-runner` selects this on a local run too.
 Both paths restore the project when they finish, and both report loudly if that
 restore fails — a modified project must never read as a clean pass.
 
+## Native Mendix testflows (11.18+)
+
+Mendix 11.18 lets you write tests in Studio Pro as **testflows**: microflow-like
+documents built around **Assert** activities. The runtime finds them in the model
+and runs them itself. `--testflows` runs them headless:
+
+```bash
+# Every testflow in the project that is not excluded
+mxcli test --testflows -p app.mpr
+
+# One module's testflows, or one testflow, with a JUnit report for CI
+mxcli test --testflows Sales Billing.TF_Invoice -p app.mpr --junit results.xml
+
+# List them without booting
+mxcli test --testflows --list -p app.mpr
+```
+
+The run boots the app the way `--local` does: the same ports, the same scratch
+database, and `--skip-build` and `--db-type` apply. It then calls the runtime's
+development endpoint `/dev/tests_run` and stops the app afterwards. **Nothing is
+injected into the project**, so there is nothing to clean up. A name that matches
+no testflow is refused before the build, with the list of testflows. A testflow
+the runtime does not report on is an ERROR, never a pass.
+
+A failing testflow shows its Assert's failure message. The runtime reports only
+the assertions that *fail*, so a testflow result carries no assertion count, and
+none is shown or exported.
+
+`--testflows` does not combine with `--attach`, `--watch`, `--legacy-runner`,
+`--reuse-build` or `--require-assertions`, and it takes testflow names, not test
+files. `.test.mdl` suites run as before.
+
 ## Isolated Testing Pattern
 
 For manual testing or debugging, you can replicate the test runner's workflow:

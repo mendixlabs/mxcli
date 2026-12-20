@@ -106,6 +106,9 @@ func convertToJUnitSuite(result *SuiteResult) junitTestSuite {
 				{Name: "assertions", Value: strconv.Itoa(t.Assertions)},
 			}},
 		}
+		if t.AssertionsUncounted {
+			tc.Properties = nil // a count the runner cannot see is not exported as 0
+		}
 
 		switch t.Status {
 		case StatusFail:

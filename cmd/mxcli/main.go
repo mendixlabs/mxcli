@@ -517,6 +517,7 @@ func init() {
 
 	// Test command flags
 	testRunCmd.Flags().BoolP("list", "l", false, "List tests without executing")
+	testRunCmd.Flags().Bool("testflows", false, "Run the project's native Mendix testflows (11.18+) through the runtime's /dev/tests_run; arguments are testflow or module names, none runs them all")
 	testRunCmd.Flags().StringP("junit", "j", "", "Write JUnit XML results to file")
 	testRunCmd.Flags().Bool("require-assertions", false,
 		"Report a test that asserts nothing as an ERROR instead of a pass")
