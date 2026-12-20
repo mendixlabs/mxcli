@@ -46,6 +46,8 @@ func execShow(ctx *ExecContext, s *ast.ShowStmt) error {
 		return listNanoflows(ctx, s.InModule)
 	case ast.ShowRules:
 		return listRules(ctx, s.InModule)
+	case ast.ShowTestflows:
+		return listTestflows(ctx, s.InModule)
 	case ast.ShowPages:
 		return listPages(ctx, s.InModule)
 	case ast.ShowSnippets:
@@ -254,6 +256,8 @@ func describeByKind(ctx *ExecContext, s *ast.DescribeStmt) error {
 		return describeNanoflow(ctx, s.Name)
 	case ast.DescribeRule:
 		return describeRule(ctx, s.Name)
+	case ast.DescribeTestflow:
+		return describeTestflow(ctx, s.Name)
 	case ast.DescribeModule:
 		return describeModule(ctx, s.Name.Module, s.WithAll)
 	case ast.DescribePage:
@@ -392,6 +396,8 @@ func describeObjectTypeLabel(t ast.DescribeObjectType) string {
 		return "nanoflow"
 	case ast.DescribeRule:
 		return "rule"
+	case ast.DescribeTestflow:
+		return "testflow"
 	case ast.DescribeModule:
 		return "module"
 	case ast.DescribePage:

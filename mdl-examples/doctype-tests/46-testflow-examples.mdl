@@ -1,0 +1,56 @@
+mdl 1;
+-- ============================================================================
+-- Testflows and assert — Mendix 11.18 native tests
+-- ============================================================================
+--
+-- A testflow (Microflows$Testflow) is a microflow-like document with no
+-- parameters and no return value; its body may use ASSERT, which fails the
+-- test when its expression is false. Run them with `mxcli test --testflows`.
+--
+--   create [or modify] testflow M.Name [folder 'path'] begin … end;
+--   assert <boolean> [( FailureMessage: '<template>' with ({1} = …) )];
+--
+-- ASSERT outside a testflow is CE0009 in mxbuild 11.18.0, and `check`
+-- refuses it first (MDL-ASSERT01). `mxcli syntax microflow.testflow`.
+-- ============================================================================
+-- @version: 11.18+
+
+create module TestflowDemo;
+
+create microflow TestflowDemo.SUB_Total ($Quantity: Integer, $Price: Decimal)
+returns Decimal as $Total
+begin
+  declare $Total Decimal = $Quantity * $Price;
+  return $Total;
+end;
+
+-- A passing test: the assert's message is a template, like a log message's.
+create or modify testflow TestflowDemo.TF_TotalMultiplies
+folder 'Tests'
+begin
+  $Total = call microflow TestflowDemo.SUB_Total(Quantity = 3, Price = 2);
+  assert $Total = 6 (FailureMessage: 'Expected 6, got {1}' with ({1} = toString($Total)));
+end;
+
+-- An assert without a message, and several asserts in one testflow.
+create or modify testflow TestflowDemo.TF_ZeroQuantity
+folder 'Tests'
+begin
+  $Total = call microflow TestflowDemo.SUB_Total(Quantity = 0, Price = 9.5);
+  assert $Total = 0;
+  assert $Total >= 0 (FailureMessage: 'Total went negative');
+end;
+
+-- Re-running a describe of a testflow leaves it unchanged.
+create or modify testflow TestflowDemo.TF_ZeroQuantity
+folder 'Tests'
+begin
+  $Total = call microflow TestflowDemo.SUB_Total(Quantity = 0, Price = 9.5);
+  assert $Total = 0;
+  assert $Total >= 0 (FailureMessage: 'Total went negative');
+end;
+
+list testflows in TestflowDemo;
+describe testflow TestflowDemo.TF_TotalMultiplies;
+
+-- @version: any

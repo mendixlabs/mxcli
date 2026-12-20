@@ -34,6 +34,7 @@ var docCarryDone = map[string]bool{
 	"CreateScheduledEventStmt":           true,
 	"CreateNanoflowStmt":                 true,
 	"CreateRuleStmt":                     true,
+	"CreateTestflowStmt":                 true,
 	"CreateJsonStructureStmt":            true,
 	"CreateImageCollectionStmt":          true,
 	"CreateWorkflowStmt":                 true,

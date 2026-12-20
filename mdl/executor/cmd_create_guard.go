@@ -151,6 +151,8 @@ func createGuardTargetOf(stmt ast.Statement) (createGuardTarget, bool) {
 		return doc("microflow", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListMicroflows() })
 	case *ast.CreateNanoflowStmt:
 		return doc("nanoflow", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListNanoflows() })
+	case *ast.CreateTestflowStmt:
+		return doc("testflow", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListTestflows() })
 	case *ast.CreateRuleStmt:
 		return doc("rule", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListRules() })
 	case *ast.CreateJavaActionStmt:

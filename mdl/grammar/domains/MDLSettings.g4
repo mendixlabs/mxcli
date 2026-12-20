@@ -808,6 +808,7 @@ keyword
     | FILE_KW | LINK | DYNAMIC
     | EMAIL
     | INCREMENT | COUNTER | GAUGE
+    | ASSERT | TESTFLOW | TESTFLOWS
     // `call ml model` (ako/mxcli#2623). ML stays a name: `ML` is a plausible
     // module, entity or attribute name.
     | ML

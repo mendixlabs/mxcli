@@ -167,6 +167,10 @@ var moduleDocKindsAfterDomainModel = []moduleDocKind{
 		l, err := ctx.Backend.ListRules()
 		return docs(l, err, func(x *microflows.Rule) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
 	}},
+	{ast.DescribeTestflow, func(ctx *ExecContext) ([]moduleDoc, error) {
+		l, err := ctx.Backend.ListTestflows()
+		return docs(l, err, func(x *microflows.Testflow) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
+	}},
 	{ast.DescribeMicroflow, func(ctx *ExecContext) ([]moduleDoc, error) {
 		l, err := ctx.Backend.ListMicroflows()
 		return docs(l, err, func(x *microflows.Microflow) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })

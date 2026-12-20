@@ -30,6 +30,7 @@ var nestedBuilderInherits = map[string]bool{
 	"hierarchy":            true,
 	"restServices":         true,
 	"isNanoflow":           true,
+	"isTestflow":           true,
 	"self":                 true,
 	"scriptFlows":          true,
 	"annotationsByLabel":   true,

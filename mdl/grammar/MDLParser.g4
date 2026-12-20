@@ -283,6 +283,7 @@ createStatement
       | createAgentStatement
       | createNanoflowStatement
       | createRuleStatement
+      | createTestflowStatement
       | createMenuStatement
       | createTranslationsStatement
       )
@@ -981,6 +982,7 @@ dropStatement
     | DROP MICROFLOW ifExists? qualifiedName
     | DROP NANOFLOW ifExists? qualifiedName
     | DROP RULE ifExists? qualifiedName
+    | DROP TESTFLOW ifExists? qualifiedName
     | DROP PAGE ifExists? qualifiedName
     | DROP LAYOUT ifExists? qualifiedName
     | DROP SNIPPET ifExists? qualifiedName

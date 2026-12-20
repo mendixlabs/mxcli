@@ -1070,6 +1070,9 @@ func formatAction(
 	case *microflows.RestCallAction:
 		return formatRestCallAction(ctx, a)
 
+	case *microflows.AssertAction:
+		return formatAssertAction(ctx, a)
+
 	case *microflows.IncrementCounterMeterAction:
 		return fmt.Sprintf("increment counter %s%s;", meterExpr(ctx, a.Name), formatMeterTags(ctx, a.Tags))
 
@@ -2690,4 +2693,16 @@ func projectAssociationEnds(ctx *ExecContext) map[string][2]string {
 		}
 	}
 	return out
+}
+
+// formatAssertAction prints `assert <expr> [( FailureMessage: '…' [with (…)] )];`.
+// An empty template, which Studio Pro stores for an assert with no message,
+// prints no settings list.
+func formatAssertAction(ctx *ExecContext, a *microflows.AssertAction) string {
+	out := "assert " + describeExpr(ctx, a.Expression)
+	if a.FailureMessage.Text != "" || len(a.FailureMessage.Parameters) > 0 {
+		out += " (FailureMessage: " + mdlQuote(ctx, a.FailureMessage.Text) +
+			templateArgsClause(ctx, a.FailureMessage.Parameters) + ")"
+	}
+	return out + ";"
 }

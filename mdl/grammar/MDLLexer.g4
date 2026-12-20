@@ -716,6 +716,10 @@ EMAIL: E M A I L;
 INCREMENT: I N C R E M E N T;
 COUNTER: C O U N T E R;
 GAUGE: G A U G E;
+// Integrated testing (Mendix 11.18): the Assert activity and the Testflow document.
+ASSERT: A S S E R T;
+TESTFLOW: T E S T F L O W;
+TESTFLOWS: T E S T F L O W S;
 RECEIVE: R E C E I V E;
 DEPRECATED: D E P R E C A T E D;
 RESOURCE: R E S O U R C E;

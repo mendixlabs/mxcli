@@ -2820,6 +2820,25 @@ func (fb *flowBuilder) addIncrementCounterAction(s *ast.IncrementCounterStmt) mo
 	return fb.addMeterActivity(action, s.ErrorHandling)
 }
 
+// addAssertAction writes `assert` (Microflows$AssertAction, 11.18). The failure
+// message is a string template built by the same rule as a send email subject.
+func (fb *flowBuilder) addAssertAction(s *ast.AssertStmt) model.ID {
+	if !fb.isTestflow {
+		doc := "microflow"
+		if fb.isNanoflow {
+			doc = "nanoflow"
+		}
+		fb.addError("[%s] "+assertOutsideTestflowMessage, assertOutsideTestflowRule, doc, doc)
+	}
+	action := &microflows.AssertAction{
+		BaseElement:       model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType: microflows.ErrorHandlingTypeRollback,
+		Expression:        fb.optExprToString(s.Expression),
+		FailureMessage:    fb.emailTemplate(s.FailureMessage),
+	}
+	return fb.addMeterActivity(action, nil)
+}
+
 // addSetGaugeAction writes `set gauge … to …` (GaugeMeterAction).
 func (fb *flowBuilder) addSetGaugeAction(s *ast.SetGaugeStmt) model.ID {
 	eh := microflows.ErrorHandlingTypeRollback

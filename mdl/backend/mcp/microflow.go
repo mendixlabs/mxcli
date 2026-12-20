@@ -409,6 +409,15 @@ func (b *Backend) ListRules() ([]*microflows.Rule, error) { return b.reader.List
 
 func (b *Backend) GetRule(id model.ID) (*microflows.Rule, error) { return b.reader.GetRule(id) }
 
+// Testflow reads delegate to the local reader, as rule reads do; Studio Pro's
+// Model API has no testflow verb, so authoring one stays unsupported (the
+// generated unsupportedBackend refuses it).
+func (b *Backend) ListTestflows() ([]*microflows.Testflow, error) { return b.reader.ListTestflows() }
+
+func (b *Backend) GetTestflow(id model.ID) (*microflows.Testflow, error) {
+	return b.reader.GetTestflow(id)
+}
+
 // Rule authoring is not available over MCP — Studio Pro's Model API has no rule
 // verb, so there is nothing to delegate to.
 func (b *Backend) CreateRule(*microflows.Rule) error {

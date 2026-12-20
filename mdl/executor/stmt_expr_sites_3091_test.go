@@ -100,7 +100,7 @@ var exprSiteStatements = []mdlast.MicroflowStatement{
 	&mdlast.EnumSplitStmt{}, &mdlast.ExecuteDatabaseQueryStmt{}, &mdlast.ExportToMappingStmt{},
 	&mdlast.ExternalObjectStmt{}, &mdlast.GenerateJumpToOptionsStmt{}, &mdlast.GetWorkflowActivityRecordsStmt{}, &mdlast.GetWorkflowDataStmt{},
 	&mdlast.GetWorkflowsStmt{}, &mdlast.IfStmt{}, &mdlast.ImportFromMappingStmt{},
-	&mdlast.IncrementCounterStmt{}, &mdlast.InheritanceSplitStmt{}, &mdlast.JoinStmt{},
+	&mdlast.AssertStmt{}, &mdlast.IncrementCounterStmt{}, &mdlast.InheritanceSplitStmt{}, &mdlast.JoinStmt{},
 	&mdlast.ListOperationStmt{}, &mdlast.LockWorkflowStmt{}, &mdlast.LogStmt{},
 	&mdlast.LoopStmt{}, &mdlast.MergeStmt{}, &mdlast.MfCommitStmt{},
 	&mdlast.MfSetStmt{}, &mdlast.NotifyWorkflowStmt{}, &mdlast.OpenUserTaskStmt{},
