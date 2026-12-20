@@ -339,7 +339,7 @@ func refuseShowPageArgument(widgetName, target, argName, argValue string, c page
 func (pb *pageBuilder) namedParameterArgument(value string) (variable, kind string) {
 	variable, kind = pb.classifyFlowArgValue(value)
 	if kind != "parameter" && kind != "snippet" {
-		if pb.argCtx.namesSelection(value) || pb.argCtx.namesRowSelection(value) {
+		if pb.argCtx.namesSelection(value) || pb.argCtx.namesRowSelection(value) || pb.namesStoredSelection(value) {
 			variable, kind = value, "widget"
 		} else {
 			return "", ""
@@ -351,6 +351,22 @@ func (pb *pageBuilder) namedParameterArgument(value string) (variable, kind stri
 		}
 	}
 	return variable, kind
+}
+
+// namesStoredSelection is namesSelection for an ALTER, whose argument context
+// is unknown: `$grid` names the selection of the stored grid whose control bar
+// holds the widget being built. Without it the argument fell through to an
+// unbound mapping and REPLACE/INSERT/SET of a control-bar button lost its show
+// page argument — CE1571 (ako/mxcli#3214).
+func (pb *pageBuilder) namesStoredSelection(value string) bool {
+	if pb.argCtx.known || pb.storedSelectionOf == nil {
+		return false
+	}
+	name, ok := strings.CutPrefix(value, "$")
+	if !ok || name == "" || strings.ContainsAny(name, "/.") {
+		return false
+	}
+	return pb.storedSelectionOf(name)
 }
 
 // documentParams is held by pointer so pageArgContext stays comparable: the
