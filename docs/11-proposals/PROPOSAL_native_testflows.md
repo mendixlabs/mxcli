@@ -6,8 +6,7 @@ date: 2026-12-18
 
 # Proposal: Native Mendix testflows
 
-**Status:** Draft — BSON measured from Studio Pro-authored testflows; the
-template-parameter and `TestFolderName` cases are still open
+**Status:** Draft — BSON measured from Studio Pro-authored testflows (ako/TestApp)
 **Date:** 2026-12-18
 
 ## Problem Statement
@@ -79,7 +78,7 @@ The users who benefit:
 ## BSON Structure
 
 Measured from Studio Pro 11.18-authored testflows in
-[ako/TestApp](https://github.com/ako/TestApp) at 70333c1: module `TestExample`,
+[ako/TestApp](https://github.com/ako/TestApp) at f98da30: module `TestExample`,
 folder `Tests`, documents `Testflow` and `Testflow_2`. Both were dumped from their
 `.mxunit` files.
 
@@ -100,7 +99,7 @@ own. Full stored key set (alphabetical, as stored):
 | `MicroflowReturnType` | `DataTypes$VoidType` | |
 | `Name` | `"Testflow"` | |
 | `ObjectCollection` | `Microflows$MicroflowObjectCollection` | start event, actions, end event; no parameters were observed |
-| `ReturnVariableName` | `"WorksAsExpected"` | on both testflows, with a Void return type. Probably Studio Pro's default for a new testflow; confirm against a fresh one |
+| `ReturnVariableName` | `"WorksAsExpected"` | on both testflows, with a Void return type. A microflow created in the same commit (`INeedToBeTested`, also Void) stores `""`, so this value is specific to testflows. Write it on create and carry it on update |
 
 This matches Studio Pro's testflow properties dialog. It offers only Return type
 (default *Nothing*), Name, Documentation, Mark as used and Apply entity access, with no
@@ -128,16 +127,42 @@ It sits in a normal `Microflows$ActionActivity` (`AutoGenerateCaption: true`,
 | `FailureMessageTemplate` | `Microflows$StringTemplate { Parameters: [2], Text: "doesnt work as expected" }` |
 
 `FailureMessageTemplate` is the same `StringTemplate` shape as a log message.
-Both measured asserts have an empty parameter list, so the parameter form
-(`with ({1} = …)`) is inferred from the type, not observed.
+`Testflow_2` has a parameter, which confirms the `with ({1} = …)` form:
+
+```json
+"FailureMessageTemplate": {
+  "$Type": "Microflows$StringTemplate",
+  "Parameters": [2, { "$Type": "Microflows$TemplateParameter",
+                      "Expression": "'this ' + $currentUser/Name" }],
+  "Text": "doesnt work {1}"
+}
+```
+
+The expression uses `$currentUser`, so a testflow runs with a user in context.
+The type checker must allow `$currentUser` in a testflow, as it does in a
+microflow.
+
+### Calling the code under test
+
+`Testflow` calls `TestExample.INeedToBeTested` (a Void microflow) through an ordinary
+`Microflows$MicroflowCallAction`:
+
+- `MicroflowCall.Microflow` holds the qualified name;
+- `ParameterMappings` is `[2]` (empty);
+- `QueueSettings` is `null`;
+- `ResultVariableName` is `""`, with `UseReturnVariable: true`;
+- `ErrorHandlingType` is `"Rollback"`.
+
+This is the shape the existing microflow-call writer already produces, so a testflow
+body needs no new activity apart from Assert.
 
 ### Placement and `TestFolderName`
 
 The testflows sit in an ordinary `Projects$Folder` named `Tests`, as `Documents` of
 that folder. `TestExample`'s `Projects$ModuleImpl.TestFolderName` is still `""`,
 as it is on every module in the project. So a folder named `Tests` does not set
-the property, and testflows need no special container. What sets `TestFolderName`
-is still open (Open question 1).
+the property, and testflows need no special container. Studio Pro shows no setting
+for it, so it is treated as internal (Open question 1).
 
 ## Proposed MDL Syntax
 
@@ -242,18 +267,12 @@ testflows.
 
 ## Open Questions
 
-1. **Remaining Studio Pro cases.** ako/TestApp settled the key sets. Three cases are still
-   unobserved:
-   - an Assert whose failure message has a template parameter;
-   - a testflow that calls a microflow (expected to be an ordinary call activity);
-   - what sets `Projects$ModuleImpl.TestFolderName`: it stays `""` next to a folder named
-     `Tests`. Studio Pro 11.18 offers **no visible setting** for it: neither the testflow
-     dialog nor the module shows one. The Test Explorer groups testflows by module and folder
-     without it. So it is treated as internal: write `""` and carry a stored value. MDL needs
-     no syntax for it.
-
-   Also open: whether `ReturnVariableName: "WorksAsExpected"` is the default for a new
-   testflow.
+1. **`TestFolderName`.** It stays `""` next to a folder named `Tests`, and Studio Pro
+   11.18 offers no visible setting for it: neither the testflow dialog nor the module shows
+   one. The Test Explorer groups testflows by module and folder without it. So it is treated
+   as internal: write `""` and carry a stored value. MDL needs no syntax for it. All other
+   cases this question listed (a template parameter, a microflow call, the testflow
+   default `ReturnVariableName`) are now measured; see BSON Structure.
 2. **Data isolation.** Does a test run roll back its changes? `TestCaseRun` and
    `SystemTestContextProvider` suggest a per-case context, but no rollback was observed.
    Measure it: count rows before and after a testflow that creates an object.
