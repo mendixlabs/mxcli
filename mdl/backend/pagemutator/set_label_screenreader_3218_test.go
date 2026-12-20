@@ -57,7 +57,7 @@ func TestSetLabel_ClearsScreenReaderCaption_ExistingLabelTemplate(t *testing.T) 
 	}
 }
 
-// `set (Label: '')` shows no label, so the screen-reader caption is the only
+// `set (Label: ”)` shows no label, so the screen-reader caption is the only
 // caption left and must stay.
 func TestSetLabel_EmptyLabelKeepsScreenReaderCaption(t *testing.T) {
 	withAuthoringLanguage(t, "en_US")
