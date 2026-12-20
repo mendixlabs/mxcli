@@ -68,6 +68,7 @@ func templateParamKindViolations(props map[string]any, subject string) []linter.
 			if src == "" || !isTemplateExpression(src) {
 				continue
 			}
+			out = append(out, templateParamFunctionViolations(subject, key, p.Index, src)...)
 			kind := exprcheck.InferSourceKind(src, nil)
 			switch kind {
 			case exprcheck.KindUnknown, exprcheck.KindString:
@@ -88,6 +89,56 @@ func templateParamKindViolations(props map[string]any, subject string) []linter.
 					p.Index, convert),
 			})
 		}
+	}
+	return out
+}
+
+// templateParamFunctionViolations judges the built-in calls in a page
+// text-template parameter's expression — a client expression, so the client
+// signatures apply. `formatDecimal($currentObject/Amount, '#,##0.00')` passed
+// check and exec and mx check answered CE0117 "Error(s) in expression." at the
+// text (ako/mxcli#3219, upstream mendixlabs/mxcli#2234): in a page formatDecimal
+// takes only the value. `formatInteger(…)`, which is no Mendix function at all,
+// passed the same way, since the unknown-function check (MDL044) ran on flows
+// only. Measured with mx check on 11.18.0.
+//
+// Only the built-ins whose client form differs are judged on arity here; the
+// rest of the signature table is the microflow rule's.
+func templateParamFunctionViolations(subject, key string, index int, src string) []linter.Violation {
+	var out []linter.Violation
+	where := fmt.Sprintf("%s `%s` {%d} = %s", subject, key, index, src)
+	for _, u := range exprcheck.UnknownFunctionCalls(src) {
+		suggestion := "Use a built-in Mendix expression function (see 'mxcli syntax microflow')."
+		if u.Token != "" {
+			suggestion = fmt.Sprintf("Use the %s token instead of '%s()'.", u.Token, u.Name)
+		} else if u.Suggestion != "" {
+			suggestion = fmt.Sprintf("Did you mean '%s()'? ", u.Suggestion) + suggestion
+		}
+		out = append(out, linter.Violation{
+			RuleID:   "MDL044",
+			Severity: linter.SeverityError,
+			Message: fmt.Sprintf("%s calls '%s()', which is not a Mendix expression function — "+
+				"the build fails CE0117 \"Error(s) in expression.\"", where, u.Name),
+			Suggestion: suggestion,
+		})
+	}
+	for _, h := range exprcheck.BuiltinClientCallHints(src, nil) {
+		if h.Code != "E005" && h.Code != "E006" {
+			continue
+		}
+		if h.Reference == nil || !exprcheck.HasClientSignature(h.Reference.FunctionName) {
+			continue
+		}
+		msg := where + ": " + h.Problem
+		if !strings.Contains(msg, "CE0117") {
+			msg += " The build fails CE0117 \"Error(s) in expression.\""
+		}
+		out = append(out, linter.Violation{
+			RuleID:     h.Code,
+			Severity:   linter.SeverityError,
+			Message:    msg,
+			Suggestion: h.Fix,
+		})
 	}
 	return out
 }
