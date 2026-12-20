@@ -6,7 +6,8 @@ date: 2026-12-18
 
 # Proposal: Native Mendix testflows
 
-**Status:** Draft — BSON measured from Studio Pro-authored testflows (ako/TestApp)
+**Status:** Draft — BSON measured from Studio Pro-authored testflows (ako/TestApp);
+Phase B (the runner) implemented
 **Date:** 2026-12-18
 
 ## Problem Statement
@@ -61,13 +62,19 @@ The users who benefit:
   header (base64 of the admin password). It exists in development mode only, like
   `/dev/preview_execute_oql`, which `mxcli oql` already uses.
 - Request body: `{"caseIds": ["Module.TF_Name", ...]}`.
-- Response body: `{"events": [...]}`. The events are:
-  - `runStarted`
-  - `testStarted`
-  - `assertionRecorded`
-  - `testFinished`, with `status` (`passed`, `failed`, `error` or `notFound`), `durationMs`
-    and `message`
-  - `runFinished`
+- Response body: `{"events": [...]}`, each event a flat object with a `type`. Measured on
+  ako/TestApp's two testflows:
+  - `runStarted` `{runId}`
+  - `testStarted` `{caseId}`
+  - `assertionResult` `{caseId, activityId, message, passed}`. It is emitted **only for a
+    failed assertion**: a passing Assert produces no event, so a client cannot count
+    assertions.
+  - `testFinished` `{caseId, durationMs, message, status}`, with `status` one of `passed`,
+    `failed`, `error` or `notFound`. `message` is the failed Assert's message, or `null`
+    on a pass.
+  - `runFinished` `{runId}`
+  - `runFailed` `{message}`, for a refused run (from the runtime's classes; not
+    observed)
 - An unknown id returns `notFound`. This was verified live.
 - The runtime can refuse a run with "Another test run is still running." or "The app is
   still starting up…".
@@ -229,18 +236,23 @@ testflows instead of `MxTest.Test_*` microflows. That reconciliation is a separa
 | `mdl/catalog/` | testflows in the catalog (`show testflows`, `select … from testflows`) |
 | `mdl/linter/` | MDL-ASSERT01; version gate |
 
-### Phase B — runner
+### Phase B — runner (implemented)
+
+`mxcli test --testflows [Module[.Testflow]...] -p app.mpr`. An explicit flag, not an
+inference from the absence of `.test.mdl` arguments, so a typo in a test path can never
+silently switch to running testflows. It is verified live against ako/TestApp on 11.18.0:
+the failing testflow exits 1 with its Assert message, the passing one alone exits 0, and
+an unknown name is refused before the build.
 
 | File | Change |
 |------|--------|
-| `cmd/mxcli/docker/m2ee.go` | `devTestsRunPath = "/dev/tests_run"`, next to `devPreviewOQLPath` |
-| `cmd/mxcli/testrunner/native.go` (new) | enumerate testflows, POST, parse events, map to `results` |
-| `cmd/mxcli/testrunner/runner.go` | choose native vs `.test.mdl` path; retry on "still starting up" |
-| `cmd/mxcli/cmd_test.go` | positional testflow names; help text |
+| `cmd/mxcli/docker/devtests.go` | `devTestsRunPath`, `RunDevTests` (direct HTTP on the admin port) |
+| `cmd/mxcli/testrunner/testflows.go` | discovery from unit headers (folder chain → module), selection, event parsing, the run |
+| `cmd/mxcli/testrunner/results.go`, `junit.go` | `AssertionsUncounted`: no count shown or exported, and never "vacuous" |
+| `cmd/mxcli/cmd_test_run.go`, `main.go` | `--testflows`; names as arguments; `--list` without a boot |
 
-Phase B does not depend on Phase A's write path. It only needs to enumerate testflow names,
-and a raw `$Type` scan can do that. It could ship first, to run Studio Pro-authored
-testflows.
+Not yet: `--attach` (run against an app already up) and `--watch`. Both are refused with
+a message.
 
 ## Version Compatibility
 
