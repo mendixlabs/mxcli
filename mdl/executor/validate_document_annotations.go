@@ -55,6 +55,8 @@ var documentAnnotations = map[string]map[string]bool{
 	// visitor_javaaction.go — DESCRIBE prints @excluded for an excluded
 	// JavaScript action (ako/mxcli#3160).
 	"javascriptaction": {"excluded": true},
+	// The same for a Java action.
+	"javaaction": {"excluded": true},
 }
 
 // ValidateDocumentAnnotations reports (MDL059) an annotation the document it is
@@ -96,7 +98,7 @@ func documentAnnotationSuggestion(kind string) string {
 	if len(accepted) == 0 {
 		return fmt.Sprintf("A %s reads no annotations at all. Annotations before CREATE "+
 			"belong to entity (@position), association (@anchor), page/nanoflow/import mapping/"+
-			"export mapping/javascript action (@excluded) "+
+			"export mapping/java action/javascript action (@excluded) "+
 			"and microflow/rule (@excluded, @applyentityaccess); activity annotations "+
 			"(@position, @caption, @colour, …) go inside the flow body, on the statement "+
 			"they belong to.", kind)

@@ -1261,7 +1261,13 @@ func (e *PluggableWidgetEngine) applyOperation(builder backend.WidgetObjectBuild
 	case "action":
 		builder.SetAction(propKey, ctx.Action)
 	case "attributeObjects":
-		builder.SetAttributeObjects(propKey, ctx.AttributePaths)
+		paths := ctx.AttributePaths
+		if len(paths) == 0 && ctx.AttributePath != "" {
+			// The singular `Attribute: A` feeding a list property — a text,
+			// number or date filter's `attributes` (ako/mxcli#3192).
+			paths = []string{ctx.AttributePath}
+		}
+		builder.SetAttributeObjects(propKey, paths)
 	default:
 		return mdlerrors.NewValidationf("unknown operation %q for property %s", opName, propKey)
 	}
@@ -2774,7 +2780,9 @@ func applyColumnHeaderFallback(spec *backend.ObjectListItemSpec, hasHeaderSlot b
 		case "header":
 			headerIdx = i
 			// An explicit `Caption: ''` reaches here as a texttemplate with no
-			// text and no params; treat it like an absent header.
+			// text and no params. It is a STATED empty header — what clearing it
+			// in Studio Pro stores — and is never filled with the attribute's
+			// name (ako/mxcli#3191); only a header left out falls back.
 			headerEmpty = p.Operation == "texttemplate" && p.TextTemplate == "" && len(p.Parameters) == 0
 		case "attribute":
 			attrPath = p.AttributePath
@@ -2782,6 +2790,14 @@ func applyColumnHeaderFallback(spec *backend.ObjectListItemSpec, hasHeaderSlot b
 	}
 	// A present, non-empty header needs nothing.
 	if headerIdx >= 0 && !headerEmpty {
+		return
+	}
+	// A stated empty header is written empty, attribute or not: one empty
+	// translation (EmptyText), the shape described below for the attribute-less
+	// column, never a null TextTemplate (CE0463).
+	if headerIdx >= 0 {
+		spec.Properties[headerIdx].Operation = "texttemplate"
+		spec.Properties[headerIdx].EmptyText = true
 		return
 	}
 	// Fallback header text: the bound attribute's leaf name
@@ -2800,23 +2816,11 @@ func applyColumnHeaderFallback(spec *backend.ObjectListItemSpec, hasHeaderSlot b
 		// caption was carried back, so `Caption: ''` could not clear one. Scoped
 		// by the hasHeaderSlot gate above to datagrid columns, never to other
 		// texttemplates.
-		if headerIdx >= 0 {
-			spec.Properties[headerIdx].Operation = "texttemplate"
-			spec.Properties[headerIdx].EmptyText = true
-			return
-		}
 		spec.Properties = append(spec.Properties, backend.ObjectListItemProperty{
 			PropertyKey: "header",
 			Operation:   "texttemplate",
 			EmptyText:   true,
 		})
-		return
-	}
-	if headerIdx >= 0 {
-		// Fill the empty header in place rather than appending a duplicate.
-		spec.Properties[headerIdx].Operation = "texttemplate"
-		spec.Properties[headerIdx].TextTemplate = fallback
-		spec.Properties[headerIdx].EntityContext = ""
 		return
 	}
 	spec.Properties = append(spec.Properties, backend.ObjectListItemProperty{

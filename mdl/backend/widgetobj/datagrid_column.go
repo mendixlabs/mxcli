@@ -67,7 +67,9 @@ func BuildDataGrid2Column(childSer ChildSerializer, col *backend.DataGridColumnS
 
 		case "header":
 			caption := col.Caption
-			if caption == "" {
+			// Only a caption left OUT takes the attribute's name; a stated
+			// `Caption: ''` is an empty header (ako/mxcli#3191).
+			if caption == "" && !col.CaptionStated {
 				// The attribute's own name, as create page writes it
 				// (applyColumnHeaderFallback) and Studio Pro shows it — not
 				// the qualified path (ako/mxcli#2925).

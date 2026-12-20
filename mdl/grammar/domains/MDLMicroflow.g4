@@ -755,7 +755,7 @@ workflowOperationStatement
     ;
 
 workflowOperationType
-    : ABORT VARIABLE (REASON expression)?
+    : ABORT VARIABLE (REASON expression templateParams?)?   // REASON '… {1} …' WITH ({1} = …)
     | CONTINUE VARIABLE
     | PAUSE VARIABLE
     | RESTART VARIABLE

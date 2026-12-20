@@ -245,3 +245,49 @@ func TestMicroflowRoundTrip_WorkflowActions(t *testing.T) {
 		})
 	}
 }
+
+// ako/mxcli#3188: the abort reason is a StringTemplate with parameters; both
+// the text and every {n} parameter expression survive a write and a read.
+func TestMicroflowRoundTrip_AbortReasonTemplateParameters(t *testing.T) {
+	action := &microflows.WorkflowOperationAction{
+		Operation: &microflows.AbortOperation{
+			WorkflowVariable: "Wf",
+			Reason:           "Aborted by {1}: {2}",
+			ReasonParameters: []string{"'[%CurrentUser%]'", "trim($Reason)"},
+		},
+	}
+	got := roundTripWorkflowAction(t, action)
+	a, ok := got.(*microflows.WorkflowOperationAction)
+	if !ok {
+		t.Fatalf("got %T, want *microflows.WorkflowOperationAction", got)
+	}
+	op, ok := a.Operation.(*microflows.AbortOperation)
+	if !ok {
+		t.Fatalf("Operation = %T, want *microflows.AbortOperation", a.Operation)
+	}
+	if op.Reason != "Aborted by {1}: {2}" {
+		t.Errorf("Reason = %q", op.Reason)
+	}
+	if len(op.ReasonParameters) != 2 || op.ReasonParameters[0] != "'[%CurrentUser%]'" || op.ReasonParameters[1] != "trim($Reason)" {
+		t.Errorf("ReasonParameters = %q, want both expressions in order", op.ReasonParameters)
+	}
+}
+
+func roundTripWorkflowAction(t *testing.T, action microflows.MicroflowAction) microflows.MicroflowAction {
+	t.Helper()
+	activity := &microflows.ActionActivity{Action: action}
+	activity.ID = model.ID("act-1")
+	mf := &microflows.Microflow{
+		Name:             "ACT_Workflow",
+		ObjectCollection: &microflows.MicroflowObjectCollection{Objects: []microflows.MicroflowObject{activity}},
+	}
+	mf.ID = model.ID("mf-1")
+	got := roundTripMicroflow(t, mf)
+	for _, obj := range got.ObjectCollection.Objects {
+		if aa, ok := obj.(*microflows.ActionActivity); ok && aa.Action != nil {
+			return aa.Action
+		}
+	}
+	t.Fatal("no action survived the round trip")
+	return nil
+}

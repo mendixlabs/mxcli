@@ -933,11 +933,24 @@ parameter, a declared variable, a built-in's result. One it cannot type without 
 as an attribute path, passes. A Java action's text-template argument is not affected: it
 carries its own type.
 
+The same rule applies to a page's text-template parameters (`ContentParams`, `CaptionParams`,
+and a pluggable widget's `<name>Params`) written as an expression, in `create page` and in
+`alter page … set`: `{1} = floor(daysBetween(…))` on a dynamic text is CE0117 at the text
+(ako/mxcli#3189). A parameter bound to an attribute (`{1} = DueDate`) is not an expression and
+may be of any type; the runtime formats it.
+
 **Solution:** Convert the value: `toString(…)`, `formatDecimal(…)` or `formatDateTime(…)`,
 and `getCaption(…)` for an enumeration:
 
 ```mdl
 show message 'Count: {1}' type Information with ({1} = toString($Amount));
+```
+
+On a page, inside the widget:
+
+```text
+dynamictext t (Content: '{1} days overdue',
+  ContentParams: ({1} = toString(floor(daysBetween($currentObject/DueDate, [%CurrentDateTime%])))))
 ```
 
 ### MDL-REGEX01: A regular expression that ends in a lone backslash

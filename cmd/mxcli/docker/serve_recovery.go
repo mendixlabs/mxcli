@@ -94,7 +94,26 @@ type serveRecovery struct {
 	// errors again are the model's, not the process's, and are not rechecked
 	// until a build passes.
 	confirmedErrors string
+
+	// editedDuringBuild is set when the project changed while the last build
+	// ran (EditedDuringBuild): the next build goes to a fresh process.
+	editedDuringBuild bool
 }
+
+// EditedDuringBuild tells the recovery that the project changed while the
+// build that just finished ran, so the next build must not be an incremental
+// one in the same process.
+//
+// mxbuild --serve takes the project as it is when a build ENDS to be what that
+// build built, compared by content, although the build read it at its start. A
+// change that landed in between is then never built by that process: the
+// follow-up build succeeds and serves what the earlier build read — a page's
+// old text in dist/pages, the old classes in project.jar — and answers
+// restartRequired false even for an added attribute (measured on 11.17.0 over
+// the /build API, ako/mxcli#3139, #3110; see
+// serve_recovery_edit_during_build_test.go). Touching the changed file does
+// not help; a fresh process builds it.
+func (r *serveRecovery) EditedDuringBuild() { r.editedDuringBuild = true }
 
 // incrementalScopeErrors are the error codes an INCREMENTAL serve build has
 // been seen to report for a model that a full build of the same bytes accepts
@@ -140,6 +159,12 @@ func (r *serveRecovery) Build(req BuildRequest) (*BuildResult, error) {
 		fmt.Fprintln(r.out, "  starting mxbuild --serve (the last restart failed)...")
 		if err := r.restart(); err != nil {
 			return nil, err
+		}
+	}
+	if r.editedDuringBuild {
+		r.editedDuringBuild = false
+		if !freshProcess {
+			return r.rebuildAfterEdit(req)
 		}
 	}
 	before, prebuilt := readPrebuiltBundle(r.deployDir)
@@ -269,6 +294,22 @@ func (r *serveRecovery) rebuildFresh(req BuildRequest) (*BuildResult, error) {
 		if res != nil && res.OK() {
 			res.ColdRestart = true
 		}
+	}
+	return res, err
+}
+
+// rebuildAfterEdit builds on a fresh process after a change landed during the
+// previous build (EditedDuringBuild). The result is applied as a restart: the
+// old process's answer is wrong for exactly this change, and a fresh process's
+// first build has nothing to compare with, so nobody can say a reload is
+// enough. It costs a serve start, a cold build and a runtime restart — only
+// for a change that overlapped a build.
+func (r *serveRecovery) rebuildAfterEdit(req BuildRequest) (*BuildResult, error) {
+	fmt.Fprintln(r.out, "  the project changed while the last build ran, and mxbuild --serve takes such a change as "+
+		"built without building it; building on a fresh mxbuild --serve, and restarting the runtime...")
+	res, err := r.rebuildFresh(req)
+	if err == nil && res != nil && res.OK() {
+		res.RestartRequired = true
 	}
 	return res, err
 }

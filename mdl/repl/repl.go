@@ -39,6 +39,26 @@ type REPL struct {
 	// (mdl 1, freeze decision 6); `--mdl 0` and an `mdl 0;` / `mdl 1;`
 	// statement switch it (SetLanguage).
 	lang langver.Version
+	// writeGuard, when set, is held around each input that may write the
+	// project (SetWriteGuard).
+	writeGuard WriteGuard
+}
+
+// WriteGuard is called before the REPL runs one input, with the parsed
+// program and the path of the project the session is connected to ("" when it
+// is not). It returns the function to call once the input has run, or an error
+// that stops the input before any of it runs.
+//
+// The CLI passes one that takes the project's write lock for input that may
+// write it, as `exec` and `-c` do (ako/mxcli#3127): a session that stays open
+// for hours must not hold the lock while idle, so it is taken per input, and
+// a write waits for another mxcli process writing the same project instead of
+// running beside it and overwriting its change.
+type WriteGuard func(prog *ast.Program, projectPath string) (release func(), err error)
+
+// SetWriteGuard installs g around every input the REPL runs from now on.
+func (r *REPL) SetWriteGuard(g WriteGuard) {
+	r.writeGuard = g
 }
 
 // SetLanguage switches the session's MDL language: input without a header is
@@ -299,6 +319,22 @@ func (r *REPL) execute(input string) error {
 		}
 		r.logger.ParseError(input, errs)
 		return nil // Don't return error, just print and continue
+	}
+
+	// Take the guard before the first statement: the executor re-reads what
+	// another process changed before each statement (syncWithDisk), so a
+	// statement that runs after the lock is held reads the other writer's
+	// result rather than writing over it. Held until finalization is done.
+	if r.writeGuard != nil {
+		path := ""
+		if b := r.executor.Backend(); b != nil {
+			path = b.Path()
+		}
+		release, err := r.writeGuard(prog, path)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 
 	// Execute all statements and run finalization (e.g. ReconcileMemberAccesses)

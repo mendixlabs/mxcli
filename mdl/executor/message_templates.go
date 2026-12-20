@@ -67,6 +67,9 @@ func messageTemplateRefusals(stmt ast.MicroflowStatement) []string {
 	case *ast.ValidationFeedbackStmt:
 		refuse("validation feedback", "message", "the message as a template, 'value is {1}' with ({1} = …)",
 			s.Message, len(s.TemplateArgs) > 0)
+	case *ast.WorkflowOperationStmt:
+		refuse("workflow operation abort", "reason", "the reason as a template, 'aborted: {1}' with ({1} = …)",
+			s.Reason, len(s.ReasonParams) > 0)
 	case *ast.SendEmailStmt:
 		refuse("send email", "subject", "Subject: 'Order {1}' with ({1} = …)",
 			s.Subject.Text, len(s.Subject.Params) > 0)

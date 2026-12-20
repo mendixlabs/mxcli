@@ -32,6 +32,33 @@
       ]
     },
     {
+      "name": "singleAttribute",
+      "condition": "hasAttribute",
+      "description": "Custom attribute, singular spelling — `Attribute: A` is stored exactly as `attributes: [A]` is. Without this mode the singular spelling (the one `mxcli syntax page` shows) matched no mapping and the filter stayed attrChoice \"auto\" with no attribute, so in a gallery's filter bar it filtered nothing (ako/mxcli#3192).",
+      "propertyMappings": [
+        {
+          "propertyKey": "attrChoice",
+          "value": "linked",
+          "operation": "primitive"
+        },
+        {
+          "propertyKey": "attributes",
+          "source": "Attribute",
+          "operation": "attributeObjects"
+        },
+        {
+          "propertyKey": "defaultFilter",
+          "source": "FilterType",
+          "operation": "primitive"
+        },
+        {
+          "propertyKey": "onChange",
+          "source": "OnChange",
+          "operation": "action"
+        }
+      ]
+    },
+    {
       "name": "default",
       "description": "Auto — no attributes given: the filter takes the attribute of the Data grid 2 column it sits in (attrChoice \"auto\"), so it only works inside a column.",
       "propertyMappings": [
