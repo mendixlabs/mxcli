@@ -953,6 +953,12 @@ and a pluggable widget's `<name>Params`) written as an expression, in `create pa
 (ako/mxcli#3189). A parameter bound to an attribute (`{1} = DueDate`) is not an expression and
 may be of any type; the runtime formats it.
 
+A page expression runs in the client, as a nanoflow does, and there `formatDecimal` takes only
+the value and `parseDecimal` only the value and an optional Decimal default: a format or language
+tag is CE0117 (ako/mxcli#3219). `check` reports it as E006 or E005, and a call to a name Mendix
+has no function for, such as `formatInteger`, as MDL044. To show a number with a fixed pattern on
+a page, fill a String attribute in a microflow, where `formatDecimal($d, '#,##0.00')` builds.
+
 **Solution:** Convert the value: `toString(…)`, `formatDecimal(…)` or `formatDateTime(…)`,
 and `getCaption(…)` for an enumeration:
 

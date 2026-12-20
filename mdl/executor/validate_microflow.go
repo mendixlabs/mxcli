@@ -808,7 +808,13 @@ func (v *microflowValidator) checkExprFunctions(label string, expr ast.Expressio
 	// this one passed, so the two never report the same call.
 	if !v.fragment {
 		// The kinds come from the flow's parameters and declares.
-		for _, h := range exprcheck.BuiltinCallHints(src, v.varKinds) {
+		// A nanoflow runs in the client, where formatDecimal and parseDecimal
+		// take no format (ako/mxcli#3219).
+		builtinHints := exprcheck.BuiltinCallHints
+		if v.docType == "nanoflow" {
+			builtinHints = exprcheck.BuiltinClientCallHints
+		}
+		for _, h := range builtinHints(src, v.varKinds) {
 			v.addViolation(h.Code, linter.SeverityError, label+": "+h.Problem, h.Fix)
 		}
 	}
