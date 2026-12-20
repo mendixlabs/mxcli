@@ -313,7 +313,7 @@ create snippet FragTest.CustomerCard
 -- Insert a widget before another
 -- ALTER PAGE FragTest.P001_Customer_Edit {
 --   INSERT BEFORE txtEmail {
---     DYNAMICTEXT txtDivider (Content: '---', RenderMode: P)
+--     DYNAMICTEXT txtDivider (Content: '---', RenderMode: Paragraph)
 --   }
 -- };
 
@@ -370,7 +370,7 @@ create snippet FragTest.CustomerCard
 -- ALTER SNIPPET FragTest.CustomerCard {
 --   SET Class = 'card-lg' ON ctnCard;
 --   INSERT BEFORE dvCustomer {
---     DYNAMICTEXT txtSubtitle (Content: 'Details below', RenderMode: P)
+--     DYNAMICTEXT txtSubtitle (Content: 'Details below', RenderMode: Paragraph)
 --   }
 -- };
 
