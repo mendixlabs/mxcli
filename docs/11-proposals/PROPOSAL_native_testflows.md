@@ -6,8 +6,8 @@ date: 2026-12-18
 
 # Proposal: Native Mendix testflows
 
-**Status:** Draft — the BSON section is provisional until a Studio Pro-authored
-testflow has been dumped (Open question 1)
+**Status:** Draft — BSON measured from Studio Pro-authored testflows; the
+template-parameter and `TestFolderName` cases are still open
 **Date:** 2026-12-18
 
 ## Problem Statement
@@ -50,7 +50,7 @@ The users who benefit:
 |------|--------|---------|
 | `Microflows$Testflow` | `Mendix.Modeler.Microflows.dll` strings; registry `main.js` | Document type. `Testflow = ServerSideMicroflow.extend({type:"Testflow"})`, with **no properties of its own**. It inherits `MicroflowBase` and `applyEntityAccess` from `ServerSideMicroflow`. |
 | `Microflows$AssertAction` | same | `MicroflowAction.extend({ actualExpression: expression.optional(), failureMessageTemplate: StringTemplate })`. The failure message is a template with parameters, like the Log message action. |
-| `Projects$ModuleImpl.TestFolderName` | `Mendix.Modeler.Core.dll`; `mx convert` output | String; `""` on converted and new modules. It probably names the module folder that holds testflows, but this is **unverified**. |
+| `Projects$ModuleImpl.TestFolderName` | `Mendix.Modeler.Core.dll`; `mx convert` output; ako/TestApp | String; `""` on converted and new modules, and on a module whose testflows sit in a folder named `Tests`. What sets it is still unknown. |
 | "Testflow activities" | `Mendix.Modeler.Microflows.dll` | A toolbox category. Assert is probably restricted to testflows, but this is **unverified**. |
 
 ### Runtime, from `com.mendix.mxruntime.jar` (verified on a booted 11.18 app)
@@ -76,35 +76,63 @@ The users who benefit:
   before-shutdown for test boots, but this is **unverified**.
 - `mx` (11.18) has no test command, so running tests needs a booted runtime.
 
-## BSON Structure (provisional)
+## BSON Structure
 
-**Do not implement from this section until Open question 1 is answered.** These are
-inferred from the metamodel; field names follow the storage-name convention, but the
-stored property set is not yet measured.
+Measured from Studio Pro 11.18-authored testflows in
+[ako/TestApp](https://github.com/ako/TestApp) at 70333c1: module `TestExample`,
+folder `Tests`, documents `Testflow` and `Testflow_2`. Both were dumped from their
+`.mxunit` files.
 
-`Microflows$Testflow`, a document in a module or folder, expected to carry the
-`Microflows$Microflow` property set minus whatever the inheritance chain drops:
+### `Microflows$Testflow`
 
-| Field | Expected | Verify |
-|-------|----------|--------|
-| `$Type` | `Microflows$Testflow` | storage name confirmed in DLL |
-| `Name`, `Documentation`, `Excluded`, `ExportLevel` | as Microflow | present? `ExportLevel` default (11.18 flips app-module default to `API`) |
-| `ObjectCollection`, `Flows`, `Parameters`? | as Microflow | does a testflow accept parameters? |
-| `MicroflowReturnType` / `ReturnVariableName` | ? | likely absent or fixed `Void` |
-| `AllowedModuleRoles` | ? | does a testflow have security? |
-| `ApplyEntityAccess` | bool | default value |
-| `MarkAsUsed`, `ConcurrencyErrorMessage`, `Url`… | ? | which Microflow-only properties are dropped |
+A testflow is a microflow document **minus** nine properties. It has none of its
+own. Full stored key set (alphabetical, as stored):
 
-`Microflows$AssertAction` lives in an `ActionActivity.Action`:
+| Field | Observed | Note |
+|-------|----------|------|
+| `$Type` | `Microflows$Testflow` | |
+| `ApplyEntityAccess` | `false` | |
+| `Documentation` | `""` | |
+| `Excluded` | `false` | |
+| `ExportLevel` | `"API"` | the 11.18 app-module default |
+| `Flows` | `[3, …SequenceFlow]` | as a microflow |
+| `MarkAsUsed` | `false` | |
+| `MicroflowReturnType` | `DataTypes$VoidType` | |
+| `Name` | `"Testflow"` | |
+| `ObjectCollection` | `Microflows$MicroflowObjectCollection` | start event, actions, end event; no parameters were observed |
+| `ReturnVariableName` | `"WorksAsExpected"` | on both testflows, with a Void return type. Probably Studio Pro's default for a new testflow; confirm against a fresh one |
 
-| Field | Expected |
+A `Microflows$Microflow` in the same project stores nine keys the testflow does not:
+`AllowConcurrentExecution`, `AllowedModuleRoles`, `ConcurrencyErrorMicroflow`,
+`ConcurrenyErrorMessage`, `MicroflowActionInfo`, `StableId`, `Url`,
+`UrlSearchParameters` and `WorkflowActionInfo`. So a testflow has **no security
+(`AllowedModuleRoles`) and no URL**, and the writer must not emit those keys. The
+writer can share the microflow converter, but it must emit exactly this set, and
+the set becomes the `canon.CompletePropertySets` rows with `since 11.18.0`.
+
+### `Microflows$AssertAction`
+
+It sits in a normal `Microflows$ActionActivity` (`AutoGenerateCaption: true`,
+`Caption: "Activity"`, `BackgroundColor: "Default"`, `Size: "120;60"`).
+
+| Field | Observed |
 |-------|----------|
-| `ActualExpression` | expression string (boolean); optional in the metamodel |
-| `FailureMessageTemplate` | `Microflows$StringTemplate` (`Text` + `Parameters`), as `LogMessageAction.MessageTemplate` |
-| `ErrorHandlingType` | inherited from `MicroflowAction`; does Assert allow custom error handling? |
+| `$Type` | `Microflows$AssertAction` |
+| `ActualExpression` | `"false"` / `"true"`: a boolean expression string |
+| `ErrorHandlingType` | `"Rollback"` |
+| `FailureMessageTemplate` | `Microflows$StringTemplate { Parameters: [2], Text: "doesnt work as expected" }` |
 
-Every row in this table must be confirmed against the dumped document. The real
-property set then becomes the `canon.CompletePropertySets` rows, `since 11.18.0`.
+`FailureMessageTemplate` is the same `StringTemplate` shape as a log message.
+Both measured asserts have an empty parameter list, so the parameter form
+(`with ({1} = …)`) is inferred from the type, not observed.
+
+### Placement and `TestFolderName`
+
+The testflows sit in an ordinary `Projects$Folder` named `Tests`, as `Documents` of
+that folder. `TestExample`'s `Projects$ModuleImpl.TestFolderName` is still `""`,
+as it is on every module in the project. So a folder named `Tests` does not set
+the property, and testflows need no special container. What sets `TestFolderName`
+is still open (Open question 1).
 
 ## Proposed MDL Syntax
 
@@ -209,17 +237,21 @@ testflows.
 
 ## Open Questions
 
-1. **Studio Pro example needed (blocking Phase A).** A minimal 11.18 project with:
-   - one testflow containing a passing Assert and a failing Assert whose failure message has a
-     template parameter;
-   - a call to a microflow;
-   - if possible, a testflow placed in a test folder, so `TestFolderName` can be observed.
+1. **Remaining Studio Pro cases.** ako/TestApp settled the key sets. Three cases are still
+   unobserved:
+   - an Assert whose failure message has a template parameter;
+   - a testflow that calls a microflow (expected to be an ordinary call activity);
+   - what sets `Projects$ModuleImpl.TestFolderName`: it stays `""` next to a folder named
+     `Tests`.
+
+   Also open: whether `ReturnVariableName: "WorksAsExpected"` is the default for a new
+   testflow.
 2. **Data isolation.** Does a test run roll back its changes? `TestCaseRun` and
    `SystemTestContextProvider` suggest a per-case context, but no rollback was observed.
    Measure it: count rows before and after a testflow that creates an object.
 3. **Assert outside testflows.** Can Assert appear in a microflow? This decides
    MDL-ASSERT01.
-4. **Testflow security.** Does a testflow have `AllowedModuleRoles`, and which user does it
-   run as?
+4. **Which user a testflow runs as.** It stores no `AllowedModuleRoles` (measured), so it
+   has no security of its own. Which user and roles the runtime gives it is not yet known.
 5. **Reconciling `.test.mdl`.** Should annotation tests compile to native testflows on 11.18+,
    and retire the injected `MxTest` module? This is a follow-up proposal.
