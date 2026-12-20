@@ -345,15 +345,14 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 	// Remove module roles from user roles in ProjectSecurity
 	if ms, err := ctx.Backend.GetModuleSecurity(targetModule.ID); err == nil {
 		if ps, err := ctx.Backend.GetProjectSecurity(); err == nil {
+			before := userRolesWithProjectModuleRoles(ps)
 			for _, mr := range ms.ModuleRoles {
 				qualifiedRole := s.Name + "." + mr.Name
 				if n, err := ctx.Backend.RemoveModuleRoleFromAllUserRoles(ps.ID, qualifiedRole); err == nil && n > 0 {
 					fmt.Fprintf(ctx.Output, "Removed %s from %d user role(s)\n", qualifiedRole, n)
 				}
 			}
-			if err := pruneInvalidUserRoles(ctx, ps); err != nil {
-				return mdlerrors.NewBackend("cleanup invalid user roles", err)
-			}
+			warnUserRolesLeftWithOnlySystemRoles(ctx, before)
 		}
 	}
 
