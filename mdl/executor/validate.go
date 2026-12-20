@@ -1362,6 +1362,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("workflow '%s' has reference errors:\n  - %s",
 				s.Name.String(), strings.Join(refErrors, "\n  - "))
 		}
+	case *ast.CreateODataServiceStmt:
+		// A published entity MxBuild rejects (check-gap sweep 7).
+		if errs := odataPublishErrors(ctx, sc, s); len(errs) > 0 {
+			return mdlerrors.NewValidationf("odata service '%s':\n  - %s", s.Name.String(), strings.Join(errs, "\n  - "))
+		}
+		return nil
 	case *ast.CreateViewEntityStmt:
 		if s.Name.Module != "" && !sc.modules[s.Name.Module] {
 			if _, err := findModule(ctx, s.Name.Module); err != nil {
