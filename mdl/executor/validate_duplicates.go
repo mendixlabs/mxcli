@@ -134,6 +134,8 @@ func stmtCreateKind(stmt ast.Statement) (docType, name string, idempotent bool) 
 		return "nanoflow", s.Name.String(), s.CreateOrModify
 	case *ast.CreateRuleStmt:
 		return "rule", s.Name.String(), s.CreateOrModify
+	case *ast.CreateTestflowStmt:
+		return "testflow", s.Name.String(), s.CreateOrModify
 	case *ast.CreatePageStmtV3:
 		return "page", s.Name.String(), s.IsModify || s.IsReplace
 	case *ast.CreateSnippetStmtV3:
@@ -241,6 +243,8 @@ func stmtDropInfo(stmt ast.Statement) (docType, name string) {
 		return "nanoflow", s.Name.String()
 	case *ast.DropRuleStmt:
 		return "rule", s.Name.String()
+	case *ast.DropTestflowStmt:
+		return "testflow", s.Name.String()
 	case *ast.DropPageStmt:
 		return "page", s.Name.String()
 	case *ast.DropLayoutStmt:
@@ -574,6 +578,8 @@ func (ps *projectNameSets) setFor(docType string) map[string]bool {
 		set = buildAssociationQualifiedNames(ctx)
 	case "rule":
 		set = buildRuleQualifiedNames(ctx)
+	case "testflow":
+		set = listedQualifiedNames(h, ctx.Backend.ListTestflows)
 	case "javascriptaction":
 		set = buildJavaScriptActionQualifiedNames(ctx)
 	case "module-role":

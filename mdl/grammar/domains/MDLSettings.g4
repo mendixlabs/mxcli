@@ -407,11 +407,13 @@ primaryExpression
     | EXISTS LPAREN oqlQuery RPAREN   // EXISTS / NOT EXISTS subquery
     | ifThenElseExpression            // Inline if...then...else (Mendix expression)
     | caseExpression
-    | castExpression                  // CAST(expr AS type) for OQL type conversion
-    | listAggregateOperation          // COUNT, SUM, etc. on lists as expressions (must be before aggregateFunction)
-    | listOperation                   // HEAD, TAIL, FIND, etc. as expressions
-    | aggregateFunction               // SQL aggregate functions (COUNT, SUM, AVG, etc.) for OQL
-    | functionCall
+    // A word, a space and `( Word :` is an activity's settings list after the
+    // operand, never one of these (OpensSettingsList, in MDLParser.g4).
+    | {!OpensSettingsList(p.GetTokenStream())}? castExpression          // CAST(expr AS type) for OQL type conversion
+    | {!OpensSettingsList(p.GetTokenStream())}? listAggregateOperation  // COUNT, SUM, etc. on lists as expressions (must be before aggregateFunction)
+    | {!OpensSettingsList(p.GetTokenStream())}? listOperation           // HEAD, TAIL, FIND, etc. as expressions
+    | {!OpensSettingsList(p.GetTokenStream())}? aggregateFunction       // SQL aggregate functions (COUNT, SUM, AVG, etc.) for OQL
+    | {!OpensSettingsList(p.GetTokenStream())}? functionCall
     | atomicExpression
     ;
 
@@ -806,6 +808,7 @@ keyword
     | FILE_KW | LINK | DYNAMIC
     | EMAIL
     | INCREMENT | COUNTER | GAUGE
+    | ASSERT | TESTFLOW | TESTFLOWS
     // `call ml model` (ako/mxcli#2623). ML stays a name: `ML` is a plausible
     // module, entity or attribute name.
     | ML

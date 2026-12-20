@@ -840,6 +840,20 @@ this is about readability. Lint rule CONV012 reports the same on a stored model.
 `@caption 'Has stints?'`. `@caption ''` stores an empty caption on purpose and is
 not reported.
 
+### MDL-ASSERT01: An assert outside a testflow
+
+```
+assert is a testflow activity: Mendix refuses it in a microflow (CE0009 "This action is not supported in microflows."). Move the check into a `create testflow`, or use `if … then raise error` in a microflow
+```
+
+**Cause:** An `assert` in a microflow or a rule, or added by `alter microflow`.
+Mendix 11.18 runs Assert activities only in testflows; measured on mxbuild 11.18.0,
+an assert in a microflow is CE0009 "This action is not supported in microflows."
+An assert in a nanoflow is refused by the nanoflow check.
+
+**Solution:** Move the check into a testflow: `create testflow Module.TF_Name
+begin … assert …; end;`.
+
 ### MDL-METRIC01 / 02: A metric name or counter increment mxbuild or the runtime refuses
 
 ```

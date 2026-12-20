@@ -153,7 +153,7 @@ func inRoutineHeader(rec antlr.Recognizer) bool {
 		switch ctx.(type) {
 		case *parser.MicroflowBodyContext:
 			return false
-		case *parser.CreateMicroflowStatementContext, *parser.CreateNanoflowStatementContext, *parser.CreateRuleStatementContext:
+		case *parser.CreateMicroflowStatementContext, *parser.CreateNanoflowStatementContext, *parser.CreateRuleStatementContext, *parser.CreateTestflowStatementContext:
 			// Past the body (the parser wants END) is not the header either.
 			for _, c := range ctx.GetChildren() {
 				if _, isBody := c.(*parser.MicroflowBodyContext); isBody {

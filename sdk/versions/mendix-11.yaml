@@ -337,6 +337,19 @@ features:
       mdl: "CREATE DATABASE CONNECTION Module.Name ( … ) { QUERY Name ( Sql: '…' ) }"
       notes: "DatabaseConnector$DatabaseQuery is 9.22.0, but its QueryType, which mxcli writes for every query, and TableMappings are 10.12.0 (mendixmodelsdk 4.117.0); measured on stamped projects, the write refuses a connection with a query below 10.12 (ako/mxcli#1811)."
 
+  testing:
+    # Integrated testing (Mendix 11.18, public beta): the Testflow document and
+    # the Assert activity. Neither type is in mendixmodelsdk 4.117.0, so the
+    # write path's type floors do not know them -- these entries are the only
+    # version gate. Measured on ako/TestApp (11.18.0).
+    testflow:
+      min_version: "11.18.0"
+      mdl: "CREATE TESTFLOW Module.Name BEGIN ... END"
+      notes: "Microflows$Testflow: a void microflow body without security, concurrency or URL settings. Run with `mxcli test --testflows`."
+    assert:
+      min_version: "11.18.0"
+      mdl: "ASSERT $Total = 10 (FailureMessage: 'Expected 10, got {1}' with ({1} = toString($Total)));"
+      notes: "Microflows$AssertAction: ActualExpression plus a FailureMessageTemplate (Microflows$StringTemplate)."
   agent_documents:
     # Agent Editor documents (Model, Knowledge Base, Consumed MCP Service,
     # Agent). Studio Pro's agent editor is an extension and the documents are

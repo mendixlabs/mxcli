@@ -29,6 +29,22 @@ import (
 // keys in a later batch.
 func actionFromGen(el element.Element) microflows.MicroflowAction {
 	switch a := el.(type) {
+	case *genMf.AssertAction:
+		out := &microflows.AssertAction{
+			ErrorHandlingType: microflows.ErrorHandlingType(a.ErrorHandlingType()),
+			Expression:        a.ActualExpression(),
+		}
+		out.ID = model.ID(a.ID())
+		if st, ok := a.FailureMessageTemplate().(*genMf.StringTemplate); ok && st != nil {
+			out.FailureMessage.Text = st.Text()
+			for _, argEl := range st.ArgumentsItems() {
+				if arg, ok := argEl.(*genMf.TemplateArgument); ok {
+					out.FailureMessage.Parameters = append(out.FailureMessage.Parameters, arg.Expression())
+				}
+			}
+		}
+		return out
+
 	case *genMf.LogMessageAction:
 		out := &microflows.LogMessageAction{
 			ErrorHandlingType:     microflows.ErrorHandlingType(a.ErrorHandlingType()),

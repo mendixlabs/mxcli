@@ -1124,9 +1124,20 @@ func (pb *pageBuilder) buildDynamicTextV3(w *ast.WidgetV3) (*pages.DynamicText, 
 		RenderMode: pages.TextRenderModeText,
 	}
 
-	// Handle RenderMode
+	// Handle RenderMode. The codec stores it verbatim, so canonicalize the
+	// spelling here: `text` passes mx check but `mx convert` rewrites it to
+	// `Text`, and the page then churns on every re-run.
 	if rm := w.GetRenderMode(); rm != "" {
-		dt.RenderMode = pages.TextRenderMode(rm)
+		mode, ok := pages.CanonicalTextRenderMode(rm)
+		if !ok {
+			names := make([]string, len(pages.TextRenderModes))
+			for i, m := range pages.TextRenderModes {
+				names[i] = string(m)
+			}
+			return nil, mdlerrors.NewValidationf("dynamictext %q: unknown RenderMode %q — valid modes are %s",
+				w.Name, rm, strings.Join(names, ", "))
+		}
+		dt.RenderMode = mode
 	}
 	// NativeTextStyle is RenderMode's counterpart on a native page. MDL had no
 	// spelling for it, so the writer stored Text and a native heading

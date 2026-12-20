@@ -57,6 +57,20 @@ createRuleStatement
     ;
 
 /**
+ * Testflow creation (Mendix 11.18, Microflows$Testflow) — a test the runtime's
+ * test runner executes, its Assert activities reporting pass or fail. It shares
+ * the microflow body. A testflow takes no parameters and returns nothing (the
+ * Studio Pro dialog's return type is "Nothing"), so the header is the name and
+ * an optional empty `()`; `folder` is the one option, and the visitor refuses
+ * the others.
+ */
+createTestflowStatement
+    : TESTFLOW ifNotExists? qualifiedName (LPAREN RPAREN)?
+      microflowOptions?
+      BEGIN microflowBody END SEMICOLON? SLASH?
+    ;
+
+/**
  * Java Action creation with inline Java source code.
  */
 createJavaActionStatement
@@ -331,6 +345,7 @@ microflowStatement
     | annotation* restCallStatement SEMICOLON
     | annotation* sendEmailStatement SEMICOLON
     | annotation* incrementCounterStatement SEMICOLON
+    | annotation* assertStatement SEMICOLON
     | annotation* setGaugeStatement SEMICOLON
     | annotation* sendRestRequestStatement SEMICOLON
     | annotation* importFromMappingStatement SEMICOLON
@@ -1065,6 +1080,30 @@ sendEmailSettingValue
     | BASIC LPAREN restCallMapEntry (COMMA restCallMapEntry)* COMMA? RPAREN // Authentication: basic ( Username: $u, Password: $p )
     | TEMPLATE STRING_LITERAL templateParams?                               // Body: template '…' [with ({1} = …)]
     | expression templateParams?                                            // Subject: '…' [with (…)] / To: $x / SecurityType: tls
+    ;
+
+/**
+ * Assert activity (Mendix 11.18, Microflows$AssertAction), the check a testflow
+ * reports to the runtime's test runner:
+ *
+ *   assert $Total = 10.5 ( FailureMessage: 'Expected 10.5, got {1}' with ({1} = toString($Total)) );
+ *
+ * The operand is the boolean ActualExpression. ADR-0013: the one dialog setting,
+ * the failure message (FailureMessageTemplate), goes in the ( Key: value ) list;
+ * its value is a log message's — a string literal with optional `with` parameters.
+ * Both measured Studio Pro asserts store ErrorHandlingType "Rollback"; until
+ * another value is measured there is no `on error`.
+ */
+assertStatement
+    : ASSERT expression assertSettings?
+    ;
+
+assertSettings
+    : LPAREN assertSetting (COMMA assertSetting)* COMMA? RPAREN
+    ;
+
+assertSetting
+    : identifierOrKeyword COLON expression templateParams?
     ;
 
 /**

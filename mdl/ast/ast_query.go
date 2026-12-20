@@ -113,6 +113,7 @@ const (
 	// ShowAnnotations lists a domain model's canvas notes.
 	ShowAnnotations
 	ShowPublishedMCPServices // LIST PUBLISHED MCP SERVICES [IN module] (agent-editor, MCP Server 5.x)
+	ShowTestflows            // LIST TESTFLOWS [IN module] (Mendix 11.18)
 )
 
 // String returns the human-readable name of the show object type.
@@ -274,6 +275,8 @@ func (t ShowObjectType) String() string {
 		return "BUILDING BLOCKS"
 	case ShowConnections:
 		return "CONNECTIONS"
+	case ShowTestflows:
+		return "TESTFLOWS"
 	default:
 		return "UNKNOWN"
 	}
@@ -389,6 +392,7 @@ const (
 	DescribeRegularExpression   // DESCRIBE REGULAR EXPRESSION Module.Name
 	DescribeAuto                // DESCRIBE Module.Name — type auto-detected at execution time
 	DescribePublishedMCPService // DESCRIBE PUBLISHED MCP SERVICE Module.Name (agent-editor, MCP Server 5.x)
+	DescribeTestflow            // DESCRIBE TESTFLOW Module.Name (Mendix 11.18)
 )
 
 // String returns the human-readable name of the describe object type.
@@ -492,6 +496,8 @@ func (t DescribeObjectType) String() string {
 		return "MENU"
 	case DescribeAuto:
 		return "AUTO"
+	case DescribeTestflow:
+		return "TESTFLOW"
 	default:
 		return "UNKNOWN"
 	}

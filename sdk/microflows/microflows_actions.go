@@ -695,6 +695,19 @@ type GaugeMeterAction struct {
 
 func (GaugeMeterAction) isMicroflowAction() {}
 
+// AssertAction is the Mendix 11.18 Assert activity (Microflows$AssertAction),
+// the check a testflow reports to the runtime's test runner. Expression is the
+// boolean ActualExpression; FailureMessage is the FailureMessageTemplate, a
+// Microflows$StringTemplate like a log message's.
+type AssertAction struct {
+	model.BaseElement
+	ErrorHandlingType ErrorHandlingType `json:"errorHandlingType,omitempty"`
+	Expression        string            `json:"expression"`
+	FailureMessage    EmailTemplate     `json:"failureMessage"`
+}
+
+func (AssertAction) isMicroflowAction() {}
+
 // MeterTag is one tag of a metrics activity (Microflows$MeterTagMapping). Key
 // and Value are both Mendix expressions: Studio Pro stores `'region'`, quoted.
 type MeterTag struct {

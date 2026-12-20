@@ -274,6 +274,11 @@ func (unsupportedBackend) CreateSnippet(_ *pages.Snippet) (err0 error) {
 	return
 }
 
+func (unsupportedBackend) CreateTestflow(_ *microflows.Testflow) (err0 error) {
+	err0 = errUnsupported("CreateTestflow")
+	return
+}
+
 func (unsupportedBackend) CreateViewEntitySourceDocument(_ model.ID, _ string, _ string, _ string, _ string) (r0 model.ID, err1 error) {
 	err1 = errUnsupported("CreateViewEntitySourceDocument")
 	return
@@ -494,6 +499,11 @@ func (unsupportedBackend) DeleteSnippet(_ model.ID) (err0 error) {
 	return
 }
 
+func (unsupportedBackend) DeleteTestflow(_ model.ID) (err0 error) {
+	err0 = errUnsupported("DeleteTestflow")
+	return
+}
+
 func (unsupportedBackend) DeleteViewEntitySourceDocument(_ model.ID) (err0 error) {
 	err0 = errUnsupported("DeleteViewEntitySourceDocument")
 	return
@@ -686,6 +696,11 @@ func (unsupportedBackend) GetRule(_ model.ID) (r0 *microflows.Rule, err1 error) 
 
 func (unsupportedBackend) GetScheduledEvent(_ model.ID) (r0 *model.ScheduledEvent, err1 error) {
 	err1 = errUnsupported("GetScheduledEvent")
+	return
+}
+
+func (unsupportedBackend) GetTestflow(_ model.ID) (r0 *microflows.Testflow, err1 error) {
+	err1 = errUnsupported("GetTestflow")
 	return
 }
 
@@ -944,6 +959,11 @@ func (unsupportedBackend) ListScheduledEvents() (r0 []*model.ScheduledEvent, err
 
 func (unsupportedBackend) ListSnippets() (r0 []*pages.Snippet, err1 error) {
 	err1 = errUnsupported("ListSnippets")
+	return
+}
+
+func (unsupportedBackend) ListTestflows() (r0 []*microflows.Testflow, err1 error) {
+	err1 = errUnsupported("ListTestflows")
 	return
 }
 
@@ -1518,6 +1538,11 @@ func (unsupportedBackend) UpdateScheduledEvent(_ *model.ScheduledEvent) (err0 er
 
 func (unsupportedBackend) UpdateSnippet(_ *pages.Snippet) (err0 error) {
 	err0 = errUnsupported("UpdateSnippet")
+	return
+}
+
+func (unsupportedBackend) UpdateTestflow(_ *microflows.Testflow) (err0 error) {
+	err0 = errUnsupported("UpdateTestflow")
 	return
 }
 

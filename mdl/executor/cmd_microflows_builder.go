@@ -159,6 +159,7 @@ type flowBuilder struct {
 	nanoflowsCacheLoaded  bool
 	manualLoopBackTarget  model.ID
 	isNanoflow            bool // true when building a nanoflow — default error handling is "" not "Rollback"
+	isTestflow            bool // true when building a testflow — the one document an assert may be in (MDL-ASSERT01)
 	// self is the flow the statement creates. A call to it resolves to the
 	// statement itself, not the project: on a first create the document does
 	// not exist yet, so a recursive flow was refused "not found" (#843).
@@ -254,6 +255,7 @@ func (fb *flowBuilder) nestedBuilder(x, y int) *flowBuilder {
 		hierarchy:    fb.hierarchy,
 		restServices: fb.restServices, // for parameter classification
 		isNanoflow:   fb.isNanoflow,
+		isTestflow:   fb.isTestflow, // an assert in a testflow's loop is still in the testflow
 		self:         fb.self,
 		scriptFlows:  fb.scriptFlows,
 		// The note registry, so a note declared outside the body and

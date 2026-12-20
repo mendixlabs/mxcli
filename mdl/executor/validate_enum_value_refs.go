@@ -159,6 +159,8 @@ func excludedFlow(stmt ast.Statement) (kind, name string, excluded bool) {
 		return "nanoflow", s.Name.String(), s.Excluded
 	case *ast.CreateRuleStmt:
 		return "rule", s.Name.String(), s.Excluded
+	case *ast.CreateTestflowStmt:
+		return "testflow", s.Name.String(), s.Excluded
 	}
 	return "", "", false
 }

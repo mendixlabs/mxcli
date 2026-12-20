@@ -532,6 +532,10 @@ func collectObjectInputVariables(stmts []ast.MicroflowStatement) map[string]bool
 				if s.ErrorHandling != nil {
 					walk(s.ErrorHandling.Body)
 				}
+			case *ast.AssertStmt:
+				for _, e := range s.Expressions() {
+					walkExpr(e)
+				}
 			case *ast.IncrementCounterStmt:
 				for _, e := range s.Expressions() {
 					walkExpr(e)
@@ -789,6 +793,8 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		return fb.addRestCallAction(s)
 	case *ast.SendEmailStmt:
 		return fb.addSendEmailAction(s)
+	case *ast.AssertStmt:
+		return fb.addAssertAction(s)
 	case *ast.IncrementCounterStmt:
 		return fb.addIncrementCounterAction(s)
 	case *ast.SetGaugeStmt:

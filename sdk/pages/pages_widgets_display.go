@@ -31,6 +31,26 @@ const (
 	TextRenderModeParagraph TextRenderMode = "Paragraph"
 )
 
+// TextRenderModes lists every Forms$DynamicText RenderMode in the metamodel's
+// order (modelsdk/gen/pages TextRenderMode).
+var TextRenderModes = []TextRenderMode{
+	TextRenderModeText, TextRenderModeParagraph, TextRenderModeH1, TextRenderModeH2,
+	TextRenderModeH3, TextRenderModeH4, TextRenderModeH5, TextRenderModeH6,
+}
+
+// CanonicalTextRenderMode matches s case-insensitively against TextRenderModes
+// and returns its stored spelling. mx check accepts a mis-cased member, but
+// `mx convert` rewrites it, so storing the literal makes the page churn after
+// any upgrade. A value outside the enumeration is refused by callers.
+func CanonicalTextRenderMode(s string) (TextRenderMode, bool) {
+	for _, m := range TextRenderModes {
+		if strings.EqualFold(strings.TrimSpace(s), string(m)) {
+			return m, true
+		}
+	}
+	return "", false
+}
+
 // NativeTextStyle is a dynamic text's style on a native page (Mendix 8.0+), the
 // native counterpart of TextRenderMode.
 type NativeTextStyle string

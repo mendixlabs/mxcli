@@ -802,6 +802,14 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 			g.AddTags(t)
 		}
 		return g
+	case *microflows.AssertAction:
+		g := genMf.NewAssertAction()
+		g.SetID(element.ID(a.ID))
+		g.SetErrorHandlingType(orDefault(string(a.ErrorHandlingType), "Rollback"))
+		g.SetActualExpression(a.Expression)
+		// Studio Pro writes the template even when the message is empty.
+		g.SetFailureMessageTemplate(stringTemplateToGen(&model.Text{Translations: map[string]string{"en_US": a.FailureMessage.Text}}, a.FailureMessage.Parameters))
+		return g
 	case *microflows.LogMessageAction:
 		g := genMf.NewLogMessageAction()
 		g.SetID(element.ID(a.ID))

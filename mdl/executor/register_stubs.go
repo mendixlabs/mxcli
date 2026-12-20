@@ -112,6 +112,12 @@ func registerMicroflowAndNanoflowHandlers(r *Registry) {
 	r.Register(&ast.CreateRuleStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
 		return execCreateRule(ctx, stmt.(*ast.CreateRuleStmt))
 	})
+	r.Register(&ast.CreateTestflowStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execCreateTestflow(ctx, stmt.(*ast.CreateTestflowStmt))
+	})
+	r.Register(&ast.DropTestflowStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execDropTestflow(ctx, stmt.(*ast.DropTestflowStmt))
+	})
 	r.Register(&ast.DropRuleStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
 		return execDropRule(ctx, stmt.(*ast.DropRuleStmt))
 	})

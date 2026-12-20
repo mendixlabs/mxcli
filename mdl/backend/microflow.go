@@ -54,6 +54,15 @@ type MicroflowBackend interface {
 	DeleteRule(id model.ID) error
 	MoveRule(rule *microflows.Rule) error
 
+	// ListTestflows / GetTestflow read and write testflow documents
+	// (Microflows$Testflow, Mendix 11.18). Like a rule, a testflow is its own
+	// doctype sharing the microflow body, so it is absent from ListMicroflows.
+	ListTestflows() ([]*microflows.Testflow, error)
+	GetTestflow(id model.ID) (*microflows.Testflow, error)
+	CreateTestflow(tf *microflows.Testflow) error
+	UpdateTestflow(tf *microflows.Testflow) error
+	DeleteTestflow(id model.ID) error
+
 	// IsRule reports whether the given qualified name refers to a rule
 	// (Microflows$Rule) rather than a microflow. The flow builder uses this
 	// to decide whether an IF condition that looks like a function call

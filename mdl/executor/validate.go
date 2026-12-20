@@ -1091,6 +1091,9 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		if len(validationErrors) > 0 || len(refErrors) > 0 {
 			return flowValidationError("microflow", s.Name.String(), validationErrors, refErrors)
 		}
+	case *ast.CreateTestflowStmt:
+		// A testflow body is a microflow body to every check (testflowAsMicroflow).
+		return validateWithContext(ctx, testflowAsMicroflow(s), sc)
 	case *ast.CreateRuleStmt:
 		if s.Name.Module != "" && !sc.modules[s.Name.Module] {
 			if _, err := findModule(ctx, s.Name.Module); err != nil {

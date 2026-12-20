@@ -159,6 +159,15 @@ func docPreserveCases() []docPreserveCase {
 			describe: "describe rule TestModule.DocRule",
 		},
 		{
+			name:     "testflow",
+			modelsdk: true,
+			minMajor: 11,
+			minMinor: 18,
+			create:   doc + "create testflow TestModule.DocTf\nbegin\n  assert true;\nend;",
+			rewrite:  "create or modify testflow TestModule.DocTf\nbegin\n  assert false;\nend;",
+			describe: "describe testflow TestModule.DocTf",
+		},
+		{
 			name:     "json structure",
 			create:   doc + "create json structure TestModule.DocJs\n  snippet $${\"a\": 1}$$;",
 			rewrite:  "create or modify json structure TestModule.DocJs\n  snippet $${\"a\": 1, \"b\": 2}$$;",
