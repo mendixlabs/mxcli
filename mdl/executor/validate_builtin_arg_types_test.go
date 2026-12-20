@@ -91,12 +91,15 @@ begin
   return formatDecimal($d, 2);
 end;`)
 	found := false
+	// In a nanoflow formatDecimal takes only the value (ako/mxcli#3219), so
+	// the second argument is refused as one too many (E006), not as the wrong
+	// kind (E005). Either way the call is CE0117 and must not pass.
 	for _, v := range ValidateNanoflow(nf) {
-		if v.RuleID == "E005" {
+		if v.RuleID == "E005" || v.RuleID == "E006" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("want E005 for formatDecimal($d, 2) in a nanoflow")
+		t.Fatal("want E005/E006 for formatDecimal($d, 2) in a nanoflow")
 	}
 }
