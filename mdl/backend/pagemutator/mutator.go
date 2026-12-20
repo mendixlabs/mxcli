@@ -4214,6 +4214,49 @@ func setWidgetContentMut(widget bson.D, value any) error {
 // create page writes; and a widget with no label slot at all (a button) is
 // refused by name, as Caption is, instead of reporting "Altered page".
 func setWidgetLabelMut(widget bson.D, value any) error {
+	if err := writeWidgetLabelMut(widget, value); err != nil {
+		return err
+	}
+	if text, _ := value.(string); text != "" {
+		clearScreenReaderCaption(widget)
+	}
+	return nil
+}
+
+// clearScreenReaderCaption drops an input's screen-reader caption once it shows a
+// visible label. Mendix allows one or the other — both is CE6901 "Label caption
+// and Screen reader caption cannot be defined together" — and Studio Pro hides
+// the screen-reader caption as soon as a label is shown. A Studio Pro-authored
+// caption on a label-less input made `set (Label: …)` pass check and exec and
+// then fail the build (ako/mxcli#3218). The caption is written null, as create
+// page writes it for a labelled input; an empty template (Studio Pro's unset
+// caption) is left as stored.
+func clearScreenReaderCaption(widget bson.D) {
+	srl := bsonnav.DGetDoc(widget, "ScreenReaderLabel")
+	if srl == nil || !clientTemplateHasText(srl) {
+		return
+	}
+	bsonnav.DSet(widget, "ScreenReaderLabel", nil)
+}
+
+// clientTemplateHasText reports whether a Forms$ClientTemplate holds any
+// translation with text in its Template or Fallback.
+func clientTemplateHasText(tmpl bson.D) bool {
+	for _, k := range []string{"Template", "Fallback"} {
+		txt := bsonnav.DGetDoc(tmpl, k)
+		if txt == nil {
+			continue
+		}
+		for _, item := range bsonnav.DGetArrayElements(bsonnav.ToBsonA(bsonnav.DGet(txt, "Items"))) {
+			if tr, ok := item.(bson.D); ok && bsonnav.DGetString(tr, "Text") != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func writeWidgetLabelMut(widget bson.D, value any) error {
 	if tmpl := bsonnav.DGetDoc(widget, "LabelTemplate"); tmpl != nil {
 		return setTranslatableText(tmpl, "LabelTemplate", value)
 	}

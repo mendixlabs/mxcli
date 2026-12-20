@@ -1,0 +1,24 @@
+-- ako/mxcli#3218 (upstream mendixlabs/mxcli#2233): SET Label on an input that has
+-- a screen-reader caption failed the build with CE6901.
+--
+-- 1. exec this script's setup part against a blank app.
+-- 2. In Studio Pro, give txtNotes a Screen reader caption ("Notes"); save.
+-- 3. exec the alter part, then `mxcli docker check`: expect 0 errors (was CE6901).
+mdl 1;
+create persistent entity MyFirstModule.Order (Notes: String(unlimited));
+create page MyFirstModule.Page1 (
+  Title: 'Page1',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ( $Order: MyFirstModule.Order )
+) {
+  layoutgrid lg1 { row { column (DesktopWidth: AutoFill) {
+    dataview dv1 (DataSource: $Order) {
+      textarea txtNotes (Attribute: Notes)
+    }
+  } } }
+};
+
+-- after step 2:
+alter page MyFirstModule.Page1 {
+  set (Label: 'Notes') on txtNotes;
+};
