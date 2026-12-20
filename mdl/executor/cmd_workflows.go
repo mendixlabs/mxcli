@@ -154,8 +154,9 @@ func describeWorkflowToString(ctx *ExecContext, name ast.QualifiedName) (string,
 		lines = append(lines, "  description "+workflowTemplateMDL(targetWf.WorkflowDescription, targetWf.WorkflowDescriptionParams))
 	}
 
-	// Export level (only emit when non-empty)
-	if targetWf.ExportLevel != "" {
+	// Export level (only emit when non-empty), and never in a module that
+	// stores only API (ako/mxcli#3222).
+	if targetWf.ExportLevel != "" && !moduleStoresOnlyAPI(ctx, targetWf.ContainerID) {
 		lines = append(lines, fmt.Sprintf("  export level %s", targetWf.ExportLevel))
 	}
 

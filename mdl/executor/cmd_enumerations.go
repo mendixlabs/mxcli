@@ -473,7 +473,7 @@ func describeEnumeration(ctx *ExecContext, name ast.QualifiedName) error {
 			if fp := h.BuildFolderPath(enum.ContainerID); fp != "" && fp != modName {
 				folderClause = " folder " + mdlQuote(ctx, fp)
 			}
-			if c := exportLevelClause(enum.ExportLevel); c != "" { // mendixlabs/mxcli#1498
+			if c := exportLevelClauseIn(ctx, enum.ContainerID, enum.ExportLevel); c != "" { // mendixlabs/mxcli#1498
 				folderClause += " " + c
 			}
 			fmt.Fprintf(ctx.Output, ")%s;\n", folderClause)

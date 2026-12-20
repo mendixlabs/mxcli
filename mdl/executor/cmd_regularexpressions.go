@@ -203,7 +203,7 @@ func execDescribeRegularExpression(ctx *ExecContext, s *ast.DescribeRegularExpre
 	}
 	fmt.Fprintf(ctx.Output, "create or modify regular expression %s%s (\n", s.Name.String(), describeFolderClause(ctx, re.ContainerID))
 	fmt.Fprintf(ctx.Output, "  Expression: '%s',\n", strings.ReplaceAll(re.Expression, "'", "''"))
-	if lvl := re.ExportLevel; lvl != "" && lvl != "Hidden" {
+	if lvl := re.ExportLevel; lvl != "" && lvl != "Hidden" && !moduleStoresOnlyAPI(ctx, re.ContainerID) {
 		// An earlier mxcli stored `Public` as written (ako/mxcli#827); it
 		// meant API, the metamodel's value, and describe says so — re-running
 		// the output repairs the document.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend/mock"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/domainmodel"
 )
@@ -111,4 +112,60 @@ func firstStmt[T ast.Statement](t *testing.T, prog *ast.Program) T {
 	var zero T
 	t.Fatalf("no %T in %d statements", zero, len(prog.Statements))
 	return zero
+}
+
+// ako/mxcli#3222: an 11.18+ app module stores every element API (mx convert
+// 11.18.0 rewrote an app module's Hidden elements to API and left an add-on's
+// alone), so there the clause says nothing and describe leaves it out — before
+// this, describe printed `export level api` on every element of every 11.18
+// app module. An add-on module, and any module before 11.18, still prints it.
+func TestDescribe_ExportLevelOmittedInAn1118AppModule(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		major, minor int
+		moduleLevel  string // the module settings' ExportLevel: Source = app, Protected = add-on
+		want         string // what describe entity prints for an API entity
+	}{
+		{"app module on 11.18", 11, 18, "Source", ""},
+		{"add-on module on 11.18", 11, 18, "Protected", "API"},
+		{"app module on 11.17", 11, 17, "Source", "API"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := mkModule("M")
+			e := mkEntity(mod.ID, "E")
+			e.ExportLevel = "API"
+			e.Attributes = []*domainmodel.Attribute{
+				{BaseElement: model.BaseElement{ID: nextID("attr")}, Name: "A", Type: &domainmodel.StringAttributeType{Length: 10}, ExportLevel: "API"},
+			}
+			dm := mkDomainModel(mod.ID, e)
+			mods := []*model.Module{mod}
+			ctx, _ := newMockCtx(t, withBackend(&mock.MockBackend{
+				IsConnectedFunc:      func() bool { return true },
+				ListModulesFunc:      func() ([]*model.Module, error) { return mods, nil },
+				GetDomainModelFunc:   func(model.ID) (*domainmodel.DomainModel, error) { return dm, nil },
+				ListDomainModelsFunc: func() ([]*domainmodel.DomainModel, error) { return []*domainmodel.DomainModel{dm}, nil },
+				ProjectVersionFunc: func() *types.ProjectVersion {
+					return &types.ProjectVersion{MajorVersion: tc.major, MinorVersion: tc.minor}
+				},
+				GetModuleSettingsFunc: func(id model.ID) (*types.ModuleSettings, error) {
+					return &types.ModuleSettings{ContainerID: id, ExportLevel: tc.moduleLevel, ProtectedModuleType: "AddOn"}, nil
+				},
+			}), withHierarchy(mkHierarchy(mods...)))
+			buf := ctx.Output.(*bytes.Buffer)
+			if err := describeEntity(ctx, ast.QualifiedName{Module: "M", Name: "E"}); err != nil {
+				t.Fatal(err)
+			}
+			ent := firstStmt[*ast.CreateEntityStmt](t, parseMDL(t, buf.String()))
+			got := ""
+			if ent.ExportLevel != nil {
+				got = *ent.ExportLevel
+			}
+			if got != tc.want {
+				t.Errorf("entity export level %q, want %q:\n%s", got, tc.want, buf.String())
+			}
+			if tc.want == "" && strings.Contains(buf.String(), "export level") {
+				t.Errorf("describe printed an export level in an 11.18 app module:\n%s", buf.String())
+			}
+		})
+	}
 }

@@ -146,8 +146,8 @@ func describeImageCollection(ctx *ExecContext, name ast.QualifiedName) error {
 	}
 
 	exportLevel := ic.ExportLevel
-	if exportLevel == "" {
-		exportLevel = "Hidden"
+	if exportLevel == "" || moduleStoresOnlyAPI(ctx, ic.ContainerID) {
+		exportLevel = "Hidden" // the clause says nothing there (ako/mxcli#3222)
 	}
 
 	qualifiedName := fmt.Sprintf("%s.%s", modName, ic.Name)

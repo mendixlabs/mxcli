@@ -448,7 +448,11 @@ func init() {
 			"create list names.\n\n" +
 			"An ABSENT clause keeps the stored level, so re-running describe output or a\n" +
 			"`create or modify` that says nothing about it never hides a usable element.\n" +
-			"`describe` prints `export level api` and omits the default. Needs Mendix 9.3+.",
+			"`describe` prints `export level api` and omits the default. Needs Mendix 9.3+.\n\n" +
+			"From Mendix 11.18 an APP module stores every element API: Studio Pro does,\n" +
+			"and its upgrade turns an app module's Hidden elements into API. mxcli stores\n" +
+			"API there whatever the clause says, and describe omits the clause in such a\n" +
+			"module. An add-on module keeps both levels.",
 		Example: "mdl 1;\n-- The flow is part of the add-on's API, so what it exposes must be too\n" +
 			"ALTER ENTITY MyAddOn.Request SET EXPORT LEVEL API;\n" +
 			"ALTER ENUMERATION MyAddOn.Kind SET EXPORT LEVEL API;\n" +

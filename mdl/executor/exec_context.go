@@ -65,6 +65,10 @@ type ExecContext struct {
 	// not the stored project, which does not hold it yet. Nil otherwise.
 	scriptFlows map[string]*selfFlow
 
+	// apiOnlyModules caches moduleStoresOnlyAPI per module ID: whether an
+	// 11.18+ app module, which stores every element API (ako/mxcli#3222).
+	apiOnlyModules map[model.ID]bool
+
 	// viewSourceScript is the script's context while check types a view
 	// entity's columns (validateViewEntityTypes): a source entity the script
 	// declares is not stored yet, and its attributes would otherwise leave
