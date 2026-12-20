@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **A settings list after a name is no longer read as a function call** — `increment counter 'x' by $O/Count (Tags: ('k': 'v'))` and `set gauge 'x' to $O/Value (Tags: …)` parsed `$O/Count (Tags: …)` as a call, and the tags were dropped without a warning. A name followed by a space and `(Word:` now starts the settings list; `contains ($S, 'x')` is still a call.
+- **`check -p` rejects published OData mistakes the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
+  - A non-persistent entity read from the database (CE6603), including when no read mode is stated. A read microflow is fine.
+  - A non-persistent entity written to the database through `Insert`, `Update` or `DeleteMode: source` (CE6589).
+  - One entity published twice in a service (CE0304), or two published entities with the same set name (CE7036).
+  - An exposed member the entity does not have (CE1613). An inherited attribute, or an association from either end or from another module, is fine.
 - **`check -p` refuses navigation clauses the profile cannot take, as `exec` already did** (ako/mxcli#1258). `home nanoflow` on a web profile, which only accepts a page or a microflow as its home, passed `check -p`, and `exec` then refused it. The same applied to a login page, not found page, on sync error, progressive web app, app title or app icon on a native profile. `check -p` now calls `exec`'s own check against the same stored profile, so the two give the same verdict.
 
 - **A dynamic text's `RenderMode` is stored in Mendix's spelling** — `dynamictext … (RenderMode: text)` stored the lowercase literal; it is now stored in the enum's spelling (`Text`, `Paragraph`, `H1`–`H6`), matched case-insensitively, and an unknown value is refused. `mx convert` rewrote the lowercase value on upgrade, so the page was replaced on every re-run afterwards.
