@@ -14,16 +14,16 @@ description: "Inspect and change navigation profiles in MDL — home pages, menu
 | 43-63 | Navigation Concepts |
 | 64-81 | Show Commands (Read-Only) |
 | 82-385 | CREATE OR MODIFY NAVIGATION |
-| 386-424 | Change One Item: ALTER NAVIGATION |
-| 425-435 | Round-Trip Workflow |
-| 436-457 | Catalog Queries |
-| 458-497 | Common Patterns |
-| 498-550 | Menu Documents (standalone, reusable) |
-| 551-621 | Offline Profiles |
-| 622-673 | Native Profiles |
-| 674-691 | Checklist |
-| 692-695 | Offline synchronization (`CREATE NAVIGATION … SYNC (…)`) |
-| 696-698 | Menu documents (CREATE OR MODIFY/DESCRIBE/DROP MENU) |
+| 386-428 | Change One Item: ALTER NAVIGATION |
+| 429-439 | Round-Trip Workflow |
+| 440-461 | Catalog Queries |
+| 462-501 | Common Patterns |
+| 502-554 | Menu Documents (standalone, reusable) |
+| 555-625 | Offline Profiles |
+| 626-677 | Native Profiles |
+| 678-695 | Checklist |
+| 696-699 | Offline synchronization (`CREATE NAVIGATION … SYNC (…)`) |
+| 700-702 | Menu documents (CREATE OR MODIFY/DESCRIBE/DROP MENU) |
 
 <!-- /skill-index -->
 # Navigation Management Skill
@@ -404,6 +404,8 @@ alter navigation Responsive {
   drop 'Old import';
   drop not found page;
   drop home page for Administrator;
+  set sync MyModule.OrderTransaction never;   -- one line of the sync block
+  drop sync MyModule.LegacyCache;
 };
 ```
 
@@ -417,7 +419,9 @@ alter navigation Responsive {
 - No bare `drop home page` (CE0527): `set home page M.P` changes it.
 - A refusal anywhere writes nothing. `mxcli check -p … --references` runs the
   same resolution against the stored menu.
-- Native profiles are refused (their bottom bar is not written by mxcli).
+- Native profiles are refused (their bottom bar is not written by mxcli), except
+  for `set sync` / `drop sync`: those edit one line of the profile's `sync ( … )`
+  block, web or native, and keep every other line and clause as stored.
 
 Every operation, the address rules and the refusals: [reference/alter-navigation.md](reference/alter-navigation.md),
 or `mxcli syntax navigation.alter`.

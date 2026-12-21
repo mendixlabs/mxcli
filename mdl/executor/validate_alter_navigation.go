@@ -9,6 +9,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
+	"github.com/mendixlabs/mxcli/mdl/types"
 )
 
 // Only what an ALTER NAVIGATION / ALTER MENU says is validated: the items its
@@ -121,6 +122,7 @@ func validateAlterNavigationReferences(ctx *ExecContext, prog *ast.Program) []er
 	}
 	opened := map[string]backend.MenuMutator{}
 	untrusted := map[string]bool{}
+	syncLists := map[string][]types.NavOfflineEntitySpec{}
 	var errs []error
 	for i, stmt := range prog.Statements {
 		switch s := stmt.(type) {
@@ -135,6 +137,33 @@ func validateAlterNavigationReferences(ctx *ExecContext, prog *ast.Program) []er
 			if untrusted[key] {
 				continue
 			}
+			menuOps, syncOps := splitNavSyncOps(s.Operations)
+			if len(syncOps) > 0 {
+				// The sync list, like the menu, carries what earlier statements
+				// of the script did to it.
+				list, ok := syncLists[key]
+				if !ok {
+					_, p, err := findNavigationProfile(ctx, s.ProfileName)
+					if err != nil {
+						untrusted[key] = true
+						if !isBackendError(err) {
+							errs = append(errs, fmt.Errorf("statement %d: %w", i+1, err))
+						}
+						continue
+					}
+					list = storedNavSyncSpecs(p)
+				}
+				list, err := applyNavSyncOps(alterNavigationLabel(s.ProfileName), list, syncOps)
+				if err != nil {
+					errs = append(errs, fmt.Errorf("statement %d: %w", i+1, err))
+					untrusted[key] = true
+					continue
+				}
+				syncLists[key] = list
+			}
+			if len(menuOps) == 0 {
+				continue
+			}
 			m, ok := opened[key]
 			if !ok {
 				pm, err := openAlterNavigation(ctx, s.ProfileName)
@@ -147,7 +176,7 @@ func validateAlterNavigationReferences(ctx *ExecContext, prog *ast.Program) []er
 				}
 				m, opened[key] = pm, pm
 			}
-			if err := applyMenuAlterOps(ctx, m, alterNavigationLabel(s.ProfileName), s.Operations); err != nil {
+			if err := applyMenuAlterOps(ctx, m, alterNavigationLabel(s.ProfileName), menuOps); err != nil {
 				errs = append(errs, fmt.Errorf("statement %d: %w", i+1, err))
 				untrusted[key] = true
 			}
