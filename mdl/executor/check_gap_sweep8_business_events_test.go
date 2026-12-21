@@ -11,7 +11,6 @@ import (
 // rejected the project. Every case below, reported and control, was measured
 // there, one project per case.
 
-
 // b8Service declares the publishing entity B8.Pub with pubAttrs, the
 // subscribing entity B8.Sub with subAttrs, and a service whose one message has
 // msgAttrs and the given operations.
