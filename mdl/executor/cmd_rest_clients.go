@@ -897,11 +897,7 @@ func createRestClientFromSpec(ctx *ExecContext, stmt *ast.CreateRestClientStmt) 
 		return err
 	}
 
-	mprDir := ""
-	if ctx.MprPath != "" {
-		mprDir = filepath.Dir(ctx.MprPath)
-	}
-	specBytes, rawURL, err := fetchSpecBytes(stmt.OpenApiPath, mprDir)
+	specBytes, rawURL, err := fetchSpecBytes(specSource(ctx, stmt.OpenApiPath), specBaseDir(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to read OpenAPI spec: %w", err)
 	}
@@ -998,11 +994,7 @@ func createRestClientFromSpec(ctx *ExecContext, stmt *ast.CreateRestClientStmt) 
 // describeContractFromOpenAPI handles DESCRIBE CONTRACT OPERATION FROM OPENAPI '/path/to/spec.json'.
 // No project connection required — outputs the MDL that would be generated from the spec.
 func describeContractFromOpenAPI(ctx *ExecContext, stmt *ast.DescribeContractFromOpenAPIStmt) error {
-	mprDir := ""
-	if ctx.MprPath != "" {
-		mprDir = filepath.Dir(ctx.MprPath)
-	}
-	specBytes, rawURL, err := fetchSpecBytes(stmt.SpecPath, mprDir)
+	specBytes, rawURL, err := fetchSpecBytes(specSource(ctx, stmt.SpecPath), specBaseDir(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to read OpenAPI spec: %w", err)
 	}
@@ -1098,6 +1090,37 @@ func sanitizeModuleName(title string) string {
 		name = "Service"
 	}
 	return name
+}
+
+// specSource is the OpenAPI source a script names, with a relative local path
+// that exists next to the script made absolute there.
+//
+// A relative path written inside a script names a file next to that script
+// (ExecContext.ScriptDir), as it does for toolbox bitmaps. Without that, a
+// script could name a local spec only relative to whichever project it is run
+// against, and the doctype example had to fetch the live Petstore spec instead
+// — which failed the nightly whenever petstore3.swagger.io refused a runner.
+// A path with no such file next to the script is returned unchanged, so it
+// keeps its documented reading: relative to the .mpr file (specBaseDir).
+func specSource(ctx *ExecContext, path string) string {
+	if path == "" || ctx == nil || ctx.ScriptDir == "" || filepath.IsAbs(path) ||
+		strings.Contains(path, "://") {
+		return path
+	}
+	if candidate := filepath.Join(ctx.ScriptDir, path); fileExists(candidate) {
+		return candidate
+	}
+	return path
+}
+
+// specBaseDir is the directory a relative spec path resolves against when it
+// is not next to the script: the project's, or the working directory when no
+// project is open.
+func specBaseDir(ctx *ExecContext) string {
+	if ctx == nil || ctx.MprPath == "" {
+		return ""
+	}
+	return filepath.Dir(ctx.MprPath)
 }
 
 // fetchSpecBytes retrieves raw spec bytes from a local path or HTTP(S) URL.

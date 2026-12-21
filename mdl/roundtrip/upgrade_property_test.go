@@ -122,6 +122,13 @@ func TestUpgradeExecutesToTheSameModel(t *testing.T) {
 				return
 			}
 
+			// A relative path in the script (the vendored OpenAPI spec of
+			// 20-openapi-import-examples) names a file next to it.
+			dir, err := filepath.Abs(filepath.Dir(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.scriptDir, b.scriptDir = dir, dir
 			errA, errB, diff := executeBoth(t, a, b, string(src), res.Source)
 			if len(diff) > 0 {
 				t.Errorf("the upgrade changed what the script writes (rewrote %v):\n  %s",
