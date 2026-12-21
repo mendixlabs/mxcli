@@ -47,20 +47,30 @@ func execShowStructure(ctx *ExecContext, s *ast.ShowStmt) error {
 		return nil
 	}
 
-	// JSON mode: emit structured table
+	// JSON mode: depth 1 is one row of counts per module; depth 2 and 3 are
+	// one row per element, carrying the same detail as the text listing
+	// (mendixlabs/mxcli#2176, ako/mxcli#3140 — every depth used to answer
+	// with the depth-1 counts).
 	if ctx.Format == FormatJSON {
-		return structureDepth1JSON(ctx, modules)
+		switch depth {
+		case 1:
+			return structureDepth1JSON(ctx, modules)
+		case 3:
+			return structureElementsJSON(ctx, modules, structureDepth3)
+		default:
+			return structureElementsJSON(ctx, modules, structureDepth2)
+		}
 	}
 
 	switch depth {
 	case 1:
 		return structureDepth1(ctx, modules)
 	case 2:
-		return structureDepth2(ctx, modules)
+		return structureDepth2(ctx, modules, nil)
 	case 3:
-		return structureDepth3(ctx, modules)
+		return structureDepth3(ctx, modules, nil)
 	default:
-		return structureDepth2(ctx, modules)
+		return structureDepth2(ctx, modules, nil)
 	}
 }
 
@@ -378,7 +388,7 @@ func pluralize(count int, singular, plural string) string {
 // Depth 2 — Elements with Signatures
 // ============================================================================
 
-func structureDepth2(ctx *ExecContext, modules []structureModule) error {
+func structureDepth2(ctx *ExecContext, modules []structureModule, rows *TableResult) error {
 	// Pre-load data from the backend
 	h, err := getHierarchy(ctx)
 	if err != nil {
@@ -466,11 +476,13 @@ func structureDepth2(ctx *ExecContext, modules []structureModule) error {
 	}
 
 	for i, m := range modules {
-		if i > 0 {
-			fmt.Fprintln(ctx.Output)
+		if rows == nil {
+			if i > 0 {
+				fmt.Fprintln(ctx.Output)
+			}
+			fmt.Fprintln(ctx.Output, m.Name)
 		}
-		fmt.Fprintln(ctx.Output, m.Name)
-		if err := writeStructureModuleNested(ctx, m.Name, func() error {
+		if err := writeStructureModule(ctx, m.Name, rows, func() error {
 
 			// Entities
 			structureEntities(ctx, m.Name, dmByModule[m.Name], false)
@@ -570,7 +582,7 @@ func structureDepth2(ctx *ExecContext, modules []structureModule) error {
 // Depth 3 — Include Types and Details
 // ============================================================================
 
-func structureDepth3(ctx *ExecContext, modules []structureModule) error {
+func structureDepth3(ctx *ExecContext, modules []structureModule, rows *TableResult) error {
 	// Same data loading as depth 2
 	h, err := getHierarchy(ctx)
 	if err != nil {
@@ -651,11 +663,13 @@ func structureDepth3(ctx *ExecContext, modules []structureModule) error {
 	}
 
 	for i, m := range modules {
-		if i > 0 {
-			fmt.Fprintln(ctx.Output)
+		if rows == nil {
+			if i > 0 {
+				fmt.Fprintln(ctx.Output)
+			}
+			fmt.Fprintln(ctx.Output, m.Name)
 		}
-		fmt.Fprintln(ctx.Output, m.Name)
-		if err := writeStructureModuleNested(ctx, m.Name, func() error {
+		if err := writeStructureModule(ctx, m.Name, rows, func() error {
 
 			// Entities (with types)
 			structureEntities(ctx, m.Name, dmByModule[m.Name], true)
