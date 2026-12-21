@@ -48,3 +48,28 @@ func (v *microflowValidator) checkTemplateArgumentString(label string, index int
 			"\"Error(s) in expression\"; convert it with %s", label, index, exprcheck.KindName(kind), convert),
 		fmt.Sprintf("Write {%d} = %s, or formatDecimal/formatDateTime for a formatted value.", index, convert))
 }
+
+// logNodeRule is a log node that is not a String (check-gap f159).
+const logNodeRule = "MDL132"
+
+// checkLogNodeString reports a log node whose expression is not a String.
+// Measured on MxBuild 11.16.1: `log info node $D 'x'` with $D a Decimal is
+// CE0117 "Error(s) in expression."; a String variable or toString(…) builds.
+func (v *microflowValidator) checkLogNodeString(expr ast.Expression) {
+	if v.fragment || expr == nil {
+		return
+	}
+	src := microflowExprSource(expr)
+	if src == "" {
+		return
+	}
+	kind := exprcheck.InferSourceKind(src, v.varKinds)
+	switch kind {
+	case exprcheck.KindUnknown, exprcheck.KindString:
+		return
+	}
+	v.addViolation(logNodeRule, linter.SeverityError,
+		fmt.Sprintf("log node %s is %s, not a String — the build refuses it with CE0117 \"Error(s) in expression\"",
+			src, withAn(exprcheck.KindName(kind))),
+		fmt.Sprintf("Name the node with a String: node 'MyNode', or node toString(%s).", src))
+}

@@ -83,6 +83,20 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 			name, action, code, wants = st.Variable, "commit", "CE0041", "Object or List"
 		case *ast.RollbackStmt:
 			name, action, code, wants = st.Variable, "rollback", "CE0856", "Object"
+		case *ast.SynchronizeStmt:
+			// check-gap f157, measured on 11.16.1: `synchronize $X` with $X an
+			// Integer is CE6789 "Variable should be an object or a list."; an
+			// object or a list builds.
+			for _, n := range st.Variables {
+				n = strings.TrimPrefix(n, "$")
+				if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+					v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+						fmt.Sprintf("`synchronize $%s`: $%s is %s, and synchronize takes an object or a list — mxbuild "+
+							"rejects this with CE6789 \"Variable should be an object or a list.\"", n, n, withAn(kindName(kind))),
+						"Synchronize the object or list the value belongs to.")
+				}
+			}
+			return
 		case *ast.ValidationFeedbackStmt:
 			// No CE number: exec would write the member unqualified and MxBuild
 			// cannot load the project (check-gap f142), so it is said in exec's words.

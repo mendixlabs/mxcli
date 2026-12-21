@@ -9,6 +9,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/backend"
 	"github.com/mendixlabs/mxcli/mdl/linter"
+	"github.com/mendixlabs/mxcli/mdl/types"
 )
 
 // MDL130 — a microflow operand of the wrong entity, or a list where the
@@ -56,6 +57,7 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 		return nil
 	}
 	chains := newScriptProjectChains(prog, open)
+	javaShapes := newJavaParamShapes(prog, open)
 	var out []linter.Violation
 	// extends: yes when entity is target or specializes it; judged false when
 	// the chain could not be read completely.
@@ -179,6 +181,29 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 						strings.TrimPrefix(ve.Name, "$"), strings.TrimPrefix(ve.Name, "$"), what, kind, declared),
 						"Return a value of the declared entity, or change the return type.")
 				}
+			case *ast.CallJavaActionStmt:
+				// check-gap f160, measured on 11.16.1: a list given to an object
+				// parameter, or an object to a list parameter, is CE0117; the
+				// same shape builds.
+				params := javaShapes.of(st.ActionName.String())
+				for _, a := range st.Arguments {
+					ve, ok := a.Value.(*ast.VariableExpr)
+					if !ok {
+						continue
+					}
+					shape, declared := params[strings.ToLower(a.Name)]
+					v, known := get(ve.Name)
+					if !declared || !known || shape == "" || (shape == "list") == v.list {
+						continue
+					}
+					got, want := "an object", "a list"
+					if v.list {
+						got, want = "a list", "an object"
+					}
+					report(fmt.Sprintf("`call java action %s`: parameter %s takes %s, but $%s is %s — mxbuild reports "+
+						"CE0117 \"Error(s) in expression.\"", st.ActionName, a.Name, want, strings.TrimPrefix(ve.Name, "$"), got),
+						"Pass a value of the parameter's shape: one object, or a list.")
+				}
 			case *ast.DownloadFileStmt:
 				v, ok := get(st.FileDocument)
 				if !ok || v.list {
@@ -231,4 +256,74 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 		}
 	}
 	return out
+}
+
+// javaParamShapes answers whether a Java action's parameter takes an object or
+// a list ("object", "list", or "" for anything else), from the script's
+// declarations, then the project. A type-parameter parameter is "".
+type javaParamShapes struct {
+	script map[string]map[string]string
+	open   func() backend.FullBackend
+	cache  map[string]map[string]string
+}
+
+func newJavaParamShapes(prog *ast.Program, open func() backend.FullBackend) *javaParamShapes {
+	j := &javaParamShapes{script: map[string]map[string]string{}, open: open, cache: map[string]map[string]string{}}
+	for _, stmt := range prog.Statements {
+		s, ok := stmt.(*ast.CreateJavaActionStmt)
+		if !ok {
+			continue
+		}
+		ps := map[string]string{}
+		for _, p := range s.Parameters {
+			shape := ""
+			switch {
+			case p.Type.Kind == ast.TypeListOf:
+				shape = "list"
+			case p.Type.Kind == ast.TypeEntity && p.Type.EntityRef != nil:
+				shape = "object"
+			case p.Type.Kind == ast.TypeEnumeration && !p.Type.ExplicitEnum && p.Type.EnumRef != nil:
+				// A bare Module.Name: the parser cannot tell an entity from an
+				// enumeration, and either way the parameter takes one value,
+				// not a list — the only direction this shape is checked in.
+				shape = "object"
+			}
+			ps[strings.ToLower(p.Name)] = shape
+		}
+		j.script[strings.ToLower(s.Name.String())] = ps
+	}
+	return j
+}
+
+func (j *javaParamShapes) of(qn string) map[string]string {
+	key := strings.ToLower(qn)
+	if ps, ok := j.script[key]; ok {
+		return ps
+	}
+	if ps, ok := j.cache[key]; ok {
+		return ps
+	}
+	var ps map[string]string
+	if j.open != nil {
+		if b := j.open(); b != nil {
+			if ja, err := b.ReadJavaActionByName(qn); err == nil && ja != nil {
+				ps = map[string]string{}
+				for _, p := range ja.Parameters {
+					if p == nil {
+						continue
+					}
+					shape := ""
+					switch p.ParameterType.(type) {
+					case *types.ListType:
+						shape = "list"
+					case *types.EntityType:
+						shape = "object"
+					}
+					ps[strings.ToLower(p.Name)] = shape
+				}
+			}
+		}
+	}
+	j.cache[key] = ps
+	return ps
 }
