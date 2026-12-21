@@ -1,0 +1,5 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create microflow Sp.Tgt ($Workflow: System.Workflow, $C: Sp.Ctx) returns List of Sp.Item as $L begin $L = create list of Sp.Item; return $L; end;
+create page Sp.TaskPage ( Title: 'T', Layout: Atlas_Core.Atlas_Default, Params: ( $UserTask: System.WorkflowUserTask ) ) { actionbutton b (Caption: 'Done', Action: complete task 'Done') };
+create workflow Sp.WF169 parameter $WorkflowContext: Sp.Ctx display 'W' begin user task T1 'Do it' page Sp.TaskPage targeting users microflow Sp.Tgt outcomes 'Done' { }; end workflow;

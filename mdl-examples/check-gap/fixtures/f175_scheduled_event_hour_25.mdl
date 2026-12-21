@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.Job () begin log info node 'x' 'y'; end;
+create scheduled event Sp.SE175 ( Microflow: Sp.Job, Repeat: Daily, HourOfDay: 25, MinuteOfHour: 0, TimeZone: Server, Enabled: false );

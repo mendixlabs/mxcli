@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create workflow Sp.WSub parameter $WorkflowContext: Sp.Item display 'S' begin end workflow;
+create workflow Sp.WF170 parameter $WorkflowContext: Sp.Ctx display 'W' begin call workflow Sp.WSub; end workflow;

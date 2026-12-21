@@ -1,0 +1,2 @@
+mdl 1;
+create scheduled event Sp.SE174 ( Microflow: Sp.Helper, Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: false );

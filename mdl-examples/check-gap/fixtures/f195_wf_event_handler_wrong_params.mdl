@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create microflow Sp.EvH ($T: String) begin log info node 'x' 'y'; end;
+create workflow Sp.WF195 parameter $WorkflowContext: Sp.Ctx display 'W' on workflow events (WorkflowCompleted) microflow Sp.EvH begin end workflow;

@@ -1,0 +1,5 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create page Sp.TaskPage ( Title: 'T', Layout: Atlas_Core.Atlas_Default, Params: ( $UserTask: System.WorkflowUserTask ) ) { actionbutton b (Caption: 'Done', Action: complete task 'Done') };
+create microflow Sp.OnC ($T: String) begin log info node 'x' 'y'; end;
+create workflow Sp.WF194 parameter $WorkflowContext: Sp.Ctx display 'W' begin user task T1 'Do it' page Sp.TaskPage on created microflow Sp.OnC outcomes 'Done' { }; end workflow;
