@@ -32,7 +32,22 @@ func ValidateJsonStructureNames(prog *ast.Program) []linter.Violation {
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
 		s, ok := stmt.(*ast.CreateJsonStructureStmt)
-		if !ok || (len(s.CustomNameMap) == 0 && len(s.CustomItemNameMap) == 0) {
+		if !ok {
+			continue
+		}
+		// check-gap f184: a sample exec cannot build an element tree from was
+		// refused by exec and passed check. Same call, same verdict (MDL-JSON04).
+		if _, err := types.BuildJsonElementsFromSnippet(s.JsonSnippet, s.CustomNameMap, s.CustomItemNameMap); err != nil {
+			out = append(out, linter.Violation{
+				RuleID:     "MDL-JSON04",
+				Severity:   linter.SeverityError,
+				Message:    fmt.Sprintf("json structure %s: the sample cannot be read (%v), so no element tree can be built from it", s.Name, err),
+				Location:   linter.Location{Module: s.Name.Module, DocumentType: "json structure", DocumentName: s.Name.Name},
+				Suggestion: "Write the sample as valid JSON: an object or an array, with every value present.",
+			})
+			continue
+		}
+		if len(s.CustomNameMap) == 0 && len(s.CustomItemNameMap) == 0 {
 			continue
 		}
 		// A name that is itself invalid (CE9524) is judged whether or not its key

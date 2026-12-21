@@ -244,3 +244,48 @@ func ValidateAfterStartupReturnType(prog *ast.Program) []linter.Violation {
 	}
 	return out
 }
+
+// beforeShutdownSignatureErrors reports a before-shutdown microflow with
+// parameters or a return value (check-gap f178). Measured on MxBuild 11.16.1:
+// a parameter is CE0143 "Before shutdown microflow cannot have any
+// parameters.", a Boolean return CE0144 "Before shutdown microflow should
+// return nothing."; neither builds clean. A microflow whose signature is
+// unknown is left alone.
+func beforeShutdownSignatureErrors(ctx *ExecContext, stmt *ast.AlterSettingsStmt, sc *scriptContext) []error {
+	if stmt == nil || !strings.EqualFold(stmt.Section, "model") {
+		return nil
+	}
+	raw, ok := stmt.Properties["BeforeShutdownMicroflow"]
+	if !ok {
+		return nil
+	}
+	ref := settingsValueToString(raw)
+	if ref == "" {
+		return nil
+	}
+	key := strings.ToLower(ref)
+	var sig *flowSignature
+	if sc != nil {
+		sig = sc.flowParams[key]
+	}
+	if sig == nil && ctx != nil && ctx.Connected() {
+		sig = buildFlowSignatures(ctx)[key]
+	}
+	if sig == nil {
+		return nil
+	}
+	var problems []string
+	if len(sig.Params) > 0 {
+		problems = append(problems, fmt.Sprintf("takes $%s, but it is run with nothing to pass (CE0143 \"Before shutdown "+
+			"microflow cannot have any parameters.\")", strings.Join(sig.paramNames(), ", $")))
+	}
+	if sig.ReturnKind != ast.TypeVoid && sig.ReturnKind != ast.TypeUnknown {
+		problems = append(problems, fmt.Sprintf("returns %s, but it must return nothing (CE0144 \"Before shutdown "+
+			"microflow should return nothing.\")", sig.ReturnKind.String()))
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return []error{mdlerrors.NewValidationf("before-shutdown microflow %s %s — the build fails",
+		ref, strings.Join(problems, ", and "))}
+}

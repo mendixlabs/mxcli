@@ -143,3 +143,112 @@ func publishedRestPathParamErrors(ctx *ExecContext, sc *scriptContext, s *ast.Cr
 	}
 	return errs
 }
+
+// publishedRestBodyErrors reports an operation whose microflow takes a body it
+// cannot have (check-gap f181). A body parameter is one Studio Pro derives as
+// the body: an object or a list, not System.HttpRequest / HttpResponse, not
+// named in the path. Measured on MxBuild 11.16.1, one operation per project:
+//
+//	GET or HEAD with any body, a file document included   CE0351 "A GET operation cannot have a body."
+//	any method, a body that is not a file document,
+//	  and no import mapping                               CE6541 "… needs an import mapping (unless it's a file document)"
+//	POST with a System.FileDocument body                  clean
+//	GET with a String (query) parameter                   clean
+func publishedRestBodyErrors(ctx *ExecContext, sc *scriptContext, s *ast.CreatePublishedRestServiceStmt) []string {
+	var errs []string
+	var project map[string]*flowSignature
+	for _, r := range s.Resources {
+		if r == nil {
+			continue
+		}
+		for _, op := range r.Operations {
+			if op == nil {
+				continue
+			}
+			qn := op.Microflow.String()
+			key := strings.ToLower(qn)
+			sig, ok := (*flowSignature)(nil), false
+			if sc != nil {
+				sig, ok = sc.flowParams[key]
+			}
+			if !ok && ctx != nil && ctx.Connected() {
+				if project == nil {
+					project = buildFlowSignatures(ctx)
+				}
+				sig, ok = project[key]
+			}
+			if !ok || sig == nil {
+				continue
+			}
+			inPath := map[string]bool{}
+			for _, m := range restPathParam.FindAllString(op.Path, -1) {
+				inPath[strings.TrimSuffix(strings.TrimPrefix(m, "{"), "}")] = true
+			}
+			method := strings.ToUpper(op.HTTPMethod)
+			where := fmt.Sprintf("published rest service %s: %s '%s' in resource '%s'", s.Name, method, op.Path, r.Name)
+			for _, p := range sig.Params {
+				if !p.Object || inPath[p.Name] || p.Entity == "" ||
+					strings.EqualFold(p.Entity, "System.HttpRequest") || strings.EqualFold(p.Entity, "System.HttpResponse") {
+					continue
+				}
+				if method == "GET" || method == "HEAD" {
+					errs = append(errs, fmt.Sprintf("%s: microflow %s takes $%s (%s), which an operation receives as its body, and a %s "+
+						"operation cannot have a body — mxbuild reports CE0351", where, qn, p.Name, restParamWhat(p), method))
+					continue
+				}
+				file, known := isFileDocumentEntity(ctx, sc, p.Entity)
+				if p.List || (known && !file) {
+					if op.ImportMapping == "" {
+						errs = append(errs, fmt.Sprintf("%s: microflow %s takes $%s (%s) as its body, which needs an import mapping — "+
+							"mxbuild reports CE6541 (add `import mapping Module.Mapping` to the operation, or take a file document)",
+							where, qn, p.Name, restParamWhat(p)))
+					}
+				}
+			}
+		}
+	}
+	return errs
+}
+
+func restParamWhat(p flowParam) string {
+	if p.List {
+		return "a list of " + p.Entity
+	}
+	return "a " + p.Entity
+}
+
+// isFileDocumentEntity reports whether qn is System.FileDocument or derives
+// from it; known is false when the inheritance chain leaves what can be read.
+func isFileDocumentEntity(ctx *ExecContext, sc *scriptContext, qn string) (yes, known bool) {
+	seen := map[string]bool{}
+	for cur := qn; cur != ""; {
+		if strings.EqualFold(cur, "System.FileDocument") {
+			return true, true
+		}
+		k := strings.ToLower(cur)
+		if seen[k] {
+			return false, false
+		}
+		seen[k] = true
+		if strings.HasPrefix(strings.ToLower(cur), "system.") {
+			// System entities other than FileDocument and its own specializations
+			// (System.Image) are not file documents.
+			return strings.EqualFold(cur, "System.Image"), true
+		}
+		if sc != nil {
+			if g, ok := sc.entityGeneralizations[k]; ok {
+				cur = g
+				continue
+			}
+		}
+		if ctx == nil || !ctx.Connected() {
+			return false, false
+		}
+		e, ok := findEntityByQN(ctx.Backend, cur)
+		if !ok || e == nil {
+			return false, false
+		}
+		cur = e.GeneralizationRef
+	}
+	return false, true
+}

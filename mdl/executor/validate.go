@@ -1322,6 +1322,7 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		}
 		errs := publishedRestPathParamErrors(ctx, sc, s)
 		errs = append(errs, publishedRestMappingErrors(ctx, sc, s)...)
+		errs = append(errs, publishedRestBodyErrors(ctx, sc, s)...)
 		if len(errs) > 0 {
 			return mdlerrors.NewValidation(strings.Join(errs, "\n  - "))
 		}
@@ -1506,6 +1507,7 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 				ents = buildEntityQualifiedNames(ctx)
 			}
 			errs = validateSettingsReferences(s, mfs, ents, rets, sc)
+			errs = append(errs, beforeShutdownSignatureErrors(ctx, s, sc)...)
 			// A theme module order naming a module neither the project nor the
 			// script has is what exec refuses (ako/mxcli#1286).
 			if names, ok := s.Properties["ThemeModuleOrder"].([]string); ok && strings.EqualFold(s.Section, "webui") {
