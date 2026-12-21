@@ -30,7 +30,7 @@ func TestTemplateParamExpressionKind_Issue3189(t *testing.T) {
 		{"toString wrapped", "ContentParams",
 			"toString(floor(daysBetween($currentObject/DueDate, [%CurrentDateTime%])))", false, ""},
 		{"string literal", "ContentParams", "'days'", false, ""},
-		{"formatDecimal", "ContentParams", "formatDecimal(1.5, '#.##')", false, ""},
+		{"formatDecimal", "ContentParams", "formatDecimal(1.5)", false, ""},
 		{"attribute binding", "ContentParams", "DueDate", false, ""},
 		{"variable path", "ContentParams", "$Order/DueDate", false, ""},
 		{"string concat", "ContentParams", "'a' + 'b'", false, ""},

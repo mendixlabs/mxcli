@@ -55,6 +55,12 @@ type pageBuilder struct {
 	enclosingVariable func(name string) (pages.WidgetVariable, string, bool)
 	unresolvedSources []string
 
+	// storedSelectionOf, set by an ALTER, reports whether `$name` is the stored
+	// data grid whose control bar holds the widget being built: the grid's
+	// selection, which CREATE knows from argCtx.selectionOf as it walks the
+	// tree (ako/mxcli#3214).
+	storedSelectionOf func(name string) bool
+
 	// selfPage is the page being built, by qualified name, and selfPageID the
 	// ID it will be stored under. A page that shows itself (a list of peers,
 	// each opening the same page) resolves its own name before the page is

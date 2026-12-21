@@ -40,6 +40,11 @@ type Context struct {
 	// declared type of an enum variable or an enum-returning flow; "" when it
 	// is not known (ako/mxcli#3092).
 	TargetRef string
+
+	// Client types built-in calls by the client signatures — a page or a
+	// nanoflow expression, where formatDecimal and parseDecimal take no format
+	// (clientFuncTable, ako/mxcli#3219). False is a microflow.
+	Client bool
 }
 
 // IsSemanticEnabled reports whether Catalog and Slots are both wired so that

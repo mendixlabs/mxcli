@@ -132,6 +132,7 @@ func sendEmailSettingsInto(stmt *ast.SendEmailStmt, settings *parser.SendEmailSe
 		case "CheckServerIdentity":
 			if vc.Expression() != nil && vc.TemplateParams() == nil {
 				stmt.CheckServerIdentity = strings.EqualFold(strings.TrimSpace(nodeText(vc.Expression())), "true")
+				stmt.CheckServerIdentitySet = true
 			}
 		case "ConnectionTimeout":
 			if vc.Expression() != nil && vc.TemplateParams() == nil {

@@ -13,7 +13,7 @@ import (
 )
 
 var testRunCmd = &cobra.Command{
-	Use:   "test <file|dir> [file|dir...]",
+	Use:   "test <file|dir> [file|dir...] | --testflows [Module[.Testflow]...]",
 	Short: "Run MDL tests against a Mendix project",
 	Long: `Run microflow tests defined in .test.mdl or .test.md files.
 
@@ -110,7 +110,25 @@ Supports two file formats:
   .test.mdl  — Pure MDL test blocks separated by /
   .test.md   — Markdown specification with embedded mdl-test code blocks
 
+--testflows runs the project's native Mendix testflows instead (Mendix 11.18+,
+made in Studio Pro). The runtime discovers and runs them itself through its
+development endpoint /dev/tests_run, so nothing is injected into the project and
+there is nothing to clean up: the run boots the app as --local does (same ports,
+same scratch database, --skip-build and --db-type apply), runs the testflows and
+stops it. Arguments select what to run: a qualified name (Sales.TF_Total) or a
+module name (all of its testflows); none runs every testflow that is not excluded.
+--list prints the testflows without booting.
+
 Examples:
+  # Run every native testflow in the project (Mendix 11.18+)
+  mxcli test --testflows -p app.mpr
+
+  # ...only one module's, or one testflow, with JUnit output for CI
+  mxcli test --testflows Sales Billing.TF_Invoice -p app.mpr --junit results.xml
+
+  # List the project's testflows
+  mxcli test --testflows --list -p app.mpr
+
   # Run tests from a test file
   mxcli test tests/microflows.test.mdl -p app.mpr
 
@@ -159,7 +177,12 @@ Examples:
   # Verbose output (show all runtime logs)
   mxcli test tests/ -p app.mpr --verbose
 `,
-	Args: cobra.MinimumNArgs(1),
+	Args: func(cmd *cobra.Command, args []string) error {
+		if tf, _ := cmd.Flags().GetBool("testflows"); tf {
+			return nil // testflow or module names, none for all
+		}
+		return cobra.MinimumNArgs(1)(cmd, args)
+	},
 	Run: func(cmd *cobra.Command, args []string) {
 		projectPath, _ := cmd.Flags().GetString("project")
 		list, _ := cmd.Flags().GetBool("list")
@@ -184,6 +207,24 @@ Examples:
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Invalid timeout: %v\n", err)
 			os.Exit(1)
+		}
+
+		testflows, _ := cmd.Flags().GetBool("testflows")
+		if testflows {
+			if projectPath == "" {
+				fmt.Fprintln(os.Stderr, "Error: --project (-p) is required with --testflows")
+				os.Exit(1)
+			}
+			if list {
+				if err := testrunner.ListTestflows(projectPath, os.Stdout); err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+				return
+			}
+			// A testflow run always boots mxcli's own local runtime: the runtime
+			// endpoint is reached on loopback, which the Docker path does not wire.
+			local = true
 		}
 
 		if list {
@@ -211,9 +252,13 @@ Examples:
 			os.Exit(1)
 		}
 
+		testFiles := resolveTestPaths(args, projectPath)
+		if testflows {
+			testFiles = nil // the arguments are testflow selectors
+		}
 		opts := testrunner.RunOptions{
 			ProjectPath:       projectPath,
-			TestFiles:         resolveTestPaths(args, projectPath),
+			TestFiles:         testFiles,
 			SkipBuild:         skipBuild,
 			ReuseBuild:        reuseBuild,
 			Local:             local,
@@ -269,7 +314,12 @@ Examples:
 			warnIfDevLoopServing(projectPath, os.Stdout)
 		}
 
-		result, err := testrunner.Run(opts)
+		var result *testrunner.SuiteResult
+		if testflows {
+			result, err = testrunner.RunTestflows(opts, args)
+		} else {
+			result, err = testrunner.Run(opts)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)

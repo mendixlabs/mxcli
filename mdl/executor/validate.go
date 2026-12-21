@@ -1091,6 +1091,9 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 		if len(validationErrors) > 0 || len(refErrors) > 0 {
 			return flowValidationError("microflow", s.Name.String(), validationErrors, refErrors)
 		}
+	case *ast.CreateTestflowStmt:
+		// A testflow body is a microflow body to every check (testflowAsMicroflow).
+		return validateWithContext(ctx, testflowAsMicroflow(s), sc)
 	case *ast.CreateRuleStmt:
 		if s.Name.Module != "" && !sc.modules[s.Name.Module] {
 			if _, err := findModule(ctx, s.Name.Module); err != nil {
@@ -1362,6 +1365,12 @@ func validateWithContext(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 			return mdlerrors.NewValidationf("workflow '%s' has reference errors:\n  - %s",
 				s.Name.String(), strings.Join(refErrors, "\n  - "))
 		}
+	case *ast.CreateODataServiceStmt:
+		// A published entity MxBuild rejects (check-gap sweep 7).
+		if errs := odataPublishErrors(ctx, sc, s); len(errs) > 0 {
+			return mdlerrors.NewValidationf("odata service '%s':\n  - %s", s.Name.String(), strings.Join(errs, "\n  - "))
+		}
+		return nil
 	case *ast.CreateViewEntityStmt:
 		if s.Name.Module != "" && !sc.modules[s.Name.Module] {
 			if _, err := findModule(ctx, s.Name.Module); err != nil {

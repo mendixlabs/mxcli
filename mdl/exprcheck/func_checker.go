@@ -281,15 +281,68 @@ var funcTable = map[string]funcSig{
 	"dateTimeToDate": {args: []TypeKind{KindDateTime}, ret: KindDateTime, unverified: true},
 }
 
+// clientFuncTable overrides funcTable in a client expression — a page or a
+// nanoflow — for the built-ins whose client form takes fewer arguments. There
+// formatDecimal takes only the value and formats it by the user's locale, and
+// parseDecimal takes the value and an optional default but no format; the
+// microflow forms are CE0117. Measured with mx check on 11.18.0 in a dynamic
+// text's template parameter and a nanoflow `declare`, a microflow as the
+// control (ako/mxcli#3219, upstream mendixlabs/mxcli#2234). Mendix's
+// documentation of the two functions says the same. Add a row only when
+// measured.
+var clientFuncTable = map[string]funcSig{
+	"formatDecimal": {args: []TypeKind{KindDecimal}, ret: KindString},
+	"parseDecimal":  {args: []TypeKind{KindString, KindDecimal}, minArgs: 1, ret: KindDecimal},
+}
+
+// clientNotes explains each clientFuncTable row in the hint it produces: the
+// arity alone ("expects 1 argument") reads as a contradiction to anyone who
+// knows the microflow form.
+var clientNotes = map[string]string{
+	"formatDecimal": "In a page or nanoflow expression formatDecimal() takes only the value and formats it by the user's locale; " +
+		"a format or language tag is microflow-only. For a fixed pattern, fill a String attribute in a microflow.",
+	"parseDecimal": "In a page or nanoflow expression parseDecimal() takes the value and an optional Decimal default, no format; " +
+		"a format is microflow-only.",
+}
+
+// clientNote is the clientNotes entry for name, with a leading space, when the
+// hint came from a client signature; "" otherwise.
+func clientNote(name string, clientForm bool) string {
+	if !clientForm {
+		return ""
+	}
+	return " " + clientNotes[name]
+}
+
+// HasClientSignature reports whether a built-in takes different arguments in a
+// client expression (a page or a nanoflow) than in a microflow.
+func HasClientSignature(name string) bool {
+	_, ok := clientFuncTable[name]
+	return ok
+}
+
+// lookupFunc returns the signature of a built-in as ctx sees it.
+func lookupFunc(name string, ctx Context) (funcSig, bool) {
+	if ctx.Client {
+		if sig, ok := clientFuncTable[name]; ok {
+			return sig, true
+		}
+	}
+	sig, ok := funcTable[name]
+	return sig, ok
+}
+
 // checkCallExpr returns hints for arity (E006) and argument-kind (E005)
 // mismatches against the built-in function signature table. User-defined
 // microflow calls (CallExpr.Name containing a dot) are not checked here — they
 // require catalog lookup.
 func checkCallExpr(c *CallExpr, ctx Context) []Hint {
-	sig, ok := funcTable[c.Name]
+	sig, ok := lookupFunc(c.Name, ctx)
 	if !ok {
 		return nil
 	}
+	_, clientForm := clientFuncTable[c.Name]
+	clientForm = clientForm && ctx.Client
 	got := len(c.Args)
 	minA, maxA := sig.min(), len(sig.args)
 	if got < minA || (!sig.variadic && got > maxA) {
@@ -314,7 +367,7 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 				Context:   fmt.Sprintf("call to %s()", c.Name),
 			},
 			YouWrote: fmt.Sprintf("%s(...) with %d argument(s)", c.Name, got),
-			Problem:  fmt.Sprintf("%s() expects %s argument(s), got %d.", c.Name, expectStr, got),
+			Problem:  fmt.Sprintf("%s() expects %s argument(s), got %d.", c.Name, expectStr, got) + clientNote(c.Name, clientForm),
 			Fix:      fixStr,
 			Reference: &hints.Reference{
 				FunctionName:    c.Name,
@@ -344,7 +397,7 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 			},
 			YouWrote: fmt.Sprintf("%s(...) with a %s as argument %d", c.Name, typeKindName(k), i+1),
 			Problem: fmt.Sprintf("%s() argument %d must be %s, but this expression is %s — "+
-				"the build fails CE0117 \"Error(s) in expression\".", c.Name, i+1, wantStr, withArticle(typeKindName(k))),
+				"the build fails CE0117 \"Error(s) in expression\".", c.Name, i+1, wantStr, withArticle(typeKindName(k))) + clientNote(c.Name, clientForm),
 			Fix: argFix(want, k),
 			Reference: &hints.Reference{
 				FunctionName:    c.Name,

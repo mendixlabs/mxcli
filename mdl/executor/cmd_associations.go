@@ -848,7 +848,7 @@ func describeAssociation(ctx *ExecContext, name ast.QualifiedName) error {
 		if del := describeDeleteClause(ctx, childDeleteBehavior); del != defaultDeleteClause {
 			clauses = append(clauses, del)
 		}
-		if c := exportLevelClause(exportLevel); c != "" { // mendixlabs/mxcli#1498
+		if c := exportLevelClauseIn(ctx, module.ID, exportLevel); c != "" { // mendixlabs/mxcli#1498
 			clauses = append(clauses, c)
 		}
 		for _, c := range clauses {

@@ -775,6 +775,7 @@ func convertASTAction(ctx *ExecContext, mutator backend.PageMutator, value any, 
 		isDocumentWidget: alterDocumentWidgets(mutator, nil),
 		isSnippet:        mutator.ContainerType() == backend.ContainerSnippet,
 	}
+	pb.inControlBarOf(mutator, widgetRef)
 	if len(action.Returns) > 0 {
 		pb.entityContext, _ = alterEntityContext(ctx, mutator, widgetRef, false, moduleName, moduleID)
 	}
@@ -954,7 +955,7 @@ func applyInsertWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op 
 	}
 
 	// Build new widgets from AST
-	widgets, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget, into: strings.EqualFold(op.Position, "INTO")},
+	widgets, err := buildWidgetsFromASTAt(ctx, alterAnchor{widget: op.Target.Widget, into: strings.EqualFold(op.Position, "INTO"), slot: op.Target.Column},
 		op.Widgets, moduleName, moduleID, entityCtx, mutator)
 	if err != nil {
 		return mdlerrors.NewBackend("build widgets", err)
@@ -1483,6 +1484,9 @@ func buildWidgetsFromAST(ctx *ExecContext, widgets []*ast.WidgetV3, moduleName s
 type alterAnchor struct {
 	widget string
 	into   bool
+	// slot is the member an INSERT INTO names after the widget
+	// (`dataGrid1.controlbar`), "" otherwise.
+	slot string
 }
 
 // buildWidgetsFromASTAt is buildWidgetsFromAST with the anchor known, so a
@@ -1497,6 +1501,11 @@ func buildWidgetsFromASTAt(ctx *ExecContext, anchor alterAnchor, widgets []*ast.
 	if anchor.widget != "" {
 		pb.anchorAt(mutator, anchor.widget, anchor.into)
 		defer func() { pb.enclosingVariable = nil }()
+		if anchor.into && anchor.slot != "" {
+			pb.inControlBarOf(mutator, anchor.widget+"."+anchor.slot)
+		} else {
+			pb.inControlBarOf(mutator, anchor.widget)
+		}
 	}
 
 	var result []pages.Widget
@@ -1525,6 +1534,23 @@ type enclosingContainerResolver interface {
 // anchorAt lets the builder resolve `$container.Attr` against the stored data
 // containers around anchor (ako/mxcli#3060). A mutator without the capability
 // leaves the builder as it was.
+// controlBarResolver is the page mutator capability behind
+// pageBuilder.storedSelectionOf.
+type controlBarResolver interface {
+	ControlBarHolds(grid, widget string) bool
+}
+
+// inControlBarOf lets the builder bind `$grid` in a show page argument as the
+// selection of the stored grid whose control bar holds widget — the anchor an
+// INSERT or REPLACE builds beside, or the widget a SET writes on (ako/mxcli#3214).
+func (pb *pageBuilder) inControlBarOf(mutator backend.PageMutator, widget string) {
+	r, ok := mutator.(controlBarResolver)
+	if !ok || widget == "" {
+		return
+	}
+	pb.storedSelectionOf = func(grid string) bool { return r.ControlBarHolds(grid, widget) }
+}
+
 func (pb *pageBuilder) anchorAt(mutator backend.PageMutator, anchor string, into bool) {
 	r, ok := mutator.(enclosingContainerResolver)
 	if !ok || anchor == "" {

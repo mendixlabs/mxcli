@@ -21,6 +21,7 @@ var describeKinds = map[string]ast.DescribeObjectType{
 	"Microflows$Microflow":                           ast.DescribeMicroflow,
 	"Microflows$Nanoflow":                            ast.DescribeNanoflow,
 	"Microflows$Rule":                                ast.DescribeRule,
+	"Microflows$Testflow":                            ast.DescribeTestflow,
 	"Forms$Page":                                     ast.DescribePage,
 	"Forms$Snippet":                                  ast.DescribeSnippet,
 	"Forms$Layout":                                   ast.DescribeLayout,

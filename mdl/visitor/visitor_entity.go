@@ -1119,6 +1119,10 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 		b.statements = append(b.statements, &ast.DropRuleStmt{
 			Name: buildQualifiedName(names[0]),
 		})
+	} else if ctx.TESTFLOW() != nil {
+		b.statements = append(b.statements, &ast.DropTestflowStmt{
+			Name: buildQualifiedName(names[0]),
+		})
 	} else if ctx.PAGE() != nil {
 		b.statements = append(b.statements, &ast.DropPageStmt{
 			Name: buildQualifiedName(names[0]),

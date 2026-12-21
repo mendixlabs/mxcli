@@ -269,7 +269,7 @@ func (wt *WriteTransaction) WriteUnit(unitID string, contents []byte) error {
 	// UpdateRawUnit's stopped — a difference no caller could reason about.
 	//
 	// The stored bytes are the transaction's view of the unit (storedBytes).
-	contents, unchanged, err := wt.writer.reconcileAgainst(unitID, contents, wt.storedBytes)
+	contents, unchanged, err := wt.writer.reconcileAgainst(wt.tx, unitID, contents, wt.storedBytes)
 	if err != nil {
 		return err
 	}
@@ -613,7 +613,7 @@ func (w *Writer) insertUnit(unitID, containerID, containmentName, unitType strin
 		return fmt.Errorf("invalid container ID (not a valid UUID): %q", containerID)
 	}
 
-	contents, normErr := w.normalizeForStorage(unitID, contents)
+	contents, normErr := w.normalizeForStorageIn(w.reader.db, unitID, containerIDBlob, contents)
 	if normErr != nil {
 		return normErr
 	}
@@ -813,16 +813,16 @@ func (w *Writer) updateUnit(unitID string, contents []byte, opts ...canon.Option
 // reconcileWithStored applies the shared no-op-elision policy (canon.Reconcile,
 // ADR-0008 decision 1) to a write against this project.
 func (w *Writer) reconcileWithStored(unitID string, contents []byte, opts ...canon.Option) (out []byte, unchanged bool, err error) {
-	return w.reconcileAgainst(unitID, contents, w.reader.GetRawUnitBytes, opts...)
+	return w.reconcileAgainst(w.reader.db, unitID, contents, w.reader.GetRawUnitBytes, opts...)
 }
 
 // reconcileAgainst is reconcileWithStored reading the stored unit with
 // readStored, so a write inside a transaction can read through it.
-func (w *Writer) reconcileAgainst(unitID string, contents []byte, readStored func(string) ([]byte, error), opts ...canon.Option) (out []byte, unchanged bool, err error) {
+func (w *Writer) reconcileAgainst(q rowQuerier, unitID string, contents []byte, readStored func(string) ([]byte, error), opts ...canon.Option) (out []byte, unchanged bool, err error) {
 	w.writesOffered++
 	// Normalised before comparing, so a rebuild of a Studio Pro document that
 	// differed from it only by the properties the writer leaves out is elided.
-	contents, err = w.normalizeForStorage(unitID, contents)
+	contents, err = w.normalizeForStorageIn(q, unitID, nil, contents)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1160,5 +1160,19 @@ func (w *Writer) UpdateUnitContainer(unitID, newContainerID string) error {
 // edit — kept whatever an older build wrote, on every later rewrite
 // (ako/mxcli#1640).
 func (w *Writer) normalizeForStorage(unitID string, contents []byte) ([]byte, error) {
-	return storageFormFor(w.reader.ProjectVersion(), unitID, contents, true)
+	return w.normalizeForStorageIn(w.reader.db, unitID, nil, contents)
+}
+
+// normalizeForStorageIn is normalizeForStorage reading through q, for a unit
+// whose container is given (an insert) or looked up (nil). On an 11.18+ app
+// module it also stores every element API (writer_app_module_export_level.go).
+func (w *Writer) normalizeForStorageIn(q rowQuerier, unitID string, container []byte, contents []byte) ([]byte, error) {
+	out, err := storageFormFor(w.reader.ProjectVersion(), unitID, contents, true)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Contains(out, hiddenLevel) && w.inAppModuleFrom1118(q, unitID, container) {
+		out = appModuleExportLevels(out)
+	}
+	return out, nil
 }

@@ -246,6 +246,8 @@ func eagerDefRefs(stmt ast.Statement) []defRef {
 		return flowDefRefs("nanoflow "+s.Name.String(), s.Parameters, s.ReturnType, s.Body)
 	case *ast.CreateRuleStmt:
 		return flowDefRefs("rule "+s.Name.String(), s.Parameters, s.ReturnType, s.Body)
+	case *ast.CreateTestflowStmt:
+		return flowDefRefs("testflow "+s.Name.String(), nil, nil, s.Body)
 
 	case *ast.CreateEntityStmt:
 		// Attribute types only. An entity's EXTENDS generalization is resolved

@@ -810,18 +810,20 @@ end loop;
 ### MDL-EMAIL02 / 03: A `send email` setting Studio Pro would not allow
 
 ```
-send email: CheckServerIdentity has no effect without SecurityType: ssl (it is TLS) [MDL-EMAIL02]
+send email: CheckServerIdentity has no effect with SecurityType: none [MDL-EMAIL02]
 send email: header name "Bad Name!" may contain only letters, digits and hyphens [MDL-EMAIL03]
 ```
 
-**Cause:** Studio Pro enables *Check Server Identity* only for SSL (MDL-EMAIL02),
-and restricts a custom header to a name of letters, digits and hyphens and a
+**Cause:** *Check Server Identity* checks the mail server's certificate, so with
+`SecurityType: none` there is nothing to check (MDL-EMAIL02). It applies to SSL,
+and from Mendix 11.18 to TLS (STARTTLS) as well, where it is on by default.
+Studio Pro restricts a custom header to a name of letters, digits and hyphens and a
 single-line, non-empty value (MDL-EMAIL03). mxbuild 11.15 accepts both, which is
 why they are warnings: a script is the only way to store them, and the flag is
 ignored or the header fails only when a mail is sent.
 
-**Solution:** `SecurityType: ssl, CheckServerIdentity: true`, or drop
-`CheckServerIdentity`; rename the header, e.g.
+**Solution:** `SecurityType: tls` or `ssl` with `CheckServerIdentity: true`, or
+drop `CheckServerIdentity`; rename the header, e.g.
 `Headers: ('X-Correlation-Id': 'value')`.
 
 ### MDL-CAPTION01: A decision with no caption and a long condition (info)
@@ -839,6 +841,20 @@ this is about readability. Lint rule CONV012 reports the same on a stored model.
 **Solution:** Put a short phrase before the statement:
 `@caption 'Has stints?'`. `@caption ''` stores an empty caption on purpose and is
 not reported.
+
+### MDL-ASSERT01: An assert outside a testflow
+
+```
+assert is a testflow activity: Mendix refuses it in a microflow (CE0009 "This action is not supported in microflows."). Move the check into a `create testflow`, or use `if … then raise error` in a microflow
+```
+
+**Cause:** An `assert` in a microflow or a rule, or added by `alter microflow`.
+Mendix 11.18 runs Assert activities only in testflows; measured on mxbuild 11.18.0,
+an assert in a microflow is CE0009 "This action is not supported in microflows."
+An assert in a nanoflow is refused by the nanoflow check.
+
+**Solution:** Move the check into a testflow: `create testflow Module.TF_Name
+begin … assert …; end;`.
 
 ### MDL-METRIC01 / 02: A metric name or counter increment mxbuild or the runtime refuses
 
@@ -938,6 +954,12 @@ and a pluggable widget's `<name>Params`) written as an expression, in `create pa
 `alter page … set`: `{1} = floor(daysBetween(…))` on a dynamic text is CE0117 at the text
 (ako/mxcli#3189). A parameter bound to an attribute (`{1} = DueDate`) is not an expression and
 may be of any type; the runtime formats it.
+
+A page expression runs in the client, as a nanoflow does, and there `formatDecimal` takes only
+the value and `parseDecimal` only the value and an optional Decimal default: a format or language
+tag is CE0117 (ako/mxcli#3219). `check` reports it as E006 or E005, and a call to a name Mendix
+has no function for, such as `formatInteger`, as MDL044. To show a number with a fixed pattern on
+a page, fill a String attribute in a microflow, where `formatDecimal($d, '#,##0.00')` builds.
 
 **Solution:** Convert the value: `toString(…)`, `formatDecimal(…)` or `formatDateTime(…)`,
 and `getCaption(…)` for an enumeration:

@@ -168,7 +168,7 @@ func describeJavaAction(ctx *ExecContext, name ast.QualifiedName) error {
 	fmt.Fprintln(ctx.Output, stmt)
 
 	// Additional info as comments
-	if line := javaActionExportLevelComment(ja.ExportLevel); line != "" {
+	if line := javaActionExportLevelComment(ja.ExportLevel); line != "" && !moduleStoresOnlyAPI(ctx, ja.ContainerID) {
 		fmt.Fprintln(ctx.Output, line)
 	}
 

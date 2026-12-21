@@ -353,7 +353,7 @@ func describeEntityWith(ctx *ExecContext, name ast.QualifiedName, withGrants boo
 				}
 				// In a Protected module the level decides whether other modules
 				// may use the member (mendixlabs/mxcli#1498).
-				if c := exportLevelClause(attr.ExportLevel); c != "" {
+				if c := exportLevelClauseIn(ctx, module.ID, attr.ExportLevel); c != "" {
 					constraints.WriteString(" " + c)
 				}
 
@@ -388,7 +388,7 @@ func describeEntityWith(ctx *ExecContext, name ast.QualifiedName, withGrants boo
 			// other modules may use it (CE1406) and whether a Usable microflow
 			// may expose it (CE5400). Before a view's `as (…)`, which ends the
 			// statement's options (mendixlabs/mxcli#1498).
-			if c := exportLevelClause(entity.ExportLevel); c != "" {
+			if c := exportLevelClauseIn(ctx, module.ID, entity.ExportLevel); c != "" {
 				fmt.Fprintf(ctx.Output, "\n%s", c)
 			}
 

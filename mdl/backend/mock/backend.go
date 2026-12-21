@@ -108,6 +108,11 @@ type MockBackend struct {
 	UpdateRuleFunc            func(rule *microflows.Rule) error
 	DeleteRuleFunc            func(id model.ID) error
 	MoveRuleFunc              func(rule *microflows.Rule) error
+	ListTestflowsFunc         func() ([]*microflows.Testflow, error)
+	GetTestflowFunc           func(id model.ID) (*microflows.Testflow, error)
+	CreateTestflowFunc        func(tf *microflows.Testflow) error
+	UpdateTestflowFunc        func(tf *microflows.Testflow) error
+	DeleteTestflowFunc        func(id model.ID) error
 	ListNanoflowsFunc         func() ([]*microflows.Nanoflow, error)
 	GetNanoflowFunc           func(id model.ID) (*microflows.Nanoflow, error)
 	CreateNanoflowFunc        func(nf *microflows.Nanoflow) error

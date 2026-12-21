@@ -151,6 +151,8 @@ func statementCaseGates(stmt ast.Statement) []versionGate {
 		return append(gates, flowReturnsGates(s)...)
 	case *ast.CreateSnippetStmtV3, *ast.AlterPageStmt:
 		return append(snippetPrimitiveParameterGates(s), flowReturnsGates(s)...)
+	case *ast.CreateTestflowStmt:
+		return append([]versionGate{testflowGate}, microflowBodyGates(nil, s.Body)...)
 	case *ast.CreateMicroflowStmt:
 		gates := microflowBodyGates(s.Parameters, s.Body)
 		// Deep links are Mendix 10.6+. Gated on the clause being STATED, not on
@@ -333,6 +335,12 @@ func microflowBodyGates(params []ast.MicroflowParam, body []ast.MicroflowStateme
 	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.SendEmailStmt); return ok }) {
 		gates = append(gates, versionGate{"microflows", "send_email", "send email",
 			"use the Email Connector module, or upgrade the project to 11.13+"})
+	}
+	// ASSERT writes Microflows$AssertAction (11.18). The type floors come from
+	// mendixmodelsdk 4.117.0, which predates it, so the write path would not
+	// refuse it below 11.18: this gate is the only one.
+	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.AssertStmt); return ok }) {
+		gates = append(gates, assertGate)
 	}
 	if bodyContains(body, selectsWorkflowDefinition) {
 		gates = append(gates, workflowDefinitionSelectionGate)
@@ -671,6 +679,15 @@ var (
 // catches an older project: the documents are custom blobs, so mxbuild does not
 // validate them and the build stays green while Studio Pro cannot open the
 // result.
+// assertGate and testflowGate refuse the 11.18 integrated-testing statements
+// on an older project.
+var (
+	assertGate = versionGate{"testing", "assert", "assert",
+		"the Assert activity is Mendix 11.18+: upgrade the project, or test with a .test.mdl file (mxcli test)"}
+	testflowGate = versionGate{"testing", "testflow", "create testflow",
+		"testflows are Mendix 11.18+: upgrade the project, or test with a .test.mdl file (mxcli test)"}
+)
+
 func agentDocumentGate(name, statement string) versionGate {
 	return versionGate{"agent_documents", name, statement,
 		"upgrade your project to Mendix 11.9+ and install the AgentEditorCommons module"}

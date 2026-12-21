@@ -349,6 +349,8 @@ func loopRefVars(stmt ast.MicroflowStatement) []string {
 		add(s.FileDocument)
 	case *ast.SynchronizeStmt:
 		add(s.Variables...)
+	case *ast.AssertStmt:
+		addExpr(s.Expressions()...)
 	case *ast.IncrementCounterStmt:
 		addExpr(s.Expressions()...)
 	case *ast.SetGaugeStmt:

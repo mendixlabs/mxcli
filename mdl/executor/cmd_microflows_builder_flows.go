@@ -685,6 +685,10 @@ func errorHandlerStatementVarRefs(stmt ast.MicroflowStatement) []string {
 			}
 		}
 		refs = append(refs, exprVarRefs(s.Timeout)...)
+	case *ast.AssertStmt:
+		for _, e := range s.Expressions() {
+			refs = append(refs, exprVarRefs(e)...)
+		}
 	case *ast.IncrementCounterStmt:
 		for _, e := range s.Expressions() {
 			refs = append(refs, exprVarRefs(e)...)

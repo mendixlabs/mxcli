@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/types"
+	"github.com/mendixlabs/mxcli/model"
 )
 
 // The EXPORT LEVEL clause on an entity, attribute, association and enumeration
@@ -36,4 +37,48 @@ func exportLevelClause(level string) string {
 		return "export level api"
 	}
 	return ""
+}
+
+// exportLevelClauseIn is exportLevelClause for an element held by container
+// (a module, folder or document's container): nothing in a module that stores
+// only API (moduleStoresOnlyAPI), where the clause would say nothing.
+func exportLevelClauseIn(ctx *ExecContext, container model.ID, level string) string {
+	if moduleStoresOnlyAPI(ctx, container) {
+		return ""
+	}
+	return exportLevelClause(level)
+}
+
+// moduleStoresOnlyAPI reports whether the module holding container stores
+// every element API: an app module on Mendix 11.18+ (ako/mxcli#3222). There
+// the writer stores API whatever a statement says (modelsdk/mpr
+// writer_app_module_export_level.go), so describe leaves the clause out and
+// re-executing the output elsewhere writes that project's own default: API in
+// an 11.18 app module, Hidden in an add-on or before 11.18. Measured with
+// mx convert 11.18.0: an app module's Hidden elements became API, an add-on
+// kept them. The answer is cached per module for the context's lifetime.
+func moduleStoresOnlyAPI(ctx *ExecContext, container model.ID) bool {
+	if ctx == nil || ctx.Backend == nil || container == "" {
+		return false
+	}
+	pv := ctx.Backend.ProjectVersion()
+	if pv == nil || !pv.IsAtLeast(11, 18) {
+		return false
+	}
+	moduleID := container
+	if h, err := getHierarchy(ctx); err == nil && h != nil {
+		if m := h.FindModuleID(container); m != "" {
+			moduleID = m
+		}
+	}
+	if v, ok := ctx.apiOnlyModules[moduleID]; ok {
+		return v
+	}
+	ms, err := ctx.Backend.GetModuleSettings(moduleID)
+	apiOnly := err == nil && ms != nil && moduleTypeOf(ms) == moduleTypeApp
+	if ctx.apiOnlyModules == nil {
+		ctx.apiOnlyModules = map[model.ID]bool{}
+	}
+	ctx.apiOnlyModules[moduleID] = apiOnly
+	return apiOnly
 }

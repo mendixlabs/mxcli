@@ -228,6 +228,10 @@ func (unimplemented) CreateSnippet(_ *pages.Snippet) error {
 	return errUnimplemented("CreateSnippet")
 }
 
+func (unimplemented) CreateTestflow(_ *microflows.Testflow) error {
+	return errUnimplemented("CreateTestflow")
+}
+
 func (unimplemented) CreateViewEntitySourceDocument(_ model.ID, _ string, _ string, _ string, _ string) (model.ID, error) {
 	var r0 model.ID
 	return r0, errUnimplemented("CreateViewEntitySourceDocument")
@@ -403,6 +407,10 @@ func (unimplemented) DeleteScheduledEvent(_ string) error {
 
 func (unimplemented) DeleteSnippet(_ model.ID) error {
 	return errUnimplemented("DeleteSnippet")
+}
+
+func (unimplemented) DeleteTestflow(_ model.ID) error {
+	return errUnimplemented("DeleteTestflow")
 }
 
 func (unimplemented) DeleteViewEntitySourceDocument(_ model.ID) error {
@@ -593,6 +601,11 @@ func (unimplemented) GetRule(_ model.ID) (*microflows.Rule, error) {
 func (unimplemented) GetScheduledEvent(_ model.ID) (*model.ScheduledEvent, error) {
 	var r0 *model.ScheduledEvent
 	return r0, errUnimplemented("GetScheduledEvent")
+}
+
+func (unimplemented) GetTestflow(_ model.ID) (*microflows.Testflow, error) {
+	var r0 *microflows.Testflow
+	return r0, errUnimplemented("GetTestflow")
 }
 
 func (unimplemented) GetWorkflow(_ model.ID) (*workflows.Workflow, error) {
@@ -852,6 +865,11 @@ func (unimplemented) ListScheduledEvents() ([]*model.ScheduledEvent, error) {
 func (unimplemented) ListSnippets() ([]*pages.Snippet, error) {
 	var r0 []*pages.Snippet
 	return r0, errUnimplemented("ListSnippets")
+}
+
+func (unimplemented) ListTestflows() ([]*microflows.Testflow, error) {
+	var r0 []*microflows.Testflow
+	return r0, errUnimplemented("ListTestflows")
 }
 
 func (unimplemented) ListUnits() ([]*types.UnitInfo, error) {
@@ -1352,6 +1370,10 @@ func (unimplemented) UpdateScheduledEvent(_ *model.ScheduledEvent) error {
 
 func (unimplemented) UpdateSnippet(_ *pages.Snippet) error {
 	return errUnimplemented("UpdateSnippet")
+}
+
+func (unimplemented) UpdateTestflow(_ *microflows.Testflow) error {
+	return errUnimplemented("UpdateTestflow")
 }
 
 func (unimplemented) UpdateWorkflow(_ *workflows.Workflow) error {

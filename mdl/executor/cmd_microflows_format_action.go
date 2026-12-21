@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/langver"
+	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/microflows"
@@ -1069,6 +1070,9 @@ func formatAction(
 
 	case *microflows.RestCallAction:
 		return formatRestCallAction(ctx, a)
+
+	case *microflows.AssertAction:
+		return formatAssertAction(ctx, a)
 
 	case *microflows.IncrementCounterMeterAction:
 		return fmt.Sprintf("increment counter %s%s;", meterExpr(ctx, a.Name), formatMeterTags(ctx, a.Tags))
@@ -2267,8 +2271,18 @@ func formatSendEmailAction(ctx *ExecContext, a *microflows.SendEmailAction) stri
 	if a.SecurityType != "" && a.SecurityType != microflows.EmailSecurityTLS {
 		set("SecurityType", strings.ToLower(string(a.SecurityType)))
 	}
-	if a.CheckServerIdentity {
-		set("CheckServerIdentity", "true")
+	// Omit exactly the version's default (ako/mxcli#3223): on from 11.18 for
+	// tls and ssl, so there a stated false is what describe prints.
+	var pv *types.ProjectVersion
+	if ctx != nil && ctx.Backend != nil {
+		pv = ctx.Backend.ProjectVersion()
+	}
+	sec := a.SecurityType
+	if sec == "" {
+		sec = microflows.EmailSecurityTLS
+	}
+	if a.CheckServerIdentity != defaultCheckServerIdentity(pv, sec) {
+		set("CheckServerIdentity", fmt.Sprintf("%t", a.CheckServerIdentity))
 	}
 	if a.ConnectionTimeout != 0 && a.ConnectionTimeout != microflows.DefaultEmailConnectionTimeout {
 		set("ConnectionTimeout", fmt.Sprintf("%d", a.ConnectionTimeout))
@@ -2690,4 +2704,16 @@ func projectAssociationEnds(ctx *ExecContext) map[string][2]string {
 		}
 	}
 	return out
+}
+
+// formatAssertAction prints `assert <expr> [( FailureMessage: '…' [with (…)] )];`.
+// An empty template, which Studio Pro stores for an assert with no message,
+// prints no settings list.
+func formatAssertAction(ctx *ExecContext, a *microflows.AssertAction) string {
+	out := "assert " + describeExpr(ctx, a.Expression)
+	if a.FailureMessage.Text != "" || len(a.FailureMessage.Parameters) > 0 {
+		out += " (FailureMessage: " + mdlQuote(ctx, a.FailureMessage.Text) +
+			templateArgsClause(ctx, a.FailureMessage.Parameters) + ")"
+	}
+	return out + ";"
 }

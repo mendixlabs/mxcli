@@ -54,6 +54,38 @@ func (pb *pageBuilder) resolveAttributePath(attr string) string {
 	return attr
 }
 
+// qualifyMemberOf qualifies the member part of a `$name.member` binding read
+// from a named object (a data container or a parameter) whose entity is
+// entityQN. member is a bare attribute name or a qualified
+// `Module.Entity.Attr`; either way the result names the entity that DECLARES
+// the attribute, as resolveAttributePath does for a bare name in context.
+//
+// Before ako/mxcli#3213 the member was appended to entityQN as written: an
+// inherited `Amount` became `Module.Child.Amount` (CE1613), and a qualified
+// member was prefixed a second time — `Module.Child.Module.Base.Amount`, a
+// value mx check cannot load at all (ArgumentNullException).
+func (pb *pageBuilder) qualifyMemberOf(entityQN, member string) string {
+	member = storedSystemMemberName(member)
+	if parts := strings.Split(member, "."); len(parts) == 3 {
+		// Qualified: keep the entity it names, moved to the declaring one when
+		// that entity only inherits the attribute.
+		named := parts[0] + "." + parts[1]
+		if declaring, ok := pb.declaringEntityFor(named, parts[2]); ok {
+			return declaring + "." + parts[2]
+		}
+		return member
+	}
+	if strings.Contains(member, ".") {
+		// No other dotted shape is a stored attribute name; leave it unprefixed
+		// rather than build a deeper path no model can resolve.
+		return member
+	}
+	if declaring, ok := pb.declaringEntityFor(entityQN, member); ok {
+		return declaring + "." + member
+	}
+	return entityQN + "." + member
+}
+
 // declaringEntityFor returns the entity in entityQN's generalization chain that
 // declares attrName — entityQN itself when the attribute is its own.
 //

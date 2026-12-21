@@ -48,7 +48,7 @@ func init() {
 			"  Host: <expr>,                       -- required\n" +
 			"  Port: <expr>,                       -- required\n" +
 			"  SecurityType: none | ssl | tls,     -- default tls\n" +
-			"  CheckServerIdentity: true | false,  -- ssl only\n" +
+			"  CheckServerIdentity: true | false,  -- default true for tls/ssl from 11.18\n" +
 			"  ConnectionTimeout: <milliseconds>,  -- default 20000\n" +
 			"  Authentication: basic (Username: <expr>, Password: <expr>),\n" +
 			") [ON ERROR ...];\n\n" +
@@ -69,7 +69,10 @@ func init() {
 			"Headers are plain strings, not expressions: letters, digits and hyphens in\n" +
 			"the name, one line in the value (MDL-EMAIL03). Attachment names a\n" +
 			"System.FileDocument variable, a list of them, or a specialization.\n" +
-			"CheckServerIdentity applies to SSL only (MDL-EMAIL02).\n\n" +
+			"CheckServerIdentity is on by default from Mendix 11.18 for tls (STARTTLS)\n" +
+			"and ssl, as Studio Pro sets it; before 11.18 it is off and applies to SSL\n" +
+			"only. Unstated, the project's default is written and describe omits it.\n" +
+			"With SecurityType: none it has no effect (MDL-EMAIL02).\n\n" +
 			"Studio Pro's Test Email tab is an editor tool and is not part of MDL: a\n" +
 			"rewrite of the microflow stores it empty.",
 		Example: "mdl 1;\n" +
@@ -990,6 +993,34 @@ func init() {
 			"  CALL MICROFLOW MyModule.ACT_SubmitOrder (Order = $Order);\n" +
 			"  CLOSE PAGE;\nEND;",
 		SeeAlso: []string{"microflow.create", "microflow.synchronize", "microflow.error-handling"},
+	})
+
+	Register(SyntaxFeature{
+		Path:     "microflow.testflow",
+		Features: []string{"testing/testflow", "testing/assert"},
+		Summary:  "CREATE TESTFLOW / ASSERT — Mendix 11.18 native tests, run with mxcli test --testflows",
+		Keywords: []string{
+			"testflow", "testflows", "create testflow", "list testflows", "describe testflow",
+			"drop testflow", "assert", "unit test", "test", "native test", "tests_run",
+		},
+		Syntax: "CREATE [OR MODIFY] TESTFLOW Module.Name [()]\n[FOLDER 'path']\nBEGIN\n  <statements>\n  ASSERT <boolean expression> [( FailureMessage: '<template>' [WITH ({1} = <expr>, ...)] )];\nEND;\n\n" +
+			"LIST TESTFLOWS [IN Module];\nDESCRIBE TESTFLOW Module.Name;\nDROP TESTFLOW Module.Name;\n\n" +
+			"Mendix 11.18+. A testflow (Microflows$Testflow) takes no parameters and\n" +
+			"returns nothing; its body is a microflow body plus ASSERT. An assert\n" +
+			"fails the test when its expression is false; the failure message is a\n" +
+			"template like a log message's, with {1}, {2}, ... filled from WITH.\n\n" +
+			"ASSERT is allowed only in a testflow: in a microflow mxbuild reports\n" +
+			"CE0009, and `mxcli check` refuses it first (MDL-ASSERT01); nanoflows and\n" +
+			"rules refuse it too.\n\n" +
+			"Run testflows against a running app with `mxcli test --testflows`.",
+		Example: "mdl 1;\n" +
+			"create or modify testflow Sales.TF_OrderTotal\n" +
+			"folder 'Tests'\n" +
+			"begin\n" +
+			"  $Total = call microflow Sales.SUB_Total(Quantity = 3, Price = 2);\n" +
+			"  assert $Total = 6 (FailureMessage: 'Expected 6, got {1}' with ({1} = toString($Total)));\n" +
+			"end;\n",
+		SeeAlso: []string{"microflow.create", "microflow.rule"},
 	})
 
 	Register(SyntaxFeature{

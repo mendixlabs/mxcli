@@ -190,6 +190,11 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 			violations = append(violations,
 				ValidateFlowParameterAnnotations("nanoflow '"+nfStmt.Name.String()+"'", nfStmt.Parameters)...)
 		}
+		// An assert outside a testflow: CE0009 at build time (MDL-ASSERT01).
+		violations = append(violations, assertOutsideTestflowViolations(stmt)...)
+		if tfStmt, ok := stmt.(*ast.CreateTestflowStmt); ok {
+			violations = append(violations, validateMicroflowWith(testflowAsMicroflow(tfStmt), voids)...)
+		}
 		if ruleStmt, ok := stmt.(*ast.CreateRuleStmt); ok {
 			violations = append(violations,
 				ValidateFlowParameterAnnotations("rule '"+ruleStmt.Name.String()+"'", ruleStmt.Parameters)...)

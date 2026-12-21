@@ -114,6 +114,7 @@ var createOrReplaceCases = map[string]string{
 	"agent":                       "agent M.Summarizer (UsageType: Task, Model: M.GPT4, SystemPrompt: 'Summarize.', UserPrompt: 'Text.');",
 	"nanoflow":                    "nanoflow M.NF_Validate () begin return; end;",
 	"rule":                        "rule M.Rule_IsSolvent ($c: M.Customer) returns Boolean begin return true; end;",
+	"testflow":                    "testflow M.TF_Check begin assert true; end;",
 	"menu":                        "menu M.Main_Menu { menu item 'Plain' };",
 	"translations":                "translations in Administration for nl_NL ('Save' as 'Opslaan');",
 }

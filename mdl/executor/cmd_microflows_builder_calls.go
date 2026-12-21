@@ -2759,6 +2759,13 @@ func (fb *flowBuilder) addSendEmailAction(s *ast.SendEmailStmt) model.ID {
 		}
 		action.SecurityType = sec
 	}
+	if !s.CheckServerIdentitySet {
+		var pv *types.ProjectVersion
+		if fb.backend != nil {
+			pv = fb.backend.ProjectVersion()
+		}
+		action.CheckServerIdentity = defaultCheckServerIdentity(pv, action.SecurityType)
+	}
 	if s.Timeout > 0 {
 		action.ConnectionTimeout = s.Timeout
 	}
@@ -2820,6 +2827,25 @@ func (fb *flowBuilder) addIncrementCounterAction(s *ast.IncrementCounterStmt) mo
 	return fb.addMeterActivity(action, s.ErrorHandling)
 }
 
+// addAssertAction writes `assert` (Microflows$AssertAction, 11.18). The failure
+// message is a string template built by the same rule as a send email subject.
+func (fb *flowBuilder) addAssertAction(s *ast.AssertStmt) model.ID {
+	if !fb.isTestflow {
+		doc := "microflow"
+		if fb.isNanoflow {
+			doc = "nanoflow"
+		}
+		fb.addError("[%s] "+assertOutsideTestflowMessage, assertOutsideTestflowRule, doc, doc)
+	}
+	action := &microflows.AssertAction{
+		BaseElement:       model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType: microflows.ErrorHandlingTypeRollback,
+		Expression:        fb.optExprToString(s.Expression),
+		FailureMessage:    fb.emailTemplate(s.FailureMessage),
+	}
+	return fb.addMeterActivity(action, nil)
+}
+
 // addSetGaugeAction writes `set gauge … to …` (GaugeMeterAction).
 func (fb *flowBuilder) addSetGaugeAction(s *ast.SetGaugeStmt) model.ID {
 	eh := microflows.ErrorHandlingTypeRollback
@@ -2866,6 +2892,21 @@ func (fb *flowBuilder) addMeterActivity(action microflows.MicroflowAction, eh *a
 }
 
 // emailSecurityType maps the MDL security word to the stored enum value.
+// defaultCheckServerIdentity is the Check server identity a new Send email
+// action gets in Studio Pro (ako/mxcli#3223). From 11.18 it is on for STARTTLS
+// (MDL tls) and SSL — the 11.18.0 release notes: "now enabled by default for
+// new actions, and can be changed for both STARTTLS and SSL/TLS"; the upgrade
+// sets existing ones to Yes, as ako/TestApp's converted Email.EmailMF stores
+// it. Before 11.18 it is off and offered for SSL only. With no security there
+// is no server identity to check. An unknown version is taken as pre-11.18,
+// which is what mxcli wrote before.
+func defaultCheckServerIdentity(pv *types.ProjectVersion, sec microflows.EmailSecurityType) bool {
+	if sec == microflows.EmailSecurityNone {
+		return false
+	}
+	return pv != nil && pv.IsAtLeast(11, 18)
+}
+
 func emailSecurityType(word string) (microflows.EmailSecurityType, bool) {
 	switch strings.ToLower(word) {
 	case "none":

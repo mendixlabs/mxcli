@@ -185,6 +185,31 @@ type Rule struct {
 	ObjectCollection *MicroflowObjectCollection `json:"objectCollection,omitempty"`
 }
 
+// Testflow is a Mendix 11.18 test document (Microflows$Testflow): a void
+// microflow body the runtime's test runner executes, whose Assert activities
+// report pass or fail. It stores no parameters' security, concurrency or URL
+// settings (measured on ako/TestApp, 11.18.0).
+type Testflow struct {
+	model.BaseElement
+	ContainerID        model.ID `json:"containerId"`
+	Name               string   `json:"name"`
+	Documentation      string   `json:"documentation,omitempty"`
+	Excluded           bool     `json:"excluded"`
+	MarkAsUsed         bool     `json:"markAsUsed"`
+	ApplyEntityAccess  bool     `json:"applyEntityAccess"`
+	ExportLevel        string   `json:"exportLevel,omitempty"`
+	ReturnVariableName string   `json:"returnVariableName,omitempty"`
+
+	// Flow elements
+	ObjectCollection *MicroflowObjectCollection `json:"objectCollection,omitempty"`
+}
+
+// GetName returns the testflow's name.
+func (t *Testflow) GetName() string { return t.Name }
+
+// GetContainerID returns the ID of the containing folder/module.
+func (t *Testflow) GetContainerID() model.ID { return t.ContainerID }
+
 // GetName returns the rule's name.
 func (r *Rule) GetName() string {
 	return r.Name

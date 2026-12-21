@@ -208,6 +208,7 @@ func TestDescribeModuleWithAll_ReportsDescribeFailure(t *testing.T) {
 			// The mock refuses a list it was not given; these return nothing.
 			ListMessageDefinitionCollectionsFunc:    func() ([]*model.MessageDefinitionCollection, error) { return nil, nil },
 			ListRulesFunc:                           func() ([]*microflows.Rule, error) { return nil, nil },
+			ListTestflowsFunc:                       func() ([]*microflows.Testflow, error) { return nil, nil },
 			ListNanoflowsFunc:                       func() ([]*microflows.Nanoflow, error) { return nil, nil },
 			ListMenuDocumentsFunc:                   func() ([]*types.MenuDocument, error) { return nil, nil },
 			ListAgentEditorModelsFunc:               func() ([]*agenteditor.Model, error) { return nil, nil },

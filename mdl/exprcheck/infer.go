@@ -53,10 +53,21 @@ func InferArgumentKind(src string, ctx Context) TypeKind {
 // Unknown and is never refused; the catalog-backed tier, which can type
 // attribute paths, runs the same checkCallExpr with more to go on.
 func BuiltinCallHints(src string, vars map[string]TypeKind) []Hint {
+	return builtinCallHints(src, vars, false)
+}
+
+// BuiltinClientCallHints is BuiltinCallHints for a client expression — a page
+// or a nanoflow — where a few built-ins take fewer arguments than in a
+// microflow (clientFuncTable, ako/mxcli#3219).
+func BuiltinClientCallHints(src string, vars map[string]TypeKind) []Hint {
+	return builtinCallHints(src, vars, true)
+}
+
+func builtinCallHints(src string, vars map[string]TypeKind, client bool) []Hint {
 	if strings.TrimSpace(src) == "" {
 		return nil
 	}
-	ctx := Context{}
+	ctx := Context{Client: client}
 	if vars != nil {
 		ctx.Scope = mapScope(vars)
 	}
