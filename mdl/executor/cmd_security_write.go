@@ -197,12 +197,11 @@ func execDropModuleRole(ctx *ExecContext, s *ast.DropModuleRoleStmt) error {
 
 	// Cascade: remove role from user roles in ProjectSecurity
 	if ps, err := ctx.Backend.GetProjectSecurity(); err == nil {
+		before := userRolesWithProjectModuleRoles(ps)
 		if n, err := ctx.Backend.RemoveModuleRoleFromAllUserRoles(ps.ID, qualifiedRole); err == nil && n > 0 {
 			fmt.Fprintf(ctx.Output, "Removed %s from %d user role(s)\n", qualifiedRole, n)
 		}
-		if err := pruneInvalidUserRoles(ctx, ps); err != nil {
-			return mdlerrors.NewBackend("cleanup invalid user roles", err)
-		}
+		warnUserRolesLeftWithOnlySystemRoles(ctx, before)
 	}
 
 	// Finally, remove the role itself
