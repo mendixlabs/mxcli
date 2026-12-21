@@ -37,9 +37,10 @@ func structureModuleFolders(ctx *ExecContext, moduleName string) map[string]stri
 	return out
 }
 
-// writeStructureModuleNested runs emit with the output captured and writes its
-// lines regrouped by folder.
-func writeStructureModuleNested(ctx *ExecContext, moduleName string, emit func() error) error {
+// writeStructureModule runs emit with the output captured. With rows nil it
+// writes the lines regrouped by folder (the text listing); otherwise it adds
+// one row per element to rows (the JSON listing).
+func writeStructureModule(ctx *ExecContext, moduleName string, rows *TableResult, emit func() error) error {
 	saved := ctx.Output
 	var buf bytes.Buffer
 	ctx.Output = &buf
@@ -52,10 +53,57 @@ func writeStructureModuleNested(ctx *ExecContext, moduleName string, emit func()
 	if text == "" {
 		return nil
 	}
-	for _, line := range nestStructureByFolder(strings.Split(text, "\n"), structureModuleFolders(ctx, moduleName)) {
+	folders := structureModuleFolders(ctx, moduleName)
+	if rows != nil {
+		rows.Rows = append(rows.Rows, structureElementRows(moduleName, strings.Split(text, "\n"), folders)...)
+		return nil
+	}
+	for _, line := range nestStructureByFolder(strings.Split(text, "\n"), folders) {
 		fmt.Fprintln(ctx.Output, line)
 	}
 	return nil
+}
+
+// structureElementColumns are the columns of `show structure --json` at depth
+// 2 and 3: one row per element of a module.
+var structureElementColumns = []string{"Module", "Folder", "Kind", "Name", "Detail", "Associations"}
+
+// structureElementsJSON writes the depth-2 or depth-3 listing as JSON rows.
+// The JSON is built from the very lines the text listing prints, so the two
+// carry the same detail at every depth by construction.
+func structureElementsJSON(ctx *ExecContext, modules []structureModule, depth func(*ExecContext, []structureModule, *TableResult) error) error {
+	tr := &TableResult{Columns: structureElementColumns}
+	if err := depth(ctx, modules, tr); err != nil {
+		return err
+	}
+	return writeResult(ctx, tr)
+}
+
+// structureElementRows turns a module's structure lines — `  Kind Module.Name
+// detail`, each optionally followed by a deeper-indented association line —
+// into rows of structureElementColumns.
+func structureElementRows(moduleName string, lines []string, folders map[string]string) [][]any {
+	var rows [][]any
+	for _, line := range lines {
+		if strings.HasPrefix(line, "    ") {
+			if len(rows) > 0 {
+				last := rows[len(rows)-1]
+				assoc := strings.TrimSpace(line)
+				if prev, _ := last[5].(string); prev != "" {
+					assoc = prev + ", " + assoc
+				}
+				last[5] = assoc
+			}
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		kind, rest, _ := strings.Cut(trimmed, " ")
+		name := structureLineName(trimmed)
+		// A constant's type follows a colon (`Constant M.C: String`).
+		detail := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rest, name), ":"))
+		rows = append(rows, []any{moduleName, folders[name], kind, name, detail, ""})
+	}
+	return rows
 }
 
 // structureFolderNode is a folder in the nested listing.
