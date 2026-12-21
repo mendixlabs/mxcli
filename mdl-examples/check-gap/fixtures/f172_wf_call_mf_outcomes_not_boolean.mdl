@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create workflow Sp.WF172 parameter $WorkflowContext: Sp.Ctx display 'W' begin call microflow Sp.Helper(Text = 'x') outcomes true -> { } false -> { }; end workflow;

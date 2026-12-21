@@ -124,7 +124,7 @@ input[type="checkbox"].three-state-checkbox {
 // _datagrid-dropdown-filter.scss:246 — --wdf-input-placeholder-color:
 // rgb(117, 117, 117), a mid grey chosen for a white field.
 :where(.widget-dropdown-filter.variant-select[data-empty]) {
-  --wdf-input-placeholder-color: var(--mxt-ink-faint);
+  --wdf-input-placeholder-color: var(--mxt-ink-muted);
 }
 
 // _datagrid-dropdown-filter.scss:267 — color: #000 on the selected tag, black

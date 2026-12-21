@@ -139,6 +139,10 @@ Depth levels:
 By default, system and marketplace modules are excluded.
 Use --all to include them.
 
+With --json, depth 1 is one object per module with its element counts;
+depth 2 and 3 are one object per element, with the detail the text listing
+shows: {"Module", "Folder", "Kind", "Name", "Detail", "Associations"}.
+
 Examples:
   mxcli structure -p app.mpr
   mxcli structure -p app.mpr -d 1

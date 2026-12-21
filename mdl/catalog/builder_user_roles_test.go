@@ -24,6 +24,7 @@ func TestCatalogUserRolesCarryDescription(t *testing.T) {
 		ListModuleSettingsFunc: func() ([]*types.ModuleSettings, error) { return nil, nil },
 		ListModulesFunc:        func() ([]*model.Module, error) { return nil, nil },
 		ListDomainModelsFunc:   func() ([]*domainmodel.DomainModel, error) { return nil, nil },
+		ListTestflowsFunc:      func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:          func() ([]*microflows.Rule, error) { return nil, nil },
 		ListMicroflowsFunc:     func() ([]*microflows.Microflow, error) { return nil, nil },
 		ListNanoflowsFunc:      func() ([]*microflows.Nanoflow, error) { return nil, nil },

@@ -40,7 +40,8 @@ func ruleCaseBackend(values ...string) *mock.MockBackend {
 		enumValues = append(enumValues, model.EnumerationValue{Name: v})
 	}
 	return &mock.MockBackend{
-		IsRuleFunc: func(qn string) (bool, error) { return qn == "Mod.KeyTypeToUse", nil },
+		IsRuleFunc:        func(qn string) (bool, error) { return qn == "Mod.KeyTypeToUse", nil },
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc: func() ([]*microflows.Rule, error) {
 			return []*microflows.Rule{{
 				BaseElement: model.BaseElement{ID: "rule"},

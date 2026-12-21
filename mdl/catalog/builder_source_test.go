@@ -122,7 +122,7 @@ func TestRunDescribes_NoItems(t *testing.T) {
 // that is not in it is invisible to that guard.
 func TestSourceObjectTypesListsEveryConstant(t *testing.T) {
 	constants := []string{
-		SourceEntity, SourceMicroflow, SourceNanoflow, SourceRule,
+		SourceEntity, SourceMicroflow, SourceNanoflow, SourceRule, SourceTestflow,
 		SourcePage, SourceSnippet, SourceEnumeration, SourceWorkflow,
 		SourceJsonStructure, SourceImportMapping, SourceExportMapping,
 	}

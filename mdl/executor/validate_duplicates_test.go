@@ -286,6 +286,7 @@ func setupProjectConflictCtx(t *testing.T) (*ExecContext, *model.Module) {
 		ListMicroflowsFunc: func() ([]*microflows.Microflow, error) {
 			return []*microflows.Microflow{mf}, nil
 		},
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc: func() ([]*microflows.Rule, error) {
 			return []*microflows.Rule{rule}, nil
 		},

@@ -48,6 +48,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	voids := newVoidCodeActions(prog, project)
 	// owner Both between an entity and itself or its generalization (CE0002).
 	violations = append(violations, ValidateAssociationOwnerBoth(prog)...)
+	// a snippet that reaches itself through snippet calls (CE0534).
+	violations = append(violations, ValidateSnippetCycles(prog)...)
 	// A mapping element whose association does not connect it to its parent (CE0295).
 	violations = append(violations, ValidateMappingAssociations(prog, project)...)
 	// An alter that leaves a published OData attribute published as the wrong type (CE5016).

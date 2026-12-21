@@ -595,6 +595,7 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		// The #1033 repro put the unknown call in a log message, which was never
 		// walked — in a microflow either.
 		v.checkExprFunctions("log node", stmt.Node)
+		v.checkLogNodeString(stmt.Node)
 		v.checkExprFunctions("log message", stmt.Message)
 		for _, tp := range stmt.Template {
 			v.checkExprFunctions(fmt.Sprintf("log template {%d}", tp.Index), tp.Value)

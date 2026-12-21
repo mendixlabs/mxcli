@@ -25,6 +25,8 @@ const (
 	MicroflowTypeMicroflow = "MICROFLOW"
 	MicroflowTypeNanoflow  = "NANOFLOW"
 	MicroflowTypeRule      = "RULE"
+	// A testflow (Microflows$Testflow, Mendix 11.18, ako/mxcli#3225).
+	MicroflowTypeTestflow = "TESTFLOW"
 )
 
 func (b *Builder) buildMicroflows() error {
@@ -49,12 +51,18 @@ func (b *Builder) buildMicroflows() error {
 		return err
 	}
 
+	// Get all testflows (cached), Mendix 11.18; none before it.
+	testflows, err := b.cachedTestflows()
+	if err != nil {
+		return err
+	}
+
 	mfStmt, err := b.tx.Prepare(`
 		INSERT INTO microflows_data (Id, Name, QualifiedName, ModuleName, Folder, MicroflowType,
 			Description, ReturnType, ParameterCount, ActivityCount, TotalActivityCount,
 			Complexity, Excluded, ApplyEntityAccess, MarkAsUsed, URL, ReturnVariableName,
-			ProjectId, SnapshotId)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			AssertCount, ProjectId, SnapshotId)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return err
@@ -114,6 +122,7 @@ func (b *Builder) buildMicroflows() error {
 	mfCount := 0
 	nfCount := 0
 	ruleCount := 0
+	tfCount := 0
 	paramCount := 0
 
 	// insertParams writes one row per parameter. Microflows and nanoflows share
@@ -186,6 +195,7 @@ func (b *Builder) buildMicroflows() error {
 			mf.ApplyEntityAccess,
 			mf.MarkAsUsed, mf.URL, // ako/mxcli#2241
 			strings.TrimPrefix(mf.ReturnVariableName, "$"),
+			0, // only a testflow holds Assert activities
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -249,6 +259,7 @@ func (b *Builder) buildMicroflows() error {
 			false,             // a nanoflow runs client-side: entity access always applies, there is no setting
 			nf.MarkAsUsed, "", // a nanoflow has no URL
 			strings.TrimPrefix(nf.ReturnVariableName, "$"),
+			0, // only a testflow holds Assert activities
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -309,6 +320,7 @@ func (b *Builder) buildMicroflows() error {
 			rule.ApplyEntityAccess,
 			rule.MarkAsUsed, "",
 			strings.TrimPrefix(rule.ReturnVariableName, "$"),
+			0, // only a testflow holds Assert activities
 			projectID, snapshotID,
 		)
 		if err != nil {
@@ -333,9 +345,60 @@ func (b *Builder) buildMicroflows() error {
 	}
 	b.disown()
 
+	// Process testflows. A testflow has no parameters and returns nothing, and
+	// its body is walked like any other flow's: references out of it are
+	// emitted by builder_references.go (ako/mxcli#3225).
+	for _, tf := range testflows {
+		if !b.own(string(tf.ID)) {
+			continue
+		}
+		moduleID := b.hierarchy.findModuleID(tf.ContainerID)
+		moduleName := b.hierarchy.getModuleName(moduleID)
+		qualifiedName := moduleName + "." + tf.Name
+
+		_, err = mfStmt.Exec(
+			string(tf.ID),
+			tf.Name,
+			qualifiedName,
+			moduleName,
+			b.hierarchy.buildFolderPath(tf.ContainerID),
+			MicroflowTypeTestflow,
+			tf.Documentation,
+			"", // a testflow returns nothing
+			0,  // and takes no parameters
+			countFlowActivities(tf.ObjectCollection, false),
+			countFlowActivities(tf.ObjectCollection, true),
+			collectionComplexity(tf.ObjectCollection),
+			tf.Excluded,
+			tf.ApplyEntityAccess,
+			tf.MarkAsUsed, "",
+			strings.TrimPrefix(tf.ReturnVariableName, "$"),
+			countAsserts(tf.ObjectCollection),
+			projectID, snapshotID,
+		)
+		if err != nil {
+			return err
+		}
+		tfCount++
+
+		if b.fullMode {
+			n, err := insertFlowActivities(actStmt, string(tf.ID), qualifiedName, moduleName, tf.ObjectCollection,
+				buildVarEntityMap(nil, tf.ObjectCollection, assocs, b.probe(siteAssocEnds)), projectID, snapshotID)
+			if err != nil {
+				return err
+			}
+			actCount += n
+			if err := insertSequenceFlows(flowStmt, string(tf.ID), qualifiedName, moduleName, tf.ObjectCollection, projectID, snapshotID); err != nil {
+				return err
+			}
+		}
+	}
+	b.disown()
+
 	b.report("Microflows", mfCount)
 	b.report("Nanoflows", nfCount)
 	b.report("Rules", ruleCount)
+	b.report("Testflows", tfCount)
 	b.report("Flow parameters", paramCount)
 	if b.fullMode {
 		b.report("Activities", actCount)
@@ -543,11 +606,37 @@ func countFlowActivities(oc *microflows.MicroflowObjectCollection, nested bool) 
 
 // calculateRuleComplexity calculates McCabe cyclomatic complexity for a rule.
 func calculateRuleComplexity(rule *microflows.Rule) int {
-	if rule.ObjectCollection == nil {
+	return collectionComplexity(rule.ObjectCollection)
+}
+
+// countAsserts counts the Assert activities of a flow body, loop bodies
+// included: a testflow's AssertCount (ako/mxcli#3225).
+func countAsserts(oc *microflows.MicroflowObjectCollection) int {
+	if oc == nil {
+		return 0
+	}
+	count := 0
+	for _, obj := range oc.Objects {
+		switch o := obj.(type) {
+		case *microflows.ActionActivity:
+			if _, ok := o.Action.(*microflows.AssertAction); ok {
+				count++
+			}
+		case *microflows.LoopedActivity:
+			count += countAsserts(o.ObjectCollection)
+		}
+	}
+	return count
+}
+
+// collectionComplexity is the McCabe complexity of a flow body's top level:
+// one, plus one per decision and loop. A rule and a testflow use it.
+func collectionComplexity(oc *microflows.MicroflowObjectCollection) int {
+	if oc == nil {
 		return 1
 	}
 	complexity := 1
-	for _, obj := range rule.ObjectCollection.Objects {
+	for _, obj := range oc.Objects {
 		switch obj.(type) {
 		case *microflows.ExclusiveSplit, *microflows.InheritanceSplit, *microflows.LoopedActivity:
 			complexity++

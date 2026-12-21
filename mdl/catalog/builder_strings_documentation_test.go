@@ -85,6 +85,7 @@ func docFixture(t *testing.T, word string) *Catalog {
 			ListPagesFunc:        func() ([]*pages.Page, error) { return []*pages.Page{page}, nil },
 			ListMicroflowsFunc:   func() ([]*microflows.Microflow, error) { return []*microflows.Microflow{mf}, nil },
 			ListNanoflowsFunc:    func() ([]*microflows.Nanoflow, error) { return nil, nil },
+			ListTestflowsFunc:    func() ([]*microflows.Testflow, error) { return nil, nil },
 			ListRulesFunc:        func() ([]*microflows.Rule, error) { return nil, nil },
 		},
 		snapshot: &Snapshot{ID: "snap"},

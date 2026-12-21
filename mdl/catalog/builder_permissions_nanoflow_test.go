@@ -26,6 +26,7 @@ func TestPermissionsIncludeNanoflowExecute(t *testing.T) {
 			return []*model.Module{{BaseElement: model.BaseElement{ID: mod}, Name: "T"}}, nil
 		},
 		ListDomainModelsFunc: func() ([]*domainmodel.DomainModel, error) { return nil, nil },
+		ListTestflowsFunc:    func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:        func() ([]*microflows.Rule, error) { return nil, nil },
 		GetNavigationFunc:    func() (*types.NavigationDocument, error) { return &types.NavigationDocument{}, nil },
 		ListMicroflowsFunc: func() ([]*microflows.Microflow, error) {

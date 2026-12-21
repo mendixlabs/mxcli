@@ -21,6 +21,7 @@ const (
 	SourceMicroflow     = "MICROFLOW"
 	SourceNanoflow      = "NANOFLOW"
 	SourceRule          = "RULE"
+	SourceTestflow      = "TESTFLOW"
 	SourcePage          = "PAGE"
 	SourceSnippet       = "SNIPPET"
 	SourceEnumeration   = "ENUMERATION"
@@ -38,6 +39,7 @@ var SourceObjectTypes = []string{
 	SourceMicroflow,
 	SourceNanoflow,
 	SourceRule,
+	SourceTestflow,
 	SourcePage,
 	SourceSnippet,
 	SourceEnumeration,
@@ -133,6 +135,17 @@ func (b *Builder) buildSource() error {
 			moduleID := b.hierarchy.findModuleID(rule.ContainerID)
 			moduleName := b.hierarchy.getModuleName(moduleID)
 			items = append(items, sourceItem{SourceRule, moduleName + "." + rule.Name, moduleName, string(rule.ID)})
+		}
+	}
+
+	// Testflows (Mendix 11.18, ako/mxcli#3225): an expression only a
+	// testflow's assert holds is found by `search` like any other.
+	tfList, err := b.cachedTestflows()
+	if err == nil {
+		for _, tf := range tfList {
+			moduleID := b.hierarchy.findModuleID(tf.ContainerID)
+			moduleName := b.hierarchy.getModuleName(moduleID)
+			items = append(items, sourceItem{SourceTestflow, moduleName + "." + tf.Name, moduleName, string(tf.ID)})
 		}
 	}
 

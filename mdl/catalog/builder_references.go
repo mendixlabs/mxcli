@@ -100,11 +100,14 @@ var RefKinds = []string{
 // there was nothing for the documentation to be checked against, and it drifted
 // into lower-case examples that match nothing (mendixlabs/mxcli#1027).
 const (
-	RefObjectEntity                 = "ENTITY"
-	RefObjectAssociation            = "ASSOCIATION"
-	RefObjectMicroflow              = "MICROFLOW"
-	RefObjectNanoflow               = "NANOFLOW"
-	RefObjectRule                   = "RULE"
+	RefObjectEntity      = "ENTITY"
+	RefObjectAssociation = "ASSOCIATION"
+	RefObjectMicroflow   = "MICROFLOW"
+	RefObjectNanoflow    = "NANOFLOW"
+	RefObjectRule        = "RULE"
+	// A testflow (Mendix 11.18) only ever points: the test runner starts one,
+	// nothing calls it (ako/mxcli#3225).
+	RefObjectTestflow               = "TESTFLOW"
 	RefObjectPage                   = "PAGE"
 	RefObjectSnippet                = "SNIPPET"
 	RefObjectLayout                 = "LAYOUT"
@@ -167,6 +170,7 @@ var (
 		RefObjectMicroflow,
 		RefObjectNanoflow,
 		RefObjectRule,
+		RefObjectTestflow,
 		RefObjectPage,
 		RefObjectSnippet,
 		RefObjectLayout,
@@ -770,6 +774,19 @@ func (b *Builder) buildReferences() error {
 				continue
 			}
 			emitActionRefs(RefObjectRule, string(rule.ID), rule.ContainerID, rule.Name, rule.Parameters, rule.ReturnType, rule.ObjectCollection)
+		}
+		b.disown()
+	}
+
+	// Extract testflow references (Mendix 11.18, ako/mxcli#3225). A testflow
+	// calls the microflows it tests, and without this walk a microflow that only
+	// a testflow calls has no caller at all.
+	if testflows, err := b.cachedTestflows(); err == nil {
+		for _, tf := range testflows {
+			if !b.own(string(tf.ID)) {
+				continue
+			}
+			emitActionRefs(RefObjectTestflow, string(tf.ID), tf.ContainerID, tf.Name, nil, nil, tf.ObjectCollection)
 		}
 		b.disown()
 	}

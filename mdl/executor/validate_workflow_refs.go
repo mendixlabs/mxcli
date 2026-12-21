@@ -212,6 +212,8 @@ func validateWorkflowStatementRefs(ctx *ExecContext, s *ast.CreateWorkflowStmt, 
 	// CE7412, CE6677). A target that did not resolve is skipped there, so it is
 	// reported once, above.
 	errs = append(errs, validateWorkflowDueDate(ctx, sc, "workflow "+s.Name.String(), s.DueDate, s.ParameterEntity.String())...)
+	errs = append(errs, validateWorkflowActivityExprKinds(ctx, activities, s.ParameterEntity.String(), sc)...)
+	errs = append(errs, validateWorkflowCallWorkflowContexts(ctx, activities, s.ParameterEntity.String(), sc)...)
 	return append(errs, validateWorkflowTaskSignatures(ctx, activities, s.ParameterEntity.String(), sc)...)
 }
 

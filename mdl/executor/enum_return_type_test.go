@@ -51,6 +51,7 @@ func enumReturnCtx(t *testing.T, twin bool) (*ExecContext, *enumReturnCapture) {
 		ListDomainModelsFunc: func() ([]*domainmodel.DomainModel, error) { return []*domainmodel.DomainModel{dm}, nil },
 		ListMicroflowsFunc:   func() ([]*microflows.Microflow, error) { return nil, nil },
 		ListNanoflowsFunc:    func() ([]*microflows.Nanoflow, error) { return nil, nil },
+		ListTestflowsFunc:    func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:        func() ([]*microflows.Rule, error) { return nil, nil },
 		CreateMicroflowFunc:  func(mf *microflows.Microflow) error { got.microflow = mf; return nil },
 		CreateNanoflowFunc:   func(nf *microflows.Nanoflow) error { got.nanoflow = nf; return nil },
