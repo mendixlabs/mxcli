@@ -47,7 +47,14 @@ end workflow;
 
 rename workflow RenameTest.OldProcess to NewProcess;
 
+-- Rename JSON structure (also: rename import mapping / rename export mapping;
+-- the mappings built on it and every mapping activity follow)
+create json structure RenameTest.JS_Old sample '{"id": 1}';
+
+rename json structure RenameTest.JS_Old to JSON_Order;
+
 -- Clean up
+drop json structure RenameTest.JSON_Order;
 drop workflow RenameTest.NewProcess;
 drop java action RenameTest.NewHelper;
 drop association RenameTest.Order_Client;
