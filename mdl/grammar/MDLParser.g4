@@ -682,6 +682,10 @@ alterPageAssignment
     // input's (ako/mxcli#1644): `Assoc/Attr` parsed as a division and was
     // refused as an expression.
     | ATTRIBUTE alterAssignOp attributePathHopV3 SLASH attributePathV3   // Attribute: Order_Customer/City
+    // A built-in widget's icon, in every form CREATE PAGE takes, or `none` to
+    // remove it (mendixlabs/mxcli#2231). Without this `image …` and `glyph n`
+    // did not parse and `none` was read as an icon name.
+    | ICON alterAssignOp (NONE | widgetIconV3)                 // Icon: 'Atlas_Core.Atlas_Filled.pencil' | image M.Imgs.x | glyph 57377 | none
     | identifierOrKeyword alterAssignOp actionExprV3           // createFileAction: microflow Module.MF
     | identifierOrKeyword alterAssignOp propertyValueV3       // Caption: 'Save'
     | STRING_LITERAL alterAssignOp propertyValueV3             // 'showLabel': false

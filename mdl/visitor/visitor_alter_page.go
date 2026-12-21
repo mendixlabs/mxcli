@@ -12,6 +12,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/grammar/parser"
+	"github.com/mendixlabs/mxcli/mdl/types"
 )
 
 // exitAlterDocumentStatement handles the generic
@@ -164,6 +165,19 @@ func (b *Builder) buildAlterPageAssignment(ctx *parser.AlterPageAssignmentContex
 			name = "CaptionParams"
 		}
 		return name, buildParamListV3(pl)
+	}
+	// Icon: a built-in widget's icon, read as CREATE PAGE reads it; `none`
+	// (or an empty name) removes it — a WidgetIcon of no kind
+	// (mendixlabs/mxcli#2231).
+	if ctx.ICON() != nil {
+		if ctx.NONE() != nil {
+			return "Icon", &ast.WidgetIcon{Kind: types.MenuIconNone}
+		}
+		icon := buildWidgetIconV3(ctx.WidgetIconV3())
+		if icon == nil || (icon.Kind != types.MenuIconGlyph && strings.TrimSpace(icon.Name) == "") {
+			return "Icon", &ast.WidgetIcon{Kind: types.MenuIconNone}
+		}
+		return "Icon", icon
 	}
 	// An expression-typed property takes the expression as written, from
 	// whichever value alternative matched (visitor_widget_expression.go).

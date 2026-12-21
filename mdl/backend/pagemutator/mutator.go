@@ -3575,6 +3575,22 @@ func setRawWidgetPropertyMut(widget bson.D, propName string, value any) error {
 			return setScrollContainerLayoutModeMut(widget, value)
 		}
 		return setPluggableWidgetPropertyMut(widget, propName, value)
+	case "icon":
+		// A built-in widget's icon — a button's, above all — the element
+		// create page writes (mendixlabs/mxcli#2231). A pluggable widget's own
+		// `icon` key was routed above; any other widget keeps the pluggable
+		// path and its refusal.
+		if storesKey(widget, "Icon") && bsonnav.DGetString(widget, "$Type") != "CustomWidgets$CustomWidget" {
+			return setWidgetIconMut(widget, value)
+		}
+		return setPluggableWidgetPropertyMut(widget, propName, value)
+	case "formorientation", "labelwidth":
+		// A data view's "Form orientation", which IS its LabelWidth
+		// (mendixlabs/mxcli#2232, pages.DataView.ResolvedLabelWidth).
+		if typ := bsonnav.DGetString(widget, "$Type"); (typ == "Forms$DataView" || typ == "Pages$DataView") && storesKey(widget, "LabelWidth") {
+			return setDataViewLabelWidthMut(widget, propName, value)
+		}
+		return setPluggableWidgetPropertyMut(widget, propName, value)
 	case "readonlystyle":
 		// Stored on the built-in input widgets and the data view; a pluggable
 		// widget with its own "readOnlyStyle" key keeps that path (ako/mxcli#977).
@@ -3586,6 +3602,113 @@ func setRawWidgetPropertyMut(widget bson.D, propName string, value any) error {
 		// Try as pluggable widget property
 		return setPluggableWidgetPropertyMut(widget, propName, value)
 	}
+}
+
+// storesKey reports whether doc carries key at all, null included: a stored
+// null is how Mendix writes an optional element that is absent.
+func storesKey(doc bson.D, key string) bool {
+	for _, e := range doc {
+		if e.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// setWidgetIconMut writes a built-in widget's Icon: the element create page
+// writes for the kind the author named (iconToGen: $ID, $Type and Image, or
+// Code for a glyph), or null to remove it. value is a *pages.Icon from ALTER
+// PAGE — nil to remove — or a plain string from `update widgets`, which can
+// only name a collection icon; "" and "none" remove.
+//
+// A stored icon of the same kind keeps its $ID, so changing the name changes
+// the name and nothing else.
+func setWidgetIconMut(widget bson.D, value any) error {
+	var icon *pages.Icon
+	switch v := value.(type) {
+	case *pages.Icon:
+		icon = v
+	case string:
+		name := strings.Trim(strings.TrimSpace(v), "'\"")
+		if name != "" && !strings.EqualFold(name, "none") {
+			icon = &pages.Icon{Kind: types.MenuIconCollection, Image: name}
+		}
+	case nil:
+	default:
+		return fmt.Errorf("Icon takes an icon reference ('Module.Collection.Name', image '…', glyph n) or none, got %v", value)
+	}
+	if icon == nil {
+		bsonnav.DSet(widget, "Icon", nil)
+		return nil
+	}
+	storage := types.MenuIconStorageType(icon.Kind)
+	if storage == "" {
+		return fmt.Errorf("unsupported icon kind %q", icon.Kind)
+	}
+	var id any
+	if old := bsonnav.DGetDoc(widget, "Icon"); old != nil && bsonnav.DGetString(old, "$Type") == storage {
+		id = bsonnav.DGet(old, "$ID")
+	}
+	if id == nil {
+		id = bsonutil.IDToBsonBinary(types.GenerateID())
+	}
+	doc := bson.D{{Key: "$ID", Value: id}, {Key: "$Type", Value: storage}}
+	if icon.Kind == types.MenuIconGlyph {
+		if icon.Code == 0 {
+			return fmt.Errorf("`Icon: glyph` needs a character code, e.g. `Icon: glyph 57377`")
+		}
+		doc = append(doc, bson.E{Key: "Code", Value: int32(icon.Code)})
+	} else {
+		if icon.Image == "" {
+			return fmt.Errorf("`Icon:` needs a qualified name, e.g. `Icon: 'Atlas_Core.Atlas_Filled.pencil'`")
+		}
+		doc = append(doc, bson.E{Key: "Image", Value: icon.Image})
+	}
+	bsonnav.DSet(widget, "Icon", doc)
+	return nil
+}
+
+// setDataViewLabelWidthMut writes a stored data view's LabelWidth from
+// `FormOrientation: Horizontal | Vertical` or `LabelWidth: n`, with create
+// page's meaning: Vertical is 0; Horizontal keeps a width already beside the
+// input and otherwise takes Mendix's default, 3; n is 0..12.
+func setDataViewLabelWidthMut(widget bson.D, propName string, value any) error {
+	var width int
+	if strings.EqualFold(propName, "FormOrientation") {
+		s, _ := value.(string)
+		switch {
+		case strings.EqualFold(s, string(pages.FormOrientationVertical)):
+			width = 0
+		case strings.EqualFold(s, string(pages.FormOrientationHorizontal)):
+			width = pages.DefaultLabelWidth
+			if cur, ok := bsonnav.DGet(widget, "LabelWidth").(int32); ok && cur > 0 {
+				width = int(cur)
+			}
+		default:
+			return fmt.Errorf("invalid FormOrientation %v (expected Horizontal or Vertical)", value)
+		}
+	} else {
+		switch v := value.(type) {
+		case int:
+			width = v
+		case int32:
+			width = int(v)
+		case int64:
+			width = int(v)
+		case float64:
+			if v != float64(int(v)) {
+				return fmt.Errorf("LabelWidth must be a whole number 0..12, got %v", v)
+			}
+			width = int(v)
+		default:
+			return fmt.Errorf("LabelWidth must be a whole number 0..12, got %v", value)
+		}
+		if width < 0 || width > 12 {
+			return fmt.Errorf("LabelWidth %d out of range (expected 0..12)", width)
+		}
+	}
+	bsonnav.DSet(widget, "LabelWidth", int32(width))
+	return nil
 }
 
 // setScrollContainerLayoutModeMut writes a stored scroll container's
