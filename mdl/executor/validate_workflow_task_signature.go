@@ -133,6 +133,7 @@ func (c *workflowTaskSignatureChecker) checkActivities(activities []ast.Workflow
 		// "microflow" and "group_microflow"; the XPath kinds name no document.
 		if strings.Contains(n.Targeting.Kind, "microflow") {
 			errs = appendIfSet(errs, c.checkTargeting(label, n.Targeting.Microflow.String(), contextEntity))
+			errs = appendIfSet(errs, c.checkTargetingReturn(label, n.Targeting.Microflow.String(), strings.Contains(n.Targeting.Kind, "group")))
 		}
 		errs = appendIfSet(errs, c.checkOnCreated(label, n.OnCreated.String(), contextEntity))
 		if n.Completion != nil && n.Completion.Rule == "microflow" {
@@ -183,6 +184,30 @@ func (c *workflowTaskSignatureChecker) checkTargeting(label, mfQN, contextEntity
 		"%s: targeting microflow %s takes %s — a targeting microflow must take exactly two parameters, %s and the "+
 			"workflow's context entity %s (or a generalization of it), in either order; the build fails CE6677",
 		label, mfQN, describeFlowParams(sig), workflowEntity, contextEntity)
+}
+
+// checkTargetingReturn reports a targeting microflow returning a list of an
+// entity that is not System.User (System.WorkflowGroup for group targeting)
+// and does not specialize it (check-gap f169). Measured on MxBuild 11.16.1: a
+// List of another entity is CE5012 "Return type of selected microflow should
+// be List of System.User". Only a list return is judged.
+func (c *workflowTaskSignatureChecker) checkTargetingReturn(label, mfQN string, groups bool) string {
+	if mfQN == "" || mfQN == "." {
+		return ""
+	}
+	sig, ok := c.flowSignature(mfQN)
+	if !ok || sig == nil || sig.ReturnShape != "list" || sig.Returns == "" {
+		return ""
+	}
+	want := "System.User"
+	if groups {
+		want = "System.WorkflowGroup"
+	}
+	if c.contextAssignableTo(sig.Returns, want) != inheritanceNo {
+		return ""
+	}
+	return fmt.Sprintf("%s: targeting microflow %s returns a List of %s — it must return a List of %s; "+
+		"the build fails CE5012", label, mfQN, sig.Returns, want)
 }
 
 // targetingMismatch reports a signature that is PROVABLY wrong. When the

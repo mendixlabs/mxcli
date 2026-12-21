@@ -70,6 +70,9 @@ type scriptContext struct {
 	menus        map[string]bool // Menu documents created (Module.Menu)
 	constants    map[string]bool // Constants created (Module.Constant)
 	workflows    map[string]bool // Workflows created (Module.Workflow)
+	// workflowContexts maps a script workflow (lower-cased qualified name) to
+	// its context entity, for the call workflow checks (check-gap f170).
+	workflowContexts map[string]string
 	// Task queues created (Module.Queue, lower-cased — a queue is resolved
 	// case-insensitively, like buildQueueQualifiedNames). Missing, a queue the
 	// script creates was "not found" for every `in queue` call to it
@@ -229,6 +232,7 @@ func newScriptContext() *scriptContext {
 		nanoflows:             make(map[string]bool),
 		pages:                 make(map[string]bool),
 		workflows:             make(map[string]bool),
+		workflowContexts:      make(map[string]string),
 		snippets:              make(map[string]bool),
 		snippetDecls:          make(map[string]*ast.CreateSnippetStmtV3),
 		layouts:               make(map[string]bool),
@@ -496,6 +500,7 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 	case *ast.CreateWorkflowStmt:
 		if s.Name.Module != "" {
 			sc.workflows[s.Name.String()] = true
+			sc.workflowContexts[strings.ToLower(s.Name.String())] = s.ParameterEntity.String()
 		}
 	case *ast.CreateJavaActionStmt:
 		if s.Name.Module != "" {
