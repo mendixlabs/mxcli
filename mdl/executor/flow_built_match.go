@@ -336,7 +336,9 @@ var expressionFields = map[reflect.Type]map[string]bool{
 func (c *builtComparer) expression(b, s reflect.Value, path string) bool {
 	switch {
 	case b.Kind() == reflect.String:
-		if mendixexpr.Canonical(b.String()) != mendixexpr.Canonical(s.String()) {
+		// Line breaks the script writes are authored (mendixlabs/mxcli#2107).
+		if mendixexpr.Canonical(b.String()) != mendixexpr.Canonical(s.String()) ||
+			!mendixexpr.SameLineBreaks(b.String(), s.String()) {
 			return c.fail("%s: %q built, %q stored", path, b.String(), s.String())
 		}
 		return true

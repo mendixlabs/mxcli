@@ -33,14 +33,19 @@ func TestDeclaredMatches_EquivalentRespellingIsTheSame(t *testing.T) {
       Active = false
     );
   end if;`, true},
-		{"both", `  if $In != empty
-     AND $In != 'x' then
+		{"both", `  if $In != empty AND $In != 'x' then
     change $In (
       Name = $In,
       Active = FALSE
     );
   end if;`, true},
-		// Controls: a real change is still one.
+		// Controls: a real change is still one, and so is a line break the
+		// script adds inside an expression: it is stored and printed back
+		// (mendixlabs/mxcli#2107).
+		{"control: condition broken over two lines", `  if $In != empty
+     AND $In != 'x' then
+    change $In (Name = $In, Active = false);
+  end if;`, false},
 		{"control: and becomes or", `  if $In != empty or $In != 'x' then
     change $In (Name = $In, Active = false);
   end if;`, false},
@@ -93,7 +98,10 @@ func TestSameBuiltFlow_ExpressionWhitespaceAndCaseAreNotADifference(t *testing.T
 		same          bool
 	}{
 		{"trailing line break in a value", setReturn, "$N\n      ", "$N", true},
-		{"upper-case keyword in a condition", setCondition, "$N < 0 OR\n $N > 9", "$N < 0 or $N > 9", true},
+		{"upper-case keyword in a condition", setCondition, "$N < 0 OR $N > 9", "$N < 0 or $N > 9", true},
+		{"same line break, other indentation", setCondition, "$N < 0 OR\n $N > 9", "$N < 0 or\n      $N > 9", true},
+		// A line break the script adds is authored (mendixlabs/mxcli#2107).
+		{"control: a line break added", setCondition, "$N < 0 or\n $N > 9", "$N < 0 or $N > 9", false},
 		{"control: another value", setReturn, "$N + 1", "$N", false},
 		{"control: another operator", setCondition, "$N < 0 AND $N > 9", "$N < 0 or $N > 9", false},
 	} {
