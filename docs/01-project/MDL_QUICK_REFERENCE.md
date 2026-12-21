@@ -521,6 +521,7 @@ rather than updating the first.
 | Rename page | `rename page Module.Old to New;` | Updates all references |
 | Rename snippet | `rename snippet Module.Old to New;` | Updates every snippet call |
 | Rename constant | `rename constant Module.Old to New;` | Updates all references |
+| Rename mapping / JSON structure | `rename export mapping Module.Old to New;` (also `import mapping`, `json structure`) | Updates mapping activities, and the mappings and REST operations built on a JSON structure |
 | Drop microflow | `drop microflow [if exists] Module.Name;` | |
 | Drop nanoflow | `drop nanoflow [if exists] Module.Name;` | |
 | Create nanoflow | `create [or modify] nanoflow Module.Name (params) returns type [folder 'path'] begin ... end;` | Same body syntax as microflows |

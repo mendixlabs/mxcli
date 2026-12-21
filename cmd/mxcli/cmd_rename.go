@@ -29,6 +29,9 @@ Types:
   constant       Rename a constant
   java-action    Rename a Java action (also renames its .java source file)
   workflow       Rename a workflow
+  import-mapping Rename an import mapping (mapping activities follow)
+  export-mapping Rename an export mapping (mapping activities follow)
+  json-structure Rename a JSON structure (mappings using it follow)
   module         Rename a module (updates all qualified names)
 
 Use --dry-run to preview changes without modifying.
@@ -45,6 +48,7 @@ Example:
   mxcli rename -p app.mpr snippet MyModule.Combo SNIPPET_Combo
   mxcli rename -p app.mpr java-action MyModule.JA_Old JA_New
   mxcli rename -p app.mpr workflow MyModule.WF_Old WF_New
+  mxcli rename -p app.mpr export-mapping MyModule.EMP_Run EXM_Run
   mxcli rename -p app.mpr module OldModule NewModule
   mxcli rename -p app.mpr entity MyModule.Customer Client --dry-run
 `,
@@ -121,6 +125,9 @@ var renameTypes = []struct {
 	{"constant", "CONSTANT"},
 	{"java-action", "JAVA ACTION"},
 	{"workflow", "WORKFLOW"},
+	{"import-mapping", "IMPORT MAPPING"},
+	{"export-mapping", "EXPORT MAPPING"},
+	{"json-structure", "JSON STRUCTURE"},
 	{"module", "MODULE"},
 }
 

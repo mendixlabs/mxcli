@@ -1373,11 +1373,13 @@ LIST FOLDERS IN MyModule;`,
 			"rename", "rename microflow", "rename nanoflow", "rename page", "rename snippet",
 			"rename entity", "rename enumeration", "rename association",
 			"rename constant", "rename java action", "rename workflow",
+			"rename import mapping", "rename export mapping", "rename json structure",
 			"rename module", "dry run", "refactor", "update references",
 		},
 		Syntax: `RENAME <target> Module.OldName TO NewName [DRY RUN];
 -- target: ENTITY | MICROFLOW | NANOFLOW | PAGE | SNIPPET | ENUMERATION
 --         | ASSOCIATION | CONSTANT | JAVA ACTION | WORKFLOW
+--         | IMPORT MAPPING | EXPORT MAPPING | JSON STRUCTURE
 RENAME MODULE OldModule TO NewModule [DRY RUN];
 
 -- The new name is BARE: the element stays in its module (use MOVE to change
@@ -1388,7 +1390,8 @@ RENAME MODULE OldModule TO NewModule [DRY RUN];
 -- rewritten (Module.Old -> Module.New, Module.Old.Attr -> Module.New.Attr).
 -- That covers calls, page and microflow parameters, show-page actions,
 -- snippet calls (in pages, layouts and snippets), navigation, security,
--- attribute types, association ends.
+-- attribute types, association ends, import/export mapping activities, and
+-- the JSON structure a mapping or REST operation is built on.
 -- Inside an expression or XPath, a constant (@Module.Old) and an enumeration
 -- value (Module.Old.Value) are rewritten too; text in a string literal is not.
 -- Any other name inside free text is left as it was; build or
@@ -1408,7 +1411,8 @@ RENAME MODULE OldModule TO NewModule [DRY RUN];
 -- From the shell, the same statement for one element:
 --   mxcli rename -p app.mpr <type> Module.OldName NewName [--dry-run]
 --   type: entity | microflow | nanoflow | page | snippet | enumeration
---         | association | constant | java-action | workflow | module
+--         | association | constant | java-action | workflow
+--         | import-mapping | export-mapping | json-structure | module
 --   (it also updates docs/brain/ anchors; see 'mxcli help rename')`,
 		Example: `mdl 1;
 -- See what would change first
@@ -1424,6 +1428,9 @@ RENAME ASSOCIATION Shop.Order_Customer TO Order_Client;
 RENAME CONSTANT Shop.ApiUrl TO ServiceUrl;
 RENAME JAVA ACTION Shop.JA_Old TO JA_Hash;
 RENAME WORKFLOW Shop.WF_Old TO WF_Approve;
+RENAME EXPORT MAPPING Shop.EMP_Order TO EXM_Order;
+RENAME IMPORT MAPPING Shop.IMP_Order TO IMM_Order;
+RENAME JSON STRUCTURE Shop.Order TO JSON_Order;
 RENAME MODULE Shop TO Store;`,
 		SeeAlso: []string{"move", "domain-model.entity.alter", "domain-model.enumeration"},
 	})
