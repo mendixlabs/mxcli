@@ -457,7 +457,6 @@ SELECT SourceType, SourceName FROM CATALOG.REFS
 WHERE RefKind = 'widget' AND TargetName = 'COMBOBOX';
 
 -- Which installed widget packages does nothing use?
--- (MDL's SELECT has no NOT EXISTS / NOT IN — use an anti-join.)
 SELECT d.MdlName, d.WidgetId FROM CATALOG.WIDGET_DEFINITIONS d
 LEFT JOIN CATALOG.REFS r ON r.TargetId = d.WidgetId AND r.RefKind = 'widget'
 WHERE r.Id IS NULL;

@@ -45,7 +45,7 @@ The following tables require `REFRESH CATALOG FULL`:
 : A catalog table name (e.g., `ENTITIES`, `MICROFLOWS`). Must be prefixed with `CATALOG.`.
 
 **condition**
-: A SQL WHERE clause for filtering rows. Supports standard operators (`=`, `LIKE`, `IN`, `AND`, `OR`) and subqueries.
+: A SQL WHERE clause for filtering rows. Supports standard operators (`=`, `LIKE`, `IN`, `NOT IN`, `AND`, `OR`) and subqueries, including `[NOT] EXISTS (…)`.
 
 **column**
 : Column to sort by. Append `ASC` (default) or `DESC` for sort direction.

@@ -169,8 +169,8 @@ func buildComparisonExpression(ctx parser.IComparisonExpressionContext) ast.Expr
 }
 
 // oqlOnlyComparisonOperator names the OQL comparison a comparisonExpression
-// carries — "like", "not like", "between", "not between", "in" or "match" —
-// or "" when it carries none of them.
+// carries — "like", "not like", "between", "not between", "in", "not in" or
+// "match" — or "" when it carries none of them.
 func oqlOnlyComparisonOperator(c *parser.ComparisonExpressionContext) string {
 	not := ""
 	if c.NOT() != nil {
@@ -182,7 +182,7 @@ func oqlOnlyComparisonOperator(c *parser.ComparisonExpressionContext) string {
 	case c.BETWEEN() != nil:
 		return not + "between"
 	case c.IN() != nil:
-		return "in"
+		return not + "in"
 	case c.MATCH() != nil:
 		return "match"
 	}

@@ -373,7 +373,7 @@ comparisonExpression
       ( comparisonOperator additiveExpression
       | IS_NULL
       | IS_NOT_NULL
-      | IN LPAREN (oqlQuery | expressionList) RPAREN
+      | NOT? IN LPAREN (oqlQuery | expressionList) RPAREN   // NOT IN: catalog SQL and OQL (mendixlabs/mxcli#2103)
       | NOT? BETWEEN additiveExpression AND additiveExpression
       | NOT? LIKE additiveExpression
       | MATCH additiveExpression
@@ -404,7 +404,11 @@ unaryExpression
 primaryExpression
     : LPAREN expression RPAREN
     | LPAREN oqlQuery RPAREN          // Scalar subquery
-    | EXISTS LPAREN oqlQuery RPAREN   // EXISTS / NOT EXISTS subquery
+    // EXISTS / NOT EXISTS subquery. NOT is part of the alternative because
+    // notExpression's `not(expr)` needs parentheses: without it `not exists (…)`
+    // did not parse, and catalog SQL reported the error at the table alias
+    // before it (mendixlabs/mxcli#2103).
+    | NOT? EXISTS LPAREN oqlQuery RPAREN
     | ifThenElseExpression            // Inline if...then...else (Mendix expression)
     | caseExpression
     // A word, a space and `( Word :` is an activity's settings list after the
