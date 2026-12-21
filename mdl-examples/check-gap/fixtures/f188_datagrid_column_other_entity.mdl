@@ -1,3 +1,3 @@
 mdl 1;
 create persistent entity Sp.Other ( Code: String(10) );
-create page Sp.P188 ( Title: 'P', Layout: Atlas_Core.Atlas_Default ) { datagrid dg (DataSource: database Sp.Item) { column c1 (Attribute: Code) } };
+create page Sp.P188 ( Title: 'P', Layout: Atlas_Core.Atlas_Default ) { datagrid dg (DataSource: database Sp.Item) { column (Attribute: Code) } };
