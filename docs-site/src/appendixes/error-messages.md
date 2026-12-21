@@ -321,6 +321,26 @@ GET bookings/{id} [MDL-REST06]
 
 **Solution:** List every operation the service keeps; `describe published rest service` prints them. To add or remove one operation, leave the rest of the service alone with `alter published rest service … add operation in resource '<name>' { <operation>; }` and `drop operation <method> ['<path>'] in resource '<name>'`. `check` refuses `add resource` with the name of a stored resource, and `add operation` with an operation the resource already has, as exec does.
 
+### MDL-REST07, MDL-REST08: A consumed REST operation path or base URL the build rejects
+
+```
+✗ consumed rest service Shop.Api: operation GetOne has {id} in its path '/items/{id}', and declares no path parameter $id — mxbuild reports CE7056 "Undefined parameter 'id'." [MDL-REST07]
+```
+
+**Cause:** Each `{param}` in a consumed REST operation's path needs a path parameter of that name. A `Query:` parameter with the same name does not count (MDL-REST07, CE7056). A literal base URL must start with `http://` or `https://`, in any letter case (MDL-REST08, CE7247). Both used to pass `check -p` and then fail the build (measured with MxBuild 11.16.1). A dynamic base URL is set by each call and is not judged.
+
+**Solution:** Declare the parameter, `Parameters: ($id: String)`, and write the scheme in the base URL.
+
+### MDL-JSON04: A JSON structure sample that is not valid JSON
+
+```
+✗ json structure Shop.Pet: the sample cannot be read (invalid JSON snippet), so no element tree can be built from it [MDL-JSON04]
+```
+
+**Cause:** `exec` builds the structure's elements from the sample and refuses one it cannot read. `check` used to pass it.
+
+**Solution:** Write the sample as valid JSON: an object or an array, with every value present.
+
 ### MDL-NATIVEBAR01: A native bottom bar item exec cannot write
 
 ```

@@ -531,6 +531,7 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// `{ ... }` body — Mendix cannot reference a mapping document from an
 	// operation, so the mapping would be dropped in silence (#843).
 	violations = append(violations, ValidateRestClientMappings(prog)...)
+	violations = append(violations, ValidateRestClientShape(prog)...)
 
 	// Flag a published REST operation whose commit option is not one Mendix
 	// has; it used to parse and be thrown away (ako/mxcli#571).
