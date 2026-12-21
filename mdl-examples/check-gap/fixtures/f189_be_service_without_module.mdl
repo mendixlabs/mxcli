@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.BE189 ( OrderId: Long );
+create business event service Sp.BES189 ( ServiceName: 'O189', EventNamePrefix: '' ) { message OrderCreated (OrderId: Long) { publish (Entity: Sp.BE189); }; };

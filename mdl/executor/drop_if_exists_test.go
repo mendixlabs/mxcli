@@ -68,6 +68,7 @@ func dropIfExistsCtx(t *testing.T) (*ExecContext, *strings.Builder) {
 			return &domainmodel.DomainModel{ContainerID: mod.ID}, nil
 		},
 		ListNanoflowsFunc: func() ([]*microflows.Nanoflow, error) { return nil, nil },
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:     func() ([]*microflows.Rule, error) { return nil, nil },
 		GetProjectSettingsFunc: func() (*model.ProjectSettings, error) {
 			return &model.ProjectSettings{Configuration: &model.ConfigurationSettings{}}, nil

@@ -28,7 +28,9 @@ import (
 //
 //   - A DynamicClasses expression or an XPathConstraint that differs only in
 //     whitespace outside its string literals. Studio Pro keeps the author's
-//     line breaks and spacing; MDL prints and rebuilds them normalised.
+//     line breaks and spacing; MDL prints and rebuilds some of them
+//     normalised. Line breaks the script itself writes are authored, and a
+//     change to them lands (sameLineLayout).
 //   - An enumeration condition's values in another order, each with the same
 //     flag. The writer lists them in enumeration order, Studio Pro in the
 //     order they were added.
@@ -112,7 +114,7 @@ func carryUnexpressed(contents, stored []byte, patch bool) []byte {
 			switch v := e.Value.(type) {
 			case string:
 				s, isStr := ov.(string)
-				if isStr && s != v && whitespaceInsensitive[e.Key] && withoutWhitespace(s) == withoutWhitespace(v) {
+				if isStr && s != v && whitespaceInsensitive[e.Key] && sameLineLayout(s, v) {
 					d[i].Value = s
 					changed = true
 				}
@@ -276,6 +278,59 @@ func anyIDUsed(d bson.D, used map[string]bool) bool {
 // whitespaceInsensitive names the expression-valued properties whose stored
 // whitespace MDL does not reproduce.
 var whitespaceInsensitive = map[string]bool{"Expression": true, "DynamicClasses": true, "XPathConstraint": true}
+
+// sameLineLayout reports whether the written spelling of an expression
+// differs from the stored one only in whitespace MDL did not author, so the
+// stored spelling is put back.
+//
+// A written value that breaks lines was laid out by its author: MDL stores a
+// microflow expression or a DynamicClasses as written and describe prints it
+// back line for line. Its line breaks are then compared, and only the spacing
+// within a line and around the whole is carried. Comparing without any
+// whitespace made "reformat this condition over three lines for review"
+// report Unchanged and write nothing (mendixlabs/mxcli#2107, ako/mxcli#3007).
+//
+// A written value on one line may be MDL's normalised form of a stored
+// multi-line one — a page data source's XPath is written and described on one
+// line — so there all whitespace outside literals is ignored, as before, and
+// a Studio Pro layout survives a describe → exec round trip (ako/mxcli#2106).
+// The cost: joining a stored multi-line expression onto one line on purpose is
+// still elided.
+func sameLineLayout(stored, written string) bool {
+	w := lineLayoutKey(written)
+	if strings.Contains(w, "\n") {
+		return lineLayoutKey(stored) == w
+	}
+	return withoutWhitespace(stored) == withoutWhitespace(written)
+}
+
+// lineLayoutKey is withoutWhitespace that keeps the line breaks: expr trimmed,
+// with every whitespace run outside a literal dropped unless it holds a line
+// break, which it becomes. A line's indentation is dropped with it, since a
+// describe re-indents continuation lines to the statement's depth.
+func lineLayoutKey(expr string) string {
+	expr = strings.TrimSpace(expr)
+	var b strings.Builder
+	inLiteral := false
+	pendingBreak := false
+	for _, r := range expr {
+		if !inLiteral && (r == ' ' || r == '\t' || r == '\r' || r == '\n') {
+			if r == '\n' {
+				pendingBreak = true
+			}
+			continue
+		}
+		if pendingBreak {
+			b.WriteByte('\n')
+			pendingBreak = false
+		}
+		if r == '\'' {
+			inLiteral = !inLiteral
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
 
 // withoutWhitespace drops whitespace outside single-quoted string literals, so
 // two spellings of one expression compare equal while a changed literal does

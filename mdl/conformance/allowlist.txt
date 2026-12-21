@@ -130,7 +130,6 @@
 1	syntax	docs-site/src/reference/agent/create-knowledge-base.md
 1	syntax	docs-site/src/reference/agent/create-model.md
 1	syntax	docs-site/src/reference/business-event/create-business-event-service.md
-1	syntax	docs-site/src/reference/catalog/select-from-catalog.md
 1	syntax	docs-site/src/reference/integration/create-data-transformer.md
 1	syntax	docs-site/src/reference/integration/create-export-mapping.md
 1	syntax	docs-site/src/reference/integration/create-import-mapping.md

@@ -110,7 +110,12 @@ end;
 		// as one replace of the loop and a drop of the `if` — every node in
 		// the loop rebuilt, and every node after it moved right, on every
 		// run, under both dialects.
-		name: "AND in a loop, Long and a multi-line expression after it (D1)",
+		//
+		// The expression after the loop is respaced, not broken over lines:
+		// a line break the script adds is authored and written once
+		// (mendixlabs/mxcli#2107), which TestSpliceRerun_AddedLineBreak
+		// covers.
+		name: "AND in a loop, Long and a respaced expression after it (D1)",
 		flow: "Repro_Drift",
 		setup: `create or modify microflow MyFirstModule.Repro_Drift ($Items: List of System.User)
 returns String as $Out
@@ -143,8 +148,7 @@ begin
     end if;
   end loop;
   if $Out != '' then
-    set $Out = $Out
-      + ',' + toString($Last);
+    set $Out = $Out + ','   +   toString($Last);
   end if;
   set $Out = $Out + ']';
   return $Out;
@@ -162,6 +166,24 @@ func TestSpliceRerun_EquivalentRespelling(t *testing.T) {
 			label := fmt.Sprintf("%s (header %q)", c.name, strings.TrimSpace(header))
 			t.Run(label, func(t *testing.T) { respelledTwice(t, h, label, header, c.flow, c.setup, c.script, c.from, c.to) })
 		}
+	}
+}
+
+// mendixlabs/mxcli#2107 (ako/mxcli#3007): a line break the script adds inside
+// an expression is authored, so it is a change, on the D1 shape that made a
+// respelling drift. It must be written as one statement edited in place,
+// move nothing, and leave the next run Unchanged: respelledTwice's control,
+// with the stored script itself as the respelling.
+func TestSpliceRerun_AddedLineBreak(t *testing.T) {
+	h := newHarness(t)
+	defer h.close()
+	d1 := respellingCases[2]
+	for _, header := range []string{"mdl 1;\n", ""} {
+		label := fmt.Sprintf("line break added after a loop (header %q)", strings.TrimSpace(header))
+		t.Run(label, func(t *testing.T) {
+			respelledTwice(t, h, label, header, d1.flow, d1.setup, d1.setup,
+				"set $Out = $Out + ',' + toString($Last);", "set $Out = $Out\n      + ',' + toString($Last);")
+		})
 	}
 }
 

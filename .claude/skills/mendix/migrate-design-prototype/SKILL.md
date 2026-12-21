@@ -13,17 +13,17 @@ description: "Reproduce a Claude Design prototype or design handoff (HTML/CSS, .
 | 31-48 | When to Use This Skill |
 | 49-97 | The Pipeline at a Glance |
 | 98-122 | Where the Theme Lives (read this first — it avoids the main friction) |
-| 123-213 | ① Build the Theme — `mxcli theme create --from` |
-| 214-281 | ② Rebuild Components — Atlas block/class first, custom class only for identity |
-| 282-389 | Component → Mendix widget map |
-| 390-486 | The App Shell: Navigation & Layout (built once, not per page) |
-| 487-573 | ③ Apply Classes in Pages (MDL) |
-| 574-587 | ④ Build & Preview |
-| 588-595 | ⑤ Verify Against the Prototype |
-| 596-632 | Never put a grid on a Mendix widget's own class |
-| 633-651 | Gotchas (learned building this app) |
-| 652-703 | MDL gotchas that block a faithful build |
-| 704-722 | Checklist |
+| 123-214 | ① Build the Theme — `mxcli theme create --from` |
+| 215-282 | ② Rebuild Components — Atlas block/class first, custom class only for identity |
+| 283-390 | Component → Mendix widget map |
+| 391-487 | The App Shell: Navigation & Layout (built once, not per page) |
+| 488-574 | ③ Apply Classes in Pages (MDL) |
+| 575-588 | ④ Build & Preview |
+| 589-596 | ⑤ Verify Against the Prototype |
+| 597-633 | Never put a grid on a Mendix widget's own class |
+| 634-652 | Gotchas (learned building this app) |
+| 653-704 | MDL gotchas that block a faithful build |
+| 705-723 | Checklist |
 
 <!-- /skill-index -->
 # Migrate a Claude Design Prototype into a Mendix App (Theme + Pages)
@@ -170,6 +170,7 @@ the full vocabulary; the ones that carry the look:
 | brand / primary, its hover, text on a brand fill | `--mxt-brand`, `--mxt-brand-hover`, `--mxt-brand-ink` |
 | app background, cards/panels, striped rows, hover, selected | `--mxt-ground`, `--mxt-surface`, `--mxt-surface-alt`, `--mxt-surface-hover`, `--mxt-surface-selected` |
 | body text, muted text, faint text, hairlines | `--mxt-ink`, `--mxt-ink-muted`, `--mxt-ink-faint`, `--mxt-line` |
+| form field border (must reach 3:1 on ground and surfaces, WCAG 1.4.11) | `--mxt-line-field` |
 | sidebar / topbar chrome and its text | `--mxt-rail`, `--mxt-rail-line`, `--mxt-rail-ink`, `--mxt-rail-ink-active` |
 | ok / warning / danger / info | `--mxt-success`, `--mxt-warning`, `--mxt-danger`, `--mxt-info` |
 | status chip fills and their text | `--mxt-tint-ok` / `--mxt-tone-ok` (and `-warn`, `-risk`, `-info`, `-neutral`) |

@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create workflow Sp.WF193 parameter $WorkflowContext: Sp.Ctx display 'W' begin end workflow;
+create microflow Sp.Start193 ($I: Sp.Item) begin $Wf = call workflow Sp.WF193 ($I); end;

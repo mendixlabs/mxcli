@@ -25,7 +25,7 @@ var siteHolderTypes = map[string][]string{
 	siteMemberRefs: {"DomainModels$DomainModel", "Enumerations$Enumeration"},
 	siteAssocEnds:  {"DomainModels$DomainModel"},
 	siteEntityByID: {"DomainModels$DomainModel"},
-	siteFlowByID:   {"Microflows$Microflow", "Microflows$Nanoflow", "Microflows$Rule"},
+	siteFlowByID:   {"Microflows$Microflow", "Microflows$Nanoflow", "Microflows$Rule", "Microflows$Testflow"},
 }
 
 // qualifiedName is what a lookup of a model name can be: identifiers joined

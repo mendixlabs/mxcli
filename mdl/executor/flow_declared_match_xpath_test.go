@@ -109,14 +109,18 @@ func TestDeclaredMatches_WhitespaceAroundAnExpressionIsNotADifference(t *testing
     Name = 'a' + 'b'
       + 'c'
   ) refresh;`, true},
-		// An interior line break is the author's formatting too: stored as
-		// written, but the same expression wherever it falls, so moving one
-		// is not a change to write (ako/mxcli#886 — it was, on every run,
-		// wherever describe's layout of a stored value differed from the
-		// script's).
+		// An interior line break is the author's layout, stored as written
+		// and printed back, so moving one is a change that lands
+		// (mendixlabs/mxcli#2107; ako/mxcli#886 had made it no change).
+		// Where describe would print a stored value in another layout, the
+		// built comparison (builtAsStored) reads the stored text itself.
 		{"an interior line break moved", `  change $In (
     Name = 'a'
       + 'b' + 'c'
+  ) refresh;`, false},
+		{"the same line break, indented otherwise", `  change $In (
+    Name = 'a' + 'b'
+  + 'c'
   ) refresh;`, true},
 		{"a changed value", `  change $In (
     Name = 'a' + 'b'

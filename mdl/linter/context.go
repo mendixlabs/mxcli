@@ -695,7 +695,7 @@ type Microflow struct {
 	QualifiedName  string
 	ModuleName     string
 	Folder         string
-	MicroflowType  string // "MICROFLOW", "NANOFLOW", "RULE" (as stored by the catalog)
+	MicroflowType  string // "MICROFLOW", "NANOFLOW", "RULE", "TESTFLOW" (as stored by the catalog)
 	Description    string
 	ReturnType     string
 	ParameterCount int
@@ -731,6 +731,8 @@ func (m Microflow) DocumentNoun() string {
 		return "nanoflow"
 	case catalog.MicroflowTypeRule:
 		return "rule"
+	case catalog.MicroflowTypeTestflow:
+		return "testflow"
 	default:
 		return "microflow"
 	}

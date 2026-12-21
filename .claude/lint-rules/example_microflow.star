@@ -22,12 +22,12 @@
 #   .name            - Simple name (e.g., "ACT_ProcessOrder")
 #   .qualified_name  - Full name (e.g., "MyModule.ACT_ProcessOrder")
 #   .module_name     - Module name
-#   .microflow_type  - "MICROFLOW", "NANOFLOW" or "RULE"
+#   .microflow_type  - "MICROFLOW", "NANOFLOW", "RULE" or "TESTFLOW"
 #   .description     - Documentation
 #   .return_type     - Return type
 #   .parameter_count - Number of parameters
 #   .activity_count  - Number of activities
-#   .document_noun   - "microflow", "nanoflow" or "rule" (microflows() yields all three)
+#   .document_noun   - "microflow", "nanoflow", "rule" or "testflow" (microflows() yields all four)
 #   .document_noun_title - the same, capitalised: use it for document_type=
 
 RULE_ID = "CUSTOM002"

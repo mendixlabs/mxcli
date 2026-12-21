@@ -189,7 +189,10 @@ func matchValue(d, s reflect.Value, mode matchMode) bool {
 				// Whitespace around and between an expression's tokens is
 				// not part of it, nor is a keyword's case: the writer stores
 				// it as written, describe prints its own (ako/mxcli#886).
-				if mendixexpr.Canonical(df.String()) != mendixexpr.Canonical(s.Field(i).String()) {
+				// A line break the script writes is authored, though: it is
+				// stored and printed back (mendixlabs/mxcli#2107).
+				if mendixexpr.Canonical(df.String()) != mendixexpr.Canonical(s.Field(i).String()) ||
+					!mendixexpr.SameLineBreaks(df.String(), s.Field(i).String()) {
 					return false
 				}
 				continue
@@ -335,7 +338,8 @@ func sameMendixExpression(d, s reflect.Value) (same, ok bool) {
 	if !renderable(de) || !renderable(se) {
 		return false, false
 	}
-	return mendixexpr.Canonical(mendixexpr.String(de)) == mendixexpr.Canonical(mendixexpr.String(se)), true
+	ds, ss := mendixexpr.String(de), mendixexpr.String(se)
+	return mendixexpr.Canonical(ds) == mendixexpr.Canonical(ss) && mendixexpr.SameLineBreaks(ds, ss), true
 }
 
 // renderable reports whether mendixexpr.String spells all of e: a source

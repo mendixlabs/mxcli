@@ -38,6 +38,7 @@ func TestPermissionRowsCarryTheirAccessRule(t *testing.T) {
 					Attributes:  []*domainmodel.Attribute{{BaseElement: model.BaseElement{ID: "a-1"}, Name: "Code"}},
 					AccessRules: []*domainmodel.AccessRule{rule("rule-a", "T.User"), rule("rule-b", "T.Admin")}}}}}, nil
 		},
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:     func() ([]*microflows.Rule, error) { return nil, nil },
 		ListNanoflowsFunc: func() ([]*microflows.Nanoflow, error) { return nil, nil },
 		GetNavigationFunc: func() (*types.NavigationDocument, error) { return &types.NavigationDocument{}, nil },

@@ -424,6 +424,37 @@ func (s *ServeServer) Build(req BuildRequest) (*BuildResult, error) {
 		return nil, fmt.Errorf("marshaling build request: %w", err)
 	}
 	limit := serveBuildTimeout(s.opts.BuildTimeout)
+
+	// A serve process builds one request at a time and answers any other with
+	// {"status": "Busy"} — a `test --attach` run and the dev loop share one
+	// (ako/mxcli#3111, upstream mendixlabs/mxcli#2166). Busy is not a build
+	// result: wait for the other build to finish, within the same limit one
+	// build gets, and only then say what happened.
+	deadline := time.Now().Add(limit)
+	for {
+		res, err := s.postBuild(bodyBytes, limit)
+		if err != nil || !res.busy() {
+			return res, err
+		}
+		if time.Now().Add(serveBusyRetryInterval).After(deadline) {
+			res.Message = fmt.Sprintf("mxbuild --serve stayed busy with another build for %s, so this one did not run "+
+				"(raise the limit with --build-timeout or $%s)", limit, buildTimeoutEnv)
+			return res, nil
+		}
+		time.Sleep(serveBusyRetryInterval)
+	}
+}
+
+// serveBusyRetryInterval is how long Build waits before asking a busy serve
+// process again. A var so a test need not wait a real second.
+var serveBusyRetryInterval = time.Second
+
+// busy reports whether the serve process turned the request away because it
+// was building another one.
+func (r *BuildResult) busy() bool { return strings.EqualFold(r.Status, "Busy") }
+
+// postBuild sends one /build request and parses the answer.
+func (s *ServeServer) postBuild(bodyBytes []byte, limit time.Duration) (*BuildResult, error) {
 	client := &http.Client{Timeout: limit}
 	resp, err := client.Post(s.baseURL()+"/build", "application/json", bytes.NewReader(bodyBytes))
 	if err != nil {

@@ -167,3 +167,22 @@ func TestQUAL004CountsEveryRefKind(t *testing.T) {
 		})
 	}
 }
+
+// A testflow (Mendix 11.18) is started by the test runner, so nothing in the
+// model references it. Once the catalog listed testflows (ako/mxcli#3225),
+// QUAL004 would have advised deleting every one of them.
+func TestQUAL004DoesNotReportATestflow(t *testing.T) {
+	db := qual004FixtureDB(t, nil)
+	if _, err := db.Exec(`INSERT INTO microflows (Id, Name, QualifiedName, ModuleName, Folder, MicroflowType, Description, ReturnType, ParameterCount, ActivityCount, TotalActivityCount, Complexity)
+		VALUES ('t1','TF_Orders','M.TF_Orders','M','','TESTFLOW','','',0,1,1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	flagged := qual004Flagged(t, db)
+	if slices.Contains(flagged, "M.TF_Orders") {
+		t.Errorf("QUAL004 reports testflow M.TF_Orders, which the test runner starts; got %v", flagged)
+	}
+	// CONTROL: an unreferenced microflow is still reported.
+	if !slices.Contains(flagged, "M.Unused") {
+		t.Errorf("control: M.Unused has no reference and is not reported; got %v", flagged)
+	}
+}

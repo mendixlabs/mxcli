@@ -42,6 +42,7 @@ func mappingRefsCatalog(t *testing.T) *Catalog {
 		ListModulesFunc: func() ([]*model.Module, error) {
 			return []*model.Module{{BaseElement: model.BaseElement{ID: mod}, Name: "T"}}, nil
 		},
+		ListTestflowsFunc:      func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:          func() ([]*microflows.Rule, error) { return nil, nil },
 		ListNanoflowsFunc:      func() ([]*microflows.Nanoflow, error) { return nil, nil },
 		GetNavigationFunc:      func() (*types.NavigationDocument, error) { return &types.NavigationDocument{}, nil },

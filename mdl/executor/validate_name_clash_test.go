@@ -146,6 +146,7 @@ func setupNameClashCtx(t *testing.T) *ExecContext {
 			return []*microflows.Microflow{mkMicroflow(folder, "Same")}, nil
 		},
 		ListNanoflowsFunc: func() ([]*microflows.Nanoflow, error) { return nil, nil },
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:     func() ([]*microflows.Rule, error) { return nil, nil },
 		ListEnumerationsFunc: func() ([]*model.Enumeration, error) {
 			return []*model.Enumeration{mkEnumeration(mod.ID, "Status", "A")}, nil

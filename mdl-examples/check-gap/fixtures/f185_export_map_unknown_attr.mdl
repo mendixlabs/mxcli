@@ -1,0 +1,4 @@
+mdl 1;
+create json structure Sp.J185 sample '{"id": 1, "name": "Fido"}';
+create non-persistent entity Sp.Pet ( PetId: Integer );
+create export mapping Sp.EM185 with json structure Sp.J185 { Sp.Pet { id = PetId, name = PetName } };

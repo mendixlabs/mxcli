@@ -74,6 +74,16 @@ func nestedLoopBody(prefix string) *microflows.MicroflowObjectCollection {
 // buildFlowsForTest runs buildMicroflows in full mode over hand-built flows.
 func buildFlowsForTest(t *testing.T, mfs []*microflows.Microflow, nfs []*microflows.Nanoflow, rules []*microflows.Rule) *Catalog {
 	t.Helper()
+	return buildAllFlowsForTest(t, mfs, nfs, rules, nil)
+}
+
+func buildFlowsWithTestflowsForTest(t *testing.T, mfs []*microflows.Microflow, tfs []*microflows.Testflow) *Catalog {
+	t.Helper()
+	return buildAllFlowsForTest(t, mfs, nil, nil, tfs)
+}
+
+func buildAllFlowsForTest(t *testing.T, mfs []*microflows.Microflow, nfs []*microflows.Nanoflow, rules []*microflows.Rule, tfs []*microflows.Testflow) *Catalog {
+	t.Helper()
 	cat, err := New()
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +98,9 @@ func buildFlowsForTest(t *testing.T, mfs []*microflows.Microflow, nfs []*microfl
 	if rules == nil {
 		rules = []*microflows.Rule{}
 	}
+	if tfs == nil {
+		tfs = []*microflows.Testflow{}
+	}
 	b := &Builder{
 		catalog:        cat,
 		snapshot:       &Snapshot{ID: "snap"},
@@ -96,6 +109,7 @@ func buildFlowsForTest(t *testing.T, mfs []*microflows.Microflow, nfs []*microfl
 		microflowCache: mfs,
 		nanoflowCache:  nfs,
 		ruleCache:      rules,
+		testflowCache:  tfs,
 		// Set so the builder never reaches for a reader.
 		domainModelCache: []*domainmodel.DomainModel{},
 	}
