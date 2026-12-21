@@ -42,6 +42,16 @@ func execRename(ctx *ExecContext, s *ast.RenameStmt) error {
 		return execRenameDocument(ctx, s, "workflow")
 	case "javaaction":
 		return execRenameJavaAction(ctx, s)
+	// A mapping activity names its mapping, and a mapping (and a published or
+	// consumed REST operation) names its JSON structure, by qualified name, so
+	// the document rename plus reference sweep covers them as it covers a
+	// microflow (ako/mxcli#2604).
+	case "importmapping":
+		return execRenameDocument(ctx, s, "importmapping")
+	case "exportmapping":
+		return execRenameDocument(ctx, s, "exportmapping")
+	case "jsonstructure":
+		return execRenameDocument(ctx, s, "jsonstructure")
 	case "module":
 		return execRenameModule(ctx, s)
 	default:
@@ -357,13 +367,50 @@ func execRenameDocument(ctx *ExecContext, s *ast.RenameStmt, docType string) err
 				collision = true
 			}
 		}
+	case "importmapping":
+		ims, _ := ctx.Backend.ListImportMappings()
+		for _, im := range ims {
+			if h.GetModuleName(h.FindModuleID(im.ContainerID)) != s.Name.Module {
+				continue
+			}
+			if im.Name == s.Name.Name {
+				docID = im.ID
+			} else if im.Name == s.NewName {
+				collision = true
+			}
+		}
+	case "exportmapping":
+		ems, _ := ctx.Backend.ListExportMappings()
+		for _, em := range ems {
+			if h.GetModuleName(h.FindModuleID(em.ContainerID)) != s.Name.Module {
+				continue
+			}
+			if em.Name == s.Name.Name {
+				docID = em.ID
+			} else if em.Name == s.NewName {
+				collision = true
+			}
+		}
+	case "jsonstructure":
+		jss, _ := ctx.Backend.ListJsonStructures()
+		for _, js := range jss {
+			if h.GetModuleName(h.FindModuleID(js.ContainerID)) != s.Name.Module {
+				continue
+			}
+			if js.Name == s.Name.Name {
+				docID = js.ID
+			} else if js.Name == s.NewName {
+				collision = true
+			}
+		}
 	}
+	label := renameDocLabel(docType)
 
 	if docID == "" {
-		return mdlerrors.NewNotFound(s.ObjectType, oldQualifiedName)
+		return mdlerrors.NewNotFound(label, oldQualifiedName)
 	}
 	if collision {
-		return mdlerrors.NewValidationf("%s %s already exists in module %s", docType, s.NewName, s.Name.Module)
+		return mdlerrors.NewValidationf("%s %s already exists in module %s", label, s.NewName, s.Name.Module)
 	}
 
 	// The document's own Name is a simple name, which the reference sweep below
@@ -372,7 +419,7 @@ func execRenameDocument(ctx *ExecContext, s *ast.RenameStmt, docType string) err
 	// carries.
 	if !s.DryRun {
 		if err := ctx.Backend.RenameDocument(docID, s.Name.Name, s.NewName); err != nil {
-			return mdlerrors.NewBackend(fmt.Sprintf("rename %s", docType), err)
+			return mdlerrors.NewBackend(fmt.Sprintf("rename %s", label), err)
 		}
 	}
 
@@ -388,11 +435,25 @@ func execRenameDocument(ctx *ExecContext, s *ast.RenameStmt, docType string) err
 
 	invalidateHierarchy(ctx)
 
-	fmt.Fprintf(ctx.Output, "Renamed %s: %s → %s\n", docType, oldQualifiedName, newQualifiedName)
+	fmt.Fprintf(ctx.Output, "Renamed %s: %s → %s\n", label, oldQualifiedName, newQualifiedName)
 	if len(hits) > 0 {
 		fmt.Fprintf(ctx.Output, "Updated %d reference(s) in %d document(s)\n", totalRefCount(hits), len(hits))
 	}
 	return nil
+}
+
+// renameDocLabel is the document kind as a message spells it: the RENAME
+// target's keywords, so "importmapping" reads "import mapping".
+func renameDocLabel(docType string) string {
+	switch docType {
+	case "importmapping":
+		return "import mapping"
+	case "exportmapping":
+		return "export mapping"
+	case "jsonstructure":
+		return "JSON structure"
+	}
+	return docType
 }
 
 // execRenameEnumeration renames an enumeration and updates all references.
