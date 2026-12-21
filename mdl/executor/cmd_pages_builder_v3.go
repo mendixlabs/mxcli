@@ -2507,15 +2507,15 @@ func (pb *pageBuilder) resolveTemplateAttributePath(attrRef string) string {
 			// Look up the widget's entity context from paramEntityNames
 			// The widget name should match a parameter or widget scope entry
 			if entityName, ok := pb.paramEntityNames[widgetName]; ok {
-				return entityName + "." + attrName
+				return pb.qualifyMemberOf(entityName, attrName)
 			}
 			// Try with $ prefix (for snippet parameters)
 			if entityName, ok := pb.paramEntityNames["$"+widgetName]; ok {
-				return entityName + "." + attrName
+				return pb.qualifyMemberOf(entityName, attrName)
 			}
 			// Use current entity context as fallback
 			if pb.entityContext != "" {
-				return pb.entityContext + "." + attrName
+				return pb.qualifyMemberOf(pb.entityContext, attrName)
 			}
 			// Return as-is if we can't resolve
 			return attrRef
@@ -2590,7 +2590,7 @@ func (pb *pageBuilder) resolveTemplateAttributePathFull(attrRef string, param *p
 				param.SourceWidget = wv.Widget
 				param.SourceVariable = wv.Variable
 				param.SourceVariableKind = wv.Kind
-				param.AttributeRef = pb.paramEntityNames[paramName] + "." + attrName
+				param.AttributeRef = pb.qualifyMemberOf(pb.paramEntityNames[paramName], attrName)
 				return
 			}
 			for _, key := range []string{paramName, "$" + paramName} {
@@ -2600,7 +2600,7 @@ func (pb *pageBuilder) resolveTemplateAttributePathFull(attrRef string, param *p
 				}
 				param.SourceVariable = paramName
 				param.SourceVariableKind = pb.parameterSlotKind(paramName)
-				param.AttributeRef = entityName + "." + attrName
+				param.AttributeRef = pb.qualifyMemberOf(entityName, attrName)
 				return
 			}
 			// In an ALTER, a `$name` that is no parameter and no data container

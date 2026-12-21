@@ -345,21 +345,25 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 	// Remove module roles from user roles in ProjectSecurity
 	if ms, err := ctx.Backend.GetModuleSecurity(targetModule.ID); err == nil {
 		if ps, err := ctx.Backend.GetProjectSecurity(); err == nil {
+			before := userRolesWithProjectModuleRoles(ps)
 			for _, mr := range ms.ModuleRoles {
 				qualifiedRole := s.Name + "." + mr.Name
 				if n, err := ctx.Backend.RemoveModuleRoleFromAllUserRoles(ps.ID, qualifiedRole); err == nil && n > 0 {
 					fmt.Fprintf(ctx.Output, "Removed %s from %d user role(s)\n", qualifiedRole, n)
 				}
 			}
-			if err := pruneInvalidUserRoles(ctx, ps); err != nil {
-				return mdlerrors.NewBackend("cleanup invalid user roles", err)
-			}
+			warnUserRolesLeftWithOnlySystemRoles(ctx, before)
 		}
 	}
 
 	// Demo users bound to a dropped entity (the module's account entity).
 	if err := repointDroppedDemoUserEntities(ctx, droppedGeneralization); err != nil {
 		return mdlerrors.NewBackend("repoint demo users", err)
+	}
+
+	// The module's entry in App Settings > Theme > module order (#3215).
+	if err := removeDroppedThemeModuleOrderEntry(ctx, s.Name); err != nil {
+		return mdlerrors.NewBackend("update theme module order", err)
 	}
 
 	// Delete the module itself (and clean up themesource directory)
@@ -414,6 +418,35 @@ func execDropModule(ctx *ExecContext, s *ast.DropModuleStmt) error {
 	} else {
 		fmt.Fprintf(ctx.Output, "Dropped module: %s (empty)\n", s.Name)
 	}
+	return nil
+}
+
+// removeDroppedThemeModuleOrderEntry takes a dropped module out of App
+// Settings > Theme > module order, keeping the other entries in their order.
+// Left in place the Settings$ThemeModuleEntry names a module the project no
+// longer has, and mx check says nothing about it (ako/mxcli#3215, upstream
+// mendixlabs/mxcli#2230), so the stale entry lingers until Studio Pro rewrites
+// the settings. A module that is not listed leaves the settings unit unwritten.
+func removeDroppedThemeModuleOrderEntry(ctx *ExecContext, moduleName string) error {
+	ps, err := ctx.Backend.GetProjectSettings()
+	if err != nil || ps == nil || ps.WebUI == nil {
+		return nil // no settings to keep in step
+	}
+	order := ps.WebUI.ThemeModuleOrder
+	kept := make([]string, 0, len(order))
+	for _, n := range order {
+		if n != moduleName {
+			kept = append(kept, n)
+		}
+	}
+	if len(kept) == len(order) {
+		return nil
+	}
+	ps.WebUI.ThemeModuleOrder = kept
+	if err := ctx.Backend.UpdateProjectSettings(ps); err != nil {
+		return err
+	}
+	fmt.Fprintf(ctx.Output, "Removed %s from the theme module order (App Settings > Theme)\n", moduleName)
 	return nil
 }
 

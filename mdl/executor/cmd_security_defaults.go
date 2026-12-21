@@ -136,33 +136,58 @@ func cloneRoleIDs(roles []model.ID) []model.ID {
 	return cloned
 }
 
-// pruneInvalidUserRoles removes user roles that no longer have any non-System
-// module role assignments. Mendix rejects those roles with CE0157.
-func pruneInvalidUserRoles(ctx *ExecContext, ps *security.ProjectSecurity) error {
-	if latest, err := ctx.Backend.GetProjectSecurity(); err == nil {
-		ps = latest
-	} else if ps == nil {
-		return err
+// userRolesWithProjectModuleRoles names the user roles that hold at least one
+// module role outside System. Taken before a cascade unmaps module roles, it is
+// what warnUserRolesLeftWithOnlySystemRoles compares against.
+func userRolesWithProjectModuleRoles(ps *security.ProjectSecurity) map[string]bool {
+	held := map[string]bool{}
+	if ps == nil {
+		return held
 	}
-
-	for _, userRole := range ps.UserRoles {
-		hasNonSystemRole := false
-		for _, moduleRole := range userRole.ModuleRoles {
-			if !strings.HasPrefix(moduleRole, "System.") {
-				hasNonSystemRole = true
-				break
-			}
-		}
-		if hasNonSystemRole {
-			continue
-		}
-		if err := ctx.Backend.RemoveUserRole(ps.ID, userRole.Name); err != nil {
-			return err
-		}
-		if !ctx.Quiet {
-			fmt.Fprintf(ctx.Output, "Dropped invalid user role: %s\n", userRole.Name)
+	for _, ur := range ps.UserRoles {
+		if hasProjectModuleRole(ur) {
+			held[ur.Name] = true
 		}
 	}
+	return held
+}
 
-	return nil
+func hasProjectModuleRole(ur *security.UserRole) bool {
+	for _, moduleRole := range ur.ModuleRoles {
+		if !strings.HasPrefix(moduleRole, "System.") {
+			return true
+		}
+	}
+	return false
+}
+
+// warnUserRolesLeftWithOnlySystemRoles reports the user roles a cascade left
+// holding only System module roles. It used to delete them as "invalid"
+// (ako/mxcli#3211), which took the administrator's user role with it: App
+// Security then names a role that does not exist, mx check reports nothing, and
+// every local build crashes with a NullReferenceException — the end state `drop
+// user role` refuses (adminUserRoleDropRefusal). The role, its demo users and
+// its identity are the author's, so it stays. Under Prototype or Production
+// security Mendix reports it as CE0157 (measured on 11.18.0; Off does not), and
+// the warning says how to clear that.
+func warnUserRolesLeftWithOnlySystemRoles(ctx *ExecContext, before map[string]bool) {
+	if len(before) == 0 || ctx.Quiet {
+		return
+	}
+	ps, err := ctx.Backend.GetProjectSecurity()
+	if err != nil || ps == nil || ps.SecurityLevel == security.SecurityLevelOff {
+		return
+	}
+	var left []string
+	for _, ur := range ps.UserRoles {
+		if before[ur.Name] && !hasProjectModuleRole(ur) {
+			left = append(left, ur.Name)
+		}
+	}
+	for _, name := range left {
+		fmt.Fprintf(ctx.Output,
+			"Warning: user role %s now holds only System module roles, which Mendix reports as CE0157 "+
+				"(\"User role should have at least one module role from another module than System\"). "+
+				"Give it a module role: alter user role %s add module roles (<Module>.<Role>);\n", name, name)
+	}
 }
