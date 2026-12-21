@@ -228,10 +228,10 @@ needs, so `exec` refused them for that and measured nothing. Rows here passed `c
 | f151 | a published OData entity that is non-persistent, read from the database | CE6603 'Read from database' is not supported | — now `check -p`
 | f152 | a published OData entity exposing an attribute it does not have | CE1613 | — now `check -p`
 | f153 | one entity published twice in one OData service | CE0304 already published; CE7035 / CE7036 same exposed name | — now `check -p`
-| f157 | `synchronize` of a String variable in a nanoflow | CE6789 should be an object or a list |
-| f158 | a snippet that calls itself | CE0534 a cycle was found |
-| f159 | a `log` whose node is an Integer | CE0117 |
-| f160 | a Java action object parameter given a list | CE0117 |
+| f157 | `synchronize` of a String variable in a nanoflow | CE6789 should be an object or a list | — now `check`
+| f158 | a snippet that calls itself | CE0534 a cycle was found | — now `check`
+| f159 | a `log` whose node is an Integer | CE0117 | — now `check`
+| f160 | a Java action object parameter given a list | CE0117 | — now `check`
 
 Already refused by `check -p`: f149 (a user role naming a module role that does not exist), f150 (a demo
 user with a user role that does not exist), f161 (a nanoflow retrieve sorted by a missing attribute),
