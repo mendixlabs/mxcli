@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), When: DateTime );
+create workflow Sp.WF171 parameter $WorkflowContext: Sp.Ctx display 'W' begin decision D1 $WorkflowContext/N = 'a' outcomes true -> { } true -> { }; end workflow;

@@ -1,0 +1,2 @@
+mdl 1;
+create consumed rest service Sp.RC183 ( BaseUrl: 'example.com' ) { operation GetAll ( method: get, path: '/items', timeout: 30, response: none ) };

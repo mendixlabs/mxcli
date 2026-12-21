@@ -239,3 +239,38 @@ f166 (a comparison with an enumeration value that does not exist), f167 (`create
 member it does not have); by `check` and `exec`: f165 (`grant execute` to a module role that does not
 exist). Build clean, so no gap: f146 (an access rule granting write without read), f147 (an XPath access
 rule on a non-persistent entity), f148 (create and delete rights on a non-persistent entity).
+
+## Eighth sweep: f168–f197, MxBuild 11.16.1, 2026-12-21
+
+Fixtures for workflows, scheduled events, runtime settings, published and consumed REST, JSON
+structures, export mappings, page expressions and business events. f191 (a business event subscriber
+with the wrong parameter) was dropped: without the Business Events Marketplace module MxBuild reports
+only the missing module for the service, which masks it. Rows here passed `check -p` while `mx check`
+rejected the written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f168 | a workflow boundary timer whose delay is an Integer | CE0117 |
+| f169 | a user task targeting microflow returning a list of another entity than System.User | CE5012 |
+| f170 | a `call workflow` activity whose sub-workflow has another context entity | CE0117 |
+| f178 | a before-shutdown microflow with a parameter and a return value | CE0143 no parameters; CE0144 return nothing |
+| f181 | a published REST GET whose microflow takes an entity, read as a body | CE0351 GET cannot have a body; CE6541 needs an import mapping |
+| f182 | a consumed REST operation path with `{id}` and no such parameter | CE7056 undefined parameter |
+| f183 | a consumed REST service whose base URL has no `http://` or `https://` | CE7247 URL invalid |
+| f184 | a JSON structure whose sample is not valid JSON | — `check` passes, `exec` refuses it |
+| f189 | a business event service in a project without the Business Events module | error (no code), module not found |
+| f190 | a business event message attribute the entity does not have | error (no code), attribute not present |
+| f193 | a microflow `call workflow` given an object of another entity than the context | CE1827 |
+| f196 | a user task due date that is a String | CE0117 |
+| f197 | a user task name template parameter that is a DateTime | CE0117 |
+
+Already refused by `check -p`, and the build rejects them too: f171 (a decision outcome twice, CE6686),
+f174 (a scheduled event microflow with a parameter, CE7247), f180 (two resources with one name, CE0331),
+f185 (an export mapping to a missing attribute, CE1613), f186 (an editable condition that is a String,
+CE0117), f187 (a button's microflow call missing an argument, CE1571), f188 (a data grid column naming
+a missing attribute, CE1613). Refused by `check` and `exec` alike: f172 (a workflow call microflow
+returning a String with Boolean outcomes), f173 (a display placeholder with no parameter), f175
+(`HourOfDay: 25`), f176 and f177 (an after-startup microflow returning a String), f192 (a jump to an
+unknown activity), f194 (an on-created microflow with the wrong parameters), f195 (a workflow event
+handler with the wrong parameters). Build clean, so no gap: f179 (a regular expression that is not a
+valid pattern).
