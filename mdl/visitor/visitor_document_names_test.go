@@ -76,6 +76,10 @@ func TestDocumentTypeNamesFollowStudioPro(t *testing.T) {
 		{deprecation.AppSecurity, "alter project security ( EnableGuestAccess: true, GuestUserRole: Guest );",
 			"alter app security ( EnableGuestAccess: true, GuestUserRole: Guest );"},
 		{deprecation.AppSecurity, "alter project security ( StrictMode: true );", "alter app security ( StrictMode: true );"},
+		// `describe <kind>` is the form agents try first, and `alter`/`show`
+		// already take the two-word name (ako/mxcli#3141).
+		{deprecation.AppSecurity, "describe project security;", "describe app security;"},
+		{deprecation.AppSecurity, "DESCRIBE PROJECT SECURITY;", "DESCRIBE APP SECURITY;"},
 		// settings runtime
 		{deprecation.SettingsRuntime, "alter settings model ( BcryptCost: 11, HashAlgorithm: 'BCrypt' );", "alter settings runtime ( BcryptCost: 11, HashAlgorithm: 'BCrypt' );"},
 		{deprecation.SettingsRuntime, "ALTER SETTINGS MODEL (BcryptCost: 11);", "ALTER SETTINGS RUNTIME (BcryptCost: 11);"},

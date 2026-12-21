@@ -232,7 +232,7 @@ describeStatement
     | DESCRIBE TRANSLATIONS (IN identifierOrKeyword (DOT identifierOrKeyword)? | WITHOUT MARKETPLACE)? FOR identifierOrKeyword   // DESCRIBE TRANSLATIONS [IN Module[.Document] | WITHOUT MARKETPLACE] FOR nl_NL
     // R6: the single-thing reports that were `show` forms. Each builds the
     // same statement as its `show` spelling (MDL-DEPR090).
-    | DESCRIBE APP SECURITY                                                     // DESCRIBE APP SECURITY
+    | DESCRIBE appSecurityKw                                                    // DESCRIBE APP SECURITY (PROJECT SECURITY: MDL-DEPR554, ako/mxcli#3141)
     | DESCRIBE SECURITY MATRIX (IN (qualifiedName | IDENTIFIER))?              // DESCRIBE SECURITY MATRIX [IN Module]
     | DESCRIBE STRUCTURE (DEPTH NUMBER_LITERAL)? (IN (qualifiedName | IDENTIFIER))? ALL?  // DESCRIBE STRUCTURE [DEPTH n] [IN Module] [ALL]
     | DESCRIBE CONTEXT OF qualifiedName (DEPTH NUMBER_LITERAL)?                // DESCRIBE CONTEXT OF Module.Name [DEPTH n]

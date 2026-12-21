@@ -1517,7 +1517,7 @@ func describeReport(ctx *parser.DescribeStatementContext) ast.Statement {
 		return 2
 	}
 	switch {
-	case ctx.APP() != nil && ctx.SECURITY() != nil:
+	case ctx.AppSecurityKw() != nil:
 		return &ast.ShowStmt{ObjectType: ast.ShowProjectSecurity}
 	case ctx.SECURITY() != nil && ctx.MATRIX() != nil:
 		return &ast.ShowStmt{ObjectType: ast.ShowSecurityMatrix, InModule: inModule()}
