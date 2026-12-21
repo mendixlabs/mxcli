@@ -96,6 +96,7 @@ func decodeCountingCtx(t *testing.T, stored func(shop, other *model.Module) []*m
 		IsConnectedFunc:     func() bool { return true },
 		ListModulesFunc:     func() ([]*model.Module, error) { return mods, nil },
 		ListNanoflowsFunc:   func() ([]*microflows.Nanoflow, error) { return nil, nil },
+		ListTestflowsFunc:   func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc:       func() ([]*microflows.Rule, error) { return nil, nil },
 		CreateMicroflowFunc: func(*microflows.Microflow) error { return nil },
 		CreateNanoflowFunc:  func(*microflows.Nanoflow) error { return nil },

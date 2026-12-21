@@ -1206,6 +1206,8 @@ func describeDispatch(objectType string) describeDocFunc {
 		return describeNanoflow
 	case catalog.SourceRule:
 		return describeRule
+	case catalog.SourceTestflow:
+		return describeTestflow
 	case catalog.SourcePage:
 		return describePage
 	case catalog.SourceSnippet:

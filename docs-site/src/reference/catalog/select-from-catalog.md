@@ -20,6 +20,7 @@ The following tables are available after a basic `REFRESH CATALOG`:
 | `CATALOG.ASSOCIATIONS` | Associations between entities |
 | `CATALOG.MICROFLOWS` | Microflows |
 | `CATALOG.NANOFLOWS` | Nanoflows |
+| `CATALOG.TESTFLOWS` | Testflows (Mendix 11.18; empty on an older project) |
 | `CATALOG.PAGES` | Pages |
 | `CATALOG.SNIPPETS` | Snippets |
 | `CATALOG.ENUMERATIONS` | Enumerations |
@@ -29,7 +30,7 @@ The following tables require `REFRESH CATALOG FULL`:
 
 | Table | Description |
 |-------|-------------|
-| `CATALOG.ACTIVITIES` | Individual microflow/nanoflow activities |
+| `CATALOG.ACTIVITIES` | Individual microflow/nanoflow/rule/testflow activities |
 | `CATALOG.WIDGETS` | Widget instances across pages and snippets |
 | `CATALOG.REFS` | Cross-references between elements |
 | `CATALOG.PERMISSIONS` | Access rules and role permissions |

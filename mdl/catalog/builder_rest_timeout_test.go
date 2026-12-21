@@ -65,6 +65,7 @@ func TestActivitiesCarryTheRestCallTimeout(t *testing.T) {
 		microflowCache:   []*microflows.Microflow{mf},
 		nanoflowCache:    []*microflows.Nanoflow{},
 		ruleCache:        []*microflows.Rule{},
+		testflowCache:    []*microflows.Testflow{},
 		domainModelCache: []*domainmodel.DomainModel{},
 	}
 

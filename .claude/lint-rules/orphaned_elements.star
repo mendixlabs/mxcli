@@ -8,7 +8,8 @@
 #
 # Checks:
 #   - Microflows, nanoflows and rules nothing references (except entry-point
-#     prefixes such as ACT_)
+#     prefixes such as ACT_); a testflow is never reported, the test runner
+#     starts it
 #   - Pages nothing references (except likely entry pages)
 #
 # "Referenced" means what `mxcli refs` and CATALOG.GRAPH_DEAD_ASSETS mean: any
@@ -79,6 +80,11 @@ def check():
 
     # Check microflows
     for mf in microflows():
+        # A testflow (Mendix 11.18) is started by the test runner: nothing in
+        # the model references it, and it is never dead (ako/mxcli#3225).
+        if mf.microflow_type == "TESTFLOW":
+            continue
+
         # Skip entry point microflows
         if is_entry_point_microflow(mf.name, entry_prefixes):
             continue
