@@ -105,6 +105,10 @@ END;
 
 `ERROR MICROFLOW Module.Name` is the other form of the last one.
 
+From Mendix 11.18 an *app* module stores every element with export level API,
+as Studio Pro does; mxcli stores API there whatever `EXPORT LEVEL` says, and
+`DESCRIBE` leaves the clause out. Only an add-on module keeps both levels.
+
 **An omitted clause preserves what is stored.** A rewrite that only changes the
 body leaves every one of them alone — the same rule as `@excluded` and
 `@applyentityaccess`. Clearing is always explicit.

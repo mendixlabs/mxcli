@@ -48,7 +48,7 @@ func init() {
 			"  Host: <expr>,                       -- required\n" +
 			"  Port: <expr>,                       -- required\n" +
 			"  SecurityType: none | ssl | tls,     -- default tls\n" +
-			"  CheckServerIdentity: true | false,  -- ssl only\n" +
+			"  CheckServerIdentity: true | false,  -- default true for tls/ssl from 11.18\n" +
 			"  ConnectionTimeout: <milliseconds>,  -- default 20000\n" +
 			"  Authentication: basic (Username: <expr>, Password: <expr>),\n" +
 			") [ON ERROR ...];\n\n" +
@@ -69,7 +69,10 @@ func init() {
 			"Headers are plain strings, not expressions: letters, digits and hyphens in\n" +
 			"the name, one line in the value (MDL-EMAIL03). Attachment names a\n" +
 			"System.FileDocument variable, a list of them, or a specialization.\n" +
-			"CheckServerIdentity applies to SSL only (MDL-EMAIL02).\n\n" +
+			"CheckServerIdentity is on by default from Mendix 11.18 for tls (STARTTLS)\n" +
+			"and ssl, as Studio Pro sets it; before 11.18 it is off and applies to SSL\n" +
+			"only. Unstated, the project's default is written and describe omits it.\n" +
+			"With SecurityType: none it has no effect (MDL-EMAIL02).\n\n" +
 			"Studio Pro's Test Email tab is an editor tool and is not part of MDL: a\n" +
 			"rewrite of the microflow stores it empty.",
 		Example: "mdl 1;\n" +

@@ -13,7 +13,6 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/doccomment"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 	"github.com/mendixlabs/mxcli/mdl/microflowgraph"
-	"github.com/mendixlabs/mxcli/mdl/types"
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/sdk/javaactions"
 	"github.com/mendixlabs/mxcli/sdk/microflows"
@@ -460,8 +459,8 @@ func describeNanoflow(ctx *ExecContext, name ast.QualifiedName) error {
 	}
 
 	// Default Hidden is not printed, as for a microflow (mendixlabs/mxcli#1498).
-	if targetNf.ExportLevel == types.ExportLevelAPI {
-		lines = append(lines, "export level api")
+	if c := exportLevelClauseIn(ctx, targetNf.ContainerID, targetNf.ExportLevel); c != "" {
+		lines = append(lines, c)
 	}
 
 	// Folder
@@ -687,7 +686,7 @@ func renderMicroflowMDL(
 	lines = append(lines, exposeClauseLines(mf)...)
 	if flowType == "microflow" {
 		lines = append(lines, microflowDocumentPropertyLines(ctx, mf)...)
-	} else if flowType == "nanoflow" && mf.ExportLevel == types.ExportLevelAPI {
+	} else if flowType == "nanoflow" && exportLevelClauseIn(ctx, mf.ContainerID, mf.ExportLevel) != "" {
 		// A nanoflow has an export level and nothing else of the three: the
 		// wrapped Microflow's zero AllowConcurrentExecution would otherwise
 		// print a `disallow concurrent execution` no nanoflow can hold.
@@ -1750,8 +1749,8 @@ func microflowDocumentPropertyLines(ctx *ExecContext, mf *microflows.Microflow) 
 		}
 		lines = append(lines, fmt.Sprintf("url search parameters (%s)", strings.Join(names, ", ")))
 	}
-	if mf.ExportLevel == types.ExportLevelAPI {
-		lines = append(lines, "export level api")
+	if c := exportLevelClauseIn(ctx, mf.ContainerID, mf.ExportLevel); c != "" {
+		lines = append(lines, c)
 	}
 	if !mf.AllowConcurrentExecution {
 		line := "disallow concurrent execution"

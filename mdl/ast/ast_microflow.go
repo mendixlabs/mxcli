@@ -1484,6 +1484,10 @@ type SendEmailStmt struct {
 	// the clause is absent. The executor validates it.
 	Security            string
 	CheckServerIdentity bool
+	// CheckServerIdentitySet is true when the statement states
+	// CheckServerIdentity; unstated, the project version's default applies
+	// (on from 11.18 for tls and ssl, ako/mxcli#3223).
+	CheckServerIdentitySet bool
 	// Timeout is the connection timeout in milliseconds; 0 when absent.
 	Timeout       int
 	Auth          *RestAuth // optional `auth basic … password …`

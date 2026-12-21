@@ -20,10 +20,12 @@ var emailHeaderName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 // shape checks leave open. (The visitor already refuses a SecurityType other
 // than none/ssl/tls, and every unknown, repeated or misshapen key.)
 //
-// MDL-EMAIL02 (warning): CheckServerIdentity only with SecurityType: ssl.
-// Studio Pro enables the option only for SSL. mxbuild 11.15.0-rc.4 does NOT
-// reject it under TLS (0 errors, measured), so this is a warning: the stored
-// flag is one the editor would never have let you set.
+// MDL-EMAIL02 (warning): CheckServerIdentity: true with SecurityType: none,
+// where there is no server identity to check. Before 11.18 Studio Pro offered
+// the option for SSL only; 11.18 offers it for STARTTLS (MDL tls) and SSL and
+// turns it on by default for both (ako/mxcli#3223), so tls is no longer
+// warned about. mxbuild accepts every combination (11.15.0-rc.4 measured
+// under TLS), so this is a warning.
 //
 // MDL-EMAIL03 (warning): a custom header's name is letters, digits and hyphens,
 // and its value is non-empty without line breaks — the reference guide's rules,
@@ -35,10 +37,10 @@ func (v *microflowValidator) checkSendEmail(stmt *ast.SendEmailStmt) {
 	if mode, ok := emailSecurityType(stmt.Security); ok {
 		sec = mode
 	}
-	if stmt.CheckServerIdentity && sec != microflows.EmailSecuritySSL {
+	if stmt.CheckServerIdentity && sec == microflows.EmailSecurityNone {
 		v.addViolation("MDL-EMAIL02", linter.SeverityWarning,
-			fmt.Sprintf("send email: CheckServerIdentity has no effect without SecurityType: ssl (it is %s)", sec),
-			"Studio Pro offers Check Server Identity only for SSL. Set SecurityType: ssl, or drop CheckServerIdentity.")
+			"send email: CheckServerIdentity has no effect with SecurityType: none",
+			"Check Server Identity applies to SSL, and from Mendix 11.18 to TLS (STARTTLS). Set SecurityType: tls or ssl, or drop CheckServerIdentity.")
 	}
 	for _, h := range stmt.Headers {
 		if !emailHeaderName.MatchString(h.Name) {

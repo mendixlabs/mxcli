@@ -166,7 +166,7 @@ func describeJavaScriptAction(ctx *ExecContext, name ast.QualifiedName) error {
 	if jsa.MicroflowActionInfo != nil && len(jsa.MicroflowActionInfo.IconData) > 0 {
 		fmt.Fprintf(ctx.Output, "-- icon: %d bytes\n", len(jsa.MicroflowActionInfo.IconData))
 	}
-	if jsa.ExportLevel != "" && jsa.ExportLevel != "Hidden" {
+	if jsa.ExportLevel != "" && jsa.ExportLevel != "Hidden" && !moduleStoresOnlyAPI(ctx, jsa.ContainerID) {
 		fmt.Fprintf(ctx.Output, "-- export level: %s\n", jsa.ExportLevel)
 	}
 	if extraCode != "" {
