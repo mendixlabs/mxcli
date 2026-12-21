@@ -144,8 +144,8 @@ WHERE ToDeleteBehavior <> 'DeleteMeButKeepReferences'
 
 ### CATALOG.MICROFLOWS
 
-Information about microflows, nanoflows and rules (`CATALOG.NANOFLOWS` is the
-nanoflow subset).
+Information about microflows, nanoflows, rules and testflows
+(`CATALOG.NANOFLOWS`, `CATALOG.RULES` and `CATALOG.TESTFLOWS` are the subsets).
 
 | Column | Description |
 |--------|-------------|
@@ -154,7 +154,7 @@ nanoflow subset).
 | `ModuleName` | Module containing the microflow |
 | `QualifiedName` | Full qualified name |
 | `Folder` | Folder path within the module |
-| `MicroflowType` | `MICROFLOW`, `NANOFLOW` or `RULE` |
+| `MicroflowType` | `MICROFLOW`, `NANOFLOW`, `RULE` or `TESTFLOW` (Mendix 11.18) |
 | `ReturnType` | Return type of the microflow |
 | `ReturnVariableName` | The name the return value is given in a caller (`as $Result`), without `$`; empty when none is set |
 | `Description` | Documentation text |
@@ -164,6 +164,7 @@ nanoflow subset).
 | `Complexity` | McCabe cyclomatic complexity |
 | `MarkAsUsed` | 1 when Studio Pro's "Mark as used" is set: an entry point with no inbound reference |
 | `URL` | The microflow's URL (deep link), if any; empty for nanoflows and rules |
+| `AssertCount` | A testflow's Assert activities, loop bodies included; 0 for every other flow |
 
 ```sql
 SELECT Name, ReturnType, ActivityCount, TotalActivityCount
@@ -172,9 +173,18 @@ WHERE ModuleName = 'Sales'
 ORDER BY Name;
 ```
 
+A testflow's calls are in `CATALOG.REFS` with `SourceType = 'TESTFLOW'`, so the
+microflows a module's tests reach are:
+
+```sql
+SELECT DISTINCT TargetName
+FROM CATALOG.REFS
+WHERE SourceType = 'TESTFLOW' AND RefKind = 'call';
+```
+
 ### CATALOG.ACTIVITIES
 
-One row per object in a microflow, nanoflow or rule body — activities, splits,
+One row per object in a microflow, nanoflow, rule or testflow body — activities, splits,
 merges, events, loops and annotations. Populated by `REFRESH CATALOG FULL`.
 
 **Loop bodies are included.** The objects inside a loop, at any depth, are rows

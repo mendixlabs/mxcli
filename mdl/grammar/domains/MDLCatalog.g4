@@ -262,6 +262,7 @@ catalogTableName
     | MICROFLOWS
     | NANOFLOWS
     | RULES
+    | TESTFLOWS     // keyword token (LIST TESTFLOWS) — for CATALOG.TESTFLOWS (ako/mxcli#3225)
     | PAGES
     | SNIPPETS
     | LAYOUTS

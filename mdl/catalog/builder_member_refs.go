@@ -52,6 +52,7 @@ var memberRefSourceTypes = map[string]string{
 	"Microflows$Microflow":         RefObjectMicroflow,
 	"Microflows$Nanoflow":          RefObjectNanoflow,
 	"Microflows$Rule":              RefObjectRule,
+	"Microflows$Testflow":          RefObjectTestflow,
 	"Forms$Page":                   RefObjectPage,
 	"Forms$Snippet":                RefObjectSnippet,
 	"Workflows$Workflow":           RefObjectWorkflow,

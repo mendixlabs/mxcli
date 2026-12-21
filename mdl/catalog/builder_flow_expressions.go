@@ -208,7 +208,7 @@ func isIdentByte(c byte, first bool) bool {
 }
 
 // flowUnitTypes are the documents whose objects are walked.
-var flowUnitTypes = []string{"Microflows$Microflow", "Microflows$Nanoflow", "Microflows$Rule"}
+var flowUnitTypes = []string{"Microflows$Microflow", "Microflows$Nanoflow", "Microflows$Rule", "Microflows$Testflow"}
 
 // flowExprColumns is the column list of one flow_expressions_data row.
 const flowExprColumns = `(Id, ActivityId, MicroflowId, MicroflowQualifiedName, ModuleName,

@@ -43,6 +43,7 @@ func TestDescribeDispatchCoversEverySourceObjectType(t *testing.T) {
 		catalog.SourceMicroflow:     "describeMicroflow",
 		catalog.SourceNanoflow:      "describeNanoflow",
 		catalog.SourceRule:          "describeRule",
+		catalog.SourceTestflow:      "describeTestflow",
 		catalog.SourcePage:          "describePage",
 		catalog.SourceSnippet:       "describeSnippet",
 		catalog.SourceEnumeration:   "describeEnumeration",

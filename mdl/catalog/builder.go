@@ -50,6 +50,7 @@ type CatalogReader interface {
 	ListMicroflows() ([]*microflows.Microflow, error)
 	ListNanoflows() ([]*microflows.Nanoflow, error)
 	ListRules() ([]*microflows.Rule, error)
+	ListTestflows() ([]*microflows.Testflow, error)
 
 	// Pages, layouts & snippets
 	ListPages() ([]*pages.Page, error)
@@ -180,6 +181,7 @@ type Builder struct {
 	microflowCache          []*microflows.Microflow
 	nanoflowCache           []*microflows.Nanoflow
 	ruleCache               []*microflows.Rule
+	testflowCache           []*microflows.Testflow
 	pageCache               []*pages.Page
 	domainModelCache        []*domainmodel.DomainModel
 	enumerationCache        []*model.Enumeration
@@ -359,6 +361,19 @@ func (b *Builder) cachedRules() ([]*microflows.Rule, error) {
 		}
 	}
 	return b.ruleCache, nil
+}
+
+// cachedTestflows lists the testflows (Microflows$Testflow, Mendix 11.18). A
+// project before 11.18 has none, and the list is empty.
+func (b *Builder) cachedTestflows() ([]*microflows.Testflow, error) {
+	if b.testflowCache == nil {
+		var err error
+		b.testflowCache, err = b.lister().ListTestflows()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return b.testflowCache, nil
 }
 
 func (b *Builder) cachedPages() ([]*pages.Page, error) {
@@ -766,6 +781,7 @@ func (b *Builder) resetCollected() {
 	b.microflowCache = nil
 	b.nanoflowCache = nil
 	b.ruleCache = nil
+	b.testflowCache = nil
 	b.pageCache = nil
 	b.domainModelCache = nil
 	b.enumerationCache = nil

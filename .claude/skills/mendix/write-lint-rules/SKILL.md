@@ -235,7 +235,7 @@ def check():
 | `qualified_name` | string | `"Sales.ACT_Customer_Create"` |
 | `module_name` | string | `"Sales"` |
 | `folder` | string | `"microflows/Customer"` — folder path within module |
-| `microflow_type` | string | exactly `"MICROFLOW"`, `"NANOFLOW"` or `"RULE"` — upper-case, unlike `entity_type`. `microflows()` yields all three flavours, so a rule meant for microflows only must filter on `"MICROFLOW"` |
+| `microflow_type` | string | exactly `"MICROFLOW"`, `"NANOFLOW"`, `"RULE"` or `"TESTFLOW"` (Mendix 11.18) — upper-case, unlike `entity_type`. `microflows()` yields all four flavours, so a rule meant for microflows only must filter on `"MICROFLOW"` |
 | `description` | string | Documentation text |
 | `return_type` | string | Return type |
 | `parameter_count` | int | Number of parameters |

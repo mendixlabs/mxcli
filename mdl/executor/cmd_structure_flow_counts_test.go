@@ -41,6 +41,7 @@ func flowCountsCatalog(t *testing.T) *catalog.Catalog {
 				{BaseElement: model.BaseElement{ID: "nf-1"}, ContainerID: mod, Name: "NF_One"},
 			}, nil
 		},
+		ListTestflowsFunc: func() ([]*microflows.Testflow, error) { return nil, nil },
 		ListRulesFunc: func() ([]*microflows.Rule, error) {
 			return []*microflows.Rule{
 				{BaseElement: model.BaseElement{ID: "rule-1"}, ContainerID: mod, Name: "RULE_One"},

@@ -7,6 +7,12 @@ package catalog
 //
 // History:
 //
+//	64 (ako/mxcli#3225): testflows (Microflows$Testflow, Mendix 11.18) land
+//	    in microflows_data with MicroflowType "TESTFLOW", behind a new
+//	    testflows view and as TESTFLOW in objects; microflows_data gains
+//	    AssertCount. Without the bump a cached catalog lacks the column and
+//	    the view, and keeps reporting a microflow called only from a
+//	    testflow as having no callers.
 //	63 (ako/mxcli#1432): new flow_expressions table, every expression,
 //	    XPath constraint and variable reference of a flow's objects with
 //	    the variables each reads.
@@ -335,7 +341,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "63"
+const CatalogSchemaVersion = "64"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -571,6 +577,9 @@ func (c *Catalog) createTables() error {
 			URL TEXT,
 			-- The "as $Var" name of the flow's return value (ako/mxcli#1432).
 			ReturnVariableName TEXT DEFAULT '',
+			-- The Assert activities of a testflow, loop bodies included; 0
+			-- for any other flow (ako/mxcli#3225).
+			AssertCount INTEGER DEFAULT 0,
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -586,6 +595,12 @@ func (c *Catalog) createTables() error {
 		// MicroflowType = 'MICROFLOW' wherever it is presented as microflows.
 		`CREATE VIEW IF NOT EXISTS rules AS
 			SELECT * FROM microflows WHERE MicroflowType = 'RULE'`,
+
+		// testflows view (Mendix 11.18, ako/mxcli#3225). Like a rule, a
+		// testflow shares the storage because it shares the body; nothing calls
+		// one — the test runner starts it.
+		`CREATE VIEW IF NOT EXISTS testflows AS
+			SELECT * FROM microflows WHERE MicroflowType = 'TESTFLOW'`,
 
 		// microflow_parameters: one row per parameter, for microflows and
 		// nanoflows alike. microflows_data carries only ParameterCount, so a
@@ -1896,6 +1911,10 @@ func (c *Catalog) createTables() error {
 			SELECT Id, 'RULE' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM microflows WHERE MicroflowType = 'RULE'
+			UNION ALL
+			SELECT Id, 'TESTFLOW' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
+				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
+			FROM microflows WHERE MicroflowType = 'TESTFLOW'
 			UNION ALL
 			SELECT Id, 'PAGE' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
