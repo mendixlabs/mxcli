@@ -187,27 +187,15 @@ func validateWorkflowDueDate(ctx *ExecContext, sc *scriptContext, label, expr, c
 	if c == nil || strings.TrimSpace(expr) == "" || contextEntity == "" || contextEntity == "." {
 		return nil
 	}
-	e, ok := visitor.ParseExpressionText(expr)
+	t, ok := c.exprKind(expr, contextEntity)
 	if !ok {
 		return nil
 	}
-	p, ok := unwrapWorkflowExpr(e).(*ast.AttributePathExpr)
-	if !ok || !strings.EqualFold(strings.TrimPrefix(p.Variable, "$"), workflowContextVar) {
-		return nil
-	}
-	steps := expressionPathSteps(p)
-	if len(steps) != 1 || strings.Contains(steps[0], ".") {
-		return nil
-	}
-	t, ok := retrieveAttributeType(c.ctx, c.sc, contextEntity, steps[0])
-	if !ok {
-		return nil
-	}
-	switch t.Kind {
+	switch t {
 	case ast.TypeUnknown, ast.TypeDateTime, ast.TypeDate:
 		return nil
 	}
 	return []string{fmt.Sprintf("%s: the due date %s is %s, not a DateTime — the build fails CE0117 \"Error(s) in expression.\" "+
 		"(give it a DateTime attribute, or compute one, such as `addDays([%%CurrentDateTime%%], 3)`)",
-		label, strings.TrimSpace(expr), withAn(t.Kind.String()))}
+		label, strings.TrimSpace(expr), withAn(t.String()))}
 }
