@@ -253,11 +253,11 @@ rejected the written project — the new backlog:
 | f168 | a workflow boundary timer whose delay is an Integer | CE0117 | — now `check -p`
 | f169 | a user task targeting microflow returning a list of another entity than System.User | CE5012 | — now `check -p`
 | f170 | a `call workflow` activity whose sub-workflow has another context entity | CE0117 | — now `check -p`
-| f178 | a before-shutdown microflow with a parameter and a return value | CE0143 no parameters; CE0144 return nothing |
-| f181 | a published REST GET whose microflow takes an entity, read as a body | CE0351 GET cannot have a body; CE6541 needs an import mapping |
-| f182 | a consumed REST operation path with `{id}` and no such parameter | CE7056 undefined parameter |
-| f183 | a consumed REST service whose base URL has no `http://` or `https://` | CE7247 URL invalid |
-| f184 | a JSON structure whose sample is not valid JSON | — `check` passes, `exec` refuses it |
+| f178 | a before-shutdown microflow with a parameter and a return value | CE0143 no parameters; CE0144 return nothing | — now `check -p`
+| f181 | a published REST GET whose microflow takes an entity, read as a body | CE0351 GET cannot have a body; CE6541 needs an import mapping | — now `check -p`
+| f182 | a consumed REST operation path with `{id}` and no such parameter | CE7056 undefined parameter | — now `check -p`
+| f183 | a consumed REST service whose base URL has no `http://` or `https://` | CE7247 URL invalid | — now `check -p`
+| f184 | a JSON structure whose sample is not valid JSON | — `check` passes, `exec` refuses it | — now `check`
 | f189 | a business event service in a project without the Business Events module | error (no code), module not found |
 | f190 | a business event message attribute the entity does not have | error (no code), attribute not present |
 | f193 | a microflow `call workflow` given an object of another entity than the context | CE1827 | — now `check -p`
