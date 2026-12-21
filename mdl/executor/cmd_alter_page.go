@@ -569,6 +569,19 @@ func applySetProperties(ctx *ExecContext, mutator backend.PageMutator, op *ast.S
 			}
 			continue
 		}
+		if wi, ok := value.(*ast.WidgetIcon); ok {
+			// `Icon:` in any of create page's forms, or `none`
+			// (mendixlabs/mxcli#2231). A column has no built-in icon; it gets
+			// the plain name it was handed before the forms parsed here.
+			if op.Target.IsColumn() {
+				value = wi.Name
+			} else {
+				if err := mutator.SetWidgetProperty(op.Target.Widget, propName, alterIconValue(wi)); err != nil {
+					return mdlerrors.NewBackend("set "+propName+" on "+op.Target.Name(), err)
+				}
+				continue
+			}
+		}
 		if params, ok := value.([]ast.ParamAssignmentV3); ok && isTemplateParamsKey(propName) {
 			if err := setTemplateParameters(ctx, mutator, op.Target, propName, params, moduleName, moduleID); err != nil {
 				return err
@@ -1808,4 +1821,13 @@ func setTemplateParameters(ctx *ExecContext, mutator backend.PageMutator, target
 		return mdlerrors.NewBackend("set "+prop+" on "+target.Name(), err)
 	}
 	return nil
+}
+
+// alterIconValue is the icon an ALTER PAGE `set (Icon: …)` writes, or nil for
+// `none`, which removes it.
+func alterIconValue(wi *ast.WidgetIcon) *pages.Icon {
+	if wi == nil || wi.Kind == types.MenuIconNone {
+		return nil
+	}
+	return &pages.Icon{Kind: wi.Kind, Image: strings.Trim(strings.TrimSpace(wi.Name), "'\""), Code: wi.Code}
 }

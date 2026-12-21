@@ -219,6 +219,8 @@ so a silent write would build cleanly and then fail to open.
 | `RenderMode` | DYNAMICTEXT | Text, Paragraph, H1–H6 (any case; another value is refused, naming the set) | `set (RenderMode: H2) on txtTitle` |
 | `label` | TEXTBOX, TEXTAREA, DATEPICKER, COMBOBOX, CHECKBOX, RADIOBUTTONS | String | `set (label: 'full Name') on txtName` |
 | `buttonstyle` | ACTIONBUTTON, LINKBUTTON | Primary, Default, Success, Danger, Warning, Info | `set (buttonstyle: danger) on btnDelete` |
+| `Icon` | ACTIONBUTTON, LINKBUTTON and other built-in widgets that store an icon | Any `create page` icon form, or `none` to remove it | `set (Icon: 'Atlas_Core.Atlas_Filled.pencil') on btnEdit`, `set (Icon: image M.Images.logo)`, `set (Icon: glyph 57377)`, `set (Icon: none) on btnCancel` |
+| `FormOrientation`, `LabelWidth` | DATAVIEW | Horizontal \| Vertical; integer 0..12 (0 = Vertical) | `set (FormOrientation: Vertical) on dv1`, `set (LabelWidth: 4) on dv1` — Horizontal keeps a width already set, else 3 |
 | `class` | Any widget | CSS class string | `set (class: 'card mx-2') on container1` |
 | `style` | Any widget (see warning below) | Inline CSS string | `set (style: 'padding: 16px;') on container1` |
 | `editable` | Input widgets | String | `set (editable: 'Never') on txtReadOnly` |
@@ -227,11 +229,9 @@ so a silent write would build cleanly and then fail to open.
 | `Title` | Page-level only (case-sensitive) | String | `set (Title: 'Edit Customer')` |
 | `Documentation` | Page-level only (case-sensitive) | String (`''` clears) | `set (Documentation: 'Coordinator triage step.')` |
 | `layout` | Page-level only | Qualified name | `set layout = Atlas_Core.Atlas_Default` |
-| `PopupWidth` | Page-level only (case-sensitive) | Integer ≥ 0 (pixels; 0 = auto-size) | `set (PopupWidth: 800)` |
-| `PopupHeight` | Page-level only (case-sensitive) | Integer ≥ 0 (pixels; 0 = auto-size) | `set (PopupHeight: 480)` |
+| `PopupWidth`, `PopupHeight` | Page-level only (case-sensitive) | Integer ≥ 0 (pixels; 0 = auto-size) | `set (PopupWidth: 800, PopupHeight: 480)` |
 | `PopupResizable` | Page-level only (case-sensitive) | Boolean | `set (PopupResizable: true)` |
-| `Class` | Page-level (case-sensitive, no ON) | CSS class string | `set (Class: 'container-fluid bg-light')` |
-| `Style` | Page-level (case-sensitive, no ON) | Inline CSS string | `set (Style: 'min-height: 100vh')` |
+| `Class`, `Style` | Page-level (case-sensitive, no ON) | CSS class / inline CSS string | `set (Class: 'container-fluid bg-light', Style: 'min-height: 100vh')` |
 | `Visible` (conditional) | Any widget | expression | `set (Visible: $currentObject/Name != '') on ctnDetails` |
 | `Editable` (conditional) | Input widgets | expression | `set (Editable: $currentObject/Active) on txtName` |
 | `'quotedProp'` | Pluggable widgets | String, Boolean, Number | `set ('showLabel': false) on cbStatus` |
