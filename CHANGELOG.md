@@ -106,6 +106,7 @@ Headline: **`check` now refuses what `exec` or the build would refuse, across a 
 
 ### Fixed
 
+- **`-c` refuses input it cannot parse instead of exiting 0 in silence** (ako/mxcli#3239) — input the parser cannot begin reading (`select … from catalog.microflow`) builds to no statements and no errors, and `-c` ran that empty program: nothing printed, exit 0, so a caller read it as an empty result. It now reports "produced no statements, but it is not empty" with the line, at exit 1, as `check` and `exec` do. A comment-only `-c` stays a no-op.
 - **`check` refuses what `exec` would refuse** — each of these passed `check -p` and then failed `exec`, often after the statements before it had already been written:
   - a misspelt member in a `grant` on an entity the script declares (ako/mxcli#3087, upstream mendixlabs/mxcli#2149), including a member of `System.User` named on an entity that extends it, which a user entity's access rule cannot list
   - a page's `Layout:` that does not exist (ako/mxcli#3086, upstream mendixlabs/mxcli#2148)

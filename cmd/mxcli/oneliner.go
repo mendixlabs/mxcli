@@ -90,6 +90,13 @@ func runCommandLine(cmd *cobra.Command, commands, projectPath string, continueOn
 		}
 		return 1
 	}
+	// Input the parser never got into builds to no statements and no errors;
+	// running that empty program exited 0 in silence (ako/mxcli#3239). The
+	// same gate as `check` and `exec` (#618).
+	if line, bad := unparsableInput(commands, len(prog.Statements)); bad {
+		fmt.Fprintln(errOut, unparsableInputError("-c", line))
+		return 1
+	}
 
 	if continueOnError {
 		res, err := exec.ExecuteProgramContinueOnError(prog, errOut)
