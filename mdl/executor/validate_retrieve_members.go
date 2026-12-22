@@ -40,7 +40,11 @@ func validateRetrieveMembers(ctx *ExecContext, retrieves []retrieveConstraintRef
 		if r.entity == "" || r.stored == "" {
 			continue
 		}
-		for _, bad := range unresolvableXPathStepsAndLeadingEntity(ctx, m, r.stored, r.entity, resolve) {
+		for _, bad := range unresolvableXPathStepsReach(ctx, m, r.stored, r.entity, resolve) {
+			if bad.kind == "step" {
+				errs = append(errs, fmt.Sprintf("retrieve from %s: %s", r.entity, unreachableStepMessage(bad)))
+				continue
+			}
 			if bad.kind == "entity" {
 				errs = append(errs, fmt.Sprintf("retrieve from %s: %s",
 					r.entity, leadingEntityStepMessage(ctx, r.stored, bad.name, r.entity)))
@@ -121,6 +125,40 @@ func (m *scriptXPathModel) IsEntity(qn string) bool {
 		return true
 	}
 	return m.base.IsEntity(qn)
+}
+
+// GeneralizationChain is the entity and its generalizations, the script's
+// declarations first and then the project. An entity the script alters is
+// unknown: the ALTER may change its generalization.
+func (m *scriptXPathModel) GeneralizationChain(qn string) ([]string, bool) {
+	var chain []string
+	seen := map[string]bool{}
+	for cur := qn; cur != ""; {
+		if seen[cur] {
+			return nil, false
+		}
+		seen[cur] = true
+		if m.sc != nil && m.sc.alteredEntities[cur] {
+			return nil, false
+		}
+		decl := (*ast.CreateEntityStmt)(nil)
+		if m.sc != nil {
+			decl = m.sc.entityDecls[cur]
+		}
+		if decl == nil {
+			rest, ok := m.base.GeneralizationChain(cur)
+			if !ok || len(rest) == 0 {
+				return nil, false
+			}
+			return append(chain, rest...), true
+		}
+		chain = append(chain, cur)
+		if decl.Generalization == nil {
+			return chain, true
+		}
+		cur = decl.Generalization.String()
+	}
+	return chain, true
 }
 
 func (m *scriptXPathModel) AssociationTarget(qn, from string) (string, bool) {
