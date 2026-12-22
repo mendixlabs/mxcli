@@ -25,6 +25,14 @@ import (
 // cannot disagree about what a statement means or which one is refused.
 
 // execAlterNavigation handles ALTER NAVIGATION <Profile> { … }.
+//
+// The sync operations (`set sync` / `drop sync`, ako/mxcli#2620) edit the
+// profile's offline sync list, which is not part of the menu the mutator
+// splices and which a native profile has as well: they are resolved against
+// the stored list first, and written as the profile's SYNC block with nothing
+// else stated, so every other clause is left as stored. Both halves are
+// resolved before either is written, so a refusal in one leaves the profile as
+// it was.
 func execAlterNavigation(ctx *ExecContext, s *ast.AlterNavigationStmt) error {
 	if !ctx.ConnectedForWrite() {
 		return mdlerrors.NewNotConnectedWrite()
@@ -32,18 +40,135 @@ func execAlterNavigation(ctx *ExecContext, s *ast.AlterNavigationStmt) error {
 	if err := validateMenuAlterForExec(ctx, s); err != nil {
 		return err
 	}
-	m, err := openAlterNavigation(ctx, s.ProfileName)
-	if err != nil {
-		return err
+	menuOps, syncOps := splitNavSyncOps(s.Operations)
+	label := alterNavigationLabel(s.ProfileName)
+
+	var syncNav *types.NavigationDocument
+	var syncProfile *types.NavigationProfile
+	var syncList []types.NavOfflineEntitySpec
+	if len(syncOps) > 0 {
+		nav, p, err := findNavigationProfile(ctx, s.ProfileName)
+		if err != nil {
+			return err
+		}
+		list, err := applyNavSyncOps(label, storedNavSyncSpecs(p), syncOps)
+		if err != nil {
+			return err
+		}
+		syncNav, syncProfile, syncList = nav, p, list
 	}
-	if err := applyMenuAlterOps(ctx, m, alterNavigationLabel(s.ProfileName), s.Operations); err != nil {
-		return err
+
+	if len(menuOps) > 0 {
+		m, err := openAlterNavigation(ctx, s.ProfileName)
+		if err != nil {
+			return err
+		}
+		if err := applyMenuAlterOps(ctx, m, label, menuOps); err != nil {
+			return err
+		}
+		if err := m.Save(); err != nil {
+			return mdlerrors.NewBackend("save navigation", err)
+		}
 	}
-	if err := m.Save(); err != nil {
-		return mdlerrors.NewBackend("save navigation", err)
+
+	if syncProfile != nil {
+		spec := types.NavigationProfileSpec{HasSync: true, OfflineEntities: syncList}
+		if err := ctx.Backend.UpdateNavigationProfile(syncNav.ID, syncProfile.Name, spec); err != nil {
+			return mdlerrors.NewBackend("update navigation profile", err)
+		}
 	}
 	ctx.ReportMutation("Altered", "navigation %s", s.ProfileName)
 	return nil
+}
+
+// splitNavSyncOps separates the sync operations from the menu and page-clause
+// ones, each list in statement order.
+func splitNavSyncOps(ops []ast.MenuAlterOp) (menu, sync []ast.MenuAlterOp) {
+	for _, op := range ops {
+		if ast.IsNavSyncOp(op) {
+			sync = append(sync, op)
+		} else {
+			menu = append(menu, op)
+		}
+	}
+	return menu, sync
+}
+
+// findNavigationProfile is the stored profile the statement names, web or
+// native, with the navigation document holding it.
+func findNavigationProfile(ctx *ExecContext, profile string) (*types.NavigationDocument, *types.NavigationProfile, error) {
+	nav, err := ctx.Backend.GetNavigation()
+	if err != nil {
+		return nil, nil, mdlerrors.NewBackend("get navigation", err)
+	}
+	if nav != nil {
+		for _, p := range nav.Profiles {
+			if strings.EqualFold(p.Name, profile) {
+				return nav, p, nil
+			}
+		}
+	}
+	names := ""
+	if nav != nil {
+		names = profileNames(nav)
+	}
+	return nil, nil, mdlerrors.NewNotFoundMsg("navigation profile", profile, fmt.Sprintf(
+		"%s: the project has no navigation profile %s (it has: %s) — alter does not create one; "+
+			"`create or modify navigation %s home page Module.Page` does", alterNavigationLabel(profile), profile, names, profile))
+}
+
+// storedNavSyncSpecs is the profile's stored sync list as the writer's spec,
+// each constraint verbatim, so an entry no operation names is written back as
+// it was.
+func storedNavSyncSpecs(p *types.NavigationProfile) []types.NavOfflineEntitySpec {
+	out := make([]types.NavOfflineEntitySpec, 0, len(p.OfflineEntities))
+	for _, e := range p.OfflineEntities {
+		out = append(out, types.NavOfflineEntitySpec{Entity: e.Entity, SyncMode: e.SyncMode, Constraint: e.Constraint})
+	}
+	return out
+}
+
+// applyNavSyncOps applies `set sync` / `drop sync` in order to list and
+// returns the result. `set` changes a listed entity in place, keeping its
+// position, or appends it; `drop` of an entity with no line is refused, as
+// `drop` of a menu item that is not there is.
+func applyNavSyncOps(label string, list []types.NavOfflineEntitySpec, ops []ast.MenuAlterOp) ([]types.NavOfflineEntitySpec, error) {
+	out := append([]types.NavOfflineEntitySpec(nil), list...)
+	index := func(entity string) int {
+		for i, e := range out {
+			if e.Entity == entity {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, op := range ops {
+		switch o := op.(type) {
+		case *ast.SetNavSyncOp:
+			e := types.NavOfflineEntitySpec{Entity: o.Entry.Entity.String(), SyncMode: o.Entry.Mode, Constraint: o.Entry.Constraint}
+			if i := index(e.Entity); i >= 0 {
+				out[i] = e
+			} else {
+				out = append(out, e)
+			}
+		case *ast.DropNavSyncOp:
+			i := index(o.Entity.String())
+			if i < 0 {
+				listed := make([]string, len(out))
+				for j, e := range out {
+					listed[j] = e.Entity
+				}
+				has := strings.Join(listed, ", ")
+				if has == "" {
+					has = "none"
+				}
+				return nil, mdlerrors.NewValidationf("%s: %s: the profile has no sync setting for %s (it has: %s)",
+					label, o.String(), o.Entity.String(), has)
+			}
+			out = append(out[:i], out[i+1:]...)
+		}
+	}
+	return out, nil
 }
 
 // execAlterMenu handles ALTER MENU Module.Menu { … }.
@@ -272,6 +397,9 @@ func applyMenuAlterOp(ctx *ExecContext, mb *menuActionBuilder, m backend.MenuMut
 			}
 		}
 		return nil
+
+	case *ast.SetNavSyncOp, *ast.DropNavSyncOp:
+		return fmt.Errorf("a sync setting belongs to a navigation profile, not to a menu")
 
 	case *ast.SetNavPageClauseOp, *ast.DropNavPageClauseOp:
 		pm, ok := m.(backend.NavigationProfileMutator)

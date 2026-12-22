@@ -649,6 +649,7 @@ CREATE OR MODIFY NAVIGATION NativePhone
 			"add menu item", "insert menu item", "remove menu item", "drop menu item",
 			"move menu item", "rename menu item", "menu item caption", "drop login page",
 			"drop not found page", "clear login page", "drop home page", "role home page",
+			"set sync", "drop sync", "offline sync", "sync mode",
 		},
 		Syntax: `ALTER NAVIGATION <profile> {
   INSERT BEFORE | AFTER | INTO <item> { <menu items> }
@@ -663,6 +664,9 @@ CREATE OR MODIFY NAVIGATION NativePhone
   DROP HOME PAGE FOR <UserRole>
   SET LOGIN PAGE Module.Page          DROP LOGIN PAGE
   SET NOT FOUND PAGE Module.Page      DROP NOT FOUND PAGE
+
+  SET SYNC Module.Entity ONLINE | ALL | NEVER | NONE [PRESERVE DATA] | WHERE [xpath]
+  DROP SYNC Module.Entity
 };
 
 <item> is the caption DESCRIBE prints, as a path written outer to inner:
@@ -693,6 +697,12 @@ LIST NAVIGATION MENU <profile> prints every item's shortest address.
 -- first; DROP HOME PAGE without FOR (a web profile needs one, CE0527) -- SET
 -- HOME PAGE changes it; a native profile (its bottom bar is not written by
 -- mxcli); a profile the project lacks (CREATE OR MODIFY NAVIGATION adds one).
+--
+-- SET SYNC / DROP SYNC edit one line of the profile's SYNC ( ... ) block and
+-- leave the other lines and every other clause as stored -- on a native
+-- profile too, where they are the only operations allowed. SET changes a
+-- listed entity's mode in place or appends it; DROP of an entity the block
+-- does not list is refused.
 --
 -- Caption: writes the project's default language and keeps the others, as
 -- ALTER PAGE does; an address matches the caption DESCRIBE prints, which is

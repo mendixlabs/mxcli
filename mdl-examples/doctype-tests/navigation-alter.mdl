@@ -126,6 +126,22 @@ alter navigation Responsive {
 
 describe navigation Responsive;
 
+-- MARK: Offline sync, one line at a time (ako/mxcli#2620)
+
+create persistent entity AlterNav.OrderTransaction (Name: String(100));
+create persistent entity AlterNav.LegacyCache (Name: String(100));
+
+alter navigation Responsive {
+  set sync AlterNav.OrderTransaction never;
+  set sync AlterNav.LegacyCache all;
+};
+
+alter navigation Responsive {
+  drop sync AlterNav.LegacyCache;
+};
+
+describe navigation Responsive;
+
 -- MARK: Menu documents
 
 create menu AlterNav.SideMenu {
