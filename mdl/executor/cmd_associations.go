@@ -347,6 +347,16 @@ func execAlterAssociation(ctx *ExecContext, s *ast.AlterAssociationStmt) error {
 		}
 	}
 
+	// On Mendix 11.18 an app module stores every element API, whatever a
+	// statement says: the writer rewrites Hidden to API there (ako/mxcli#3222,
+	// modelsdk/mpr writer_app_module_export_level.go). Ask for what will be
+	// stored, or the read-back below refuses the write the writer meant to make
+	// — "storage holds API where the statement set Hidden".
+	exportLevel := s.ExportLevel
+	if s.Operation == ast.AlterAssociationSetExportLevel && moduleStoresOnlyAPI(ctx, module.ID) {
+		exportLevel = "API"
+	}
+
 	// Try intra-module associations first
 	for _, assoc := range dm.Associations {
 		if assoc.Name == s.Name.Name {
@@ -366,7 +376,7 @@ func execAlterAssociation(ctx *ExecContext, s *ast.AlterAssociationStmt) error {
 			case ast.AlterAssociationSetAnchor:
 				applyAnchors(assoc, s.FromAnchor, s.ToAnchor)
 			case ast.AlterAssociationSetExportLevel:
-				assoc.ExportLevel = s.ExportLevel
+				assoc.ExportLevel = exportLevel
 			}
 			want := alteredAssociationValue(s.Operation, assocAlterView{
 				del: assoc.ChildDeleteBehavior, owner: string(assoc.Owner), storage: string(assoc.StorageFormat),
@@ -404,7 +414,7 @@ func execAlterAssociation(ctx *ExecContext, s *ast.AlterAssociationStmt) error {
 			case ast.AlterAssociationSetComment:
 				ca.Documentation = s.Comment
 			case ast.AlterAssociationSetExportLevel:
-				ca.ExportLevel = s.ExportLevel
+				ca.ExportLevel = exportLevel
 			case ast.AlterAssociationSetAnchor:
 				// DomainModels$CrossAssociation has no connection properties at
 				// all, and writing them there crashes Studio Pro (#50) — so this

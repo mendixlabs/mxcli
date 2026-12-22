@@ -254,7 +254,7 @@ A Swagger 2.0 spec is refused; convert it to OpenAPI 3 first (for example
 
 ```sql
 mdl 1;
--- From a local file (relative to the .mpr file)
+-- From a local file (next to the .mdl script, else relative to the .mpr file)
 CREATE OR MODIFY CONSUMED REST SERVICE CapitalModule.CapitalAPI (
   OpenAPI: 'specs/capital.json'
 );

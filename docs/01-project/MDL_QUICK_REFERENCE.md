@@ -1263,7 +1263,7 @@ Generate a consumed REST service document directly from an OpenAPI 3.0 spec (JSO
 
 ```sql
 mdl 1;
--- From a local file (relative to the .mpr file)
+-- From a local file (next to the .mdl script, else relative to the .mpr file)
 create or modify consumed rest service CapitalModule.CapitalAPI (
   OpenAPI: 'specs/capital.json'
 );
