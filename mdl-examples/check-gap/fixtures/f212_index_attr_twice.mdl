@@ -1,0 +1,2 @@
+mdl 1;
+create persistent entity Sp.Y ( V: Integer, W: Integer ) INDEX (V, V);

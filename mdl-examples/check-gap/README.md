@@ -299,3 +299,31 @@ written project — the new backlog:
 | f208 | an XPath path whose second step is not reachable from the association | CE0161 | — now `check -p`
 | f209 | a data grid sorted by an attribute the entity does not have | CE1613 | — now `check -p`
 | f210 | a list view sorted by an attribute the entity does not have | CE1613 | — now `check -p`
+
+## Tenth sweep: f211–f222, MxBuild 11.16.1, 2026-12-22
+
+Fixtures for the domain model (indexes, view entities, defaults) and pages (conditions, page
+variables, actions, snippet arguments). 66 candidates were written. 42 were already refused by
+`check -p`, and one was dropped because MDL cannot spell it (an enumeration key starting with a digit).
+Ten were clean in MxBuild: `String(0)`, a reference set with `on delete cascade`, a non-persistent
+entity's association stored as a table, `AutoOwner` on a non-persistent entity, a unique Binary
+attribute, a text box on a hashed string, `save changes` outside a data view, a layout grid column
+with `DesktopWidth: 13`, an empty page title, and a combo box on an enumeration (the control).
+One more, a data view whose source is an Integer page parameter, passes `check -p` but `exec`
+refuses it ("parameter not found: $N"). Rows here passed `check -p` while `mx check` rejected the
+written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f211 | an index on a non-persistent entity | CE0071 |
+| f212 | an index that names the same attribute twice | CE0800 |
+| f213 | a view entity whose OQL selects from an entity that does not exist | CE0174 |
+| f214 | an AutoNumber attribute whose default is not a whole number | CE7247 |
+| f215 | a visibility condition that is a String, not a Boolean | CE0117 |
+| f216 | a visibility condition comparing an Integer attribute with a String | CE0117 |
+| f217 | a page variable whose default does not match its type | CE0117 |
+| f218 | an Integer page variable used as a visibility condition | CE0117 |
+| f219 | `open link` reading the address from an Integer attribute | CE7247 |
+| f220 | `create object … then show page` to a page with no parameter for the object | CE7410 |
+| f221 | a snippet call passing an object of a different entity than the snippet's parameter | CE0115 |
+| f222 | a text box in a gallery bound to an attribute the entity does not have | CE1613 |
