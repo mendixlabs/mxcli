@@ -256,6 +256,7 @@ func parseCmp(s *Stream, ctx Context) (RobustExpr, []Hint) {
 		hints = append(hints, checkEnumComparedToString(left, right, ctx, opTok)...)
 	}
 	hints = append(hints, checkComparisonKinds(left, right, op, ctx, opTok)...)
+	hints = append(hints, checkOperandKinds(left, right, op, ctx, opTok)...)
 	return &BinExpr{Op: op, L: left, R: right}, hints
 }
 
@@ -622,6 +623,8 @@ func parseAdd(s *Stream, ctx Context) (RobustExpr, []Hint) {
 					Fix: "Wrap the non-String operand in toString().",
 				})
 			}
+		} else {
+			hs = append(hs, checkArithmeticOperands(left, right, opTok.Text, ctx, opTok)...)
 		}
 		left = &BinExpr{Op: opTok.Text, L: left, R: right}
 	}
@@ -638,10 +641,12 @@ func parseMul(s *Stream, ctx Context) (RobustExpr, []Hint) {
 		if t.Kind != TokStar && t.Kind != TokColon && !isDivMod {
 			break
 		}
-		op := s.Consume().Text
+		opTok := s.Consume()
+		op := opTok.Text
 		right, h := parseUnary(s, ctx)
-		left = &BinExpr{Op: op, L: left, R: right}
 		hints = append(hints, h...)
+		hints = append(hints, checkArithmeticOperands(left, right, op, ctx, opTok)...)
+		left = &BinExpr{Op: op, L: left, R: right}
 	}
 	return left, hints
 }

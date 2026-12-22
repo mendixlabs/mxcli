@@ -1,0 +1,5 @@
+mdl 1;
+create persistent entity Sp.O ( N: String(10) );
+create persistent entity Sp.Q ( N: String(10) );
+create association Sp.Item_O from Sp.Item to Sp.O;
+create microflow Sp.M () begin retrieve $L from Sp.Item where Sp.Item_O/Sp.Q/N = 'x'; end;

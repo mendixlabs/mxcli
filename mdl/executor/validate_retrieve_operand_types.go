@@ -71,6 +71,9 @@ func validateRetrieveOperandTypes(ctx *ExecContext, params []ast.MicroflowParam,
 				"retrieve from %s: the constraint compares %s (%s) with $%s (%s) — mxbuild rejects the constraint (CE0161 \"Error(s) in XPath constraint\")%s",
 				entityQN, attr, xpathOperandTypeName(at), variable, xpathOperandTypeName(vt), hint))
 		})
+		for _, p := range xpathAttributeUseProblems(ctx, sc, r.Where, entityQN) {
+			errs = append(errs, fmt.Sprintf("retrieve from %s: %s", entityQN, p))
+		}
 		// A literal of the wrong type, the access rule's table (check-gap f37).
 		// Measured on 11.16.1 for a retrieve: [Qty = 'abc'] [Qty = '5']
 		// [Qty > 'abc'] [Name = 5] [Price = 'abc'] [B = 1] [C = 'Green'] are

@@ -233,3 +233,16 @@ func TestMapRecognisesIntegrationPorts(t *testing.T) {
 		t.Errorf("annotations set and clear the integration flag, and a published-only module is not one:\n%s", out)
 	}
 }
+
+// TestEntryKindByNameFromFlow: a flow naming another in a string literal
+// (ako/mxcli#3259) calls it; only a constant's value makes an entry point.
+func TestEntryKindByNameFromFlow(t *testing.T) {
+	if got := entryKind("by_name", "CONSTANT"); got != "constant" {
+		t.Errorf("constant: got %q, want constant", got)
+	}
+	for _, src := range []string{"MICROFLOW", "NANOFLOW"} {
+		if got := entryKind("by_name", src); got != "" {
+			t.Errorf("%s: got %q, want no entry point", src, got)
+		}
+	}
+}
