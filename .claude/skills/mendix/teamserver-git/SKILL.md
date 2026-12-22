@@ -12,11 +12,11 @@ description: "Commit, branch and push a Mendix project in git the way Studio Pro
 |---|---|
 | 35-41 | The rule: let Studio Pro do version control when it can |
 | 42-55 | Branches: create them on the server |
-| 56-101 | Commit from the agent |
-| 102-116 | Push the branch and the notes together, and soon |
-| 117-138 | Never rewrite or merge model history with git |
-| 139-149 | Reading what Studio Pro recorded |
-| 150-158 | Checklist |
+| 56-104 | Commit from the agent |
+| 105-119 | Push the branch and the notes together, and soon |
+| 120-141 | Never rewrite or merge model history with git |
+| 142-152 | Reading what Studio Pro recorded |
+| 153-161 | Checklist |
 
 <!-- /skill-index -->
 # Working with Git on a Mendix Team Server Project
@@ -67,6 +67,9 @@ the commit), stages everything and unstages the files Studio Pro never commits
 `deployment/`, `theme-cache/`, `.mxcli/`), commits, and attaches the note. Add
 `--push` to push the branch and the notes ref together; `--dry-run` stages,
 reports and unstages without committing. Refused while the `.mpr.lock` exists.
+For a multi-line message (body, `Co-Authored-By:` trailers), write it to a file
+and pass `-F msg.txt` (or pipe it in with `-F -`) instead of `-m "$(cat …)"`,
+which quotes poorly outside a POSIX shell.
 
 The manual equivalent, one step at a time:
 

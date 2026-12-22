@@ -401,6 +401,12 @@ func (b *Builder) buildAlterTarget(ctx parser.IAlterTargetContext) ast.WidgetRef
 		item := &ast.NavItemRef{List: identifierOrKeywordText(ids[0]), Ordinal: ref.Ordinal}
 		if sl := tc.STRING_LITERAL(); sl != nil {
 			item.Text = unquoteStringLit(sl)
+			if item.Text == "" {
+				// An empty text would leave the address as the bare list
+				// (mendixlabs/mxcli#2241).
+				b.addError(fmt.Errorf("alter target %s: an empty text addresses no item — address it by position, %s item@n, "+
+					"or by a widget it holds, %s item(name)", item.List+" item('')", item.List, item.List))
+			}
 		} else if len(ids) == 2 {
 			item.Widget = identifierOrKeywordText(ids[1])
 		}
@@ -434,6 +440,15 @@ func (b *Builder) buildAlterTarget(ctx parser.IAlterTargetContext) ast.WidgetRef
 		ref.Widget = identifierOrKeywordText(tc.IdentifierOrKeyword(0))
 		if sl := tc.STRING_LITERAL(); sl != nil {
 			ref.ColumnCaption = unquoteStringLit(sl)
+			if ref.ColumnCaption == "" {
+				// An empty caption left the address as the bare grid, so
+				// `drop grid1 column('')` dropped the whole grid
+				// (mendixlabs/mxcli#2241). A column with no caption is reached
+				// by its attribute or by its position.
+				b.addError(fmt.Errorf("alter target %s: an empty caption addresses no column — address the column "+
+					"by its attribute, %s column(Attr), or by its position, %s.colN (N counted from 1)",
+					ref.Widget+" column('')", ref.Widget, ref.Widget))
+			}
 		} else if ap := tc.AttributePathV3(); ap != nil {
 			ref.ColumnAttribute = buildAttributePathV3(ap)
 		}
@@ -441,6 +456,11 @@ func (b *Builder) buildAlterTarget(ctx parser.IAlterTargetContext) ast.WidgetRef
 	}
 	if sl := tc.STRING_LITERAL(); sl != nil {
 		ref.Caption = unquoteStringLit(sl)
+		if ref.Caption == "" {
+			// An empty content address would read as no target at all
+			// (mendixlabs/mxcli#2241).
+			b.addError(fmt.Errorf("alter target %s: an empty quoted address names no element", "''"))
+		}
 		return ref
 	}
 	ids := tc.AllIdentifierOrKeyword()

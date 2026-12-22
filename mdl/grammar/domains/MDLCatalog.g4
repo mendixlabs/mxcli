@@ -167,14 +167,22 @@ widgetPropertyValue
     | NULL
     ;
 
+// `with layout` (ako/mxcli#2591) states every @start, @position and @anchor,
+// also where it equals what the builder would derive, for tools that read the
+// description back into a layout model.
+describeFlowOption
+    : HANDLES
+    | LAYOUT
+    ;
+
 describeStatement
     : DESCRIBE CONTRACT ENTITY qualifiedName (FORMAT IDENTIFIER)?   // DESCRIBE CONTRACT ENTITY Service.Entity [FORMAT mdl] (must precede DESCRIBE ENTITY)
     | DESCRIBE CONTRACT ACTION qualifiedName (FORMAT IDENTIFIER)?   // DESCRIBE CONTRACT ACTION Service.Action [FORMAT mdl]
     | DESCRIBE CONTRACT MESSAGE qualifiedName    // DESCRIBE CONTRACT MESSAGE Module.Service.MessageName
     | DESCRIBE ENTITY qualifiedName
     | DESCRIBE ASSOCIATION qualifiedName
-    | DESCRIBE MICROFLOW qualifiedName NORMALIZED? (WITH HANDLES)?   // NORMALIZED folds a recombinable irreducible graph into nested ifs (Mode 3); WITH HANDLES prints each activity's alter target
-    | DESCRIBE NANOFLOW qualifiedName
+    | DESCRIBE MICROFLOW qualifiedName NORMALIZED? (WITH describeFlowOption (COMMA describeFlowOption)*)?   // NORMALIZED folds a recombinable irreducible graph into nested ifs (Mode 3); WITH HANDLES prints each activity's alter target; WITH LAYOUT states the whole layout
+    | DESCRIBE NANOFLOW qualifiedName (WITH LAYOUT)?   // WITH LAYOUT states the whole layout, derived parts included
     | DESCRIBE RULE qualifiedName
     | DESCRIBE TESTFLOW qualifiedName
     | DESCRIBE WORKFLOW qualifiedName

@@ -200,6 +200,13 @@ type ExecContext struct {
 	// activities by the @position printed above them.
 	describeFullLayout bool
 
+	// describeExplicitLayout is `describe … with layout` (ako/mxcli#2591): a
+	// full-layout description that also states the annotations a full one
+	// leaves out because they equal the builder's default — @start at its
+	// derived spot, and each @anchor side. For tools that read a description
+	// back into a layout model, where "not stated" and "default" must differ.
+	describeExplicitLayout bool
+
 	// describeFallsOn is true while DESCRIBE walks a branch after which the
 	// description goes on printing statements within the same loop iteration —
 	// so an activity there with no way out (which ends the iteration in the

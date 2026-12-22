@@ -70,6 +70,7 @@ var (
 	annotationsStructType = reflect.TypeOf(ast.ActivityAnnotations{})
 	noteStructType        = reflect.TypeOf(ast.MicroflowAnnotation{})
 	flowAnchorsStructType = reflect.TypeOf(ast.FlowAnchors{})
+	anchorSideType        = reflect.TypeOf(ast.AnchorSideUnset)
 	paramStructType       = reflect.TypeOf(ast.MicroflowParam{})
 	retrieveStructType    = reflect.TypeOf(ast.RetrieveStmt{})
 	sourceExprStructType  = reflect.TypeOf(ast.SourceExpr{})
@@ -184,6 +185,13 @@ func matchValue(d, s reflect.Value, mode matchMode) bool {
 			}
 			if unstatedFields[d.Type()][name] && df.IsNil() {
 				continue
+			}
+			if d.Type() == flowAnchorsStructType && df.Type() == anchorSideType {
+				// A side the script leaves unset states nothing; the stored
+				// side is described with every side it has (ako/mxcli#2591).
+				if mode == matchAnyLayout || df.Int() == int64(ast.AnchorSideUnset) {
+					continue
+				}
 			}
 			if d.Type() == sourceExprStructType && name == "Source" {
 				// Whitespace around and between an expression's tokens is
