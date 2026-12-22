@@ -219,6 +219,8 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	v.checkListOperandKinds(body)
 	v.checkObjectUsedAsList(v.params, body)
 	v.checkRollbackOfList(v.params, body)
+	// Check-gap sweep 9 f201-f204: loop events, nanoflow calls, list retrieve starts.
+	v.checkFlowStructure(v.params, body, true)
 	v.checkPrimitiveObjectAction(body)
 	// CE0771: a value two branches of one enumeration split both name.
 	v.checkEnumSplitDuplicateValues(body)
