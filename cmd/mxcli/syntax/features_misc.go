@@ -176,6 +176,8 @@ func init() {
 			"-- Pages and resources\n" +
 			"DROP PAGE Module.Name;\n" +
 			"DROP SNIPPET Module.Name;\n" +
+			"DROP BUILDING BLOCK Module.Name;\n" +
+			"DROP PAGE TEMPLATE Module.Name;\n" +
 			"DROP LAYOUT Module.Name;\n" +
 			"DROP MENU Module.Name;\n" +
 			"DROP IMAGE COLLECTION Module.Name;\n\n" +
@@ -649,6 +651,7 @@ CREATE OR MODIFY NAVIGATION NativePhone
 			"add menu item", "insert menu item", "remove menu item", "drop menu item",
 			"move menu item", "rename menu item", "menu item caption", "drop login page",
 			"drop not found page", "clear login page", "drop home page", "role home page",
+			"set sync", "drop sync", "offline sync", "sync mode",
 		},
 		Syntax: `ALTER NAVIGATION <profile> {
   INSERT BEFORE | AFTER | INTO <item> { <menu items> }
@@ -663,6 +666,9 @@ CREATE OR MODIFY NAVIGATION NativePhone
   DROP HOME PAGE FOR <UserRole>
   SET LOGIN PAGE Module.Page          DROP LOGIN PAGE
   SET NOT FOUND PAGE Module.Page      DROP NOT FOUND PAGE
+
+  SET SYNC Module.Entity ONLINE | ALL | NEVER | NONE [PRESERVE DATA] | WHERE [xpath]
+  DROP SYNC Module.Entity
 };
 
 <item> is the caption DESCRIBE prints, as a path written outer to inner:
@@ -693,6 +699,12 @@ LIST NAVIGATION MENU <profile> prints every item's shortest address.
 -- first; DROP HOME PAGE without FOR (a web profile needs one, CE0527) -- SET
 -- HOME PAGE changes it; a native profile (its bottom bar is not written by
 -- mxcli); a profile the project lacks (CREATE OR MODIFY NAVIGATION adds one).
+--
+-- SET SYNC / DROP SYNC edit one line of the profile's SYNC ( ... ) block and
+-- leave the other lines and every other clause as stored -- on a native
+-- profile too, where they are the only operations allowed. SET changes a
+-- listed entity's mode in place or appends it; DROP of an entity the block
+-- does not list is refused.
 --
 -- Caption: writes the project's default language and keeps the others, as
 -- ALTER PAGE does; an address matches the caption DESCRIBE prints, which is
@@ -1373,11 +1385,13 @@ LIST FOLDERS IN MyModule;`,
 			"rename", "rename microflow", "rename nanoflow", "rename page", "rename snippet",
 			"rename entity", "rename enumeration", "rename association",
 			"rename constant", "rename java action", "rename workflow",
+			"rename import mapping", "rename export mapping", "rename json structure",
 			"rename module", "dry run", "refactor", "update references",
 		},
 		Syntax: `RENAME <target> Module.OldName TO NewName [DRY RUN];
 -- target: ENTITY | MICROFLOW | NANOFLOW | PAGE | SNIPPET | ENUMERATION
 --         | ASSOCIATION | CONSTANT | JAVA ACTION | WORKFLOW
+--         | IMPORT MAPPING | EXPORT MAPPING | JSON STRUCTURE
 RENAME MODULE OldModule TO NewModule [DRY RUN];
 
 -- The new name is BARE: the element stays in its module (use MOVE to change
@@ -1388,7 +1402,8 @@ RENAME MODULE OldModule TO NewModule [DRY RUN];
 -- rewritten (Module.Old -> Module.New, Module.Old.Attr -> Module.New.Attr).
 -- That covers calls, page and microflow parameters, show-page actions,
 -- snippet calls (in pages, layouts and snippets), navigation, security,
--- attribute types, association ends.
+-- attribute types, association ends, import/export mapping activities, and
+-- the JSON structure a mapping or REST operation is built on.
 -- Inside an expression or XPath, a constant (@Module.Old) and an enumeration
 -- value (Module.Old.Value) are rewritten too; text in a string literal is not.
 -- Any other name inside free text is left as it was; build or
@@ -1408,7 +1423,8 @@ RENAME MODULE OldModule TO NewModule [DRY RUN];
 -- From the shell, the same statement for one element:
 --   mxcli rename -p app.mpr <type> Module.OldName NewName [--dry-run]
 --   type: entity | microflow | nanoflow | page | snippet | enumeration
---         | association | constant | java-action | workflow | module
+--         | association | constant | java-action | workflow
+--         | import-mapping | export-mapping | json-structure | module
 --   (it also updates docs/brain/ anchors; see 'mxcli help rename')`,
 		Example: `mdl 1;
 -- See what would change first
@@ -1424,6 +1440,9 @@ RENAME ASSOCIATION Shop.Order_Customer TO Order_Client;
 RENAME CONSTANT Shop.ApiUrl TO ServiceUrl;
 RENAME JAVA ACTION Shop.JA_Old TO JA_Hash;
 RENAME WORKFLOW Shop.WF_Old TO WF_Approve;
+RENAME EXPORT MAPPING Shop.EMP_Order TO EXM_Order;
+RENAME IMPORT MAPPING Shop.IMP_Order TO IMM_Order;
+RENAME JSON STRUCTURE Shop.Order TO JSON_Order;
 RENAME MODULE Shop TO Store;`,
 		SeeAlso: []string{"move", "domain-model.entity.alter", "domain-model.enumeration"},
 	})

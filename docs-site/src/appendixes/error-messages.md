@@ -496,7 +496,7 @@ handler never runs. Message names are case-sensitive
 | `MDL-BE03` | the consumed entity is persistent and extends `BusinessEvents.ConsumedBusinessEvent` | error |
 | `MDL-BE03` | it declares an attribute per payload property, of a type that encoding holds | warning |
 | `MDL-BE04` | the handler takes exactly one parameter, accepting the consumed object | error |
-| `MDL-BE05` | the `BusinessEvents` marketplace module is in the project | error |
+| `MDL-BE05` | the `BusinessEvents` marketplace module is in the project (also for a published service, which mxbuild refuses without it) | error |
 | `MDL-BE06` | the app does **not** call `BusinessEvents.StartupBusinessEvents` (Mendix 11.16.1+, where MxBuild starts the module itself) | warning |
 | `MDL-BE07` | `BusinessEvents.ServerUrl` is set, and one of `ChannelName` / `EventBrokerSpace` | warning |
 

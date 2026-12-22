@@ -210,6 +210,15 @@ func describedWidgets(ctx *ExecContext, describe func() error) (map[string]*ast.
 			}
 		case *ast.CreateSnippetStmtV3:
 			walk(s.Widgets)
+		case *ast.CreateBuildingBlockStmt:
+			walk(s.Widgets)
+		case *ast.CreatePageTemplateStmt:
+			walk(s.Widgets)
+			for _, ph := range s.Placeholders {
+				if ph != nil {
+					walk(ph.Widgets)
+				}
+			}
 		case *ast.CreateLayoutStmt:
 			walk(s.AllWidgets())
 		}

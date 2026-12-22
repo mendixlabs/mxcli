@@ -814,6 +814,18 @@ numberfilter priceFilter (attributes: [Module.Entity.Price])
 datefilter datefilter (attributes: [Module.Entity.CreateDate])
 ```
 
+Any filter's attribute can be read **over associations** from the grid's entity, one
+or more hops, as a column's can — Studio Pro's "Filter attributes → Custom → path":
+
+```sql
+controlbar {
+  textfilter tfCustomer (attrChoice: linked, Attributes: [Booking_Customer/Name])
+  textfilter tfRegion (attrChoice: linked, Attributes: [Booking_Customer/Customer_Region/Name])
+}
+```
+
+A path that does not resolve from the grid's entity is refused by `check` and `exec`.
+
 **DROPDOWNFILTER** - Dropdown selection filter:
 ```sql
 dropdownfilter statusFilter (attributes: [Module.Entity.Status])

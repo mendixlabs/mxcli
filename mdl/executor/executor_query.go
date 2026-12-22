@@ -54,6 +54,8 @@ func execShow(ctx *ExecContext, s *ast.ShowStmt) error {
 		return listSnippets(ctx, s.InModule)
 	case ast.ShowBuildingBlocks:
 		return listBuildingBlocks(ctx, s.InModule)
+	case ast.ShowPageTemplates:
+		return listPageTemplates(ctx, s.InModule)
 	case ast.ShowLayouts:
 		return listLayouts(ctx, s.InModule)
 	case ast.ShowJavaActions:
@@ -266,6 +268,8 @@ func describeByKind(ctx *ExecContext, s *ast.DescribeStmt) error {
 		return describeSnippet(ctx, s.Name)
 	case ast.DescribeBuildingBlock:
 		return describeBuildingBlock(ctx, s.Name)
+	case ast.DescribePageTemplate:
+		return describePageTemplate(ctx, s.Name)
 	case ast.DescribeQueue:
 		// Queues and scheduled events carry their own statement types rather
 		// than a DescribeStmt kind, so bare `DESCRIBE Module.Name` reaches them
@@ -406,6 +410,8 @@ func describeObjectTypeLabel(t ast.DescribeObjectType) string {
 		return "snippet"
 	case ast.DescribeBuildingBlock:
 		return "buildingblock"
+	case ast.DescribePageTemplate:
+		return "pagetemplate"
 	case ast.DescribeLayout:
 		return "layout"
 	case ast.DescribeConstant:

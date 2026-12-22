@@ -161,6 +161,12 @@ features:
     basic:
       min_version: "10.0.0"
       mdl: "CREATE PAGE Module.Name (...) { ... }"
+    page_template_overview:
+      # Forms$OverviewPageTemplateType, introduced in 11.4.0
+      # (modelsdk/gen/pages/version.go); the Regular, Edit and Select kinds
+      # are as old as the page template (ako/mxcli#2579).
+      min_version: "11.4.0"
+      mdl: "CREATE PAGE TEMPLATE Module.Name (Layout: …, TemplateType: Overview) { ... }"
     page_parameters:
       min_version: "11.0.0"
       mdl: "CREATE PAGE Module.Name (Param: Type, ...) { ... }"

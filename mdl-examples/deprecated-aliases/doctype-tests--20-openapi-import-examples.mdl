@@ -2,6 +2,11 @@
 --
 -- OpenAPI import examples for CREATE REST CLIENT (OpenAPI: '...').
 -- These examples verify syntax and roundtrip behavior.
+--
+-- The spec is a vendored copy of the Swagger Petstore OpenAPI 3 document
+-- (https://petstore3.swagger.io/api/v3/openapi.json, Apache-2.0), named
+-- relative to this script. Reading the live URL made the nightly fail whenever
+-- that host refused a runner (HTTP 403 on the 11.17.0 leg).
 
 -- ============================================================================
 -- DESCRIBE CONTRACT OPERATION FROM OPENAPI
@@ -9,7 +14,7 @@
 -- No project connection required.
 -- ============================================================================
 
-describe contract operation from openapi 'https://petstore3.swagger.io/api/v3/openapi.json';
+describe contract operation from openapi '../openapi-local-specs/petstore3-openapi.json';
 
 -- ============================================================================
 -- CREATE REST CLIENT with OpenAPI source
@@ -21,13 +26,13 @@ create module OpenApiTest;
 -- Rest$JsonBody used by OpenAPI-imported operations requires Mendix 11+.
 -- Minimal: spec drives operations and auth; BaseUrl set explicitly (spec uses relative /api/v3)
 create or modify rest client OpenApiTest.PetStoreMinimal (
-  OpenAPI: 'https://petstore3.swagger.io/api/v3/openapi.json',
+  OpenAPI: '../openapi-local-specs/petstore3-openapi.json',
   BaseUrl: 'https://petstore3.swagger.io/api/v3'
 );
 
 -- With BaseUrl override: replaces servers[0].url from the spec
 create or modify rest client OpenApiTest.PetStoreV4 (
-  OpenAPI: 'https://petstore3.swagger.io/api/v3/openapi.json',
+  OpenAPI: '../openapi-local-specs/petstore3-openapi.json',
   BaseUrl: 'https://petstore3.swagger.io/api/v4'
 );
 

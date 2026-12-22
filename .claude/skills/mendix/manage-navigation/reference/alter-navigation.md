@@ -28,8 +28,19 @@ alter navigation Responsive {
   drop home page for Administrator;
   set login page Shop.Login;                   drop login page;
   set not found page Shop.NotFound;            drop not found page;
+
+  -- offline sync, one line of the sync ( … ) block (web and native profiles)
+  set sync Shop.OrderTransaction never;        drop sync Shop.LegacyCache;
+  set sync Shop.Order where [Status = 'Open'];
 };
 ```
+
+- `set sync` takes exactly the line `create navigation`'s `sync ( … )` block
+  takes. It changes a listed entity's mode in place (keeping its position) or
+  appends it; `drop sync` of an entity the block does not list is refused.
+  The other lines are written back as stored, constraint layout included, and
+  no other clause is touched. On a native profile these are the only
+  operations allowed.
 
 - A fragment `{ … }` is written exactly as the `{ }` block of `create navigation`
   (and `create menu`), so a line `describe` printed pastes in.

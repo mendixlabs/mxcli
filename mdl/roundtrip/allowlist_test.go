@@ -29,47 +29,20 @@ package roundtrip
 var knownFailures = map[string]knownFailure{
 	// Plain `create` where `create or modify` is needed (#705 item 5).
 
-	// #721 G: describe output that does not parse.
-	"building block Atlas_Web_Content.Alert":                        {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.AlertIcon":                    {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.AlertIcon_WithAction":         {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Alert_WithAction":             {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Breadcrumb":                   {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Breadcrumb_Underline":         {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Card":                         {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Card_Action":                  {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Card_ActionWithImage":         {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Card_Background":              {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Card_WithImage":               {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Horizontal":              {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Horizontal_WithAction":   {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Horizontal_WithTitle":    {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Vertical":                {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Vertical_WithAction":     {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Form_Vertical_WithTitle":      {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Heroheader":                   {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Heroheader_Background":        {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Heroheader_WithAction":        {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.ListItem_DoubleLine":          {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.ListItem_SingleLine":          {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.ListItem_WithImage":           {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.List_Cards":                   {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.List_WithImage":               {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Master_Detail":                {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Pageheader":                   {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.PageheaderImage":              {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.PageheaderImage_WithBack":     {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.PageheaderImage_WithControls": {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Pageheader_WithBack":          {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Pageheader_WithControls":      {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Pageheader_WithSearch":        {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Timeline":                     {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Timeline_WithImage":           {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Wizard_Arrow":                 {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Wizard_Arrow_Step":            {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Wizard_Circle":                {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block Atlas_Web_Content.Wizard_Circle_Step":           {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
-	"building block FeedbackModule.FeedbackWidget":                  {laws: []law{lawParse}, issue: "#721", why: "read-only, but describe prints a widget body that does not parse (#721 G)"},
+	// #721 G: describe output that does not parse — struck for every building
+	// block by ako/mxcli#2579, which made describe print a create statement.
+
+	// Authorable since ako/mxcli#2579; the residue is widget round-trip gaps
+	// pages share, measured when building blocks and page templates became
+	// creatable.
+	"building block Atlas_Web_Content.PageheaderImage_WithBack":     {laws: []law{lawGetPut}, issue: "#2579", why: "a link button stored with AriaRole Link is rewritten as Button: describe does not print the role (ako/mxcli#2579 measurement)"},
+	"building block Atlas_Web_Content.PageheaderImage_WithControls": {laws: []law{lawGetPut}, issue: "#2579", why: "a link button stored with AriaRole Link is rewritten as Button: describe does not print the role (ako/mxcli#2579 measurement)"},
+	"building block Atlas_Web_Content.Pageheader_WithBack":          {laws: []law{lawGetPut}, issue: "#2579", why: "a link button stored with AriaRole Link is rewritten as Button: describe does not print the role (ako/mxcli#2579 measurement)"},
+	"building block Atlas_Web_Content.Pageheader_WithControls":      {laws: []law{lawGetPut}, issue: "#2579", why: "a link button stored with AriaRole Link is rewritten as Button: describe does not print the role (ako/mxcli#2579 measurement)"},
+	"page template Atlas_Web_Content.Grid":                          {laws: []law{lawGetPut, lawPutGet}, issue: "#2579", why: "a button whose create-object or call-nanoflow action names nothing is described without the action and rebuilt as no action (ako/mxcli#2579 measurement)"},
+	"page template Atlas_Web_Content.Grid_Card":                     {laws: []law{lawGetPut, lawPutGet}, issue: "#2579", why: "a button whose create-object or call-nanoflow action names nothing is described without the action and rebuilt as no action (ako/mxcli#2579 measurement)"},
+	"page template Atlas_Web_Content.Login":                         {laws: []law{lawGetPut, lawPutGet}, issue: "#2579", why: "a button whose create-object or call-nanoflow action names nothing is described without the action and rebuilt as no action (ako/mxcli#2579 measurement)"},
+	"page template Atlas_Web_Content.Dashboard_Page_Settings":       {laws: []law{lawExec}, issue: "#2579", why: "a data view listens to listView3, which the template no longer holds; exec refuses the dangling selection rather than write it"},
 
 	// #721 E: menus — struck by ako/mxcli#980 (the menu item writer's missing
 	// AlternativeText and Items).

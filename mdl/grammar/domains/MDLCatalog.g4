@@ -31,6 +31,7 @@ showStatement
     | showOrList PAGES (IN (qualifiedName | IDENTIFIER))?
     | showOrList SNIPPETS (IN (qualifiedName | IDENTIFIER))?
     | showOrList BUILDING BLOCKS (IN (qualifiedName | IDENTIFIER))?
+    | showOrList PAGE TEMPLATES (IN (qualifiedName | IDENTIFIER))?
     | showOrList ENUMERATIONS (IN (qualifiedName | IDENTIFIER))?
     // LIST FOLDERS is the layout view: which folders exist and what is in them.
     // MOVE could place a document but nothing could read the placement back, so
@@ -180,6 +181,7 @@ describeStatement
     | DESCRIBE PAGE qualifiedName
     | DESCRIBE SNIPPET qualifiedName
     | DESCRIBE BUILDING BLOCK qualifiedName
+    | DESCRIBE PAGE TEMPLATE qualifiedName
     | DESCRIBE MENU_KW qualifiedName
     | DESCRIBE LAYOUT qualifiedName
     | DESCRIBE ENUMERATION qualifiedName

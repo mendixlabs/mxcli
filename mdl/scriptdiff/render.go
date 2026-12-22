@@ -26,6 +26,7 @@ var describeKinds = map[string]ast.DescribeObjectType{
 	"Forms$Snippet":                                  ast.DescribeSnippet,
 	"Forms$Layout":                                   ast.DescribeLayout,
 	"Forms$BuildingBlock":                            ast.DescribeBuildingBlock,
+	"Forms$PageTemplate":                             ast.DescribePageTemplate,
 	"Enumerations$Enumeration":                       ast.DescribeEnumeration,
 	"Constants$Constant":                             ast.DescribeConstant,
 	"JavaActions$JavaAction":                         ast.DescribeJavaAction,

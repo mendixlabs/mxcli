@@ -19544,7 +19544,7 @@ func (o *PageTemplate) InitFromRaw(raw bson.Raw) {
 			o.propType.SetFromDecode(s)
 		}
 	}
-	if child, err := codec.DecodeChild(raw, "FormCall"); err == nil {
+	if child, err := codec.DecodeChild(raw, "LayoutCall"); err == nil {
 		o.layoutCall.SetFromDecode(child)
 	}
 	o.class.Init(raw)
@@ -31796,7 +31796,12 @@ func initPageTemplate() *PageTemplate {
 	o.imageData.Bind(&o.Base, 10)
 	o.propType = property.NewEnum[string]("Type")
 	o.propType.Bind(&o.Base, 11)
-	o.layoutCall = property.NewPart[element.Element]("FormCall")
+	// STORAGE-NAME OVERRIDE: a page template keeps its call under
+	// "LayoutCall", not a page's "FormCall" — measured on all 46 templates of
+	// Atlas_Web_Content (PedApp, 11.13.0). Bound to "FormCall" it never decoded
+	// a stored call and would write one where no Mendix version reads it
+	// (ako/mxcli#2579; the same defect as WebLayoutContent, mendixlabs/mxcli#1411).
+	o.layoutCall = property.NewPart[element.Element]("LayoutCall")
 	o.layoutCall.Bind(&o.Base, 12)
 	o.class = property.NewPrimitive[string]("Class", property.DecodeString)
 	o.class.Bind(&o.Base, 13)

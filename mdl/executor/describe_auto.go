@@ -28,6 +28,7 @@ var objectTypeToDescribeKind = map[string]ast.DescribeObjectType{
 	"PAGE":                    ast.DescribePage,
 	"SNIPPET":                 ast.DescribeSnippet,
 	"BUILDING_BLOCK":          ast.DescribeBuildingBlock,
+	"PAGE_TEMPLATE":           ast.DescribePageTemplate,
 	"MENU":                    ast.DescribeMenu,
 	"TASK_QUEUE":              ast.DescribeQueue,
 	"QUEUE":                   ast.DescribeQueue, // pre-#1395 catalog

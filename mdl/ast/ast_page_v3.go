@@ -90,6 +90,45 @@ type CreateSnippetStmtV3 struct {
 
 func (s *CreateSnippetStmtV3) isStatement() {}
 
+// CreateBuildingBlockStmt is `create [or modify] building block Module.Name
+// [folder '…'] ( DisplayName: …, Platform: …, Category: …, CategoryWeight: … )
+// { widgets }` (ako/mxcli#2579): a toolbox widget tree, built like a snippet's
+// body and stored as Forms$BuildingBlock. Properties holds the header keys as
+// written; a key left out keeps the stored value on a rewrite.
+type CreateBuildingBlockStmt struct {
+	CreateGuard
+	Name             QualifiedName
+	Folder           string
+	Properties       map[string]any
+	Widgets          []*WidgetV3
+	Documentation    string
+	DocumentationSet bool
+	IsModify         bool
+}
+
+func (s *CreateBuildingBlockStmt) isStatement() {}
+
+// CreatePageTemplateStmt is `create [or modify] page template Module.Name
+// [folder '…'] ( Layout: …, DisplayName: …, Category: …, CategoryWeight: …,
+// TemplateType: …, Class: …, Style: …, DesignProperties: […] ) { page body }`
+// (ako/mxcli#2579): the starting point Studio Pro offers for a new page,
+// stored as Forms$PageTemplate. The body fills the layout's placeholders as a
+// page body does. Properties holds the header keys as written; a key left out
+// keeps the stored value on a rewrite.
+type CreatePageTemplateStmt struct {
+	CreateGuard
+	Name             QualifiedName
+	Folder           string
+	Properties       map[string]any
+	Widgets          []*WidgetV3
+	Placeholders     []*PagePlaceholderV3
+	Documentation    string
+	DocumentationSet bool
+	IsModify         bool
+}
+
+func (s *CreatePageTemplateStmt) isStatement() {}
+
 // CreateLayoutStmt is `create layout Module.Name ( … ) { … }`.
 //
 // A layout is a page's frame. Properties carry LayoutType — which Mendix stores

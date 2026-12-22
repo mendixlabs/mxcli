@@ -77,7 +77,7 @@ func TestSetAttributeObjectsSetsLinkedAttrChoice(t *testing.T) {
 
 	t.Run("explicit attributes -> attrChoice linked", func(t *testing.T) {
 		ob := newBuilder()
-		ob.SetAttributeObjects("attributes", []string{"Mod.Ent.Name"})
+		ob.SetAttributeObjects("attributes", []string{"Mod.Ent.Name"}, nil)
 		if got := primitiveOf(t, ob, "attrChoice"); got != "linked" {
 			t.Errorf("attrChoice = %q, want linked (explicit attributes present)", got)
 		}
@@ -85,7 +85,7 @@ func TestSetAttributeObjectsSetsLinkedAttrChoice(t *testing.T) {
 
 	t.Run("no attributes -> attrChoice untouched (auto)", func(t *testing.T) {
 		ob := newBuilder()
-		ob.SetAttributeObjects("attributes", nil) // early-returns, no change
+		ob.SetAttributeObjects("attributes", nil, nil) // early-returns, no change
 		if got := primitiveOf(t, ob, "attrChoice"); got != "auto" {
 			t.Errorf("attrChoice = %q, want auto (no attributes set)", got)
 		}

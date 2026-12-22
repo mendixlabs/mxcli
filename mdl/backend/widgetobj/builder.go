@@ -836,7 +836,7 @@ func attributeEntityRefBSON(steps []pages.AttributeRefStep) any {
 	}
 }
 
-func (ob *Builder) SetAttributeObjects(propertyKey string, attributePaths []string) {
+func (ob *Builder) SetAttributeObjects(propertyKey string, attributePaths []string, steps [][]pages.AttributeRefStep) {
 	if len(attributePaths) == 0 {
 		return
 	}
@@ -855,8 +855,12 @@ func (ob *Builder) SetAttributeObjects(propertyKey string, attributePaths []stri
 		objects := make([]any, 0, len(attributePaths)+1)
 		objects = append(objects, int32(2)) // BSON array version marker
 
-		for _, attrPath := range attributePaths {
-			attrObj, err := CreateAttributeObject(attrPath, entry.ObjectTypeID, nestedEntry.PropertyTypeID, nestedEntry.ValueTypeID)
+		for i, attrPath := range attributePaths {
+			var hops []pages.AttributeRefStep
+			if i < len(steps) {
+				hops = steps[i]
+			}
+			attrObj, err := CreateAttributeObject(attrPath, hops, entry.ObjectTypeID, nestedEntry.PropertyTypeID, nestedEntry.ValueTypeID)
 			if err != nil {
 				// TODO(shared-types): propagate error instead of logging — requires interface change.
 				log.Printf("warning: skipping attribute %s: %v", attrPath, err)
@@ -1987,7 +1991,12 @@ func cloneActionWithNewID(actionMap bson.D) bson.D {
 // Attribute object creation
 // ---------------------------------------------------------------------------
 
-func CreateAttributeObject(attributePath string, objectTypeID, propertyTypeID, valueTypeID string) (bson.D, error) {
+// CreateAttributeObject builds one entry of a filter widget's `attributes`
+// list. steps are the association hops when the attribute is read over
+// associations: Studio Pro stores the FINAL attribute with an IndirectEntityRef
+// of one EntityRefStep per hop, as on a Data grid 2 column. Written as the one
+// flat name `Entity.Assoc/Attr` it was CE1613 (ako/mxcli#2234).
+func CreateAttributeObject(attributePath string, steps []pages.AttributeRefStep, objectTypeID, propertyTypeID, valueTypeID string) (bson.D, error) {
 	if strings.Count(attributePath, ".") < 2 {
 		return nil, mdlerrors.NewValidationf("invalid attribute path %q: expected Module.Entity.Attribute format", attributePath)
 	}
@@ -2012,7 +2021,7 @@ func CreateAttributeObject(attributePath string, objectTypeID, propertyTypeID, v
 						{Key: "$ID", Value: types.UUIDToBlob(types.GenerateID())},
 						{Key: "$Type", Value: "DomainModels$AttributeRef"},
 						{Key: "Attribute", Value: attributePath},
-						{Key: "EntityRef", Value: nil},
+						{Key: "EntityRef", Value: attributeEntityRefBSON(steps)},
 					}},
 					{Key: "DataSource", Value: nil},
 					{Key: "EntityRef", Value: nil},

@@ -114,6 +114,7 @@ const (
 	ShowAnnotations
 	ShowPublishedMCPServices // LIST PUBLISHED MCP SERVICES [IN module] (agent-editor, MCP Server 5.x)
 	ShowTestflows            // LIST TESTFLOWS [IN module] (Mendix 11.18)
+	ShowPageTemplates        // SHOW PAGE TEMPLATES [IN module]
 )
 
 // String returns the human-readable name of the show object type.
@@ -273,6 +274,8 @@ func (t ShowObjectType) String() string {
 		return "JAR DEPENDENCIES"
 	case ShowBuildingBlocks:
 		return "BUILDING BLOCKS"
+	case ShowPageTemplates:
+		return "PAGE TEMPLATES"
 	case ShowConnections:
 		return "CONNECTIONS"
 	case ShowTestflows:
@@ -393,6 +396,7 @@ const (
 	DescribeAuto                // DESCRIBE Module.Name — type auto-detected at execution time
 	DescribePublishedMCPService // DESCRIBE PUBLISHED MCP SERVICE Module.Name (agent-editor, MCP Server 5.x)
 	DescribeTestflow            // DESCRIBE TESTFLOW Module.Name (Mendix 11.18)
+	DescribePageTemplate        // DESCRIBE PAGE TEMPLATE Module.Name
 )
 
 // String returns the human-readable name of the describe object type.
@@ -492,6 +496,8 @@ func (t DescribeObjectType) String() string {
 		return "JAR DEPENDENCY"
 	case DescribeBuildingBlock:
 		return "BUILDING BLOCK"
+	case DescribePageTemplate:
+		return "PAGE TEMPLATE"
 	case DescribeMenu:
 		return "MENU"
 	case DescribeAuto:

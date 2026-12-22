@@ -140,6 +140,10 @@ func stmtCreateKind(stmt ast.Statement) (docType, name string, idempotent bool) 
 		return "page", s.Name.String(), s.IsModify || s.IsReplace
 	case *ast.CreateSnippetStmtV3:
 		return "snippet", s.Name.String(), s.IsModify || s.IsReplace
+	case *ast.CreateBuildingBlockStmt:
+		return "building-block", s.Name.String(), s.IsModify
+	case *ast.CreatePageTemplateStmt:
+		return "page-template", s.Name.String(), s.IsModify
 	case *ast.CreateLayoutStmt:
 		return "layout", s.Name.String(), s.IsModify || s.IsReplace
 	case *ast.CreateJavaActionStmt:
@@ -251,6 +255,10 @@ func stmtDropInfo(stmt ast.Statement) (docType, name string) {
 		return "layout", s.Name.String()
 	case *ast.DropSnippetStmt:
 		return "snippet", s.Name.String()
+	case *ast.DropBuildingBlockStmt:
+		return "building-block", s.Name.String()
+	case *ast.DropPageTemplateStmt:
+		return "page-template", s.Name.String()
 	case *ast.DropJavaActionStmt:
 		return "javaaction", s.Name.String()
 	case *ast.DropJavaScriptActionStmt:
@@ -337,6 +345,12 @@ func renameDocType(objectType string) string {
 		return "workflow"
 	case "javaaction":
 		return "javaaction"
+	case "importmapping":
+		return "import-mapping"
+	case "exportmapping":
+		return "export-mapping"
+	case "jsonstructure":
+		return "json-structure"
 	}
 	return ""
 }
@@ -541,6 +555,10 @@ func (ps *projectNameSets) setFor(docType string) map[string]bool {
 		set = buildPageQualifiedNames(ctx)
 	case "snippet":
 		set = buildSnippetQualifiedNames(ctx)
+	case "building-block":
+		set = listedQualifiedNames(h, ctx.Backend.ListBuildingBlocks)
+	case "page-template":
+		set = listedQualifiedNames(h, ctx.Backend.ListPageTemplates)
 	case "layout":
 		set = buildLayoutQualifiedNames(ctx)
 	case "javaaction":

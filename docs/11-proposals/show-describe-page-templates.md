@@ -1,9 +1,13 @@
 ---
 title: SHOW/DESCRIBE Page Templates
-status: proposed
+status: implemented
 ---
 
 # Proposal: SHOW/DESCRIBE Page Templates
+
+> **Shipped** (ako/mxcli#2579): `list page templates`, `describe page template`, and
+> authoring — `create [or modify] page template` and `drop page template`.
+> `describe` prints the re-executable `create or modify page template` statement.
 
 ## Overview
 

@@ -201,6 +201,31 @@ type DropNavPageClauseOp struct {
 	Role   *QualifiedName
 }
 
+// SetNavSyncOp is `set sync <Entity> <mode>`: one line of the profile's SYNC
+// block, changing a stored entity's mode in place or appending it
+// (ako/mxcli#2620).
+type SetNavSyncOp struct {
+	Entry NavSyncDef
+}
+
+// DropNavSyncOp is `drop sync <Entity>`: removes the entity's line from the
+// profile's SYNC block; an entity with no line is an error.
+type DropNavSyncOp struct {
+	Entity QualifiedName
+}
+
+// IsNavSyncOp reports whether op edits the profile's offline sync list rather
+// than its menu or page clauses.
+func IsNavSyncOp(op MenuAlterOp) bool {
+	switch op.(type) {
+	case *SetNavSyncOp, *DropNavSyncOp:
+		return true
+	}
+	return false
+}
+
+func (*SetNavSyncOp) menuAlterOp()        {}
+func (*DropNavSyncOp) menuAlterOp()       {}
 func (*InsertMenuItemsOp) menuAlterOp()   {}
 func (*ReplaceMenuItemOp) menuAlterOp()   {}
 func (*MoveMenuItemOp) menuAlterOp()      {}
@@ -274,3 +299,7 @@ func (o *DropNavPageClauseOp) String() string {
 	}
 	return "drop not found page"
 }
+
+func (o *SetNavSyncOp) String() string { return "set sync " + o.Entry.Entity.String() }
+
+func (o *DropNavSyncOp) String() string { return "drop sync " + o.Entity.String() }

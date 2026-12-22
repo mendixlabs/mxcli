@@ -97,6 +97,8 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Duplicate page data source (CONV028) - two data widgets on one page or snippet retrieving the same data,
       or a nested data view whose microflow only re-fetches over an association
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
+  - Commit without refresh from a page (CONV030) - a page action's microflow commits an entity the page
+      lists from the database without refresh in client, so the list stays stale
   Performance:
   - Query per iteration (PERF002) - a database retrieve, a delete, or a REST, web service, OData or
       database connector call inside a loop: one round trip per item
@@ -695,6 +697,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewLiteralEndpointRule(),               // CONV027 - a REST location or base URL written as a literal
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
+		rules.NewCommitWithoutRefreshFromPageRule(),  // CONV030 - a page action commits what the page lists, without refresh
 		rules.NewQueryPerIterationRule(),             // PERF002 - a round trip per loop item (N+1)
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
 		rules.NewNestedLoopJoinRule(),                // PERF004 - two lists matched with nested loops

@@ -498,7 +498,7 @@ func customWidgetClientAction(a pages.ClientAction) (map[string]any, error) {
 // column attribute here would be both redundant and harmful; auto-bind is the
 // correct, faithful result. (Revisit if a filter ever exposes attrChoice="linked"
 // with an explicit Attributes property.)
-func (w *mcpWidgetBuilder) SetAttributeObjects(_ string, _ []string) {}
+func (w *mcpWidgetBuilder) SetAttributeObjects(_ string, _ []string, _ [][]pages.AttributeRefStep) {}
 func (w *mcpWidgetBuilder) CloneGallerySelectionProperty(propertyKey, _ string) {
 	w.note("gallerySelection:" + propertyKey)
 }

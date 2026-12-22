@@ -128,11 +128,53 @@ func (m *MockBackend) ListBuildingBlocks() ([]*pages.BuildingBlock, error) {
 	return nil, nil
 }
 
+func (m *MockBackend) CreateBuildingBlock(bb *pages.BuildingBlock) error {
+	if m.CreateBuildingBlockFunc != nil {
+		return m.CreateBuildingBlockFunc(bb)
+	}
+	return nil
+}
+
+func (m *MockBackend) UpdateBuildingBlock(bb *pages.BuildingBlock) error {
+	if m.UpdateBuildingBlockFunc != nil {
+		return m.UpdateBuildingBlockFunc(bb)
+	}
+	return nil
+}
+
+func (m *MockBackend) DeleteBuildingBlock(id model.ID) error {
+	if m.DeleteBuildingBlockFunc != nil {
+		return m.DeleteBuildingBlockFunc(id)
+	}
+	return nil
+}
+
 func (m *MockBackend) ListPageTemplates() ([]*pages.PageTemplate, error) {
 	if m.ListPageTemplatesFunc != nil {
 		return m.ListPageTemplatesFunc()
 	}
 	return nil, nil
+}
+
+func (m *MockBackend) CreatePageTemplate(pt *pages.PageTemplate) error {
+	if m.CreatePageTemplateFunc != nil {
+		return m.CreatePageTemplateFunc(pt)
+	}
+	return nil
+}
+
+func (m *MockBackend) UpdatePageTemplate(pt *pages.PageTemplate) error {
+	if m.UpdatePageTemplateFunc != nil {
+		return m.UpdatePageTemplateFunc(pt)
+	}
+	return nil
+}
+
+func (m *MockBackend) DeletePageTemplate(id model.ID) error {
+	if m.DeletePageTemplateFunc != nil {
+		return m.DeletePageTemplateFunc(id)
+	}
+	return nil
 }
 
 func (m *MockBackend) LayoutPlaceholders(id model.ID) ([]string, error) {

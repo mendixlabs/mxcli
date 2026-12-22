@@ -278,11 +278,14 @@ type ItemSlotMapping struct {
 type BuildContext struct {
 	AttributePath  string
 	AttributePaths []string // For operations that process multiple attributes
-	AssocPath      string
-	EntityName     string
-	PrimitiveVal   string
-	DataSource     pages.DataSource
-	Action         pages.ClientAction // Domain-typed client action
+	// AttributePathSteps runs parallel to AttributePaths: the association hops
+	// of each, nil for an own-entity attribute (ako/mxcli#2234).
+	AttributePathSteps [][]pages.AttributeRefStep
+	AssocPath          string
+	EntityName         string
+	PrimitiveVal       string
+	DataSource         pages.DataSource
+	Action             pages.ClientAction // Domain-typed client action
 	// ClientParams carries the `contentparams:` bindings for a `{1}`-style
 	// template, resolved while the AST widget is still in hand. applyOperation
 	// does not receive the AST, and a numeric placeholder written without its
@@ -1261,13 +1264,14 @@ func (e *PluggableWidgetEngine) applyOperation(builder backend.WidgetObjectBuild
 	case "action":
 		builder.SetAction(propKey, ctx.Action)
 	case "attributeObjects":
-		paths := ctx.AttributePaths
+		paths, steps := ctx.AttributePaths, ctx.AttributePathSteps
 		if len(paths) == 0 && ctx.AttributePath != "" {
 			// The singular `Attribute: A` feeding a list property — a text,
 			// number or date filter's `attributes` (ako/mxcli#3192).
 			paths = []string{ctx.AttributePath}
+			steps = [][]pages.AttributeRefStep{ctx.AttributeSteps}
 		}
-		builder.SetAttributeObjects(propKey, paths)
+		builder.SetAttributeObjects(propKey, paths, steps)
 	default:
 		return mdlerrors.NewValidationf("unknown operation %q for property %s", opName, propKey)
 	}
@@ -1685,6 +1689,19 @@ func contextAssociationAttributePath(attr string) (path string, ok bool) {
 	return path, true
 }
 
+// filterAttributeBinding resolves one entry of an `Attributes:` list — a data
+// grid filter's attribute — against entity. `Assoc/…/Attr` becomes the final
+// attribute plus its hops (ako/mxcli#2234): resolved as one name it was stored
+// as the flat attribute `Entity.Assoc/Attr`, which mxbuild rejects with CE1613.
+// The filter's attribute is linked to the grid's datasource, so as for a
+// column a reference set is a valid hop.
+func (e *PluggableWidgetEngine) filterAttributeBinding(w *ast.WidgetV3, propertyKey, attr, entity string) (string, []pages.AttributeRefStep, error) {
+	if _, isPath := contextAssociationAttributePath(attr); isPath {
+		return e.pageBuilder.pluggableAssociationAttributePath(w, propertyKey, attr, entity, false)
+	}
+	return e.pageBuilder.resolveAttributePathForEntity(attr, entity), nil, nil
+}
+
 // contextAssociationAttributeBinding resolves a context-relative association
 // path on a pluggable widget's attribute property against the entity the
 // property binds to. See pageBuilder.pluggableAssociationAttributePath.
@@ -2092,13 +2109,22 @@ func (e *PluggableWidgetEngine) resolveMapping(mapping PropertyMapping, w *ast.W
 				if len(attrs) > 1 {
 					return nil, mdlerrors.NewValidation(singleAttributeOverflowMessage(w, mapping, attrs))
 				}
-				ctx.AttributePath = e.pageBuilder.resolveAttributePathForEntity(attrs[0], entity)
+				finalQN, steps, err := e.filterAttributeBinding(w, mapping.PropertyKey, attrs[0], entity)
+				if err != nil {
+					return nil, err
+				}
+				ctx.AttributePath, ctx.AttributeSteps = finalQN, steps
 				break
 			}
 			ctx.AttributePaths = make([]string, 0, len(attrs))
+			ctx.AttributePathSteps = make([][]pages.AttributeRefStep, 0, len(attrs))
 			for _, attr := range attrs {
-				ctx.AttributePaths = append(ctx.AttributePaths,
-					e.pageBuilder.resolveAttributePathForEntity(attr, entity))
+				finalQN, steps, err := e.filterAttributeBinding(w, mapping.PropertyKey, attr, entity)
+				if err != nil {
+					return nil, err
+				}
+				ctx.AttributePaths = append(ctx.AttributePaths, finalQN)
+				ctx.AttributePathSteps = append(ctx.AttributePathSteps, steps)
 			}
 		}
 

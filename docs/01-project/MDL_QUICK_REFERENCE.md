@@ -521,6 +521,7 @@ rather than updating the first.
 | Rename page | `rename page Module.Old to New;` | Updates all references |
 | Rename snippet | `rename snippet Module.Old to New;` | Updates every snippet call |
 | Rename constant | `rename constant Module.Old to New;` | Updates all references |
+| Rename mapping / JSON structure | `rename export mapping Module.Old to New;` (also `import mapping`, `json structure`) | Updates mapping activities, and the mappings and REST operations built on a JSON structure |
 | Drop microflow | `drop microflow [if exists] Module.Name;` | |
 | Drop nanoflow | `drop nanoflow [if exists] Module.Name;` | |
 | Create nanoflow | `create [or modify] nanoflow Module.Name (params) returns type [folder 'path'] begin ... end;` | Same body syntax as microflows |
@@ -933,7 +934,7 @@ alter workflow Module.OrderApproval {
 | Describe navigation | `describe navigation [Profile];` | Full MDL output (round-trippable) |
 | Native home | `home nanoflow Mod.Flow` | A native profile's flow home; mxcli writes a native profile's home pages, sync and bottom bar only |
 | Create/modify navigation | `create or modify navigation Profile ...;` | Writes the clauses it states (a `{ }` block replaces the whole menu) — and **creates** the profile if the project does not have it |
-| Alter navigation | `alter navigation Profile { insert after 'Home' { menu item … } drop 'Old'; … };` | Edits one profile in place: `insert before\|after\|into <item> { … }`, `insert { … }`, `replace <item> with { … }`, `move <item> before\|after\|into <item>`, `drop <item>, …`, `set ( Caption:, OnClick:, Icon: \| none ) on <item>`, `set home page\|microflow M.X [for Role]`, `drop home page for Role`, `set/drop login page`, `set/drop not found page`. `<item>` is a caption path `'Admin' > 'Users'` (`@n` among equal captions). Untouched items stay as stored; a refusal writes nothing |
+| Alter navigation | `alter navigation Profile { insert after 'Home' { menu item … } drop 'Old'; … };` | Edits one profile in place: `insert before\|after\|into <item> { … }`, `insert { … }`, `replace <item> with { … }`, `move <item> before\|after\|into <item>`, `drop <item>, …`, `set ( Caption:, OnClick:, Icon: \| none ) on <item>`, `set home page\|microflow M.X [for Role]`, `drop home page for Role`, `set/drop login page`, `set/drop not found page`, `set sync M.Entity <mode>` / `drop sync M.Entity` (one line of the sync block, web or native profile). `<item>` is a caption path `'Admin' > 'Users'` (`@n` among equal captions). Untouched items stay as stored; a refusal writes nothing |
 | Offline sync | `sync ( sync Mod.Entity all; ... )` | A clause of CREATE NAVIGATION. Modes: `online`, `all`, `where '<xpath>'`, `never`, `none`, `none preserve data`. **Not** Studio Pro's captions — its "All Objects" is `all`, its "By XPath" is `where`. An offline profile downloads nothing without this |
 | Progressive web app | `progressive web app ( Precaching: true )` / `progressive web app off` | A clause of CREATE NAVIGATION: Studio Pro's *Progressive web app* settings. An offline profile without them gets no service worker, so no page opens offline (mendixlabs/mxcli#1377). Keys: `Precaching` (default false), `InstallPrompt` (default true); omitted, the stored settings stay |
 | Application title / icon | `app title 'Order Desk'` · `app icon Mod.Images.Logo` / `app icon none` | Clauses of CREATE NAVIGATION: Studio Pro's *Application title* (the browser tab's `Mendix - <page>` prefix in a new project) and *Application icon*. The title is written in the project's default language, other languages kept; the icon is an image, resolved by `check --references` and exec, and must be a square PNG at least 512 px wide (CE6859; exec refuses another). Omitted, both stay as stored (ako/mxcli#1756) |
@@ -1262,7 +1263,7 @@ Generate a consumed REST service document directly from an OpenAPI 3.0 spec (JSO
 
 ```sql
 mdl 1;
--- From a local file (relative to the .mpr file)
+-- From a local file (next to the .mdl script, else relative to the .mpr file)
 create or modify consumed rest service CapitalModule.CapitalAPI (
   OpenAPI: 'specs/capital.json'
 );
@@ -1603,14 +1604,20 @@ MDL uses explicit property declarations for pages:
 | Simple menu bar | `simplemenubar name (menu: Module.Menu [, orientation: Horizontal\|Vertical])` | A phone layout's bottom bar (Atlas `Phone_BottomBar`). Any menu widget takes `menu: Module.Menu` (a menu document) **or** `profile: '…'`, never both |
 | Region as ALTER target | `<scrollContainerName>.<slot>` | A region has no name — its slot is its identity. `INSERT INTO layoutContainer.top { … }`. Only `INSERT INTO`; use a widget name for `BEFORE`/`AFTER` |
 
-**Snippets & Building Blocks (read-only discovery):**
+**Snippets & Building Blocks:**
 
 | Operation | Syntax | Notes |
 |-----------|--------|-------|
 | List snippets | `list snippets [in module];` | Editable via `create/alter snippet` |
 | Describe snippet | `describe snippet Module.Name;` | Round-trippable MDL output |
-| List building blocks | `list building blocks [in module];` | Read-only; cannot be authored via MDL |
-| Describe building block | `describe building block Module.Name;` | Informational (header comment + widget tree), not a `create` statement |
+| List building blocks | `list building blocks [in module];` | |
+| Describe building block | `describe building block Module.Name;` | Round-trippable `create or modify building block` |
+| Create building block | `create [or modify] building block Module.Name [folder 'path'] (DisplayName: '…', Platform: Web, Category: '…', CategoryWeight: n) { <widgets> };` | Widgets as in `create snippet`; no parameters. `or modify` keeps unstated header keys and the toolbox thumbnail |
+| Drop building block | `drop building block [if exists] Module.Name;` | |
+| List page templates | `list page templates [in module];` | Name, display name, type, category, layout |
+| Describe page template | `describe page template Module.Name;` | Round-trippable `create or modify page template` |
+| Create page template | `create [or modify] page template Module.Name [folder 'path'] (Layout: Module.Layout, TemplateType: Regular \| Edit \| Select \| Overview \| UserTask \| WorkflowOverview, DisplayName: '…', Category: '…', CategoryWeight: n) { <page body> };` | Body as in `create page`, placeholder blocks included; no parameters. `or modify` keeps unstated header keys and the thumbnail |
+| Drop page template | `drop page template [if exists] Module.Name;` | |
 | Create menu | `create [or modify] menu Module.Name [folder 'path'] { <items> };` | Standalone `Menus$MenuDocument`. Full replacement: the item list is the document's complete contents |
 | Describe menu | `describe menu Module.Name;` | Round-trippable MDL. Not the navigation-profile menu — see `list navigation menu` |
 | Alter menu | `alter menu Module.Name { insert … replace … move … drop … set ( … ) on … };` | The item operations of `alter navigation` on a menu document; no page clauses |

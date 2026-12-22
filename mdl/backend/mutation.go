@@ -436,7 +436,11 @@ type WidgetObjectBuilder interface {
 	// empty parameter list, which mxbuild rejects with CE0720 (#928).
 	SetTextTemplateWithClientParams(propertyKey string, text string, params []*pages.ClientTemplateParameter)
 	SetAction(propertyKey string, action pages.ClientAction)
-	SetAttributeObjects(propertyKey string, attributePaths []string)
+	// SetAttributeObjects writes one attribute object per path. steps, when
+	// non-nil, runs parallel to attributePaths: the association hops of each
+	// path (nil for an own-entity attribute), stored as its AttributeRef's
+	// IndirectEntityRef (ako/mxcli#2234).
+	SetAttributeObjects(propertyKey string, attributePaths []string, steps [][]pages.AttributeRefStep)
 
 	// SetObjectList sets a list of structured items on an object-list property
 	// (e.g. Accordion `groups`, PopupMenu `basicItems`, DataGrid `columns` —

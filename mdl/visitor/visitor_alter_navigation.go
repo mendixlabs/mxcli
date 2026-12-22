@@ -55,8 +55,17 @@ func (b *Builder) buildAlterNavigationOperation(ctx *parser.AlterNavigationOpera
 	if m := ctx.AlterMenuOperation(); m != nil {
 		return b.buildAlterMenuOperation(m.(*parser.AlterMenuOperationContext))
 	}
+	if d := ctx.NavSyncDef(); d != nil {
+		return &ast.SetNavSyncOp{Entry: buildNavSyncDef(d)}
+	}
 	names := ctx.AllQualifiedName()
 	switch {
+	case ctx.DROP() != nil && ctx.SYNC() != nil:
+		op := &ast.DropNavSyncOp{}
+		if len(names) > 0 {
+			op.Entity = buildQualifiedName(names[0])
+		}
+		return op
 	case ctx.SET() != nil && ctx.HOME() != nil:
 		op := &ast.SetNavPageClauseOp{Clause: "home"}
 		op.Home.IsPage = ctx.PAGE() != nil

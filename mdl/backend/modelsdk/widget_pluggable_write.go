@@ -132,7 +132,7 @@ func (b *Backend) SerializeDataSourceToOpaque(ds pages.DataSource) any {
 // BuildCreateAttributeObject builds an attribute object for filter widgets (pure,
 // shared with the legacy engine).
 func (b *Backend) BuildCreateAttributeObject(attributePath string, objectTypeID, propertyTypeID, valueTypeID string) (any, error) {
-	return widgetobj.CreateAttributeObject(attributePath, objectTypeID, propertyTypeID, valueTypeID)
+	return widgetobj.CreateAttributeObject(attributePath, nil, objectTypeID, propertyTypeID, valueTypeID)
 }
 
 // BuildFilterWidget builds a DataGrid2 filter widget (text / number / date /

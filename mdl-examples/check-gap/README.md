@@ -258,8 +258,8 @@ rejected the written project — the new backlog:
 | f182 | a consumed REST operation path with `{id}` and no such parameter | CE7056 undefined parameter | — now `check -p`
 | f183 | a consumed REST service whose base URL has no `http://` or `https://` | CE7247 URL invalid | — now `check -p`
 | f184 | a JSON structure whose sample is not valid JSON | — `check` passes, `exec` refuses it | — now `check`
-| f189 | a business event service in a project without the Business Events module | error (no code), module not found |
-| f190 | a business event message attribute the entity does not have | error (no code), attribute not present |
+| f189 | a business event service in a project without the Business Events module | error (no code), module not found — now `check -p` (MDL-BE05) |
+| f190 | a business event message attribute the entity does not have | error (no code), attribute not present — now `check -p` |
 | f193 | a microflow `call workflow` given an object of another entity than the context | CE1827 | — now `check -p`
 | f196 | a user task due date that is a String | CE0117 | — now `check -p`
 | f197 | a user task name template parameter that is a DateTime | CE0117 | — now `check -p`
