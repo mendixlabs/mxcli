@@ -4,6 +4,7 @@ package executor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -44,6 +45,11 @@ var defaultKnownOperations = map[string]bool{
 	// `ImageType: icon` image could not say which icon, and mxbuild refused it
 	// with "No icon selected." (ako/mxcli#2174).
 	"icon": true,
+	// A file-typed property bound to the object in context (the Document
+	// Viewer's `file`, ako/mxcli#3106). GenerateDefJSON emits it, so without
+	// it here the loader refused every generated Document Viewer definition
+	// (ako/mxcli#3263).
+	"file": true,
 }
 
 // knownOperations is the active set used for validation, initialized from
@@ -144,12 +150,15 @@ func (r *WidgetRegistry) Count() int {
 // LoadUserDefinitions scans global and project-level directories for user-provided definitions.
 // Project definitions override global ones with the same MDL name.
 func (r *WidgetRegistry) LoadUserDefinitions(projectPath string) error {
+	var errs []error
 	// 1. Global: ~/.mxcli/widgets/*.def.json
 	homeDir, err := os.UserHomeDir()
 	if err == nil {
 		globalDir := filepath.Join(homeDir, ".mxcli", "widgets")
 		if err := r.loadDefinitionsFromDir(globalDir); err != nil {
-			return fmt.Errorf("global widgets: %w", err)
+			// Still load the project's: a refused global definition must not
+			// make every project widget unknown (ako/mxcli#3263).
+			errs = append(errs, fmt.Errorf("global widgets: %w", err))
 		}
 	} else {
 		log.Printf("warning: cannot determine home directory for user widget definitions: %v", err)
@@ -160,7 +169,7 @@ func (r *WidgetRegistry) LoadUserDefinitions(projectPath string) error {
 		projectDir := filepath.Dir(projectPath)
 		localDir := filepath.Join(projectDir, ".mxcli", "widgets")
 		if err := r.loadDefinitionsFromDir(localDir); err != nil {
-			return fmt.Errorf("project widgets: %w", err)
+			errs = append(errs, fmt.Errorf("project widgets: %w", err))
 		}
 		// The built-ins are never generated from the project's package, so
 		// give them the object lists and slots it declares that they do not
@@ -168,11 +177,14 @@ func (r *WidgetRegistry) LoadUserDefinitions(projectPath string) error {
 		r.mergePackageStructureIntoBuiltins(projectDir)
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 // loadDefinitionsFromDir loads all .def.json files from a directory.
-// Returns nil if the directory doesn't exist; returns errors for malformed files.
+// Returns nil if the directory doesn't exist. A file it cannot read, parse or
+// accept is skipped and the rest still load; the problems come back joined.
+// Returning at the first one made every definition sorting after it unknown,
+// so one bad cached file read as most widgets missing (ako/mxcli#3263).
 func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -183,6 +195,7 @@ func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 		return nil
 	}
 
+	var errs []error
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".def.json") {
 			continue
@@ -191,20 +204,24 @@ func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 		filePath := filepath.Join(dir, entry.Name())
 		data, err := os.ReadFile(filePath)
 		if err != nil {
-			return mdlerrors.NewBackend(fmt.Sprintf("read %s", filePath), err)
+			errs = append(errs, mdlerrors.NewBackend(fmt.Sprintf("read %s", filePath), err))
+			continue
 		}
 
 		var def WidgetDefinition
 		if err := json.Unmarshal(data, &def); err != nil {
-			return mdlerrors.NewBackend(fmt.Sprintf("parse %s", filePath), err)
+			errs = append(errs, mdlerrors.NewBackend(fmt.Sprintf("parse %s", filePath), err))
+			continue
 		}
 
 		if def.WidgetID == "" || def.MDLName == "" {
-			return mdlerrors.NewValidationf("invalid definition %s: widgetId and mdlName are required", entry.Name())
+			errs = append(errs, mdlerrors.NewValidationf("invalid definition %s: widgetId and mdlName are required", entry.Name()))
+			continue
 		}
 
 		if err := r.validateDefinitionOperations(&def, entry.Name()); err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		}
 
 		def.MDLName = strings.ToLower(def.MDLName)
@@ -241,7 +258,7 @@ func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 		r.byMDLName[upperName] = &def
 		r.byWidgetID[def.WidgetID] = &def
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // lowerSlotContainers lower-cases every child slot's container keyword — the
