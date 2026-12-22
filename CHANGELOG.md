@@ -78,6 +78,11 @@ Headline: **Mendix 11.18 support: native testflows from MDL and the command line
   - `break` or `continue` outside any loop, in a microflow or a nanoflow (MDL134; CE0025 / CE0048).
   - `call nanoflow` in a microflow (MDL135; CE0009).
   - An association retrieve that starts from a list rather than an object (MDL136; CE0019).
+- **`check -p` rejects expression operands the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build with CE0117:
+  - `-`, `*`, `div`, `:` or `mod` with a String, Boolean or DateTime operand (`'a' - 1`, `$Obj/Name - $Obj/Qty`).
+  - Ordering Booleans or enumerations with `<`, `<=`, `>` or `>=`, even two values of the same enumeration.
+  - Comparing values of two different enumerations.
+  - A retrieve `limit` or `offset` that is a String or a Decimal.
 - **`check -p` rejects business event services the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - A published business event service in a project without the Business Events Marketplace module (MDL-BE05, until now checked only for consumed services).
   - A message attribute its publishing or subscribing entity does not declare, an entity attribute the message does not have, or the same name in another letter case.
