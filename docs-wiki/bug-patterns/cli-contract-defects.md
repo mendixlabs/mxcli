@@ -97,9 +97,11 @@ mean something other than not given.
 zero statements *and* zero errors for input it cannot begin, so every caller
 must refuse non-blank input that built to nothing (#618). That check went into
 `check`, `exec` and `diff` one by one, and `-c` ran the empty program at exit 0
-for months (#3239); the piped REPL still does. Fixing a silent no-op means
+for months (#3239). The REPL could not have the guard at all: it lived in
+`cmd/mxcli`'s `package main`, out of reach of `mdl/repl` (#3258). It now sits
+beside the parser as `visitor.UnparsableInput`. Fixing a silent no-op means
 grepping for every caller of `visitor.Build` / `BuildSession`, not the commands
-the report names.
+the report names, and putting the guard where all of them can reach it.
 
 **A framework hook is not "before anything".** Diagnostic session logging sat in
 cobra's `PersistentPreRun`, described as running before argument validation. It
