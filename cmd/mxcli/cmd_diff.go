@@ -97,8 +97,8 @@ Examples:
 			}
 			os.Exit(1)
 		}
-		if line, bad := unparsableInput(string(content), len(prog.Statements)); bad {
-			fmt.Fprintln(os.Stderr, unparsableInputError(filePath, line))
+		if line, bad := visitor.UnparsableInput(string(content), len(prog.Statements)); bad {
+			fmt.Fprintln(os.Stderr, visitor.UnparsableInputError(filePath, line))
 			os.Exit(1)
 		}
 

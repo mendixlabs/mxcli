@@ -320,6 +320,13 @@ func (r *REPL) execute(input string) error {
 		r.logger.ParseError(input, errs)
 		return nil // Don't return error, just print and continue
 	}
+	// Input the parser never got into builds to no statements and no errors,
+	// and ran as an empty program in silence (ako/mxcli#3258). Reported like a
+	// parse error, and the session keeps reading.
+	if line, bad := visitor.UnparsableInput(input, len(prog.Statements)); bad {
+		fmt.Fprintln(r.output, r.c.Red(visitor.UnparsableInputError("input", line)))
+		return nil
+	}
 
 	// Take the guard before the first statement: the executor re-reads what
 	// another process changed before each statement (syncWithDisk), so a

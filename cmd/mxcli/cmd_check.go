@@ -328,8 +328,8 @@ func runCheckFileAgainst(cmd *cobra.Command, filePath, against string) int {
 	//
 	// `source`, not `content`: for a test file they differ, and the message
 	// names a line from whichever text the parser was actually given.
-	if line, bad := unparsableInput(source, len(prog.Statements)); bad {
-		fmt.Fprintln(os.Stderr, unparsableInputError(filePath, line))
+	if line, bad := visitor.UnparsableInput(source, len(prog.Statements)); bad {
+		fmt.Fprintln(os.Stderr, visitor.UnparsableInputError(filePath, line))
 		return 1
 	}
 	if !isStructured {
