@@ -230,9 +230,11 @@ The page is self-contained and draws one diagram at a time. Module purposes come
 from domain-model documentation, or from `module:<Name>` notes in `--annotations`.
 
 Entry points include two kinds of reference the catalog records for this: `by_name`
-(a constant whose value is a flow's qualified name) and `queue` (a task queue runs
-the flow a call placed in it). Both also keep such flows off the architecture
-report's unused list.
+from a constant (a constant whose value is a flow's qualified name) and `queue` (a
+task queue runs the flow a call placed in it). Both also keep such flows off the
+architecture report's unused list. A `by_name` edge from a flow, whose expression
+names another flow in a string literal, keeps the named flow off that list too, but
+is a call rather than an entry point.
 
 ## release
 

@@ -40,7 +40,8 @@ var graphRefKinds = []string{
 	"publish",
 	"event",
 	// by_name  a constant's value names the flow (a module is told which
-	//          microflow to run, e.g. OIDC's provisioning microflow)
+	//          microflow to run, e.g. OIDC's provisioning microflow), or a
+	//          flow's string literal does (a Java action given its name)
 	// queue    a task queue runs the flow a call placed in it
 	"by_name",
 	"queue",

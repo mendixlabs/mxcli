@@ -51,7 +51,7 @@ const (
 	RefKindModel       = "model"        // An agent runs on an AI model
 	RefKindKey         = "key"          // An AI model or knowledge base reads its key from a constant
 	RefKindEndpoint    = "endpoint"     // A consumed MCP service reads its server URL from a constant
-	RefKindByName      = "by_name"      // A constant's value (default or a configuration's) is a flow's qualified name: the flow is called by name
+	RefKindByName      = "by_name"      // A constant's value (default or a configuration's), or a string literal in a flow's expression, is a flow's qualified name: the flow is called by name
 	RefKindQueue       = "queue"        // A task queue runs a microflow or Java action a call places in it
 	RefKindEnqueue     = "enqueue"      // A microflow places a call in a task queue: the caller uses the queue (ako/mxcli#2503)
 	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799)
@@ -1124,6 +1124,7 @@ func (b *Builder) buildReferences() error {
 	// runs from the queue, which only activities.QueueRef recorded
 	// (ako/mxcli#2297).
 	refCount += b.extractByNameRefs(stmt, projectID, snapshotID)
+	refCount += b.extractLiteralByNameRefs(stmt, projectID, snapshotID)
 	refCount += b.extractQueueRefs(stmt, projectID, snapshotID)
 
 	// A published REST operation runs a microflow the same way a scheduled event
@@ -1599,6 +1600,136 @@ func (b *Builder) extractByNameRefs(stmt *Stmt, projectID, snapshotID string) in
 		}
 	}
 	return count
+}
+
+// extractLiteralByNameRefs emits one `by_name` edge from a flow to each flow
+// a string literal in one of its expressions names: the shape a Java action
+// is given to invoke a microflow dynamically (`call java action
+// M.JA_Invoke(FlowName = 'M.SUB_Target')`). Without it the target read as
+// dead to QUAL004 and graph-report and `refs` found nothing, while the same
+// name in a constant was an edge (ako/mxcli#3259).
+//
+// The rule is MPR018's, so the two cannot disagree: the literal is exactly a
+// qualified name, compared case-insensitively, and only one that resolves to
+// a flow is an edge — `'M.SUB_' + $Suffix`, prose mentioning a name and an
+// XPath comparison are not calls. It reads flow_expressions, written per flow
+// earlier in the build, and is project-wide (disowned) as extractByNameRefs
+// is, so a target added later gets its edge on the next build however little
+// of the project that build re-decodes.
+func (b *Builder) extractLiteralByNameRefs(stmt *Stmt, projectID, snapshotID string) int {
+	b.disown()
+	type flow struct{ name, typ string }
+	flows := map[string]flow{}
+	rows, err := b.tx.Query(`SELECT QualifiedName, MicroflowType FROM microflows_data`)
+	if err != nil {
+		return 0
+	}
+	for rows.Next() {
+		var f flow
+		if rows.Scan(&f.name, &f.typ) == nil && f.name != "" {
+			flows[strings.ToLower(f.name)] = f
+		}
+	}
+	rows.Close()
+	if len(flows) == 0 {
+		return 0
+	}
+	rows, err = b.tx.Query(`SELECT MicroflowQualifiedName, COALESCE(ModuleName, ''), Text FROM flow_expressions_data
+		WHERE Kind = 'expression' AND Text LIKE '%''%.%''%'`)
+	if err != nil {
+		return 0
+	}
+	type edge struct{ source, module, target string }
+	seen := map[edge]bool{}
+	var edges []edge
+	for rows.Next() {
+		var source, module, text string
+		if rows.Scan(&source, &module, &text) != nil {
+			continue
+		}
+		for _, lit := range expressionStringLiterals(text) {
+			if !qualifiedFlowName(lit) {
+				continue
+			}
+			if f, ok := flows[strings.ToLower(lit)]; ok {
+				e := edge{source, module, f.name}
+				if !seen[e] {
+					seen[e] = true
+					edges = append(edges, e)
+				}
+			}
+		}
+	}
+	rows.Close()
+	count := 0
+	for _, e := range edges {
+		src, ok := flows[strings.ToLower(e.source)]
+		if !ok {
+			continue
+		}
+		if _, err := stmt.Exec(src.typ, "", e.source, flows[strings.ToLower(e.target)].typ, "", e.target,
+			RefKindByName, e.module, projectID, snapshotID); err == nil {
+			count++
+		}
+	}
+	return count
+}
+
+// qualifiedFlowName reports whether lit is exactly Module.Name, two
+// identifiers and nothing around them — the only shape a flow name has.
+func qualifiedFlowName(lit string) bool {
+	parts := strings.Split(lit, ".")
+	if len(parts) != 2 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for i := 0; i < len(p); i++ {
+			c := p[i]
+			switch {
+			case c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'):
+			case c >= '0' && c <= '9' && i > 0:
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// expressionStringLiterals returns the contents of every single-quoted literal
+// in a Mendix expression, a doubled quote read as one. It is MPR018's scanner
+// (mdl/linter/rules), which imports this package and so cannot be imported.
+func expressionStringLiterals(expr string) []string {
+	var out []string
+	for i := 0; i < len(expr); i++ {
+		if expr[i] != '\'' {
+			continue
+		}
+		var sb strings.Builder
+		closed := false
+		for j := i + 1; j < len(expr); j++ {
+			if expr[j] != '\'' {
+				sb.WriteByte(expr[j])
+				continue
+			}
+			if j+1 < len(expr) && expr[j+1] == '\'' {
+				sb.WriteByte('\'')
+				j++
+				continue
+			}
+			out = append(out, sb.String())
+			i = j
+			closed = true
+			break
+		}
+		if !closed {
+			break
+		}
+	}
+	return out
 }
 
 // extractQueueRefs emits one `queue` edge from a task queue to each microflow

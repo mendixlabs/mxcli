@@ -226,7 +226,12 @@ func entryKind(kind, srcType string) string {
 	case "event":
 		return "entity event"
 	case "by_name":
-		return "constant"
+		// A flow naming another in a string literal calls it, as a call
+		// action does; only a constant's value is configuration that starts it
+		// (ako/mxcli#3259).
+		if srcType == "CONSTANT" {
+			return "constant"
+		}
 	case "queue":
 		return "task queue"
 	case "calculate":
