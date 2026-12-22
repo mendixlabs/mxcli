@@ -23,7 +23,7 @@ import (
 // steps are `mxcli fix hashes`, plain git, and `mxcli git note`.
 
 var gitCommitCmd = &cobra.Command{
-	Use:   "commit -m <message> -p <project.mpr>",
+	Use:   "commit (-m <message> | -F <file>) -p <project.mpr>",
 	Short: "Commit the working tree the way Studio Pro does: hashes, staging, note",
 	Long: `Commit every change with the steps Studio Pro's own commit wraps:
 
@@ -36,6 +36,8 @@ var gitCommitCmd = &cobra.Command{
      the project's own .mendix-cache/, deployment/, theme-cache/ and .mxcli/
      beside the .mpr (a folder of the same name further down is committed);
   3. git commit runs with your message and your git identity;
+     -F <file> reads a longer message (subject, body, trailers) from a file,
+     or from stdin with -F -, as git commit -F does;
   4. the mx_metadata note is computed from the new commit and attached, so
      Studio Pro can version-check it and show what changed.
 
@@ -54,7 +56,9 @@ MPR v2 projects only (the note needs the unit index; Mendix 10.18 and later).`,
 	Example: `  mxcli git commit -m "Add order history page" -p app.mpr
   mxcli git commit -m "Fix stock filter" -p app.mpr --push
   mxcli git commit -m "WIP" -p app.mpr --dry-run
-  mxcli git commit -m "Add Thing" -p app.mpr --tracked-only`,
+  mxcli git commit -m "Add Thing" -p app.mpr --tracked-only
+  mxcli git commit -F msg.txt -p app.mpr
+  printf 'Subject\n\nBody\n' | mxcli git commit -F - -p app.mpr`,
 	Args:          cobra.NoArgs,
 	RunE:          runGitCommit,
 	SilenceUsage:  true,
@@ -63,7 +67,9 @@ MPR v2 projects only (the note needs the unit index; Mendix 10.18 and later).`,
 
 func init() {
 	gitCommitCmd.Flags().StringP("message", "m", "", "commit message")
-	_ = gitCommitCmd.MarkFlagRequired("message")
+	gitCommitCmd.Flags().StringP("file", "F", "", "read the commit message from a file (- for stdin)")
+	gitCommitCmd.MarkFlagsMutuallyExclusive("message", "file")
+	gitCommitCmd.MarkFlagsOneRequired("message", "file")
 	gitCommitCmd.Flags().StringP("project", "p", "", "path to the Mendix project (.mpr)")
 	_ = gitCommitCmd.MarkFlagRequired("project")
 	gitCommitCmd.Flags().Bool("push", false, "push the branch and the notes ref to their remote afterwards")
@@ -73,12 +79,40 @@ func init() {
 }
 
 func runGitCommit(cmd *cobra.Command, _ []string) error {
-	message, _ := cmd.Flags().GetString("message")
+	message, err := commitMessage(cmd)
+	if err != nil {
+		return err
+	}
 	push, _ := cmd.Flags().GetBool("push")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	trackedOnly, _ := cmd.Flags().GetBool("tracked-only")
 	project, _ := cmd.Flags().GetString("project")
 	return commitRunWith(project, message, commitOptions{push: push, dryRun: dryRun, trackedOnly: trackedOnly}, cmd.OutOrStdout())
+}
+
+// commitMessage is -m's message, or the message -F names: a file, or stdin
+// for "-" (ako/mxcli#3221). The message is passed to git as written; git
+// applies its usual whitespace cleanup, as for git commit -F.
+func commitMessage(cmd *cobra.Command) (string, error) {
+	if !cmd.Flags().Changed("file") {
+		message, _ := cmd.Flags().GetString("message")
+		return message, nil
+	}
+	file, _ := cmd.Flags().GetString("file")
+	var data []byte
+	var err error
+	if file == "-" {
+		data, err = io.ReadAll(cmd.InOrStdin())
+	} else {
+		data, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the commit message: %w", err)
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return "", fmt.Errorf("the commit message from %s is empty", file)
+	}
+	return string(data), nil
 }
 
 // commitOptions are `mxcli git commit`'s switches.
@@ -206,7 +240,10 @@ func commitRunWith(mprPath, message string, opts commitOptions, out io.Writer) e
 	}
 	head := strings.TrimSpace(gitOutOr(root, "rev-parse", "HEAD"))
 	branch := strings.TrimSpace(gitOutOr(root, "symbolic-ref", "--quiet", "--short", "HEAD"))
-	fmt.Fprintf(out, "Committed %s %q.\n", shortCommit(head), message)
+	// The subject line names the commit; a -F message's body would print
+	// as one long quoted string of \n escapes.
+	subject, _, _ := strings.Cut(strings.TrimSpace(message), "\n")
+	fmt.Fprintf(out, "Committed %s %q.\n", shortCommit(head), strings.TrimSpace(subject))
 
 	// 4. The note, computed from the commit that now exists. The commit is
 	// already made, so a failure here must say so — the note is attachable

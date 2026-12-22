@@ -210,6 +210,7 @@ mxcli git commit -m "Add order history page" -p app.mpr
 mxcli git commit -m "Fix stock filter" -p app.mpr --push
 mxcli git commit -m "WIP" -p app.mpr --dry-run
 mxcli git commit -m "Add Thing" -p app.mpr --tracked-only
+mxcli git commit -F msg.txt -p app.mpr      # message from a file; -F - reads stdin
 ```
 
 In order it:
@@ -221,7 +222,9 @@ In order it:
    own `.mendix-cache/`, `deployment/`, `theme-cache/` and `.mxcli/`, the
    folders Studio Pro, mxbuild and mxcli create beside the `.mpr`. A folder of
    the same name further down, such as `resources/deployment/`, is committed;
-3. runs `git commit` with your message and your git identity;
+3. runs `git commit` with your message and your git identity — `-m`, or
+   `-F <file>` (`-F -` for stdin) for a multi-line message with a body and
+   trailers, as `git commit -F` takes it;
 4. computes the mx_metadata note from the new commit and attaches it, and
    prints the `git push origin <branch> refs/notes/mx_metadata` command —
    `--push` runs it for you, because the branch and the notes ref must travel
