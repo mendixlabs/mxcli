@@ -294,8 +294,8 @@ written project — the new backlog:
 | f203 | `call nanoflow` in a microflow | CE0009 action not supported in microflows | — now `check`
 | f204 | a retrieve over an association that starts from a list | CE0019 start point must be an object; CE0136 | — now `check`
 | f205 | a retrieve whose `limit` is a String | CE0117 | — now `check -p`
-| f206 | a hashed string attribute in an XPath constraint | CE0161 |
-| f207 | XPath `contains()` on an Integer attribute | CE0161 |
-| f208 | an XPath path whose second step is not reachable from the association | CE0161 |
-| f209 | a data grid sorted by an attribute the entity does not have | CE1613 |
-| f210 | a list view sorted by an attribute the entity does not have | CE1613 |
+| f206 | a hashed string attribute in an XPath constraint | CE0161 | — now `check -p`
+| f207 | XPath `contains()` on an Integer attribute | CE0161 | — now `check -p`
+| f208 | an XPath path whose second step is not reachable from the association | CE0161 | — now `check -p`
+| f209 | a data grid sorted by an attribute the entity does not have | CE1613 | — now `check -p`
+| f210 | a list view sorted by an attribute the entity does not have | CE1613 | — now `check -p`

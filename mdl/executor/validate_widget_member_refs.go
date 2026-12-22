@@ -68,7 +68,11 @@ func validateXPathMembers(ctx *ExecContext, prog *ast.Program) []error {
 			// Checked as it is stored: a qualified attribute of the entity is
 			// the attribute, not a step to resolve (ako/mxcli#874).
 			stored := storedXPathConstraint(ds.Where, entityQN)
-			for _, bad := range unresolvableXPathStepsAndLeadingEntity(ctx, m, stored, entityQN, resolve) {
+			for _, bad := range unresolvableXPathStepsReach(ctx, m, stored, entityQN, resolve) {
+				if bad.kind == "step" {
+					errs = append(errs, mdlerrors.NewValidation(where+": "+unreachableStepMessage(bad)))
+					continue
+				}
 				if bad.kind == "entity" {
 					errs = append(errs, mdlerrors.NewValidation(fmt.Sprintf("%s: %s",
 						where, leadingEntityStepMessage(ctx, stored, bad.name, entityQN))))
@@ -105,6 +109,13 @@ func widgetXPathLiteralTypeProblems(ctx *ExecContext, sc *scriptContext, constra
 		if !ok || expr == nil {
 			continue
 		}
+		for _, p := range xpathAttributeUseProblems(ctx, sc, expr, entityQN) {
+			p = "on " + entityQN + ", " + p
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
 		walkXPathLiteralComparisons(expr, func(attr, op string, lit xpathLiteral) {
 			at, ok := retrieveAttributeType(ctx, sc, entityQN, attr)
 			if !ok {
@@ -130,7 +141,8 @@ func widgetXPathLiteralTypeProblems(ctx *ExecContext, sc *scriptContext, constra
 // badStep is one step of a constraint that resolved to nothing.
 type badStep struct {
 	name string
-	kind string // "association" or "attribute" — which mxbuild will call it; "entity" for a leading entity step
+	kind string // "association" or "attribute" — which mxbuild will call it; "entity" for a leading entity step; "step" for an unreachable entity step
+	on   string // kind "step": the entity the association before it lands on
 }
 
 // leadingEntityStepMessage is the report for a constraint that starts with an
@@ -170,7 +182,7 @@ func leadingEntityStepMessage(ctx *ExecContext, constraint, entityStep, evaluate
 // a false error still blocks a script that builds.
 func unresolvableXPathStepsWith(ctx *ExecContext, m xpathrefs.Model, constraint, entityQN string,
 	resolveBare func(entityQN, member string) memberResolution) []badStep {
-	return walkXPathSteps(ctx, m, constraint, entityQN, resolveBare, false)
+	return walkXPathSteps(ctx, m, constraint, entityQN, resolveBare, false, false)
 }
 
 // unresolvableXPathStepsAndLeadingEntity is unresolvableXPathStepsWith that also
@@ -185,11 +197,37 @@ func unresolvableXPathStepsWith(ctx *ExecContext, m xpathrefs.Model, constraint,
 // access rule on that app, so the access-rule check keeps the plain walk.
 func unresolvableXPathStepsAndLeadingEntity(ctx *ExecContext, m xpathrefs.Model, constraint, entityQN string,
 	resolveBare func(entityQN, member string) memberResolution) []badStep {
-	return walkXPathSteps(ctx, m, constraint, entityQN, resolveBare, true)
+	return walkXPathSteps(ctx, m, constraint, entityQN, resolveBare, true, false)
+}
+
+// unresolvableXPathStepsReach is unresolvableXPathStepsAndLeadingEntity that
+// also reports, as kind "step", an entity step after an association that is
+// neither the association's target nor a specialization of it (check-gap
+// sweep 9 f208). Measured on MxBuild 11.16.1, in a microflow retrieve and a
+// list view's database source, each CE0161 "Error(s) in XPath constraint.":
+// an unrelated entity, the target's generalization, and an unrelated step
+// deeper in the path; a specialization of the target is clean. Only those two
+// positions were measured, so only their checks ask for it.
+func unresolvableXPathStepsReach(ctx *ExecContext, m xpathrefs.Model, constraint, entityQN string,
+	resolveBare func(entityQN, member string) memberResolution) []badStep {
+	return walkXPathSteps(ctx, m, constraint, entityQN, resolveBare, true, true)
+}
+
+// unreachableStepMessage is the report for a kind "step" badStep.
+func unreachableStepMessage(bad badStep) string {
+	return fmt.Sprintf("the constraint steps from %s to %s, which is neither %s nor a specialization of it — "+
+		"after an association a path may name only the entity it lands on or one of its specializations, and "+
+		"mxbuild rejects the constraint (CE0161 \"Error(s) in XPath constraint\")", bad.on, bad.name, bad.on)
+}
+
+// generalizationModel is the optional part of an XPath model that knows an
+// entity's generalization chain, the entity itself first.
+type generalizationModel interface {
+	GeneralizationChain(qn string) ([]string, bool)
 }
 
 func walkXPathSteps(ctx *ExecContext, m xpathrefs.Model, constraint, entityQN string,
-	resolveBare func(entityQN, member string) memberResolution, leadingEntity bool) []badStep {
+	resolveBare func(entityQN, member string) memberResolution, leadingEntity, reach bool) []badStep {
 	groups := visitor.SplitXPathPredicateGroups(constraint)
 	if len(groups) == 0 {
 		groups = []string{constraint}
@@ -200,7 +238,7 @@ func walkXPathSteps(ctx *ExecContext, m xpathrefs.Model, constraint, entityQN st
 		if !ok || expr == nil {
 			continue
 		}
-		v := &xpathMemberVisitor{ctx: ctx, model: m, resolveBare: resolveBare, leadingEntity: leadingEntity}
+		v := &xpathMemberVisitor{ctx: ctx, model: m, resolveBare: resolveBare, leadingEntity: leadingEntity, reach: reach}
 		v.walk(expr, entityQN)
 		out = append(out, v.bad...)
 	}
@@ -214,6 +252,7 @@ type xpathMemberVisitor struct {
 	model         xpathrefs.Model
 	resolveBare   func(entityQN, member string) memberResolution // nil: resolveMemberOnEntity
 	leadingEntity bool                                           // report a path that starts with an entity step
+	reach         bool                                           // report an entity step an association cannot reach
 	bad           []badStep
 	seen          map[string]bool
 }
@@ -326,8 +365,11 @@ func (v *xpathMemberVisitor) noteQualified(qn, cur string) {
 }
 
 func (v *xpathMemberVisitor) walkPath(steps []ast.XPathStep, cur string) {
+	afterAssociation := false
 	for i, st := range steps {
 		next := ""
+		wasAssociation := afterAssociation
+		afterAssociation = false
 		switch e := st.Expr.(type) {
 		case *ast.IdentifierExpr:
 			if i == len(steps)-1 {
@@ -337,11 +379,16 @@ func (v *xpathMemberVisitor) walkPath(steps []ast.XPathStep, cur string) {
 			qn := e.QualifiedName.String()
 			if t, ok := v.model.AssociationTarget(qn, cur); ok {
 				next = t
+				afterAssociation = true
 			} else if t, ok := xpathSystemAssociations[qn]; ok {
 				next = t
+				afterAssociation = true
 			} else if v.model.IsEntity(qn) {
 				if i == 0 && v.leadingEntity {
 					v.add(badStep{name: qn, kind: "entity"})
+				}
+				if v.reach && wasAssociation && cur != "" && !v.specializes(qn, cur) {
+					v.add(badStep{name: qn, kind: "step", on: cur})
 				}
 				next = qn
 			} else {
@@ -353,6 +400,29 @@ func (v *xpathMemberVisitor) walkPath(steps []ast.XPathStep, cur string) {
 		}
 		cur = next
 	}
+}
+
+// specializes reports whether entity qn is target or one of its
+// specializations. Unknown (no chain to read) counts as yes: a step is only
+// reported when its chain is known and target is not in it.
+func (v *xpathMemberVisitor) specializes(qn, target string) bool {
+	if strings.EqualFold(qn, target) {
+		return true
+	}
+	gm, ok := v.model.(generalizationModel)
+	if !ok {
+		return true
+	}
+	chain, known := gm.GeneralizationChain(qn)
+	if !known {
+		return true
+	}
+	for _, e := range chain {
+		if strings.EqualFold(e, target) {
+			return true
+		}
+	}
+	return false
 }
 
 // xpathImplicitMembers are the bare names XPath resolves on every entity
@@ -389,6 +459,10 @@ func (m *execXPathModel) IsEntity(qn string) bool {
 	}
 	_, found := findEntityByQN(b, qn)
 	return found
+}
+
+func (m *execXPathModel) GeneralizationChain(qn string) ([]string, bool) {
+	return generalizationChain(m.ctx, qn)
 }
 
 func (m *execXPathModel) AssociationTarget(qn, from string) (string, bool) {

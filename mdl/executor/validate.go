@@ -706,6 +706,7 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// member that does not exist reached mxbuild as CE1613
 	// (mendixlabs/mxcli#1049).
 	errors = append(errors, validateXPathMembers(ctx, prog)...)
+	errors = append(errors, validateWidgetSortMembers(ctx, prog)...)
 	// Dry-run every ALTER … SET against the stored document. The properties of a
 	// widget the statement CARRIES are checked without a project; a SET names a
 	// widget that is already stored, so its property can only be resolved
