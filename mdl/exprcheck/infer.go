@@ -76,7 +76,7 @@ func builtinCallHints(src string, vars map[string]TypeKind, client bool) []Hint 
 	for _, h := range hs {
 		// E018 (a comparison of two typed operands MxBuild cannot compare) needs
 		// nothing a project supplies when both sides are literals or variables.
-		if h.Code == "E005" || h.Code == "E006" || h.Code == "E018" {
+		if h.Code == "E005" || h.Code == "E006" || h.Code == "E018" || h.Code == "E019" {
 			out = append(out, h)
 		}
 	}

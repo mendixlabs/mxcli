@@ -146,6 +146,12 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			c.walkBodyWithScope(n.Body, mf, scope, r)
 		case *ast.LoopStmt:
 			c.walkBodyWithScope(n.Body, mf, scope, r)
+		case *ast.RetrieveStmt:
+			// A Custom range's limit and offset are Integers: a String there is
+			// CE0117, and an Integer variable is clean (check-gap f205, measured
+			// on MxBuild 11.16.1). They are kept as text, not an Expression.
+			c.checkSourceAs(n.Limit, "RetrieveStmt.Limit", mf, exprcheck.KindInteger, r)
+			c.checkSourceAs(n.Offset, "RetrieveStmt.Offset", mf, exprcheck.KindInteger, r)
 		case *ast.ListOperationStmt:
 			c.checkListOperationCondition(n, mf, scope, r)
 		case *ast.ReturnStmt:
@@ -289,6 +295,25 @@ func (c *CheckAdapter) checkExpr(expr ast.Expression, slot, mf string, r *Result
 // have, or KindUnknown when there is none to check against.
 func (c *CheckAdapter) checkExprAs(expr ast.Expression, slot, mf string, target exprcheck.TypeKind, r *Result) {
 	c.checkExprAsRef(expr, slot, mf, target, "", r)
+}
+
+// checkSourceAs is checkExprAs for a position the AST keeps as source text.
+func (c *CheckAdapter) checkSourceAs(src, slot, mf string, target exprcheck.TypeKind, r *Result) {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return
+	}
+	_, hints := c.parser.Parse(src, exprcheck.Context{
+		SlotPath:  slot,
+		Microflow: mf,
+		Slots:     c.slots,
+		Catalog:   c.catalog,
+		Entities:  c.entities,
+		Scope:     c.kinds,
+		Target:    target,
+		Client:    c.client,
+	})
+	r.Hints = append(r.Hints, hints...)
 }
 
 // checkExprAsRef is checkExprAs with the enumeration an Enumeration target
