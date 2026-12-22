@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M () begin retrieve $L from Sp.Item where contains(Qty, 'x'); end;
