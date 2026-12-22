@@ -6,6 +6,7 @@ News, release announcements, and demos from the mxcli team.
 
 | Date | Post |
 |------|------|
+| December 22, 2026 | [Release: mxcli v0.39.0](v0.39.0-release.md) |
 | December 15, 2026 | [Release: mxcli v0.38.0](v0.38.0-release.md) |
 | December 13, 2026 | [Release: mxcli v0.37.0](v0.37.0-release.md) |
 | December 9, 2026 | [Release: mxcli v0.36.0](v0.36.0-release.md) (withdrawn) |
