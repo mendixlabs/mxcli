@@ -751,6 +751,10 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// inherits (BusinessEvents.PublishedBusinessEvent's, read from the project):
 	// mxbuild reports the duplicate after exec wrote it (mendixlabs/mxcli#1525).
 	errors = append(errors, validateBusinessEventInheritedMembers(ctx, prog, sc)...)
+	// Check-gap sweep 8 f189 f190: the module a published service needs, and a
+	// message's attributes against its entities' own.
+	errors = append(errors, validateBusinessEventModule(ctx, prog, sc)...)
+	errors = append(errors, validateBusinessEventAttributeSets(ctx, prog, sc)...)
 	// The seven rules of #2384 §5.1 for a CONSUMED business event service:
 	// the contract, the messages it defines, the entity and handler each
 	// `consume` binds, and the module, startup wiring and broker constants the

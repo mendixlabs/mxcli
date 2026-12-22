@@ -47,7 +47,7 @@ describe image collection BugTest510.TestIcons;
 
 @position(100,100)
 create or modify persistent entity BugTest510.BE_Payload (
-  PayloadId: long
+  OrderId: long
 );
 
 create business event service BugTest510.OrderEvents
