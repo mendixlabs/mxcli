@@ -40,6 +40,16 @@ func parseWidgetConditions(conditions []parser.IWidgetConditionContext) []ast.Wi
 	return filters
 }
 
+// updateWidgetsExpressionProps are the `update widgets` properties whose string
+// value the page mutator stores as a Mendix expression: the widget expression
+// slots, and the conditions Visible and Editable take.
+var updateWidgetsExpressionProps = map[string]bool{
+	"dynamicclasses":   true,
+	"dynamiccellclass": true,
+	"visible":          true,
+	"editable":         true,
+}
+
 // ExitUpdateWidgetsStatement handles the UPDATE WIDGETS SET ... WHERE ... statement.
 func (b *Builder) ExitUpdateWidgetsStatement(ctx *parser.UpdateWidgetsStatementContext) {
 	stmt := &ast.UpdateWidgetsStmt{
@@ -59,6 +69,13 @@ func (b *Builder) ExitUpdateWidgetsStatement(ctx *parser.UpdateWidgetsStatementC
 		// Get value from widgetPropertyValue
 		if valCtx := assignCtx.WidgetPropertyValue(); valCtx != nil {
 			assignment.Value = parseWidgetPropertyValue(valCtx)
+		}
+		// An expression property's value is a Mendix expression, whose
+		// identifier quotes are stripped as in every other expression slot:
+		// `$currentObject/"Subject"` stored verbatim is CE0117 at build time
+		// (ako/mxcli#1912, upstream mendixlabs/mxcli#1717).
+		if text, ok := assignment.Value.(string); ok && updateWidgetsExpressionProps[strings.ToLower(assignment.PropertyPath)] {
+			assignment.Value = stripExpressionIdentifierQuotes(text)
 		}
 
 		stmt.Assignments = append(stmt.Assignments, assignment)

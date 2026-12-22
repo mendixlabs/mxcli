@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`mxcli git commit -F <file>` reads the commit message from a file, or from stdin with `-F -`** (ako/mxcli#3221, upstream mendixlabs/mxcli#2236) — only `-m` was accepted, so a multi-line message with a body and `Co-Authored-By:` trailers had to go through `-m "$(cat msg.txt)"`, which quotes poorly in PowerShell and in command lines an agent builds. `-F` is mutually exclusive with `-m`, an empty message is refused, the message reaches git as written, and the mx_metadata note is attached as usual. The report names the commit by its subject line.
+- **`describe microflow|nanoflow … with layout` states the whole layout** (ako/mxcli#2591, upstream mendixlabs/mxcli#1949) — a plain DESCRIBE leaves out `@start` at its derived spot, an `@position` the layout computes and an `@anchor` side that is the default, so a tool parsing the description could not tell "not stated" from "default", and an explicitly written value disappeared. `with layout` prints `@start`, every `@position` and an `@anchor` with both sides on every connected activity and decision (`with handles, layout` combines it with handles). The output re-executes unchanged: `create or modify` now compares a stated anchor side with the side the stored flow attaches by, so stating a default side no longer reads as a redraw. CASE outcome anchors keep the canonical rule.
+
+### Fixed
+
+- **`alter page … { drop grid1 column('') }` is refused instead of dropping the whole data grid** (ako/mxcli#3262, upstream mendixlabs/mxcli#2241) — an empty caption left the address as the bare grid name, so `drop` removed the Data grid 2 with every column while `check --references` passed and `exec` reported "Altered page". An empty quoted address (`column('')`, `nav item('')`, `''`) is now a check-time error that names the forms that reach such an element: the column's attribute, `column(Attr)`, or its position, `grid1.colN`.
+- **`update widgets set 'DynamicClasses' = '…'` strips identifier quotes from the expression, as create and alter page do** (ako/mxcli#1912, upstream mendixlabs/mxcli#1717) — `$currentObject/"Subject"` in the value was stored with its quotes, which mx check rejects with CE0117, while `update widgets` reported the widget updated. The same applies to `'Visible'`, `'Editable'` and `'DynamicCellClass'`; a text property such as `'Caption'` keeps its double quotes, which are content there.
+- **The REPL reports input it cannot parse instead of ignoring it** (ako/mxcli#3258) — input the parser cannot begin reading (`select … from catalog.microflow`) ran as an empty program with nothing printed, so piped input read as an empty result. It now prints "produced no statements, but it is not empty" with the line, as `check`, `exec` and `-c` do, and keeps reading. A comment or a lone `mdl 1;` stays silent.
+
 ## [0.39.0] - 2026-12-22
 
 Headline: **Mendix 11.18 support: native testflows from MDL and the command line, and projects written the way 11.18 stores them.** `create testflow` and `assert` write 11.18's testflows, `mxcli test --testflows` runs them headless, and the catalog indexes them. On 11.18 an app module's elements are stored with export level API, `send email` checks the server's identity by default, and the properties 11.18 adds are written. MDL can now write building blocks, page templates, layout tables, workflow jump-to actions and a business event's channel, rename mappings and JSON structures, and edit one offline sync entry, one access rule or one document's translations. `check -p` catches a further sweep of what MxBuild rejects, `describe` round-trips more of what Studio Pro stores, and `diff` snapshots a project about ten times faster.
@@ -162,7 +173,6 @@ Headline: **`check` now refuses what `exec` or the build would refuse, across a 
 
 ### Fixed
 
-- **`-c` refuses input it cannot parse instead of exiting 0 in silence** (ako/mxcli#3239) — input the parser cannot begin reading (`select … from catalog.microflow`) builds to no statements and no errors, and `-c` ran that empty program: nothing printed, exit 0, so a caller read it as an empty result. It now reports "produced no statements, but it is not empty" with the line, at exit 1, as `check` and `exec` do. A comment-only `-c` stays a no-op.
 - **`check` refuses what `exec` would refuse** — each of these passed `check -p` and then failed `exec`, often after the statements before it had already been written:
   - a misspelt member in a `grant` on an entity the script declares (ako/mxcli#3087, upstream mendixlabs/mxcli#2149), including a member of `System.User` named on an entity that extends it, which a user entity's access rule cannot list
   - a page's `Layout:` that does not exist (ako/mxcli#3086, upstream mendixlabs/mxcli#2148)

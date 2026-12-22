@@ -1248,16 +1248,26 @@ func (b *Builder) ExitDescribeStatement(ctx *parser.DescribeStatementContext) {
 			Name:       name,
 		})
 	} else if ctx.MICROFLOW() != nil {
-		b.statements = append(b.statements, &ast.DescribeStmt{
-			ObjectType:  ast.DescribeMicroflow,
-			Name:        name,
-			Normalized:  ctx.NORMALIZED() != nil,
-			WithHandles: ctx.HANDLES() != nil,
-		})
+		stmt := &ast.DescribeStmt{
+			ObjectType: ast.DescribeMicroflow,
+			Name:       name,
+			Normalized: ctx.NORMALIZED() != nil,
+		}
+		for _, opt := range ctx.AllDescribeFlowOption() {
+			o := opt.(*parser.DescribeFlowOptionContext)
+			switch {
+			case o.HANDLES() != nil:
+				stmt.WithHandles = true
+			case o.LAYOUT() != nil:
+				stmt.WithLayout = true
+			}
+		}
+		b.statements = append(b.statements, stmt)
 	} else if ctx.NANOFLOW() != nil {
 		b.statements = append(b.statements, &ast.DescribeStmt{
 			ObjectType: ast.DescribeNanoflow,
 			Name:       name,
+			WithLayout: ctx.LAYOUT() != nil,
 		})
 	} else if ctx.TESTFLOW() != nil {
 		b.statements = append(b.statements, &ast.DescribeStmt{

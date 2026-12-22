@@ -68,10 +68,29 @@ type flowLayoutKeep struct {
 	// diffs a script against (describedFlowStmt), which must hold whatever a
 	// canonical one can state.
 	all bool
+	// explicit is `describe … with layout` (ako/mxcli#2591): on top of all,
+	// @start and every @anchor side are stated where they equal the
+	// builder's default too.
+	explicit bool
 }
 
 // fullFlowLayout is the keep set of a full-layout description.
 var fullFlowLayout = &flowLayoutKeep{all: true}
+
+// explicitFlowLayout is the keep set of `describe … with layout`.
+var explicitFlowLayout = &flowLayoutKeep{all: true, explicit: true}
+
+// statesDefaults reports whether a description states layout annotations that
+// equal the builder's default (`with layout`).
+func (k *flowLayoutKeep) statesDefaults() bool { return k != nil && k.explicit }
+
+// withExplicitFlowLayout makes the flow description rendered next a
+// `with layout` one, and returns the function that restores the context.
+func withExplicitFlowLayout(ctx *ExecContext) func() {
+	prevFull, prevExplicit := ctx.describeFullLayout, ctx.describeExplicitLayout
+	ctx.describeFullLayout, ctx.describeExplicitLayout = true, true
+	return func() { ctx.describeFullLayout, ctx.describeExplicitLayout = prevFull, prevExplicit }
+}
 
 func (k *flowLayoutKeep) keepsAll() bool { return k == nil || k.all }
 
@@ -108,10 +127,10 @@ func (k *flowLayoutKeep) keepsCurve(id model.ID) bool    { return k.keepsAll() |
 // is the stored-geometry rule of startAnnotationLines; with one, the start is
 // emitted exactly when the rebuild would put it elsewhere.
 func (k *flowLayoutKeep) startLines(oc *microflows.MicroflowObjectCollection) []string {
-	if k.keepsAll() {
+	if k.keepsAll() && !k.statesDefaults() {
 		return startAnnotationLines(oc)
 	}
-	if !k.start || oc == nil {
+	if !k.statesDefaults() && !k.start || oc == nil {
 		return nil
 	}
 	for _, o := range oc.Objects {
@@ -135,6 +154,9 @@ func (e *annotationEmitter) layoutKeep() *flowLayoutKeep {
 func describeLayoutOf(ctx *ExecContext) *flowLayoutKeep {
 	if ctx == nil {
 		return nil
+	}
+	if ctx.describeExplicitLayout && ctx.describeLayout == nil {
+		return explicitFlowLayout
 	}
 	if ctx.describeFullLayout && ctx.describeLayout == nil {
 		return fullFlowLayout

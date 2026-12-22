@@ -558,9 +558,15 @@ func describedFlowStmt(ctx *ExecContext, d *flowDecl, a *alterFlowContext) (ast.
 	var buf bytes.Buffer
 	// Full layout: stored activities are located by the @position printed above
 	// them, which the canonical describe leaves out when the engine derives it (#748).
-	prevOut, prevIn, prevFull := ctx.Output, ctx.describeIn, ctx.describeFullLayout
+	//
+	// Explicit layout too (ako/mxcli#2591): every anchor side the stored flow
+	// has is stated, so a script stating a side the stored flow already
+	// attaches by — the default included, as `describe … with layout` prints
+	// it — matches, rather than reading as a redraw. A side the script leaves
+	// unset is not compared (matchValue).
+	prevOut, prevIn, prevFull, prevExplicit := ctx.Output, ctx.describeIn, ctx.describeFullLayout, ctx.describeExplicitLayout
 	script := ctx.LanguageVersion
-	ctx.Output, ctx.describeIn, ctx.describeFullLayout = &buf, &script, true
+	ctx.Output, ctx.describeIn, ctx.describeFullLayout, ctx.describeExplicitLayout = &buf, &script, true, true
 	var err error
 	if d.nanoflow {
 		err = describeNanoflow(ctx, d.name)
@@ -568,7 +574,7 @@ func describedFlowStmt(ctx *ExecContext, d *flowDecl, a *alterFlowContext) (ast.
 		err = describeMicroflow(ctx, d.name)
 	}
 	src := describedSource(ctx, buf.String())
-	ctx.Output, ctx.describeIn, ctx.describeFullLayout = prevOut, prevIn, prevFull
+	ctx.Output, ctx.describeIn, ctx.describeFullLayout, ctx.describeExplicitLayout = prevOut, prevIn, prevFull, prevExplicit
 	if err != nil {
 		return nil, err
 	}

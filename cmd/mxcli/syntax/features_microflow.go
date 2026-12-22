@@ -486,6 +486,33 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:    "microflow.describe-layout",
+		Summary: "DESCRIBE MICROFLOW|NANOFLOW ... WITH LAYOUT: state the whole layout, derived parts included",
+		Keywords: []string{
+			"layout", "describe", "@start", "@anchor", "@position", "explicit",
+			"default", "derived", "full layout", "visuals",
+		},
+		Syntax: "DESCRIBE MICROFLOW Module.Name WITH LAYOUT;\n" +
+			"DESCRIBE NANOFLOW Module.Name WITH LAYOUT;\n" +
+			"DESCRIBE MICROFLOW Module.Name WITH HANDLES, LAYOUT;\n\n" +
+			"-- A plain DESCRIBE leaves out a layout annotation the builder would\n" +
+			"-- produce on its own: @start at its derived spot, an @position the layout\n" +
+			"-- computes, an @anchor side that is the default. WITH LAYOUT states them\n" +
+			"-- all -- @start, every @position, and an @anchor with both sides on\n" +
+			"-- every connected activity and decision -- so a tool reading the output\n" +
+			"-- into a layout model can tell \"not stated\" from \"default\".\n" +
+			"-- The output still executes, and CREATE OR MODIFY with it reports the\n" +
+			"-- flow unchanged.",
+		Example: "DESCRIBE MICROFLOW Mod.ACT_layout WITH LAYOUT;\n\n" +
+			"-- emits, where a plain DESCRIBE prints only the @position:\n" +
+			"--   @start(0, 200)\n" +
+			"--   @position(160, 200)\n" +
+			"--   @anchor(from: right, to: left)\n" +
+			"--   declare $x Boolean = false;",
+		SeeAlso: []string{"microflow.describe-handles"},
+	})
+
+	Register(SyntaxFeature{
 		Path:    "microflow.merge-join",
 		Summary: "Named join points: MERGE <label> and JOIN <label>",
 		Keywords: []string{

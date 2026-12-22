@@ -332,6 +332,11 @@ type DescribeStmt struct {
 	// variable, caption or statement, with an ordinal when needed). The
 	// handles are comments, so the output still executes unchanged.
 	WithHandles bool
+	// WithLayout makes DESCRIBE MICROFLOW / NANOFLOW state the whole layout —
+	// @start, every @position, every connected activity's @anchor with both
+	// sides — also where it equals what the builder would derive
+	// (ako/mxcli#2591). The canonical description leaves those out.
+	WithLayout bool
 }
 
 func (s *DescribeStmt) isStatement() {}

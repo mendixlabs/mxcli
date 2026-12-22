@@ -253,8 +253,14 @@ func describeByKind(ctx *ExecContext, s *ast.DescribeStmt) error {
 	case ast.DescribeAssociation:
 		return describeAssociation(ctx, s.Name)
 	case ast.DescribeMicroflow:
+		if s.WithLayout {
+			defer withExplicitFlowLayout(ctx)()
+		}
 		return describeMicroflowMode(ctx, s.Name, describeMicroflowOptions{Normalized: s.Normalized, Handles: s.WithHandles})
 	case ast.DescribeNanoflow:
+		if s.WithLayout {
+			defer withExplicitFlowLayout(ctx)()
+		}
 		return describeNanoflow(ctx, s.Name)
 	case ast.DescribeRule:
 		return describeRule(ctx, s.Name)
