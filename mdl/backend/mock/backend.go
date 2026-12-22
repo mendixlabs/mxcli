@@ -123,26 +123,32 @@ type MockBackend struct {
 	IsRuleFunc                func(qualifiedName string) (bool, error)
 
 	// PageBackend
-	ListPagesFunc          func() ([]*pages.Page, error)
-	GetPageFunc            func(id model.ID) (*pages.Page, error)
-	CreatePageFunc         func(page *pages.Page) error
-	UpdatePageFunc         func(page *pages.Page) error
-	DeletePageFunc         func(id model.ID) error
-	MovePageFunc           func(page *pages.Page) error
-	ListLayoutsFunc        func() ([]*pages.Layout, error)
-	LayoutPlaceholdersFunc func(id model.ID) ([]string, error)
-	PageLayoutNameFunc     func(id model.ID) (string, error)
-	GetLayoutFunc          func(id model.ID) (*pages.Layout, error)
-	CreateLayoutFunc       func(layout *pages.Layout) error
-	UpdateLayoutFunc       func(layout *pages.Layout) error
-	DeleteLayoutFunc       func(id model.ID) error
-	ListSnippetsFunc       func() ([]*pages.Snippet, error)
-	CreateSnippetFunc      func(snippet *pages.Snippet) error
-	UpdateSnippetFunc      func(snippet *pages.Snippet) error
-	DeleteSnippetFunc      func(id model.ID) error
-	MoveSnippetFunc        func(snippet *pages.Snippet) error
-	ListBuildingBlocksFunc func() ([]*pages.BuildingBlock, error)
-	ListPageTemplatesFunc  func() ([]*pages.PageTemplate, error)
+	ListPagesFunc           func() ([]*pages.Page, error)
+	GetPageFunc             func(id model.ID) (*pages.Page, error)
+	CreatePageFunc          func(page *pages.Page) error
+	UpdatePageFunc          func(page *pages.Page) error
+	DeletePageFunc          func(id model.ID) error
+	MovePageFunc            func(page *pages.Page) error
+	ListLayoutsFunc         func() ([]*pages.Layout, error)
+	LayoutPlaceholdersFunc  func(id model.ID) ([]string, error)
+	PageLayoutNameFunc      func(id model.ID) (string, error)
+	GetLayoutFunc           func(id model.ID) (*pages.Layout, error)
+	CreateLayoutFunc        func(layout *pages.Layout) error
+	UpdateLayoutFunc        func(layout *pages.Layout) error
+	DeleteLayoutFunc        func(id model.ID) error
+	ListSnippetsFunc        func() ([]*pages.Snippet, error)
+	CreateSnippetFunc       func(snippet *pages.Snippet) error
+	UpdateSnippetFunc       func(snippet *pages.Snippet) error
+	DeleteSnippetFunc       func(id model.ID) error
+	MoveSnippetFunc         func(snippet *pages.Snippet) error
+	ListBuildingBlocksFunc  func() ([]*pages.BuildingBlock, error)
+	CreateBuildingBlockFunc func(bb *pages.BuildingBlock) error
+	UpdateBuildingBlockFunc func(bb *pages.BuildingBlock) error
+	DeleteBuildingBlockFunc func(id model.ID) error
+	ListPageTemplatesFunc   func() ([]*pages.PageTemplate, error)
+	CreatePageTemplateFunc  func(pt *pages.PageTemplate) error
+	UpdatePageTemplateFunc  func(pt *pages.PageTemplate) error
+	DeletePageTemplateFunc  func(id model.ID) error
 
 	// EnumerationBackend
 	ListEnumerationsFunc  func() ([]*model.Enumeration, error)

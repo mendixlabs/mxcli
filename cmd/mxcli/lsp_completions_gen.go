@@ -337,6 +337,7 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "Warning", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "Info", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "TEMPLATE", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
+	{Label: "TEMPLATES", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "ONCLICK", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "ONCHANGE", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},
 	{Label: "TABINDEX", Kind: protocol.CompletionItemKindKeyword, Detail: "Widget keyword"},

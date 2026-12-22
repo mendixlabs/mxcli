@@ -1,0 +1,66 @@
+mdl 1;
+-- ============================================================================
+-- Page Template Examples (ako/mxcli#2579)
+-- ============================================================================
+--
+-- A page template (Forms$PageTemplate) is the starting point Studio Pro offers
+-- in its "Create page" dialog: a layout call filled like a page's body, under
+-- a header naming its caption, category and kind. Templates are listed,
+-- described, created and dropped; DESCRIBE prints a re-executable
+-- `create or modify page template` statement.
+--
+-- ============================================================================
+
+-- MARK: List and describe
+
+list page templates;
+list page templates in MyModule;
+--   describe page template Atlas_Web_Content.Form_Vertical_Edit;
+
+-- MARK: Create, replace and drop
+
+/** An edit form for the design system: opened in a pop-up, Save and Cancel. */
+create page template MyModule.PT_EditForm folder 'Templates' (
+  Layout: Atlas_Core.PopupLayout,
+  TemplateType: Edit,
+  DisplayName: 'Edit form',
+  Category: 'Forms',
+  CategoryWeight: 10
+) {
+  layoutgrid lg1 {
+    row {
+      column (DesktopWidth: AutoFill) {
+        dataview dv1 (FormOrientation: Vertical) {
+          textbox tb1 (Label: 'Name')
+          footer {
+            actionbutton save1 (Caption: 'Save', Action: save changes close page, ButtonStyle: Primary)
+            actionbutton cancel1 (Caption: 'Cancel', Action: cancel changes close page)
+          }
+        }
+      }
+    }
+  }
+};
+
+-- OR MODIFY rewrites it in place; header keys left out keep their values.
+create or modify page template MyModule.PT_EditForm (DisplayName: 'Edit form (vertical)') {
+  layoutgrid lg1 {
+    row {
+      column (DesktopWidth: AutoFill) {
+        dataview dv1 (FormOrientation: Vertical) {
+          textbox tb1 (Label: 'Name')
+          footer {
+            actionbutton save1 (Caption: 'Save', Action: save changes close page, ButtonStyle: Primary)
+          }
+        }
+      }
+    }
+  }
+};
+
+/** A blank page with a heading. */
+create page template MyModule.PT_Blank (Layout: Atlas_Core.Atlas_Default, DisplayName: 'Blank with heading', Category: 'Blank') {
+  dynamictext heading (Content: 'Page title', RenderMode: H1)
+};
+
+drop page template MyModule.PT_Blank;

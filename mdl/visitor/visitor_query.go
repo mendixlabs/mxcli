@@ -219,6 +219,16 @@ func (b *Builder) ExitShowStatement(ctx *parser.ShowStatementContext) {
 			}
 		}
 		b.statements = append(b.statements, stmt)
+	} else if ctx.PAGE() != nil && ctx.TEMPLATES() != nil {
+		stmt := &ast.ShowStmt{ObjectType: ast.ShowPageTemplates}
+		if ctx.IN() != nil {
+			if qn := ctx.QualifiedName(); qn != nil {
+				stmt.InModule = getQualifiedNameText(qn)
+			} else if id := ctx.IDENTIFIER(); id != nil {
+				stmt.InModule = id.GetText()
+			}
+		}
+		b.statements = append(b.statements, stmt)
 	} else if ctx.PAGE() != nil && ctx.ACCESS() == nil {
 		// `SHOW PAGE Module.Page` (singular) is an alias for DESCRIBE PAGE, the
 		// same way SHOW ENTITY / SHOW ASSOCIATION read as their describe. The
@@ -1262,6 +1272,11 @@ func (b *Builder) ExitDescribeStatement(ctx *parser.DescribeStatementContext) {
 	} else if ctx.WORKFLOW() != nil {
 		b.statements = append(b.statements, &ast.DescribeStmt{
 			ObjectType: ast.DescribeWorkflow,
+			Name:       name,
+		})
+	} else if ctx.PAGE() != nil && ctx.TEMPLATE() != nil {
+		b.statements = append(b.statements, &ast.DescribeStmt{
+			ObjectType: ast.DescribePageTemplate,
 			Name:       name,
 		})
 	} else if ctx.PAGE() != nil {

@@ -207,6 +207,8 @@ func showStatementKind(ctx *parser.ShowOrListContext) showKind {
 		return showIsList
 	case showSession[first]:
 		return showIsSession
+	case first == parser.MDLParserPAGE && tokenTypeAt(stmt, 2) == parser.MDLParserTEMPLATES:
+		return showIsList // list page templates: a plural, not `show page X`
 	case showDescribeFirst[first]:
 		return showIsDescribe
 	case showSummaryFirst[first]:

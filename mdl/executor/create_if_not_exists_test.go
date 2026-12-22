@@ -38,6 +38,8 @@ var createGuardCases = map[string]createGuardCase{
 	"page":             {src: "create page if not exists M.X (Title: 'X', Layout: Atlas_Core.Atlas_Default) { dynamictext t (Content: 'x') };", lister: "ListPagesFunc"},
 	"snippet":          {src: "create snippet if not exists M.X { dynamictext t (Content: 'x') };", lister: "ListSnippetsFunc"},
 	"layout":           {src: "create layout if not exists M.X (layouttype: 'Responsive') { placeholder Main };", lister: "ListLayoutsFunc"},
+	"buildingblock":    {src: "create building block if not exists M.X { dynamictext t (Content: 'x') };", lister: "ListBuildingBlocksFunc"},
+	"pagetemplate":     {src: "create page template if not exists M.X (Layout: Atlas_Core.Atlas_Default) { dynamictext t (Content: 'x') };", lister: "ListPageTemplatesFunc"},
 	"enumeration":      {src: "create enumeration if not exists M.X (Red 'Red');", lister: "ListEnumerationsFunc"},
 	"constant":         {src: "create constant if not exists M.X type String default 'a';", lister: "ListConstantsFunc"},
 	"databaseconnection": {src: "create database connection if not exists M.X type 'PostgreSQL' connection string @M.DbUrl username @M.DbUser password @M.DbPass;",

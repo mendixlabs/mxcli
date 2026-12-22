@@ -1123,6 +1123,10 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 		b.statements = append(b.statements, &ast.DropTestflowStmt{
 			Name: buildQualifiedName(names[0]),
 		})
+	} else if ctx.PAGE() != nil && ctx.TEMPLATE() != nil {
+		b.statements = append(b.statements, &ast.DropPageTemplateStmt{
+			Name: buildQualifiedName(names[0]),
+		})
 	} else if ctx.PAGE() != nil {
 		b.statements = append(b.statements, &ast.DropPageStmt{
 			Name: buildQualifiedName(names[0]),
@@ -1133,6 +1137,10 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 		})
 	} else if ctx.SNIPPET() != nil {
 		b.statements = append(b.statements, &ast.DropSnippetStmt{
+			Name: buildQualifiedName(names[0]),
+		})
+	} else if ctx.BUILDING() != nil && ctx.BLOCK() != nil {
+		b.statements = append(b.statements, &ast.DropBuildingBlockStmt{
 			Name: buildQualifiedName(names[0]),
 		})
 	} else if ctx.MENU_KW() != nil {

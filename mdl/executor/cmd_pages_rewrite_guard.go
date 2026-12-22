@@ -69,6 +69,10 @@ func checkNoUnauthorableWidgetsDropped(ctx *ExecContext, kind string, name ast.Q
 			return describeSnippet(c, name)
 		case "layout":
 			return describeLayout(c, name)
+		case "building block":
+			return describeBuildingBlock(c, name)
+		case "page template":
+			return describePageTemplate(c, name)
 		}
 		c.describeID = unitID
 		return describePage(c, name)

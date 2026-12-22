@@ -605,6 +605,7 @@ var unitKeywords = map[string]string{
 	"Forms$Snippet":                        "snippet",
 	"Forms$Layout":                         "layout",
 	"Forms$BuildingBlock":                  "building block",
+	"Forms$PageTemplate":                   "page template",
 	"Enumerations$Enumeration":             "enumeration",
 	"Constants$Constant":                   "constant",
 	"JavaActions$JavaAction":               "java action",

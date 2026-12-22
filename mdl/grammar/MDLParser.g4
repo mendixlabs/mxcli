@@ -244,9 +244,13 @@ createStatement
       | createMicroflowStatement
       | createJavaActionStatement
       | createJavaScriptActionStatement
+      // Before createPageStatement: `create page template M.N` is a template,
+      // `create page template (…)` a page named template (ako/mxcli#2579).
+      | createPageTemplateStatement
       | createPageStatement
       | createLayoutStatement
       | createSnippetStatement
+      | createBuildingBlockStatement
       | createEnumerationStatement
       | createValidationRuleStatement
       | createDatabaseConnectionStatement
@@ -996,6 +1000,8 @@ dropStatement
     | DROP PAGE ifExists? qualifiedName
     | DROP LAYOUT ifExists? qualifiedName
     | DROP SNIPPET ifExists? qualifiedName
+    | DROP BUILDING BLOCK ifExists? qualifiedName
+    | DROP PAGE TEMPLATE ifExists? qualifiedName
     | DROP MENU_KW ifExists? qualifiedName
     | DROP MODULE ifExists? qualifiedName
     | DROP taskQueueKw ifExists? qualifiedName

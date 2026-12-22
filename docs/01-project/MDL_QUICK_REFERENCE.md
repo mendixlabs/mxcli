@@ -1604,14 +1604,20 @@ MDL uses explicit property declarations for pages:
 | Simple menu bar | `simplemenubar name (menu: Module.Menu [, orientation: Horizontal\|Vertical])` | A phone layout's bottom bar (Atlas `Phone_BottomBar`). Any menu widget takes `menu: Module.Menu` (a menu document) **or** `profile: '…'`, never both |
 | Region as ALTER target | `<scrollContainerName>.<slot>` | A region has no name — its slot is its identity. `INSERT INTO layoutContainer.top { … }`. Only `INSERT INTO`; use a widget name for `BEFORE`/`AFTER` |
 
-**Snippets & Building Blocks (read-only discovery):**
+**Snippets & Building Blocks:**
 
 | Operation | Syntax | Notes |
 |-----------|--------|-------|
 | List snippets | `list snippets [in module];` | Editable via `create/alter snippet` |
 | Describe snippet | `describe snippet Module.Name;` | Round-trippable MDL output |
-| List building blocks | `list building blocks [in module];` | Read-only; cannot be authored via MDL |
-| Describe building block | `describe building block Module.Name;` | Informational (header comment + widget tree), not a `create` statement |
+| List building blocks | `list building blocks [in module];` | |
+| Describe building block | `describe building block Module.Name;` | Round-trippable `create or modify building block` |
+| Create building block | `create [or modify] building block Module.Name [folder 'path'] (DisplayName: '…', Platform: Web, Category: '…', CategoryWeight: n) { <widgets> };` | Widgets as in `create snippet`; no parameters. `or modify` keeps unstated header keys and the toolbox thumbnail |
+| Drop building block | `drop building block [if exists] Module.Name;` | |
+| List page templates | `list page templates [in module];` | Name, display name, type, category, layout |
+| Describe page template | `describe page template Module.Name;` | Round-trippable `create or modify page template` |
+| Create page template | `create [or modify] page template Module.Name [folder 'path'] (Layout: Module.Layout, TemplateType: Regular \| Edit \| Select \| Overview \| UserTask \| WorkflowOverview, DisplayName: '…', Category: '…', CategoryWeight: n) { <page body> };` | Body as in `create page`, placeholder blocks included; no parameters. `or modify` keeps unstated header keys and the thumbnail |
+| Drop page template | `drop page template [if exists] Module.Name;` | |
 | Create menu | `create [or modify] menu Module.Name [folder 'path'] { <items> };` | Standalone `Menus$MenuDocument`. Full replacement: the item list is the document's complete contents |
 | Describe menu | `describe menu Module.Name;` | Round-trippable MDL. Not the navigation-profile menu — see `list navigation menu` |
 | Alter menu | `alter menu Module.Name { insert … replace … move … drop … set ( … ) on … };` | The item operations of `alter navigation` on a menu document; no page clauses |

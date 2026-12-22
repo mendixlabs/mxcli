@@ -194,6 +194,10 @@ var moduleDocKindsAfterDomainModel = []moduleDocKind{
 		l, err := ctx.Backend.ListBuildingBlocks()
 		return docs(l, err, func(x *pages.BuildingBlock) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
 	}},
+	{ast.DescribePageTemplate, func(ctx *ExecContext) ([]moduleDoc, error) {
+		l, err := ctx.Backend.ListPageTemplates()
+		return docs(l, err, func(x *pages.PageTemplate) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
+	}},
 	{ast.DescribePage, func(ctx *ExecContext) ([]moduleDoc, error) {
 		l, err := ctx.Backend.ListPages()
 		return docs(l, err, func(x *pages.Page) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
@@ -291,12 +295,12 @@ func (r *moduleDescribeRun) emitKinds(kinds []moduleDocKind) {
 }
 
 // readOnlyDescribeKinds are the document types whose describe is a report
-// (a widget tree, an icon table) rather than a statement MDL can execute —
-// building blocks and icon collections cannot be created from MDL. In a module
-// dump their report is emitted commented out, so the document is accounted for
-// and the dump still parses as a script.
+// (an icon table) rather than a statement MDL can execute — icon collections
+// cannot be created from MDL. In a module dump their report is emitted
+// commented out, so the document is accounted for and the dump still parses as
+// a script. Building blocks and page templates left this list when they
+// became creatable (ako/mxcli#2579).
 var readOnlyDescribeKinds = map[ast.DescribeObjectType]bool{
-	ast.DescribeBuildingBlock:  true,
 	ast.DescribeIconCollection: true,
 }
 

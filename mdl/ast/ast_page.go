@@ -74,3 +74,19 @@ type DropSnippetStmt struct {
 }
 
 func (s *DropSnippetStmt) isStatement() {}
+
+// DropBuildingBlockStmt is `drop building block Module.Name` (ako/mxcli#2579).
+type DropBuildingBlockStmt struct {
+	DropGuard
+	Name QualifiedName
+}
+
+func (s *DropBuildingBlockStmt) isStatement() {}
+
+// DropPageTemplateStmt is `drop page template Module.Name` (ako/mxcli#2579).
+type DropPageTemplateStmt struct {
+	DropGuard
+	Name QualifiedName
+}
+
+func (s *DropPageTemplateStmt) isStatement() {}

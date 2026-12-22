@@ -114,6 +114,11 @@ func (unsupportedBackend) CreateAssociation(_ model.ID, _ *domainmodel.Associati
 	return
 }
 
+func (unsupportedBackend) CreateBuildingBlock(_ *pages.BuildingBlock) (err0 error) {
+	err0 = errUnsupported("CreateBuildingBlock")
+	return
+}
+
 func (unsupportedBackend) CreateBusinessEventService(_ *model.BusinessEventService) (err0 error) {
 	err0 = errUnsupported("CreateBusinessEventService")
 	return
@@ -239,6 +244,11 @@ func (unsupportedBackend) CreatePage(_ *pages.Page) (err0 error) {
 	return
 }
 
+func (unsupportedBackend) CreatePageTemplate(_ *pages.PageTemplate) (err0 error) {
+	err0 = errUnsupported("CreatePageTemplate")
+	return
+}
+
 func (unsupportedBackend) CreatePublishedODataService(_ *model.PublishedODataService) (err0 error) {
 	err0 = errUnsupported("CreatePublishedODataService")
 	return
@@ -321,6 +331,11 @@ func (unsupportedBackend) DeleteAssociation(_ model.ID, _ model.ID) (err0 error)
 
 func (unsupportedBackend) DeleteAttribute(_ model.ID, _ model.ID, _ model.ID) (err0 error) {
 	err0 = errUnsupported("DeleteAttribute")
+	return
+}
+
+func (unsupportedBackend) DeleteBuildingBlock(_ model.ID) (err0 error) {
+	err0 = errUnsupported("DeleteBuildingBlock")
 	return
 }
 
@@ -461,6 +476,11 @@ func (unsupportedBackend) DeleteNanoflow(_ model.ID) (err0 error) {
 
 func (unsupportedBackend) DeletePage(_ model.ID) (err0 error) {
 	err0 = errUnsupported("DeletePage")
+	return
+}
+
+func (unsupportedBackend) DeletePageTemplate(_ model.ID) (err0 error) {
+	err0 = errUnsupported("DeletePageTemplate")
 	return
 }
 
@@ -1331,6 +1351,11 @@ func (unsupportedBackend) UpdateAttribute(_ model.ID, _ model.ID, _ *domainmodel
 	return
 }
 
+func (unsupportedBackend) UpdateBuildingBlock(_ *pages.BuildingBlock) (err0 error) {
+	err0 = errUnsupported("UpdateBuildingBlock")
+	return
+}
+
 func (unsupportedBackend) UpdateBusinessEventService(_ *model.BusinessEventService) (err0 error) {
 	err0 = errUnsupported("UpdateBusinessEventService")
 	return
@@ -1468,6 +1493,11 @@ func (unsupportedBackend) UpdateOqlQueriesForMovedEntity(_ string, _ string) (r0
 
 func (unsupportedBackend) UpdatePage(_ *pages.Page) (err0 error) {
 	err0 = errUnsupported("UpdatePage")
+	return
+}
+
+func (unsupportedBackend) UpdatePageTemplate(_ *pages.PageTemplate) (err0 error) {
+	err0 = errUnsupported("UpdatePageTemplate")
 	return
 }
 

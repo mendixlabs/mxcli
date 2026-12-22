@@ -165,6 +165,10 @@ func createGuardTargetOf(stmt ast.Statement) (createGuardTarget, bool) {
 		return doc("snippet", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListSnippets() })
 	case *ast.CreateLayoutStmt:
 		return doc("layout", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListLayouts() })
+	case *ast.CreateBuildingBlockStmt:
+		return doc("building block", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListBuildingBlocks() })
+	case *ast.CreatePageTemplateStmt:
+		return doc("page template", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListPageTemplates() })
 	case *ast.CreateEnumerationStmt:
 		return doc("enumeration", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListEnumerations() })
 	case *ast.CreateConstantStmt:

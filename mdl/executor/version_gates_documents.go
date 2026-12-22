@@ -19,6 +19,27 @@ import (
 // workflowShapeGates.
 var documentTypeGates = []statementTypeGate{
 	{
+		// A page template that starts an overview page (ako/mxcli#2579):
+		// Forms$OverviewPageTemplateType is 11.4.0; the other three kinds are
+		// as old as the template.
+		typeGate: typeGate{
+			versionGate: versionGate{"pages", "page_template_overview", "page template (TemplateType: Overview)",
+				"this version has no overview page templates: use TemplateType: Regular, or upgrade the project"},
+			types: []string{"Forms$OverviewPageTemplateType"},
+		},
+		applies: func(stmt ast.Statement) bool { return pageTemplateTypeIs(stmt, "overview") },
+	},
+	{
+		// The workflow page templates (a user task page, a workflow overview)
+		// are as old as workflows: 9.0.2.
+		typeGate: typeGate{
+			versionGate: versionGate{"pages", "page_template_workflow", "page template (TemplateType: UserTask | WorkflowOverview)",
+				"this version has no workflow page templates: use TemplateType: Regular, or upgrade the project"},
+			types: []string{"Forms$UserTaskTemplateType", "Forms$WorkflowOverviewTemplateType"},
+		},
+		applies: func(stmt ast.Statement) bool { return pageTemplateTypeIs(stmt, "usertask", "workflowoverview") },
+	},
+	{
 		// create page has the same row in its own case; an alter adds one
 		// to a page as surely (ako/mxcli#1121's floor, pinned here).
 		typeGate: typeGate{
@@ -510,4 +531,25 @@ func restClientOperations(stmt ast.Statement) []*ast.RestOperationDef {
 func openAPIRestClient(stmt ast.Statement) bool {
 	s, ok := stmt.(*ast.CreateRestClientStmt)
 	return ok && s.OpenApiPath != ""
+}
+
+// pageTemplateTypeIs reports a create page template whose TemplateType is one
+// of kinds (lower case).
+func pageTemplateTypeIs(stmt ast.Statement, kinds ...string) bool {
+	s, ok := stmt.(*ast.CreatePageTemplateStmt)
+	if !ok {
+		return false
+	}
+	for k, v := range s.Properties {
+		if !strings.EqualFold(k, "TemplateType") {
+			continue
+		}
+		str, _ := v.(string)
+		for _, kind := range kinds {
+			if strings.EqualFold(str, kind) {
+				return true
+			}
+		}
+	}
+	return false
 }

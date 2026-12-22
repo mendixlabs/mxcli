@@ -51,7 +51,19 @@ type PageBackend interface {
 	DeleteSnippet(id model.ID) error
 	MoveSnippet(snippet *pages.Snippet) error
 
-	// Building blocks and page templates (read-only)
+	// Building blocks and page templates
 	ListBuildingBlocks() ([]*pages.BuildingBlock, error)
+	// CreateBuildingBlock / UpdateBuildingBlock write a Forms$BuildingBlock
+	// (ako/mxcli#2579); Update keeps the stored unit's ID and goes through
+	// canon.Reconcile like UpdateSnippet. DeleteBuildingBlock removes it.
+	CreateBuildingBlock(bb *pages.BuildingBlock) error
+	UpdateBuildingBlock(bb *pages.BuildingBlock) error
+	DeleteBuildingBlock(id model.ID) error
 	ListPageTemplates() ([]*pages.PageTemplate, error)
+	// CreatePageTemplate / UpdatePageTemplate write a Forms$PageTemplate
+	// (ako/mxcli#2579); Update keeps the unit ID so the write goes through
+	// canon.Reconcile like UpdatePage. DeletePageTemplate removes it.
+	CreatePageTemplate(pt *pages.PageTemplate) error
+	UpdatePageTemplate(pt *pages.PageTemplate) error
+	DeletePageTemplate(id model.ID) error
 }

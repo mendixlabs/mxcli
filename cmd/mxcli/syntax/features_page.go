@@ -750,14 +750,109 @@ LIST IMPACT OF htmlelement;
 
 	Register(SyntaxFeature{
 		Path:    "buildingblock.show",
-		Summary: "List and describe building blocks (read-only)",
+		Summary: "List and describe building blocks",
 		Keywords: []string{
 			"list building blocks", "list building blocks", "describe building block",
 			"building block", "building blocks",
 		},
 		Syntax:  "LIST BUILDING BLOCKS;\nLIST BUILDING BLOCKS IN <module>;\nDESCRIBE BUILDING BLOCK Module.Name;",
 		Example: "LIST BUILDING BLOCKS IN MyModule;\nDESCRIBE BUILDING BLOCK MyModule.LoginForm;",
-		SeeAlso: []string{"snippet.show", "page.show"},
+		SeeAlso: []string{"buildingblock.create", "snippet.show", "page.show"},
+	})
+
+	// ako/mxcli#2579: a design system built headless needs its toolbox blocks.
+	Register(SyntaxFeature{
+		Path:    "buildingblock.create",
+		Summary: "Create, replace and drop building blocks (Forms$BuildingBlock)",
+		Keywords: []string{
+			"create building block", "drop building block", "author building block",
+			"design system", "toolbox block", "building block category",
+		},
+		Syntax: `[/** documentation */]
+CREATE [OR MODIFY] BUILDING BLOCK Module.Name [FOLDER 'path']
+  [( DisplayName: '…', Platform: Web | Native, Category: '…', CategoryWeight: n )]
+{
+  <widgets, as in CREATE SNIPPET>
+};
+DROP BUILDING BLOCK [IF EXISTS] Module.Name;
+
+-- A building block is a snippet's widget tree with a toolbox header and no
+-- parameters. DisplayName is the toolbox caption, Category its group and
+-- CategoryWeight the group's order; Platform defaults to Web.
+-- DESCRIBE BUILDING BLOCK prints this statement, and re-running it leaves the
+-- block unchanged. OR MODIFY keeps what it does not state: a header key left
+-- out, the folder, the toolbox thumbnail (Studio Pro's preview image, which
+-- MDL cannot write: a block created here has none until Studio Pro saves one).`,
+		Example: `/** Card with a title, for the design system. */
+CREATE BUILDING BLOCK DesignSystem.BB_Card
+  (DisplayName: 'Card', Category: 'Design system', CategoryWeight: 10)
+{
+  CONTAINER card (Class: 'card') {
+    DYNAMICTEXT title (Content: 'Card title', RenderMode: H4, Class: 'card-title')
+  }
+};`,
+		SeeAlso: []string{"buildingblock.show", "snippet.create", "pagetemplate.create"},
+	})
+
+	// ── Page Template ─────────────────────────────────────────────────────
+
+	Register(SyntaxFeature{
+		Path:    "pagetemplate.show",
+		Summary: "List and describe page templates",
+		Keywords: []string{
+			"list page templates", "describe page template",
+			"page template", "page templates",
+		},
+		Syntax:  "LIST PAGE TEMPLATES;\nLIST PAGE TEMPLATES IN <module>;\nDESCRIBE PAGE TEMPLATE Module.Name;",
+		Example: "LIST PAGE TEMPLATES IN Atlas_Web_Content;\nDESCRIBE PAGE TEMPLATE Atlas_Web_Content.Form_Vertical_Edit;",
+		SeeAlso: []string{"pagetemplate.create", "page.show"},
+	})
+
+	// ako/mxcli#2579: a design system built headless needs its page templates.
+	Register(SyntaxFeature{
+		Path:     "pagetemplate.create",
+		Summary:  "Create, replace and drop page templates (Forms$PageTemplate)",
+		Features: []string{"pages/page_template_overview", "pages/page_template_workflow"},
+		Keywords: []string{
+			"create page template", "drop page template", "author page template",
+			"design system", "new page dialog", "template type",
+		},
+		Syntax: `[/** documentation */]
+CREATE [OR MODIFY] PAGE TEMPLATE Module.Name [FOLDER 'path']
+  ( Layout: Module.Layout
+    [, TemplateType: Regular | Edit | Select | Overview | UserTask | WorkflowOverview]
+    [, DisplayName: '…'] [, Category: '…'] [, CategoryWeight: n]
+    [, Class: '…'] [, Style: '…'] [, DesignProperties: [ … ]] )
+{
+  <page body, as in CREATE PAGE: widgets, or placeholder <Name> { … } blocks>
+};
+DROP PAGE TEMPLATE [IF EXISTS] Module.Name;
+
+-- A page template is the starting point Studio Pro offers when you create a
+-- page: a page's layout call and body with no parameters, under a header.
+-- DisplayName is the caption in the "Create page" dialog, Category its group
+-- and CategoryWeight the group's order. TemplateType says which kind of page
+-- it starts (Edit for a data view editing an object, Select for a selection
+-- page, Overview for a list, UserTask and WorkflowOverview for workflow
+-- pages); it defaults to Regular.
+-- DESCRIBE PAGE TEMPLATE prints this statement, and re-running it leaves the
+-- template unchanged. OR MODIFY keeps what it does not state: a header key
+-- left out, the layout, the folder, the thumbnail (Studio Pro's preview image,
+-- which MDL cannot write: a template created here has none until Studio Pro
+-- saves one).`,
+		Example: `/** Edit form for the design system. */
+CREATE PAGE TEMPLATE DesignSystem.PT_EditForm (
+  Layout: Atlas_Core.PopupLayout, TemplateType: Edit,
+  DisplayName: 'Edit form', Category: 'Forms', CategoryWeight: 10
+) {
+  DATAVIEW dv1 (FormOrientation: Vertical) {
+    TEXTBOX tb1 (Label: 'Name')
+    FOOTER {
+      ACTIONBUTTON save1 (Caption: 'Save', Action: SAVE CHANGES CLOSE PAGE, ButtonStyle: Primary)
+    }
+  }
+};`,
+		SeeAlso: []string{"pagetemplate.show", "page.create", "buildingblock.create"},
 	})
 
 	Register(SyntaxFeature{

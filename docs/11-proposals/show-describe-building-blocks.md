@@ -23,7 +23,7 @@ The Building-Block capability has three layers — **READ → INSTANTIATE → AU
 |---|---|---|
 | **READ** — `SHOW`/`DESCRIBE BUILDING BLOCK`, `CATALOG.building_blocks` | discover + inspect a block's widget tree | ✅ **shipped** (PR #16/#17); validated live against a real Atlas app (40 blocks) |
 | **INSTANTIATE** — `USE BUILDING BLOCK` | deep-copy a block onto a page | 📐 **specced below** (v1 in progress) |
-| **AUTHOR** — `CREATE BUILDING BLOCK` | contribute a block back to the toolbox | ⬜ future |
+| **AUTHOR** — `CREATE [OR MODIFY]` / `DROP BUILDING BLOCK` | contribute a block back to the toolbox | ✅ shipped (ako/mxcli#2579) |
 
 The rest of this document: the (now-shipped) READ design for reference, then the
 **USE BUILDING BLOCK follow-up slice**.

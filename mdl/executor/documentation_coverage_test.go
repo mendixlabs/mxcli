@@ -49,6 +49,8 @@ var docCarryDone = map[string]bool{
 	"CreateODataServiceStmt":             true,
 	"CreatePageStmtV3":                   true,
 	"CreateSnippetStmtV3":                true,
+	"CreateBuildingBlockStmt":            true,
+	"CreatePageTemplateStmt":             true,
 	"CreateLayoutStmt":                   true,
 	"CreateODataClientStmt":              true,
 	"CreateExternalEntityStmt":           true,

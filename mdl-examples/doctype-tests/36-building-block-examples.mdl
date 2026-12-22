@@ -3,9 +3,8 @@ mdl 1;
 -- Building Block Examples - Read-Only Discovery (SHOW / DESCRIBE)
 -- ============================================================================
 --
--- Building blocks are read-only in MDL. They can be listed and described, but
--- not created, altered, or dropped. DESCRIBE output is informational (a comment
--- header plus the widget tree), not a re-executable CREATE statement.
+-- Building blocks are listed, described, created and dropped. DESCRIBE prints
+-- a re-executable `create or modify building block` statement (ako/mxcli#2579).
 --
 -- Usage:
 --   1. Connect to a project that contains building blocks
@@ -36,3 +35,23 @@ list building blocks in MyModule;
 -- You can also query them from the catalog:
 --
 --   select QualifiedName, Platform, Category from CATALOG.building_blocks;
+
+-- MARK: Create, replace and drop a building block (ako/mxcli#2579)
+
+/** A card with a title, for the design system. */
+create building block MyModule.BB_Card
+  (DisplayName: 'Card with title', Platform: Web, Category: 'Design system', CategoryWeight: 10)
+{
+  container card (Class: 'card') {
+    dynamictext title (Content: 'Card title', RenderMode: H4)
+  }
+};
+
+-- OR MODIFY rewrites it in place; header keys left out keep their values.
+create or modify building block MyModule.BB_Card (DisplayName: 'Card') {
+  container card (Class: 'card') {
+    dynamictext title (Content: 'Card title', RenderMode: H3)
+  }
+};
+
+drop building block MyModule.BB_Card;

@@ -76,6 +76,11 @@ features:
     basic:
       min_version: "9.0.0"
       mdl: "CREATE PAGE Module.Name (...) { ... }"
+    page_template_workflow:
+      # Forms$UserTaskTemplateType and Forms$WorkflowOverviewTemplateType, as
+      # old as workflows (9.0.2, mendixmodelsdk 4.117.0; ako/mxcli#2579).
+      min_version: "9.0.2"
+      mdl: "CREATE PAGE TEMPLATE Module.Name (Layout: …, TemplateType: UserTask | WorkflowOverview) { ... }"
     page_parameters:
       min_version: "9.4.0"
       mdl: "CREATE PAGE Module.Name (Params: ($P: Module.Entity)) { ... }"

@@ -100,6 +100,10 @@ func (unimplemented) CreateAssociation(_ model.ID, _ *domainmodel.Association) e
 	return errUnimplemented("CreateAssociation")
 }
 
+func (unimplemented) CreateBuildingBlock(_ *pages.BuildingBlock) error {
+	return errUnimplemented("CreateBuildingBlock")
+}
+
 func (unimplemented) CreateBusinessEventService(_ *model.BusinessEventService) error {
 	return errUnimplemented("CreateBusinessEventService")
 }
@@ -200,6 +204,10 @@ func (unimplemented) CreatePage(_ *pages.Page) error {
 	return errUnimplemented("CreatePage")
 }
 
+func (unimplemented) CreatePageTemplate(_ *pages.PageTemplate) error {
+	return errUnimplemented("CreatePageTemplate")
+}
+
 func (unimplemented) CreatePublishedODataService(_ *model.PublishedODataService) error {
 	return errUnimplemented("CreatePublishedODataService")
 }
@@ -267,6 +275,10 @@ func (unimplemented) DeleteAssociation(_ model.ID, _ model.ID) error {
 
 func (unimplemented) DeleteAttribute(_ model.ID, _ model.ID, _ model.ID) error {
 	return errUnimplemented("DeleteAttribute")
+}
+
+func (unimplemented) DeleteBuildingBlock(_ model.ID) error {
+	return errUnimplemented("DeleteBuildingBlock")
 }
 
 func (unimplemented) DeleteBusinessEventService(_ model.ID) error {
@@ -379,6 +391,10 @@ func (unimplemented) DeleteNanoflow(_ model.ID) error {
 
 func (unimplemented) DeletePage(_ model.ID) error {
 	return errUnimplemented("DeletePage")
+}
+
+func (unimplemented) DeletePageTemplate(_ model.ID) error {
+	return errUnimplemented("DeletePageTemplate")
 }
 
 func (unimplemented) DeletePublishedODataService(_ model.ID) error {
@@ -1202,6 +1218,10 @@ func (unimplemented) UpdateAttribute(_ model.ID, _ model.ID, _ *domainmodel.Attr
 	return errUnimplemented("UpdateAttribute")
 }
 
+func (unimplemented) UpdateBuildingBlock(_ *pages.BuildingBlock) error {
+	return errUnimplemented("UpdateBuildingBlock")
+}
+
 func (unimplemented) UpdateBusinessEventService(_ *model.BusinessEventService) error {
 	return errUnimplemented("UpdateBusinessEventService")
 }
@@ -1313,6 +1333,10 @@ func (unimplemented) UpdateOqlQueriesForMovedEntity(_ string, _ string) (int, er
 
 func (unimplemented) UpdatePage(_ *pages.Page) error {
 	return errUnimplemented("UpdatePage")
+}
+
+func (unimplemented) UpdatePageTemplate(_ *pages.PageTemplate) error {
+	return errUnimplemented("UpdatePageTemplate")
 }
 
 func (unimplemented) UpdateProjectSettings(_ *model.ProjectSettings) error {
