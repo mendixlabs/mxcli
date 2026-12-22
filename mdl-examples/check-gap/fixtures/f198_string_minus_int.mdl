@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M () returns Integer as $R begin return 'a' - 1; end;

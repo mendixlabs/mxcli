@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default ) { listview lv (DataSource: database Sp.Item sort by Nope asc) { } };

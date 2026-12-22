@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.U ( P: HashedString );
+create microflow Sp.M () begin retrieve $L from Sp.U where P = 'x'; end;
