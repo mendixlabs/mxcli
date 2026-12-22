@@ -76,3 +76,29 @@ func TestOneLinerFailureSemantics(t *testing.T) {
 		t.Errorf("--continue-on-error stderr %q does not report statement 2 and the tally", errOut)
 	}
 }
+
+// ako/mxcli#3239: input the parser cannot begin reading builds to zero
+// statements and zero errors, and `-c` ran that empty program and exited 0
+// with nothing printed — while `check` and `exec` refuse the same text through
+// unparsableInput (#618). A caller reading "nothing printed" took it for "no
+// rows". `catalog.microflow` is a keyword the catalogTableName rule does not
+// list, the shape `catalog.testflows` had before #3238.
+func TestOneLinerUnparsableInputIsAnError(t *testing.T) {
+	const bad = "select Name from catalog.microflow"
+	code, _, errOut := runOneLinerForTest(t, bad, false)
+	if code == 0 {
+		t.Errorf("-c %q: exit 0, want an error; stderr %q", bad, errOut)
+	}
+	if !strings.Contains(errOut, "produced no statements") || !strings.Contains(errOut, bad) {
+		t.Errorf("-c %q: error output %q does not name the line that did not parse", bad, errOut)
+	}
+
+	// CONTROLS: a comment-only -c and a language header alone are empty
+	// programs, not unparsable ones, and stay quiet no-ops.
+	for _, ok := range []string{"-- nothing to do", "mdl 1;"} {
+		code, _, errOut := runOneLinerForTest(t, ok, false)
+		if code != 0 {
+			t.Errorf("-c %q: exit %d, want 0; stderr %q", ok, code, errOut)
+		}
+	}
+}
