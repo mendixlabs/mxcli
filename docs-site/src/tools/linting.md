@@ -18,7 +18,7 @@ The linting system provides:
 |----------|--------|-------|
 | MDL | MDL001-MDL007 | Naming conventions, empty microflows, domain model size |
 | Security | SEC001-SEC013 | Access rules, password policy, demo users, PII exposure |
-| Convention | CONV001-CONV029 | Best practice conventions, error handling |
+| Convention | CONV001-CONV030 | Best practice conventions, error handling |
 | Quality | QUAL001-QUAL004 | Complexity, documentation, long microflows |
 | Architecture | ARCH001-ARCH005 | Cross-module data, entity business keys, modules holding more than one context, use of a Marketplace module's internals |
 | Performance | PERF002-PERF004 | A round trip per loop item, aggregation done in a microflow instead of the database, lists matched with nested loops |

@@ -171,6 +171,7 @@ which processes every pair on purpose.
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
 | **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load. Also a nested data view whose microflow only fetches what the enclosing object reaches over an association, or that object itself ([details](#conv028-details)) |
 | **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
+| **CONV030** | Commit without refresh from a page -- A button or other client action on a page calls a microflow (directly, through sub-microflows, or through a nanoflow) that commits an object of an entity a database data source on that page lists, without Refresh in client, so the list keeps its old rows until the page is reloaded ([details](#conv030-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -440,6 +441,32 @@ module's Java, and styles applied through a design property rather than a class
 name. Check both before removing a module. To use a module rather than rebuild
 it, read its `USE_ME` folder and examples first (the
 `download-marketplace-content` skill).
+
+### CONV030 details {#conv030-details}
+
+A list view or data grid with a database source re-retrieves only when a
+commit of its entity is sent back to the client with **Refresh in client**.
+A microflow behind a button that writes `commit;` or `change … commit;`
+without it leaves the list showing the old rows until the page is reloaded.
+`mxcli check`, `mx check` and the build are all clean; only someone using the
+app sees it (ako/mxcli#2769, the rule proposed in mendixlabs/mxcli#895).
+
+For each page the rule collects the entities its database sources list,
+snippets it places included, and the microflow and nanoflow actions on it. It
+follows each action into the microflows it calls, at any depth, and reports a
+Commit activity, or a Create or Change object activity with Commit Yes or Yes
+without events, that has no Refresh in client and whose entity the page lists.
+
+- The entity is the created entity, or the committed variable's type when the
+  flow states it (a parameter, a created object, a database retrieve, or a loop
+  over one of those). Any other variable is not guessed at.
+- A commit of the same entity **with** Refresh in client anywhere in the same
+  call tree refreshes the list, so nothing is reported for it.
+- A nanoflow's own commits are not reported: they run on the client. Only the
+  microflows it calls are followed.
+- Sources over an association are not compared, only database sources.
+
+Fix: `commit $Obj refresh;`, or `commit refresh` on the create or change.
 
 ## Running Built-in Rules
 
