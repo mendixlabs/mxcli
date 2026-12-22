@@ -44,6 +44,11 @@ var defaultKnownOperations = map[string]bool{
 	// `ImageType: icon` image could not say which icon, and mxbuild refused it
 	// with "No icon selected." (ako/mxcli#2174).
 	"icon": true,
+	// A file-typed property bound to the object in context (the Document
+	// Viewer's `file`, ako/mxcli#3106). GenerateDefJSON emits it, so without
+	// it here the loader refused every generated Document Viewer definition
+	// (ako/mxcli#3263).
+	"file": true,
 }
 
 // knownOperations is the active set used for validation, initialized from
