@@ -440,13 +440,13 @@ func emitAnchorAnnotationWithActivityMap(
 
 	if _, isSplit := obj.(*microflows.ExclusiveSplit); isSplit {
 		entries := branchMergeEntries(id, flowsByOrigin, activityMap, layout)
-		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, false,
-			mergeExitAnchor(id, flowsByOrigin, activityMap), entries,
+		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, false, layout.statesDefaults(),
+			mergeExitAnchor(id, flowsByOrigin, activityMap, layout.statesDefaults()), entries,
 			enumCaseAnchorFragments(ctx, id, flowsByOrigin, activityMap, entries)...)
 		return
 	}
 	if _, isSplit := obj.(*microflows.InheritanceSplit); isSplit {
-		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, true, "", nil)
+		emitSplitAnchorAnnotation(id, flowsByOrigin, flowsByDest, lines, indentStr, true, layout.statesDefaults(), "", nil)
 		return
 	}
 	if loop, isLoop := obj.(*microflows.LoopedActivity); isLoop {
@@ -480,11 +480,13 @@ func emitAnchorAnnotationWithActivityMap(
 		return
 	}
 	defaultFrom := anchorSideKeyword(AnchorRight)
+	// `with layout` states both sides, defaults included (ako/mxcli#2591).
+	explicit := layout.statesDefaults()
 	var parts []string
-	if from != "" && from != defaultFrom {
+	if from != "" && (explicit || from != defaultFrom) {
 		parts = append(parts, "from: "+from)
 	}
-	if to != "" && to != defaultTo {
+	if to != "" && (explicit || to != defaultTo) {
 		parts = append(parts, "to: "+to)
 	}
 	if len(parts) == 0 {
@@ -839,6 +841,7 @@ func emitSplitAnchorAnnotation(
 	lines *[]string,
 	indentStr string,
 	preserveDefaultIncoming bool,
+	explicit bool, // `with layout`: state every side, defaults included (ako/mxcli#2591)
 	mergeExitFrom string,
 	mergeEntries map[model.ID]string,
 	caseParts ...string,
@@ -878,7 +881,7 @@ func emitSplitAnchorAnnotation(
 	falseDefaultFroms := []string{anchorSideKeyword(AnchorBottom), anchorSideKeyword(AnchorRight)}
 	falseDefaultTos := []string{anchorSideKeyword(AnchorTop), anchorSideKeyword(AnchorLeft)}
 	splitDefaultIn := anchorSideKeyword(AnchorLeft)
-	if inTo != "" && (preserveDefaultIncoming || inTo != splitDefaultIn) {
+	if inTo != "" && (preserveDefaultIncoming || explicit || inTo != splitDefaultIn) {
 		parts = append(parts, "to: "+inTo)
 	}
 	// A boolean outcome the case fragments already name carries its own
@@ -891,10 +894,16 @@ func emitSplitAnchorAnnotation(
 			falseMerge = ""
 		}
 	}
-	if p := withMergeSide(branchAnchorFragmentWithDefaultSides("true", trueFrom, trueTo, trueDefaultFroms, trueDefaultTos), "true", trueMerge); p != "" {
+	branchFragment := func(label, from, to string, defaultFroms, defaultTos []string) string {
+		if explicit {
+			return branchAnchorFragment(label, from, to)
+		}
+		return branchAnchorFragmentWithDefaultSides(label, from, to, defaultFroms, defaultTos)
+	}
+	if p := withMergeSide(branchFragment("true", trueFrom, trueTo, trueDefaultFroms, trueDefaultTos), "true", trueMerge); p != "" {
 		parts = append(parts, p)
 	}
-	if p := withMergeSide(branchAnchorFragmentWithDefaultSides("false", falseFrom, falseTo, falseDefaultFroms, falseDefaultTos), "false", falseMerge); p != "" {
+	if p := withMergeSide(branchFragment("false", falseFrom, falseTo, falseDefaultFroms, falseDefaultTos), "false", falseMerge); p != "" {
 		parts = append(parts, p)
 	}
 	parts = append(parts, caseParts...)
@@ -915,10 +924,14 @@ func emitSplitAnchorAnnotation(
 //
 // Only an if (a split with true/false branches) has this slot; the merge is
 // found the way @merge finds it, so the two annotations name the same node.
+//
+// keepDefault (`with layout`, ako/mxcli#2591) returns the default right side
+// too.
 func mergeExitAnchor(
 	splitID model.ID,
 	flowsByOrigin map[model.ID][]*microflows.SequenceFlow,
 	activityMap map[model.ID]microflows.MicroflowObject,
+	keepDefault bool,
 ) string {
 	if activityMap == nil {
 		return ""
@@ -934,7 +947,7 @@ func mergeExitAnchor(
 		if flow.IsErrorHandler {
 			continue
 		}
-		if flow.OriginConnectionIndex == AnchorRight {
+		if flow.OriginConnectionIndex == AnchorRight && !keepDefault {
 			return ""
 		}
 		return anchorSideKeyword(flow.OriginConnectionIndex)

@@ -253,6 +253,14 @@ would not produce it on its own. A flow written without annotations describes
 without them. A statement placed by hand keeps its `@position`, and the
 statements the layout places after it follow from it without one.
 
+`DESCRIBE MICROFLOW … WITH LAYOUT` (and `DESCRIBE NANOFLOW … WITH LAYOUT`)
+states the whole layout instead: `@start`, every `@position`, and an `@anchor`
+with both sides on every connected activity and decision, also where they equal
+what the layout would produce. It is for tools that read the description back
+into a layout model, where "not stated" and "default" must differ. The output
+executes like any description, and `CREATE OR MODIFY` with it leaves the flow
+unchanged.
+
 Sizes are written the same way. A loop whose box is not the one the layout
 would compute prints `@size(w, h)`, as does a `while true` loop-head merge or a
 `merge <label>` that is not 40×40, and a decision's closing merge of another
