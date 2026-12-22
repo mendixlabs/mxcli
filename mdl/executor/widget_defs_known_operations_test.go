@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/mendixlabs/mxcli/internal/testutil"
 	"github.com/mendixlabs/mxcli/sdk/widgets/mpk"
 )
 
@@ -80,5 +82,63 @@ func TestLoadDefinitions_GeneratedDocumentViewerLoads(t *testing.T) {
 		if _, ok := r.byMDLName[name]; !ok {
 			t.Errorf("%s was not loaded", name)
 		}
+	}
+}
+
+// One definition the loader refuses must not take the rest of the folder with
+// it: the file is skipped and reported, the others load.
+func TestLoadDefinitions_RefusedFileDoesNotStopTheRest(t *testing.T) {
+	dir := t.TempDir()
+	bad := &WidgetDefinition{WidgetID: "test.Bad", MDLName: "AAABAD",
+		PropertyMappings: []PropertyMapping{{PropertyKey: "p", Operation: "nosuchop"}}}
+	writeDefFile(t, dir, "aaabad.def.json", bad)
+	if err := os.WriteFile(filepath.Join(dir, "aaamalformed.def.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeDefFile(t, dir, "starrating.def.json", &WidgetDefinition{WidgetID: "test.StarRating", MDLName: "STARRATING"})
+
+	r, err := NewWidgetRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = r.loadDefinitionsFromDir(dir)
+	if err == nil || !strings.Contains(err.Error(), "aaabad.def.json") || !strings.Contains(err.Error(), "aaamalformed.def.json") {
+		t.Errorf("want both refused files reported, got %v", err)
+	}
+	if _, ok := r.byMDLName["STARRATING"]; !ok {
+		t.Error("STARRATING was not loaded: a refused definition stopped the folder")
+	}
+	if _, ok := r.byMDLName["AAABAD"]; ok {
+		t.Error("the refused definition was registered")
+	}
+}
+
+// A refused definition in ~/.mxcli/widgets must not skip the project folder.
+func TestLoadUserDefinitions_RefusedGlobalFileStillLoadsProject(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	globalDir := filepath.Join(home, ".mxcli", "widgets")
+	if err := os.MkdirAll(globalDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeDefFile(t, globalDir, "bad.def.json", &WidgetDefinition{WidgetID: "test.Bad", MDLName: "BAD",
+		PropertyMappings: []PropertyMapping{{PropertyKey: "p", Operation: "nosuchop"}}})
+
+	project := t.TempDir()
+	localDir := filepath.Join(project, ".mxcli", "widgets")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeDefFile(t, localDir, "starrating.def.json", &WidgetDefinition{WidgetID: "test.StarRating", MDLName: "STARRATING"})
+
+	r, err := NewWidgetRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.LoadUserDefinitions(filepath.Join(project, "App.mpr")); err == nil {
+		t.Error("want the refused global definition reported")
+	}
+	if _, ok := r.byMDLName["STARRATING"]; !ok {
+		t.Error("STARRATING was not loaded: a refused global definition skipped the project folder")
 	}
 }
