@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M () returns Boolean as $R begin return true < false; end;

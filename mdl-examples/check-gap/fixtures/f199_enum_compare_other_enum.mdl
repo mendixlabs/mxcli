@@ -1,0 +1,5 @@
+mdl 1;
+create enumeration Sp.E ( A 'A' );
+create enumeration Sp.F ( X 'X' );
+create persistent entity Sp.X ( S: Enumeration(Sp.E) );
+create microflow Sp.M ($O: Sp.X) returns Boolean as $R begin return $O/S = Sp.F.X; end;

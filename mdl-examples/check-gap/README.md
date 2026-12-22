@@ -274,3 +274,28 @@ returning a String with Boolean outcomes), f173 (a display placeholder with no p
 unknown activity), f194 (an on-created microflow with the wrong parameters), f195 (a workflow event
 handler with the wrong parameters). Build clean, so no gap: f179 (a regular expression that is not a
 valid pattern).
+
+## Ninth sweep: f198–f210, MxBuild 11.16.1, 2026-12-22
+
+Fixtures for expression operator types, loop control, microflow-only actions, retrieve sources,
+XPath constraints and page sort orders. 46 candidates were measured; 27 were already refused by
+`check -p` (or by `exec`, under rules that cite the MxBuild error), and six were clean in MxBuild
+(`'x' + 1`, `log` in a nanoflow, removing from the list a loop iterates, an attribute named like its
+entity, a page named like a microflow, a page with a String parameter). Rows here passed `check -p` while `mx check` rejected the
+written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f198 | `'a' - 1`: arithmetic on a String | CE0117 |
+| f199 | an enumeration attribute compared with another enumeration's value | CE0117 |
+| f200 | `true < false`: ordering Booleans | CE0117 |
+| f201 | `break` outside a loop | CE0025; CE0709 |
+| f202 | `continue` outside a loop | CE0048; CE0709 |
+| f203 | `call nanoflow` in a microflow | CE0009 action not supported in microflows |
+| f204 | a retrieve over an association that starts from a list | CE0019 start point must be an object; CE0136 |
+| f205 | a retrieve whose `limit` is a String | CE0117 |
+| f206 | a hashed string attribute in an XPath constraint | CE0161 |
+| f207 | XPath `contains()` on an Integer attribute | CE0161 |
+| f208 | an XPath path whose second step is not reachable from the association | CE0161 |
+| f209 | a data grid sorted by an attribute the entity does not have | CE1613 |
+| f210 | a list view sorted by an attribute the entity does not have | CE1613 |
