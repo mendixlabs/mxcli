@@ -138,6 +138,10 @@ type attributeScopeValidator struct {
 	// snippetSigs caches snippet parameter lists, lower-cased qualified name
 	// -> parameters (validate_mapping_snippet_gaps.go).
 	snippetSigs map[string][]snippetParamDecl
+
+	// controlBarEntity is the entity of the data grid whose control bar the
+	// walk is in: the source its filters bind to (ako/mxcli#2234).
+	controlBarEntity string
 }
 
 // paramEntity is the entity of the document parameter `$name`, or "".
@@ -150,6 +154,9 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 		return
 	}
 	inner := childContext(enclosing, w.GetDataSource(), v.sigs, v.pageParams)
+	// The widget's own source, before the slot rule below can withdraw it
+	// from its children: what a control bar's filters bind to.
+	own := inner
 	// A list view's specialization template renders its own entity: its
 	// widgets bind to the specialization, not the list view's (generalized)
 	// source. Judged against the source, a template's own attributes were
@@ -193,7 +200,13 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	}
 	for _, c := range w.Children {
 		if isControlBar(c) {
+			prev := v.controlBarEntity
+			v.controlBarEntity = ""
+			if !own.unresolved && len(own.entities) > 0 {
+				v.controlBarEntity = own.entities[len(own.entities)-1]
+			}
 			v.walk(c, enclosing)
+			v.controlBarEntity = prev
 			continue
 		}
 		v.walk(c, inner)
@@ -317,6 +330,33 @@ func (v *attributeScopeValidator) checkWidget(w *ast.WidgetV3, def *WidgetDefini
 			values[key], scope, outer, dsEntities, v.index,
 		); err != nil {
 			v.errs = append(v.errs, err.Error())
+		}
+	}
+
+	// An `Attributes:` list — a data grid filter's attributes — takes the
+	// same association paths, judged by exec's resolver (ako/mxcli#2234). The
+	// filter's attribute is linked to the grid's datasource, so no hop rule.
+	for _, m := range mappings {
+		if m.Source != "Attributes" || m.PropertyKey == "" {
+			continue
+		}
+		entry, declared := ids[m.PropertyKey]
+		entity := resolveBindingScope(entry.DataSourceProperty, declared, outer, dsEntities, "").Entity
+		if entity == "" {
+			// In a data grid's control bar, the walk's context is the one
+			// outside the grid; the filter still binds to the grid's source.
+			entity = v.controlBarEntity
+		}
+		for _, attr := range w.GetAttributes() {
+			if _, isPath := contextAssociationAttributePath(attr); !isPath {
+				continue
+			}
+			if entity == "" || v.namesScriptMember(entity, attr) {
+				continue
+			}
+			if _, _, err := v.pb.pluggableAssociationAttributePath(w, m.PropertyKey, attr, entity, false); err != nil {
+				v.errs = append(v.errs, err.Error())
+			}
 		}
 	}
 	return namedDataSource

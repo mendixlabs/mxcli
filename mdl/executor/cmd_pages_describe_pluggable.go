@@ -969,7 +969,7 @@ func extractCustomWidgetPropertyAttributeRef(ctx *ExecContext, w map[string]any,
 		}
 		if attrRef, ok := value["AttributeRef"].(map[string]any); ok && attrRef != nil {
 			if attr, ok := attrRef["Attribute"].(string); ok && attr != "" {
-				return describeAttr(ctx, attr)
+				return filterAttributeMDL(ctx, attrRef, attr)
 			}
 		}
 	}
@@ -1220,6 +1220,19 @@ func extractCustomWidgetPropertySelection(ctx *ExecContext, w map[string]any, pr
 }
 
 // extractCustomWidgetPropertyAttributes extracts attribute references from a CustomWidget property.
+// filterAttributeMDL renders a filter widget's stored attribute: `Assoc/…/Attr`
+// when its AttributeRef carries association hops (ako/mxcli#2234), else the
+// attribute as describeAttr shows it. The final attribute alone would
+// re-execute against the grid's entity — another binding, or a refusal.
+func filterAttributeMDL(ctx *ExecContext, attrRef map[string]any, attr string) string {
+	if attrRef["EntityRef"] != nil {
+		if path := columnAttributeFromRef(ctx, attrRef); strings.Contains(path, "/") {
+			return path
+		}
+	}
+	return describeAttr(ctx, attr)
+}
+
 func extractCustomWidgetPropertyAttributes(ctx *ExecContext, w map[string]any, propertyKey string) []string {
 	obj, ok := w["Object"].(map[string]any)
 	if !ok {
@@ -1270,7 +1283,7 @@ func extractCustomWidgetPropertyAttributes(ctx *ExecContext, w map[string]any, p
 				// Check for AttributeRef
 				if attrRef, ok := objValue["AttributeRef"].(map[string]any); ok && attrRef != nil {
 					if attr, ok := attrRef["Attribute"].(string); ok && attr != "" {
-						result = append(result, describeAttr(ctx, attr))
+						result = append(result, filterAttributeMDL(ctx, attrRef, attr))
 					}
 				}
 			}
