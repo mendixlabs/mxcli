@@ -57,6 +57,7 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	v.checkListOperandKinds(stmt.Body)
 	v.checkObjectUsedAsList(stmt.Parameters, stmt.Body)
 	v.checkRollbackOfList(stmt.Parameters, stmt.Body)
+	v.checkFlowStructure(stmt.Parameters, stmt.Body, false)
 	// MDL-XPATH05: a list in a retrieve's XPath is CE0161 in a nanoflow too,
 	// measured on 11.17.0 (ako/mxcli#3115).
 	v.checkXPathListVariable(stmt.Parameters, stmt.Body)

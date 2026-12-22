@@ -289,10 +289,10 @@ written project — the new backlog:
 | f198 | `'a' - 1`: arithmetic on a String | CE0117 | — now `check -p`
 | f199 | an enumeration attribute compared with another enumeration's value | CE0117 | — now `check -p`
 | f200 | `true < false`: ordering Booleans | CE0117 | — now `check -p`
-| f201 | `break` outside a loop | CE0025; CE0709 |
-| f202 | `continue` outside a loop | CE0048; CE0709 |
-| f203 | `call nanoflow` in a microflow | CE0009 action not supported in microflows |
-| f204 | a retrieve over an association that starts from a list | CE0019 start point must be an object; CE0136 |
+| f201 | `break` outside a loop | CE0025; CE0709 | — now `check`
+| f202 | `continue` outside a loop | CE0048; CE0709 | — now `check`
+| f203 | `call nanoflow` in a microflow | CE0009 action not supported in microflows | — now `check`
+| f204 | a retrieve over an association that starts from a list | CE0019 start point must be an object; CE0136 | — now `check`
 | f205 | a retrieve whose `limit` is a String | CE0117 | — now `check -p`
 | f206 | a hashed string attribute in an XPath constraint | CE0161 |
 | f207 | XPath `contains()` on an Integer attribute | CE0161 |
