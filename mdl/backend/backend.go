@@ -30,6 +30,7 @@ type FullBackend interface {
 	QueueBackend
 	ScheduledEventBackend
 	RegularExpressionBackend
+	AuthenticationBackend
 	RenameBackend
 	RawUnitBackend
 	MetadataBackend

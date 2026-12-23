@@ -156,6 +156,15 @@ type RegularExpressionBackend interface {
 	DeleteRegularExpression(id string) error
 }
 
+// AuthenticationBackend provides authentication document operations
+// (Authentication$Authentication, Mendix 11.18 beta).
+type AuthenticationBackend interface {
+	ListAuthentications() ([]*model.Authentication, error)
+	CreateAuthentication(a *model.Authentication) error
+	UpdateAuthentication(a *model.Authentication) error
+	DeleteAuthentication(id string) error
+}
+
 // ScheduledEventBackend provides scheduled event operations.
 type ScheduledEventBackend interface {
 	ListScheduledEvents() ([]*model.ScheduledEvent, error)
