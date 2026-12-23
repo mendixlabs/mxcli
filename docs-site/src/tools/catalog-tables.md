@@ -470,7 +470,7 @@ SELECT a.ContainerQualifiedName, w.Name AS Widget, a.Target
 FROM CATALOG.WIDGET_ACTIONS a
 JOIN CATALOG.WIDGETS w ON a.WidgetId = w.Id
 WHERE a.Event = 'OnChange' AND a.TargetType = 'MICROFLOW'
-  AND a.Target NOT LIKE '%.OCh\_%' ESCAPE '\';
+  AND instr(a.Target, '.OCh_') = 0;
 ```
 
 ### CATALOG.PAGE_TEMPLATES
