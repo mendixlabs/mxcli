@@ -151,7 +151,12 @@ func missingSourceEntities(ctx *ExecContext, qns []string, sc *scriptContext) []
 		if !ok || mod == "" || name == "" {
 			continue
 		}
-		if sc.modules[mod] || sc.externalEntityModules[mod] || sc.entities[qn] || sc.indirectEntities[qn] {
+		// A module the script creates holds the entities the script declares in
+		// it, and the project's if it already existed — both answered below. A
+		// renamed module, or a script that runs another, could hold others
+		// (check-gap sweep 10 f213: before, any script-created module was
+		// silence, so the common one-script case was never checked).
+		if sc.opaqueScript || sc.renamedModules[mod] || sc.externalEntityModules[mod] || sc.entities[qn] || sc.indirectEntities[qn] {
 			continue
 		}
 		if strings.EqualFold(mod, systemModuleName) {

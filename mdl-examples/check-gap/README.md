@@ -299,3 +299,73 @@ written project — the new backlog:
 | f208 | an XPath path whose second step is not reachable from the association | CE0161 | — now `check -p`
 | f209 | a data grid sorted by an attribute the entity does not have | CE1613 | — now `check -p`
 | f210 | a list view sorted by an attribute the entity does not have | CE1613 | — now `check -p`
+
+## Tenth sweep: f211–f222, MxBuild 11.16.1, 2026-12-22
+
+Fixtures for the domain model (indexes, view entities, defaults) and pages (conditions, page
+variables, actions, snippet arguments). 66 candidates were written. 42 were already refused by
+`check -p`, and one was dropped because MDL cannot spell it (an enumeration key starting with a digit).
+Ten were clean in MxBuild: `String(0)`, a reference set with `on delete cascade`, a non-persistent
+entity's association stored as a table, `AutoOwner` on a non-persistent entity, a unique Binary
+attribute, a text box on a hashed string, `save changes` outside a data view, a layout grid column
+with `DesktopWidth: 13`, an empty page title, and a combo box on an enumeration (the control).
+One more, a data view whose source is an Integer page parameter, passes `check -p` but `exec`
+refuses it ("parameter not found: $N"). Rows here passed `check -p` while `mx check` rejected the
+written project — the new backlog:
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f211 | an index on a non-persistent entity | CE0071 | — now `check`
+| f212 | an index that names the same attribute twice | CE0800 | — now `check`
+| f213 | a view entity whose OQL selects from an entity that does not exist | CE0174 | — now `check -p`
+| f214 | an AutoNumber attribute whose default is not a whole number | CE7247 | — now `check`
+| f215 | a visibility condition that is a String expression (`$currentObject/Name + 'x'`), not a Boolean | CE0117 | — now `check -p`
+| f216 | a visibility condition comparing an Integer attribute with a String | CE0117 | — now `check -p`
+| f217 | a page variable whose default does not match its type | CE0117 | — now `check -p`
+| f218 | an Integer page variable used as a visibility condition | CE0117 | — now `check -p`
+| f219 | `open link` reading the address from an Integer attribute | CE7247 | — now `check -p`
+| f220 | `create object … then show page` to a page with no parameter for the object | CE7410 | — now `check`
+| f221 | a snippet call passing an object of a different entity than the snippet's parameter | CE0115 | — now `check -p`
+| f222 | a text box in a gallery bound to an attribute the entity does not have | CE1613 | — now `check -p`
+
+f215 first read `Visible: 'abc'`. A quoted condition is the old spelling that wraps an expression,
+so it stored the bare name `abc`, not a String. It was replaced by a real String expression,
+measured CE0117 on 11.16.1 and 11.18.0. The fixes for this sweep were measured on MxBuild 11.18.0.
+
+f221's mistake is not the entity. A snippet argument that names a data container (`$dv`) is CE0115
+even when the container holds the snippet parameter's entity, because exec stores it as a bare
+widget reference. `$currentObject` and the page parameter the container shows are clean. A
+gallery's `filter` slot binds to its source as well: an unknown attribute there is CE1613 too.
+
+## Eleventh sweep: f223–f235, MxBuild 11.18.0, 2026-12-23
+
+Fixtures for microflow expressions (if-expressions, constants, enumeration values, `toString`,
+arithmetic on `empty` and Booleans), rule calls and testflow asserts. 59 candidates were written.
+32 were already refused by `check -p`. 8 more were refused by `check -p` and by `exec` before
+MxBuild saw them: an unknown function, an empty enumeration (which MDL cannot spell), a duplicate or
+reserved enumeration value, template placeholders without a parameter, `sum … by` a String
+attribute, and validation feedback on an unknown attribute. `not 1` does not parse; `not(1)` is
+refused by `check -p`. Five were clean in MxBuild: an after-commit handler with `raise error`, a
+before-commit handler on a non-persistent entity, an enumeration value with an empty caption, a log
+parameter without a placeholder, and a menu item with an empty caption. One, a testflow ending
+`return 1;`, is clean in MxBuild but refused by `check` (MDL004): a testflow returns nothing, so the
+value has nowhere to go. Each gap below also passes `check --references`. Each has a clean control
+measured beside it: an if-expression on a comparison, numeric branches mixed into a Decimal, a known
+constant and enumeration value, `toString` of a constant and of an Integer, a comparison with
+`empty`, a rule given its own entity, an assert on a comparison, and `1 + 1`.
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f223 | an if-expression whose condition is an Integer | CE0117 |
+| f224 | an if-expression whose branches are an Integer and a String | CE0117 |
+| f225 | a constant that does not exist | CE1613 |
+| f226 | an Integer constant assigned to a String variable | CE0117 |
+| f227 | an enumeration value of an enumeration that does not exist | CE1613 |
+| f228 | `toString` of an object | CE0117 |
+| f229 | `empty + 1` | CE0117 |
+| f230 | `true + 1` | CE0117 |
+| f231 | a rule call passing an object of another entity | CE0117 |
+| f232 | a rule call leaving out the rule's parameter | CE0115 |
+| f233 | a rule call naming a parameter the rule does not have | CE1613 |
+| f234 | a testflow `assert` on a String | CE0117 |
+| f235 | a testflow `assert` on an Integer attribute | CE0117 |

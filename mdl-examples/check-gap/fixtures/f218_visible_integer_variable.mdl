@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Variables: ( $n: Integer = 1 ) ) { dynamictext t (Content: 'x', Visible: $n) };

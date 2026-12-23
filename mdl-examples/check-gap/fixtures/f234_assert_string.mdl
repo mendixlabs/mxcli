@@ -1,0 +1,2 @@
+mdl 1;
+create testflow Sp.T1 begin assert 'x'; end;

@@ -500,12 +500,15 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
 	// `show page` passing a value the page parameter cannot take (CE0117).
 	violations = append(violations, ValidateShowPageArgumentTypes(prog, project)...)
+	// `create object … then show page` to a page that cannot take the new object (CE7410/CE7411/CE1620).
+	violations = append(violations, ValidateCreateObjectShowPage(prog, project)...)
 	// Gaps the check-gap parity sweep found: a constant default that does not parse
 	// (CE0047), an index on an unlimited String, HashedString or Binary attribute
 	// (CE0085/CE0084), a change or create that sets an AutoNumber (CE0852), and a
 	// document named with a reserved word (CE7247).
 	violations = append(violations, ValidateConstantDefaults(prog)...)
 	violations = append(violations, ValidateIndexAttributeTypes(prog, project)...)
+	violations = append(violations, ValidateEntityIndexes(prog, project)...)
 	violations = append(violations, ValidateAutoNumberAssignments(prog, project)...)
 	violations = append(violations, ValidateReservedDocumentNames(prog)...)
 	// A page URL that is duplicated or starts with a slash (CE5600/CE0899), and

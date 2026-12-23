@@ -1,0 +1,2 @@
+mdl 1;
+create view entity Sp.V ( N: String(100) ) as ( select i.Name as N from Sp.Nope as i );

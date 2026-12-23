@@ -142,6 +142,11 @@ type attributeScopeValidator struct {
 	// controlBarEntity is the entity of the data grid whose control bar the
 	// walk is in: the source its filters bind to (ako/mxcli#2234).
 	controlBarEntity string
+
+	// containerEntities are the data containers the walk has entered, by
+	// lower-cased widget name -> the entity they hold: what an argument
+	// `$dataView1` names (validate_mapping_snippet_gaps.go).
+	containerEntities map[string]string
 }
 
 // paramEntity is the entity of the document parameter `$name`, or "".
@@ -165,6 +170,12 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	if w.Specialization != "" && !enclosing.unresolved {
 		inner = inner.with(unquoteQualifiedName(w.Specialization))
 	}
+	if w.Name != "" && w.GetDataSource() != nil && !own.unresolved && len(own.entities) > len(enclosing.entities) {
+		if v.containerEntities == nil {
+			v.containerEntities = map[string]string{}
+		}
+		v.containerEntities[strings.ToLower(w.Name)] = own.entities[len(own.entities)-1]
+	}
 	v.checkInputBinding(w, enclosing)
 	v.checkTemplateParams(w, enclosing)
 	v.checkAssocListSource(w, enclosing)
@@ -179,6 +190,7 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	v.checkBooleanConditions(w, enclosing)
 	v.checkEnumStringConditions(w, enclosing)
 	v.checkActionArgTypes(w, enclosing, inner)
+	v.checkOpenLinkAttribute(w, enclosing, inner)
 	v.checkSnippetCallParams(w, enclosing)
 	v.checkQualifiedAttributePaths(w, enclosing)
 	if v.registry == nil {
@@ -190,6 +202,31 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 		}
 	} else if def := lookupWidgetDef(w, v.registry); def != nil {
 		named := v.checkWidget(w, def, enclosing)
+		if named && v.singleSourceItemSlot(w, def) {
+			// One datasource, given as `DataSource:` — the same name as its
+			// key, which is all that made it "named". Its item template is
+			// the source's context; the other slots stay unjudged (check-gap
+			// sweep 10 f222: an unknown attribute in a gallery, CE1613).
+			v.checkDataWidgetItemPaths(w)
+			for _, c := range w.Children {
+				switch {
+				case c == nil:
+				case isControlBar(c):
+					v.walk(c, enclosing.withUnresolved())
+				case strings.EqualFold(c.Type, defaultSlotContainer):
+					v.walk(c, inner)
+				case slotContainerChild(def, c, "filter"):
+					// A gallery's filters bind to its source too: an unknown
+					// attribute there is CE1613 as well (MxBuild 11.18.0).
+					v.walk(c, inner)
+				case slotContainerChild(def, c, ""):
+					v.walk(c, enclosing.withUnresolved())
+				default:
+					v.walk(c, inner)
+				}
+			}
+			return
+		}
 		if named {
 			// A widget with datasources named by key gives each child slot the
 			// context its own link says; this walk does not model slots, so it
@@ -501,4 +538,49 @@ func scriptDeclaredNames(sc *scriptContext) map[string]bool {
 		add(qn)
 	}
 	return names
+}
+
+// singleSourceItemSlot reports whether w's only datasource is the one its
+// `DataSource:` property gives, and its default (template) slot is a widgets
+// slot: a gallery or a list-like pluggable widget whose children render per item.
+func (v *attributeScopeValidator) singleSourceItemSlot(w *ast.WidgetV3, def *WidgetDefinition) bool {
+	ds := w.GetDataSource()
+	if ds == nil {
+		return false
+	}
+	engine := &PluggableWidgetEngine{currentDef: def}
+	mappings, slots, err := engine.selectMappings(def, w)
+	if err != nil || len(dataSourceMappingKeys(mappings)) != 1 {
+		return false
+	}
+	for _, m := range mappings {
+		if m.Source == "DataSource" && namedDataSourceValue(m, w) != ds {
+			return false
+		}
+	}
+	for _, cs := range slots {
+		if strings.EqualFold(cs.MDLContainer, defaultSlotContainer) && cs.Operation == "widgets" {
+			return true
+		}
+	}
+	return false
+}
+
+// slotContainerChild reports whether c is the block of one of def's named,
+// non-default child slots (`filter { … }`, `emptyplaceholder { … }`), or of the
+// one whose container keyword is only, when only is not "".
+func slotContainerChild(def *WidgetDefinition, c *ast.WidgetV3, only string) bool {
+	for _, cs := range def.ChildSlots {
+		if strings.EqualFold(cs.MDLContainer, defaultSlotContainer) {
+			continue
+		}
+		if only != "" && !strings.EqualFold(cs.MDLContainer, only) {
+			continue
+		}
+		if strings.EqualFold(cs.MDLContainer, c.Type) || strings.EqualFold(cs.PropertyKey, c.Name) ||
+			(strings.EqualFold(c.Type, "container") && strings.EqualFold(cs.MDLContainer, c.Name)) {
+			return true
+		}
+	}
+	return false
 }

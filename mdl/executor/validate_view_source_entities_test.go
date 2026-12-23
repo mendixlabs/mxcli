@@ -75,13 +75,28 @@ func TestViewSourceEntities_Reported(t *testing.T) {
 	}
 }
 
+// Check-gap sweep 10 f213: an entity a script-created module does not declare
+// is missing (CE0174, MxBuild 11.16.1 and 11.18.0). Before, the whole module
+// was silence.
+func TestViewSourceEntities_ScriptModuleEntityMissing(t *testing.T) {
+	src := `create module Fresh; create persistent entity Fresh.Thing (Name: String(10));
+		create view entity MyModule.V (Name: String(10)) as select t.Name as Name from Fresh.Other as t;`
+	if got := checkViewSources(t, viewSourceCtx(t, true), src); !strings.Contains(got, "Fresh.Other, which does not exist") {
+		t.Errorf("got %q, want a finding that Fresh.Other does not exist", got)
+	}
+}
+
 func TestViewSourceEntities_Controls(t *testing.T) {
 	cases := map[string]string{
 		"stored entity": `create view entity MyModule.V (Name: String) as select c.Name as Name from MyModule.Customer as c;`,
 		"entity the script creates": `create persistent entity MyModule.Order (Ref: String(20));
 			create view entity MyModule.V (Ref: String(20)) as select o.Ref as Ref from MyModule.Order as o;`,
 		"System entity": `create view entity MyModule.V (Name: String) as select u.Name as Name from System.User as u;`,
-		"module the script creates": `create module Fresh; create persistent entity Fresh.Thing (Name: String(10));
+		// A renamed module carries the project's entities under its new name,
+		// and an executed script can create anything: both stay unknowable.
+		"module the script renames": `rename module Legacy to Fresh;
+			create view entity MyModule.V (Name: String(10)) as select t.Name as Name from Fresh.Other as t;`,
+		"script that runs another": `execute script 'more.mdl';
 			create view entity MyModule.V (Name: String(10)) as select t.Name as Name from Fresh.Other as t;`,
 	}
 	for name, src := range cases {

@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default ) { gallery g (DataSource: database Sp.Item) { textbox t (Label: 'L', Attribute: Nope) } };

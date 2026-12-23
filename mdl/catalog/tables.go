@@ -7,6 +7,16 @@ package catalog
 //
 // History:
 //
+//	67 (ako/mxcli#3279): workflows_data and workflow_activities_data gain
+//	    Annotation: the workflow's header note and each activity's own note,
+//	    a standalone note's text included, so a lint rule can read a
+//	    workflow's notes as it reads a microflow's.
+//	66 (ako/mxcli#3280): new widget_actions table, one row per microflow or
+//	    nanoflow a widget calls, with the event or property that calls it
+//	    (OnChange, OnLeave, DataSource, a pluggable widget's "onClick").
+//	65 (ako/mxcli#3256): graph_dead_assets includes JAVA_ACTION. A view is
+//	    CREATE VIEW IF NOT EXISTS, so without the bump a cached catalog keeps
+//	    the old definition and graph-report never lists a dead Java action.
 //	64 (ako/mxcli#3225): testflows (Microflows$Testflow, Mendix 11.18) land
 //	    in microflows_data with MicroflowType "TESTFLOW", behind a new
 //	    testflows view and as TESTFLOW in objects; microflows_data gains
@@ -341,7 +351,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "64"
+const CatalogSchemaVersion = "67"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1237,6 +1247,30 @@ func (c *Catalog) createTables() error {
 		)`,
 		viewWithFullSnapshot("widget_objects"),
 
+		// widget_actions: one row per microflow or nanoflow a widget calls,
+		// with the event or property that calls it (ako/mxcli#3280).
+		// widgets.MicroflowRef holds one microflow per widget and refs one
+		// edge per page, so neither says that a text box calls a flow on
+		// change rather than on leave. Event is the built-in widget's stored
+		// property with "Action" left off and every click spelled OnClick
+		// (OnChange, OnEnter, OnLeave, OnEnterKeyPress, OnClick, DataSource),
+		// or a pluggable widget's property key as its package declares it
+		// ("onClick", "datasource").
+		`CREATE TABLE IF NOT EXISTS widget_actions_data (
+			Id TEXT PRIMARY KEY,
+			WidgetId TEXT,
+			Event TEXT,
+			TargetType TEXT,
+			Target TEXT,
+			ContainerId TEXT,
+			ContainerQualifiedName TEXT,
+			ContainerType TEXT,
+			ModuleName TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("widget_actions"),
+
 		// xpath_expressions
 		`CREATE TABLE IF NOT EXISTS xpath_expressions_data (
 			Id TEXT PRIMARY KEY,
@@ -1312,6 +1346,11 @@ func (c *Catalog) createTables() error {
 			MicroflowCallCount INTEGER DEFAULT 0,
 			DecisionCount INTEGER DEFAULT 0,
 			DueDate TEXT,
+			-- The note describe prints as the header annotation: the start
+			-- activity's note, where Studio Pro stores and shows it, else the
+			-- workflow's own (where mxcli wrote it before ako/mxcli#1717).
+			-- Empty for none (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1347,6 +1386,10 @@ func (c *Catalog) createTables() error {
 			Page TEXT,
 			UserTaskEntity TEXT,
 			CalledWorkflow TEXT,
+			-- The activity's own note (@annotation); for a standalone note
+			-- (ActivityType WorkflowAnnotation) its text. Empty for none
+			-- (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -2172,6 +2215,8 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_parent ON widgets_data(ParentWidgetId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_objects_widget ON widget_objects_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_actions_widget ON widget_actions_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_actions_target ON widget_actions_data(Target)`,
 		`CREATE INDEX IF NOT EXISTS idx_flow_expressions_flow ON flow_expressions_data(MicroflowQualifiedName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_kind ON widget_definitions_data(WidgetKind)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_mdlname ON widget_definitions_data(MdlName)`,
@@ -2319,10 +2364,13 @@ func (c *Catalog) createTables() error {
 		// graph_dead_assets — referenceable documents with no inbound edge.
 		// Restricted to types that *should* be referenced if used; enums/constants/
 		// layouts are excluded because their inbound edges aren't fully captured yet.
+		// A Java action's inbound edges come from the model (a microflow's call),
+		// so it belongs here; a call from other Java code is invisible to the
+		// catalog either way (ako/mxcli#3256).
 		`CREATE VIEW IF NOT EXISTS graph_dead_assets AS
 			SELECT o.QualifiedName, o.ObjectType, o.ModuleName
 			FROM objects o
-			WHERE o.ObjectType IN ('ENTITY', 'MICROFLOW', 'NANOFLOW', 'PAGE', 'SNIPPET')
+			WHERE o.ObjectType IN ('ENTITY', 'MICROFLOW', 'NANOFLOW', 'PAGE', 'SNIPPET', 'JAVA_ACTION')
 				AND NOT EXISTS (SELECT 1 FROM refs r WHERE r.TargetName = o.QualifiedName)
 				-- An entry point is used without an inbound edge: Studio Pro's
 				-- "Mark as used", and a page or microflow URL (ako/mxcli#2241).
