@@ -12,6 +12,7 @@ type workflowActivityRow struct {
 	ID, Name, Caption, ActivityType                                         string
 	Microflow, UserSourceMicroflow, OnCreatedMicroflow, CompletionMicroflow string
 	Page, UserTaskEntity, CalledWorkflow                                    string
+	Annotation                                                              string
 }
 
 // workflowActivityRows lists a workflow's activities in walk order with the
@@ -27,7 +28,15 @@ func workflowActivityRows(wf *workflows.Workflow) []workflowActivityRow {
 			Caption:      act.GetCaption(),
 			ActivityType: act.ActivityType(),
 		}
+		if an, ok := act.(interface{ GetAnnotation() string }); ok {
+			r.Annotation = an.GetAnnotation()
+		}
 		switch a := act.(type) {
+		case *workflows.WorkflowAnnotationActivity:
+			// A standalone note keeps its text in Description.
+			if r.Annotation == "" {
+				r.Annotation = a.Description
+			}
 		case *workflows.UserTask:
 			if a.IsMulti {
 				r.ActivityType = "MultiUserTask"
@@ -62,8 +71,8 @@ func (b *Builder) buildWorkflowActivities(wfs []*workflows.Workflow) (int, error
 	stmt, err := b.tx.Prepare(`
 		INSERT INTO workflow_activities_data (Id, Sequence, WorkflowId, WorkflowQualifiedName, ModuleName,
 			Name, Caption, ActivityType, Microflow, UserSourceMicroflow, OnCreatedMicroflow,
-			CompletionMicroflow, Page, UserTaskEntity, CalledWorkflow, ProjectId, SnapshotId)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			CompletionMicroflow, Page, UserTaskEntity, CalledWorkflow, Annotation, ProjectId, SnapshotId)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return 0, err
@@ -83,7 +92,7 @@ func (b *Builder) buildWorkflowActivities(wfs []*workflows.Workflow) (int, error
 				r.Name, r.Caption, r.ActivityType,
 				nullIfEmpty(r.Microflow), nullIfEmpty(r.UserSourceMicroflow), nullIfEmpty(r.OnCreatedMicroflow),
 				nullIfEmpty(r.CompletionMicroflow), nullIfEmpty(r.Page), nullIfEmpty(r.UserTaskEntity),
-				nullIfEmpty(r.CalledWorkflow), projectID, snapshotID); err != nil {
+				nullIfEmpty(r.CalledWorkflow), r.Annotation, projectID, snapshotID); err != nil {
 				return count, err
 			}
 			count++

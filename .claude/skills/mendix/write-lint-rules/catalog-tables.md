@@ -228,6 +228,7 @@ Returned by `workflows()`.
 | `user_task_count` | int | User tasks and multi-user tasks |
 | `microflow_call_count` | int | System tasks and call-microflow activities |
 | `decision_count` | int | Decisions |
+| `annotation` | string | The header note `describe workflow` prints as `annotation '…'`, `""` for none. Studio Pro keeps it on the start activity, so the `StartWorkflow` row of `workflow_activities()` usually has the same text: a note rule reading both should skip one |
 
 ### workflow_activity
 Returned by `workflow_activities()`, each workflow's activities in walk order: the main flow, each activity followed by the paths of its boundary events, then the event sub-processes. A slot that names nothing is `""`.
@@ -247,6 +248,7 @@ Returned by `workflow_activities()`, each workflow's activities in walk order: t
 | `page` | string | A user task's page |
 | `user_task_entity` | string | A user task's task entity |
 | `called_workflow` | string | The workflow a `CallWorkflow` activity calls |
+| `annotation` | string | The activity's note (`@annotation '…'`); for a standalone note (`activity_type` `"WorkflowAnnotation"`) its text. `""` for none. With `activities_for()` captions (microflows) and `annotations()` (domain models), this covers every note a project holds |
 
 ### widget
 Returned by `widgets()` (full catalog — auto-detected).

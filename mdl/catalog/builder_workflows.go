@@ -20,8 +20,8 @@ func (b *Builder) buildWorkflows() error {
 	stmt, err := b.tx.Prepare(`
 		INSERT INTO workflows_data (Id, Name, QualifiedName, ModuleName, Folder, Description,
 			ExportLevel, ParameterEntity, ActivityCount, UserTaskCount, MicroflowCallCount, DecisionCount,
-			DueDate, ProjectId, SnapshotId)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			DueDate, Annotation, ProjectId, SnapshotId)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return err
@@ -62,6 +62,7 @@ func (b *Builder) buildWorkflows() error {
 			mfCount,
 			decCount,
 			wf.DueDate,
+			wf.StartNote(),
 			projectID, snapshotID,
 		)
 		if err != nil {

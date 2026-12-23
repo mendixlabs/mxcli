@@ -7,6 +7,11 @@ package catalog
 //
 // History:
 //
+//	67 (ako/mxcli#3279): workflows_data and workflow_activities_data gain
+//	    Annotation: the workflow's header note and each activity's own note,
+//	    a standalone note's text included, so a lint rule can read a
+//	    workflow's notes as it reads a microflow's. 65 and 66 are taken by
+//	    ako/mxcli#3256 and #3280.
 //	64 (ako/mxcli#3225): testflows (Microflows$Testflow, Mendix 11.18) land
 //	    in microflows_data with MicroflowType "TESTFLOW", behind a new
 //	    testflows view and as TESTFLOW in objects; microflows_data gains
@@ -341,7 +346,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "64"
+const CatalogSchemaVersion = "67"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1312,6 +1317,11 @@ func (c *Catalog) createTables() error {
 			MicroflowCallCount INTEGER DEFAULT 0,
 			DecisionCount INTEGER DEFAULT 0,
 			DueDate TEXT,
+			-- The note describe prints as the header annotation: the start
+			-- activity's note, where Studio Pro stores and shows it, else the
+			-- workflow's own (where mxcli wrote it before ako/mxcli#1717).
+			-- Empty for none (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1347,6 +1357,10 @@ func (c *Catalog) createTables() error {
 			Page TEXT,
 			UserTaskEntity TEXT,
 			CalledWorkflow TEXT,
+			-- The activity's own note (@annotation); for a standalone note
+			-- (ActivityType WorkflowAnnotation) its text. Empty for none
+			-- (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
