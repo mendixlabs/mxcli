@@ -623,6 +623,7 @@ func parseAdd(s *Stream, ctx Context) (RobustExpr, []Hint) {
 					Fix: "Wrap the non-String operand in toString().",
 				})
 			}
+			hs = append(hs, checkPlusOperands(left, right, ctx, opTok)...)
 		} else {
 			hs = append(hs, checkArithmeticOperands(left, right, opTok.Text, ctx, opTok)...)
 		}
@@ -967,7 +968,9 @@ func parseIfThenElse(s *Stream, ctx Context, p Position) (RobustExpr, []Hint) {
 	if matchKeyword(s, "else") {
 		els, h3 = parseOr(s, ctx)
 	}
-	return &IfThenElseExpr{baseNode: baseNode{P: p}, Cond: cond, Then: thn, Else: els}, append(append(h1, h2...), h3...)
+	hs := append(append(h1, h2...), h3...)
+	hs = append(hs, checkIfThenElse(cond, thn, els, ctx, p)...)
+	return &IfThenElseExpr{baseNode: baseNode{P: p}, Cond: cond, Then: thn, Else: els}, hs
 }
 
 func matchKeyword(s *Stream, kw string) bool {
@@ -1223,7 +1226,9 @@ func inferKind(e RobustExpr, ctx Context) TypeKind {
 		return KindString
 	case *AttributePathExpr:
 		return attributePathKind(n, ctx)
-	case *QNameExpr, *ConstantRef, *RecoveredExpr:
+	case *ConstantRef:
+		return constantKind(n, ctx)
+	case *QNameExpr, *RecoveredExpr:
 		return KindUnknown
 	}
 	return KindUnknown

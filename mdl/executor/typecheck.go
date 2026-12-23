@@ -82,6 +82,8 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 			out = append(out, adapter.CheckMicroflow(s).AsViolations()...)
 		case *ast.CreateNanoflowStmt:
 			out = append(out, adapter.CheckNanoflow(s).AsViolations()...)
+		case *ast.CreateTestflowStmt:
+			out = append(out, adapter.CheckTestflow(s).AsViolations()...)
 		}
 	}
 	// Enumeration splits against the members of the enumeration they split on.
@@ -114,6 +116,12 @@ func declareScriptTypes(reader *exprcatalog.Reader, prog *ast.Program) {
 			reader.DeclareGeneralization(s.Name.String(), parent)
 			for i := range s.Attributes {
 				declareScriptAttribute(reader, s.Name.String(), s.Attributes[i].Name, s.Attributes[i].Type)
+			}
+		case *ast.CreateConstantStmt:
+			// A constant's type, so @Module.Name is typed in an expression
+			// (check-gap sweep 11, f226).
+			if k, ok := adapters.DataTypeKind(s.DataType.Kind); ok {
+				reader.DeclareConstant(s.Name.String(), k)
 			}
 		case *ast.AlterEntityStmt:
 			switch {

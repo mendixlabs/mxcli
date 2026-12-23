@@ -307,6 +307,41 @@ CREATE PAGE MyModule.Dashboard FOLDER 'Dashboard'
 };
 ```
 
+## Building Block from an Existing Widget
+
+To add a widget you already built on a page to the Studio Pro toolbox, print it with
+`DESCRIBE FRAGMENT FROM PAGE … WIDGET …` and wrap the output in `CREATE BUILDING BLOCK`:
+
+```sql
+DESCRIBE FRAGMENT FROM PAGE Sales.Home WIDGET cardGrid1;
+```
+
+```sql
+CREATE BUILDING BLOCK Sales.FeatureCard (DisplayName: 'Feature card', Platform: Web, Category: 'Cards') {
+  CONTAINER card1 (Class: 'card') {
+    DYNAMICTEXT txtTitle (Content: 'Feature', RenderMode: H4)
+  }
+};
+```
+
+Leave out the `mdl 1;` line `DESCRIBE` prints. The widget on the page is not changed.
+
+A building block has no parameters, so what the copy accepts depends on where the
+widget's data comes from:
+
+- **No data binding** (text, images, buttons, layout grids), or **its own data** (a data
+  grid or gallery on `DATABASE FROM …`): works unchanged.
+- **A data view on a page parameter** (`DataSource: $Order`): refused with
+  "parameter not found". Give the data view a microflow or nanoflow data source; or
+  remove the data source and every binding under it, as Atlas's form blocks do (the
+  placed copy reports CE0488 until bound); or create a [snippet](./snippets.md) with
+  that parameter instead.
+- **An input inside a data view** (`Attribute: $dataView1.Name`): refused, because the
+  data view is not part of the copy. Describe the data view instead.
+
+Anything `DESCRIBE` cannot print exactly is lost in the copy; a link button's ARIA role
+is the known case.
+
 ## See Also
 
 - [Pages](./pages.md) -- page overview

@@ -106,23 +106,13 @@ func checkArithmeticOperands(left, right RobustExpr, op string, ctx Context, opT
 			what = "a Boolean"
 		case KindDateTime:
 			what = "a DateTime"
+		case KindEmpty:
+			// 1 - empty is CE0117 (check-gap sweep 11, MxBuild 11.18.0).
+			what = "empty"
 		default:
 			continue
 		}
-		fix := "Use a number: convert text with parseInteger(...) / parseDecimal(...)."
-		if what == "a DateTime" {
-			fix = "Use the date functions instead: addDays(...), daysBetween(...), secondsBetween(...)."
-		}
-		return []Hint{{
-			Code:     "E019",
-			Slug:     "arithmetic-operand-kind",
-			Severity: hints.SeverityError,
-			Where:    hintsLocation(ctx, opTok.Pos),
-			YouWrote: op,
-			Problem: "'" + op + "' is arithmetic on numbers, and one operand is " + what +
-				": mxbuild rejects this with CE0117 \"Error(s) in expression.\"",
-			Fix: fix,
-		}}
+		return []Hint{arithmeticOperandHint(ctx, opTok, what)}
 	}
 	return nil
 }

@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 () begin retrieve $L from Sp.Item; $x = range $L offset 'a' limit 2; end;
