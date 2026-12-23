@@ -319,11 +319,15 @@ written project — the new backlog:
 | f212 | an index that names the same attribute twice | CE0800 | — now `check`
 | f213 | a view entity whose OQL selects from an entity that does not exist | CE0174 | — now `check -p`
 | f214 | an AutoNumber attribute whose default is not a whole number | CE7247 | — now `check`
-| f215 | a visibility condition that is a String, not a Boolean | CE0117 |
-| f216 | a visibility condition comparing an Integer attribute with a String | CE0117 |
-| f217 | a page variable whose default does not match its type | CE0117 |
-| f218 | an Integer page variable used as a visibility condition | CE0117 |
+| f215 | a visibility condition that is a String expression (`$currentObject/Name + 'x'`), not a Boolean | CE0117 | — now `check -p`
+| f216 | a visibility condition comparing an Integer attribute with a String | CE0117 | — now `check -p`
+| f217 | a page variable whose default does not match its type | CE0117 | — now `check -p`
+| f218 | an Integer page variable used as a visibility condition | CE0117 | — now `check -p`
 | f219 | `open link` reading the address from an Integer attribute | CE7247 |
 | f220 | `create object … then show page` to a page with no parameter for the object | CE7410 |
 | f221 | a snippet call passing an object of a different entity than the snippet's parameter | CE0115 |
 | f222 | a text box in a gallery bound to an attribute the entity does not have | CE1613 |
+
+f215 first read `Visible: 'abc'`. A quoted condition is the old spelling that wraps an expression,
+so it stored the bare name `abc`, not a String. It was replaced by a real String expression,
+measured CE0117 on 11.16.1 and 11.18.0. The fixes for this sweep were measured on MxBuild 11.18.0.

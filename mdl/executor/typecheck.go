@@ -39,7 +39,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	// creates; the other statements only declare types for them. Without one
 	// there is nothing to report, and the catalog it would load is a catalog
 	// build on a cold project.
-	if !programCreatesFlow(prog) {
+	if !programCreatesFlow(prog) && !programCreatesPage(prog) {
 		return nil
 	}
 	ctx := e.newExecContext(context.Background())
@@ -86,6 +86,8 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	}
 	// Enumeration splits against the members of the enumeration they split on.
 	out = append(out, enumSplitValueViolations(reader, prog)...)
+	// Page conditions and variable defaults (typecheck_page.go).
+	out = append(out, pageExpressionViolations(ctx, adapter, prog)...)
 	return out
 }
 
