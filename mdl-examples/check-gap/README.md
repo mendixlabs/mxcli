@@ -315,10 +315,10 @@ written project — the new backlog:
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f211 | an index on a non-persistent entity | CE0071 |
-| f212 | an index that names the same attribute twice | CE0800 |
-| f213 | a view entity whose OQL selects from an entity that does not exist | CE0174 |
-| f214 | an AutoNumber attribute whose default is not a whole number | CE7247 |
+| f211 | an index on a non-persistent entity | CE0071 | — now `check`
+| f212 | an index that names the same attribute twice | CE0800 | — now `check`
+| f213 | a view entity whose OQL selects from an entity that does not exist | CE0174 | — now `check -p`
+| f214 | an AutoNumber attribute whose default is not a whole number | CE7247 | — now `check`
 | f215 | a visibility condition that is a String, not a Boolean | CE0117 |
 | f216 | a visibility condition comparing an Integer attribute with a String | CE0117 |
 | f217 | a page variable whose default does not match its type | CE0117 |

@@ -713,6 +713,19 @@ func validateEntityAttribute(attr ast.Attribute, kind entityPersistence, entityN
 		})
 		return violations
 	}
+	if attr.Type.Kind == ast.TypeAutoNumber && attr.HasDefault {
+		if msg := autoNumberSeedProblem(attr.DefaultValue); msg != "" {
+			violations = append(violations, linter.Violation{
+				RuleID:   autoNumberSeedRule,
+				Severity: linter.SeverityError,
+				Message: fmt.Sprintf("autonumber attribute '%s' starts at %v — mxbuild reports CE7247 \"%s\"",
+					attr.Name, attr.DefaultValue, msg),
+				Location:   linter.Location{DocumentType: "entity", DocumentName: entityName},
+				Suggestion: fmt.Sprintf("Give it a whole start value of 1 or higher: '%s: autonumber default 1'", attr.Name),
+			})
+			return violations
+		}
+	}
 	lower := strings.ToLower(attr.Name)
 	// MDL020: system-attribute conflict — only meaningful on persistent entities,
 	// where the suggested fix is to use the AutoX pseudo-type.
