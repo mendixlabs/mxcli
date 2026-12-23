@@ -740,6 +740,7 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// `Module.Enum.Key` in any expression: the key must be one of the
 	// enumeration's values (mendixlabs/mxcli#1472).
 	errors = append(errors, validateEnumValueRefs(ctx, prog, sc)...)
+	errors = append(errors, validateConstantRefs(ctx, prog, sc)...)
 	// `[%UserRole_X%]` in any XPath constraint: X must be a user role, matched
 	// case-sensitively, or mxbuild reports CE1613 — and then no CE0161 at all
 	// (ako/mxcli#1723).
