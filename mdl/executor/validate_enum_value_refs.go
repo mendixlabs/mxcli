@@ -78,10 +78,12 @@ func validateEnumValueRefs(ctx *ExecContext, prog *ast.Program, sc *scriptContex
 	}
 
 	var errs []error
+	var refs *unknownRefScope
 	for i, stmt := range prog.Statements {
 		var bad []string
 		vals := map[string][]string{}
 		seen := map[string]bool{}
+		missing := map[string]bool{}
 		walkQualifiedNameExprs(stmt, func(qn ast.QualifiedName) {
 			enum, key, ok := strings.Cut(qn.Name, ".")
 			if !ok || qn.Module == "" || enum == "" || key == "" || strings.Contains(key, ".") {
@@ -89,6 +91,19 @@ func validateEnumValueRefs(ctx *ExecContext, prog *ast.Program, sc *scriptContex
 			}
 			enumQN := qn.Module + "." + enum
 			v, known := values(enumQN)
+			if !known && !unjudged[enumQN] && !seen[qn.String()] {
+				// No such enumeration at all, in a module that exists (check-gap
+				// sweep 11 f227; CE1613 on MxBuild 11.18.0).
+				if refs == nil {
+					refs = newUnknownRefScope(ctx, prog)
+				}
+				if refs.enumerationMissing(enumQN, qn.Module) {
+					seen[qn.String()] = true
+					bad = append(bad, qn.String())
+					missing[qn.String()] = true
+				}
+				return
+			}
 			if !known || hasValueFold(v, key) || seen[qn.String()] {
 				return
 			}
@@ -102,6 +117,10 @@ func validateEnumValueRefs(ctx *ExecContext, prog *ast.Program, sc *scriptContex
 		var msgs []string
 		for _, b := range bad {
 			enumQN := b[:strings.LastIndex(b, ".")]
+			if missing[b] {
+				msgs = append(msgs, missingEnumerationMessage(b, enumQN))
+				continue
+			}
 			msgs = append(msgs, fmt.Sprintf("%s: %s has no value %s (its values: %s)",
 				b, enumQN, b[len(enumQN)+1:], strings.Join(vals[enumQN], ", ")))
 		}
