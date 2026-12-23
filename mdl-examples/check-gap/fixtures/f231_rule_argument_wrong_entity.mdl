@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Y ( V: Integer );
+create rule Sp.Rl ($Y: Sp.Y) returns Boolean begin return true; end;
+create microflow Sp.Mr ($I: Sp.Item) returns String as $R begin if Sp.Rl(Y = $I) then return 'a'; end if; return 'b'; end;

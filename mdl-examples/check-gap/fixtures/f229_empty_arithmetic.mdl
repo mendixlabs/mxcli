@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.Mc23_empty_plus ($I: Sp.Item) returns String as $R begin
+declare $n Integer = empty + 1;
+return 'x';
+end;
