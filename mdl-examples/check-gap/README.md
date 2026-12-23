@@ -356,14 +356,14 @@ constant and enumeration value, `toString` of a constant and of an Integer, a co
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f223 | an if-expression whose condition is an Integer | CE0117 |
-| f224 | an if-expression whose branches are an Integer and a String | CE0117 |
+| f223 | an if-expression whose condition is an Integer | CE0117 | — now `check -p`
+| f224 | an if-expression whose branches are an Integer and a String | CE0117 | — now `check -p`
 | f225 | a constant that does not exist | CE1613 |
-| f226 | an Integer constant assigned to a String variable | CE0117 |
+| f226 | an Integer constant assigned to a String variable | CE0117 | — now `check -p`
 | f227 | an enumeration value of an enumeration that does not exist | CE1613 |
-| f228 | `toString` of an object | CE0117 |
-| f229 | `empty + 1` | CE0117 |
-| f230 | `true + 1` | CE0117 |
+| f228 | `toString` of an object | CE0117 | — now `check -p`
+| f229 | `empty + 1` | CE0117 | — now `check`
+| f230 | `true + 1` | CE0117 | — now `check`
 | f231 | a rule call passing an object of another entity | CE0117 |
 | f232 | a rule call leaving out the rule's parameter | CE0115 |
 | f233 | a rule call naming a parameter the rule does not have | CE1613 |
