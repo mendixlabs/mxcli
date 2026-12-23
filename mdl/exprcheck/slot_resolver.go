@@ -8,6 +8,9 @@ package exprcheck
 var staticExpectations = map[string]SlotConstraint{
 	"IfStmt.Condition":    {Kind: KindBoolean},
 	"WhileStmt.Condition": {Kind: KindBoolean},
+	// A testflow assert passes or fails on a Boolean; a String or an Integer
+	// there is CE0117 (check-gap sweep 11 f234 f235, MxBuild 11.18.0).
+	"AssertStmt.Expression": {Kind: KindBoolean},
 	// A FIND/FILTER predicate is a Boolean expression over the item under test,
 	// the same shape as a WHILE condition. Mendix reports a non-Boolean one as
 	// CE0117 on the list-operation activity.
