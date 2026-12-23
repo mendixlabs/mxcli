@@ -1,0 +1,79 @@
+name: Repository Statistics
+
+# Records mxcli downloads per release, and issues and PRs created, on the
+# `stats` branch. What the files hold: scripts/repo-stats/collect.py.
+#
+# GitHub drops scheduled runs when it is busy, so this runs twice a day; a
+# second run on a day adds to that day's figures. The first run is due before
+# the nightly build, which deletes the previous nightly and its counts.
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+    - cron: '41 16 * * *'
+  workflow_dispatch:
+  pull_request: # collects and prints, pushes nothing
+    paths:
+      - scripts/repo-stats/**
+      - .github/workflows/repo-stats.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-stats-${{ github.event_name == 'pull_request' && github.ref || 'record' }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # Only the fork records; this file travels upstream with fork PRs.
+    if: github.repository == 'ako/mxcli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the collector
+        run: python3 scripts/repo-stats/test_collect.py
+
+      - name: Check out the stats branch
+        run: |
+          # Only a branch that is really absent may be started afresh: treating
+          # a failed fetch as "absent" would try to replace the history.
+          heads=$(git ls-remote --heads origin refs/heads/stats)
+          if [ -n "$heads" ]; then
+            git fetch --depth 1 origin stats
+            git worktree add -B stats "$RUNNER_TEMP/stats" FETCH_HEAD
+          else
+            git worktree add --orphan -b stats "$RUNNER_TEMP/stats"
+          fi
+
+      - name: Collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/repo-stats/collect.py --data "$RUNNER_TEMP/stats" \
+            --releases mendixlabs/mxcli \
+            --activity mendixlabs/mxcli mendix/mendix-cli
+
+      - name: Print the result
+        if: github.event_name == 'pull_request'
+        run: |
+          cd "$RUNNER_TEMP/stats"
+          for f in releases.csv downloads.csv activity.csv; do
+            echo "== $f"
+            cat "$f"
+          done
+
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          cd "$RUNNER_TEMP/stats"
+          git add releases.csv downloads.csv activity.csv state.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "stats: $(date -u +%F)"
+          git push origin stats
