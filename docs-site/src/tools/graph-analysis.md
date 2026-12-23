@@ -26,7 +26,8 @@ mxcli graph-report -p app.mpr --include-framework   # keep System/Atlas/connecto
 
 Sections: **god nodes** (degree centrality), **module coupling** (cross-module
 "surprise edges"), **module cohesion** (intra/inter ratio), **dead documents**
-(no inbound reference), **reference kinds** (the edge vocabulary), and **entity
+(pages, snippets, microflows, nanoflows, entities and Java actions with no inbound
+reference), **reference kinds** (the edge vocabulary), and **entity
 hotspots** (entities used by the most flows). Framework/marketplace modules are
 excluded by default — they dominate the raw top-N but aren't actionable.
 

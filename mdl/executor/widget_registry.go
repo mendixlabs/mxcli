@@ -22,6 +22,17 @@ type WidgetRegistry struct {
 	knownOperations map[string]bool              // operations accepted during validation
 	embeddedIDs     map[string]string            // uppercase MDLName → widgetId of the embedded (built-in) definition
 	projectPath     string                       // set by LoadWidgetRegistry; lets validation resolve editorConfig visibility rules for built-in widgets whose .def.json carries none
+	// refused remembers each .def.json the loader could not accept, keyed by
+	// the uppercase MDL name it was for, so a statement using that widget can
+	// be told its definition was refused rather than that the widget does not
+	// exist (ako/mxcli#3272).
+	refused map[string]refusedDefinition
+}
+
+// refusedDefinition is one widget definition file the loader skipped.
+type refusedDefinition struct {
+	File string // path of the .def.json
+	Err  error  // why it was refused
 }
 
 // defaultKnownOperations is the set of operation names supported by the widget engine.
@@ -204,22 +215,29 @@ func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 		filePath := filepath.Join(dir, entry.Name())
 		data, err := os.ReadFile(filePath)
 		if err != nil {
-			errs = append(errs, mdlerrors.NewBackend(fmt.Sprintf("read %s", filePath), err))
+			err = mdlerrors.NewBackend(fmt.Sprintf("read %s", filePath), err)
+			r.noteRefused("", filePath, err)
+			errs = append(errs, err)
 			continue
 		}
 
 		var def WidgetDefinition
 		if err := json.Unmarshal(data, &def); err != nil {
-			errs = append(errs, mdlerrors.NewBackend(fmt.Sprintf("parse %s", filePath), err))
+			err = mdlerrors.NewBackend(fmt.Sprintf("parse %s", filePath), err)
+			r.noteRefused("", filePath, err)
+			errs = append(errs, err)
 			continue
 		}
 
 		if def.WidgetID == "" || def.MDLName == "" {
-			errs = append(errs, mdlerrors.NewValidationf("invalid definition %s: widgetId and mdlName are required", entry.Name()))
+			err := mdlerrors.NewValidationf("invalid definition %s: widgetId and mdlName are required", entry.Name())
+			r.noteRefused(def.MDLName, filePath, err)
+			errs = append(errs, err)
 			continue
 		}
 
 		if err := r.validateDefinitionOperations(&def, entry.Name()); err != nil {
+			r.noteRefused(def.MDLName, filePath, err)
 			errs = append(errs, err)
 			continue
 		}
@@ -257,8 +275,31 @@ func (r *WidgetRegistry) loadDefinitionsFromDir(dir string) error {
 		}
 		r.byMDLName[upperName] = &def
 		r.byWidgetID[def.WidgetID] = &def
+		// A project definition that loads supersedes a refused global one.
+		delete(r.refused, upperName)
 	}
 	return errors.Join(errs...)
+}
+
+// noteRefused records that the definition in filePath was refused. mdlName is
+// the name the file declared, or "" when it could not be read that far; then
+// the file name stands in, which is how `widget init` names the file.
+func (r *WidgetRegistry) noteRefused(mdlName, filePath string, err error) {
+	if mdlName == "" {
+		mdlName = strings.TrimSuffix(filepath.Base(filePath), ".def.json")
+	}
+	if r.refused == nil {
+		r.refused = map[string]refusedDefinition{}
+	}
+	r.refused[strings.ToUpper(mdlName)] = refusedDefinition{File: filePath, Err: err}
+}
+
+// Refused reports the definition file for this MDL name that the loader
+// refused, and why. ok is false when no file for the name was refused, or a
+// later one for the same name loaded.
+func (r *WidgetRegistry) Refused(mdlName string) (def refusedDefinition, ok bool) {
+	def, ok = r.refused[strings.ToUpper(mdlName)]
+	return def, ok
 }
 
 // lowerSlotContainers lower-cases every child slot's container keyword — the

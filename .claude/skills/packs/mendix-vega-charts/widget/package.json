@@ -26,7 +26,7 @@
         "@types/big.js": "^6.2.2"
     },
     "overrides": {
-        "postcss-selector-parser": "^7.1.6",
+        "postcss-selector-parser": "^7.2.1",
         "@istanbuljs/load-nyc-config": {
             "js-yaml": "^4.1.0"
         }

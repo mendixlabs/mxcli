@@ -428,8 +428,26 @@ func execRenameDocument(ctx *ExecContext, s *ast.RenameStmt, docType string) err
 		return mdlerrors.NewBackend("scan references", err)
 	}
 
+	// A flow named by a string literal — `call java action M.JA_Invoke(FlowName
+	// = 'M.SUB_Target')`, invoked dynamically — is a by_name reference in the
+	// catalog, but the sweep above replaces whole strings and the expression is
+	// the literal with its quotes, so the call kept the old name and failed at
+	// runtime (the remainder of ako/mxcli#3259). Only a literal that is exactly
+	// the qualified name is rewritten.
+	var literals xpathrefs.QualifiedRenameResult
+	if docType == "microflow" || docType == "nanoflow" {
+		literals, err = xpathrefs.RenameQualifiedLiteral(ctx.Backend, oldQualifiedName, newQualifiedName, s.DryRun)
+		if err != nil {
+			return mdlerrors.NewBackend("rewrite string literals naming the "+label, err)
+		}
+	}
+
 	if s.DryRun {
 		printRenameReport(ctx, oldQualifiedName, newQualifiedName, hits)
+		if literals.Strings > 0 {
+			fmt.Fprintf(ctx.Output, "Would update %d string literal(s) naming it in %d document(s)\n",
+				literals.Strings, literals.Units)
+		}
 		return nil
 	}
 
@@ -438,6 +456,10 @@ func execRenameDocument(ctx *ExecContext, s *ast.RenameStmt, docType string) err
 	fmt.Fprintf(ctx.Output, "Renamed %s: %s → %s\n", label, oldQualifiedName, newQualifiedName)
 	if len(hits) > 0 {
 		fmt.Fprintf(ctx.Output, "Updated %d reference(s) in %d document(s)\n", totalRefCount(hits), len(hits))
+	}
+	if literals.Strings > 0 {
+		fmt.Fprintf(ctx.Output, "Updated %d string literal(s) naming it in %d document(s)\n",
+			literals.Strings, literals.Units)
 	}
 	return nil
 }
