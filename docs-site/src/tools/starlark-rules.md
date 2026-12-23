@@ -30,7 +30,7 @@ In addition to the built-in Go rules, mxcli bundles 29 Starlark-based lint rules
 | **QUAL001** | McCabe complexity -- Flags microflows with high cyclomatic complexity |
 | **QUAL002** | Documentation -- Missing documentation across every document type: modules, entities, pages, microflows, workflows, Java/JavaScript actions and their parameters, REST services, mappings, constants ([options](#qual002-options)) |
 | **QUAL003** | Long microflows -- Warns about microflows with too many activities |
-| **QUAL004** | Orphaned elements -- Detects unused entities, microflows, or pages ([options](#qual004-and-custom002-options)) |
+| **QUAL004** | Orphaned elements -- Detects unused microflows, nanoflows, Java actions, or pages ([options](#qual004-and-custom002-options)) |
 
 ### Design Rules (DESIGN001-DESIGN002, A11Y001-A11Y005)
 
@@ -134,8 +134,9 @@ Go side advertises a kind the tests do not cover.
 ### QUAL004 and CUSTOM002 options {#qual004-and-custom002-options}
 
 Both rules decide by name prefix. QUAL004 (orphaned elements) does not report a
-microflow whose name starts with an **entry-point prefix**, because something
-outside the model calls it; CUSTOM002 (microflow prefix convention) reports a
+microflow or Java action whose name starts with an **entry-point prefix**,
+because something outside the model calls it — for a Java action, typically other
+Java code in `javasource/`, which the catalog does not read; CUSTOM002 (microflow prefix convention) reports a
 microflow whose name starts with none of the **valid prefixes**. Projects name
 things differently, so both lists are options — set them in `lint-config.yaml`
 rather than in the rule files, which `mxcli init` rewrites:

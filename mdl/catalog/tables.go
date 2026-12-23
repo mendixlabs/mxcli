@@ -10,8 +10,11 @@ package catalog
 //	67 (ako/mxcli#3279): workflows_data and workflow_activities_data gain
 //	    Annotation: the workflow's header note and each activity's own note,
 //	    a standalone note's text included, so a lint rule can read a
-//	    workflow's notes as it reads a microflow's. 65 and 66 are taken by
-//	    ako/mxcli#3256 and #3280.
+//	    workflow's notes as it reads a microflow's. 66 is ako/mxcli#3280
+//	    (widget_actions), on its own branch.
+//	65 (ako/mxcli#3256): graph_dead_assets includes JAVA_ACTION. A view is
+//	    CREATE VIEW IF NOT EXISTS, so without the bump a cached catalog keeps
+//	    the old definition and graph-report never lists a dead Java action.
 //	64 (ako/mxcli#3225): testflows (Microflows$Testflow, Mendix 11.18) land
 //	    in microflows_data with MicroflowType "TESTFLOW", behind a new
 //	    testflows view and as TESTFLOW in objects; microflows_data gains
@@ -2333,10 +2336,13 @@ func (c *Catalog) createTables() error {
 		// graph_dead_assets — referenceable documents with no inbound edge.
 		// Restricted to types that *should* be referenced if used; enums/constants/
 		// layouts are excluded because their inbound edges aren't fully captured yet.
+		// A Java action's inbound edges come from the model (a microflow's call),
+		// so it belongs here; a call from other Java code is invisible to the
+		// catalog either way (ako/mxcli#3256).
 		`CREATE VIEW IF NOT EXISTS graph_dead_assets AS
 			SELECT o.QualifiedName, o.ObjectType, o.ModuleName
 			FROM objects o
-			WHERE o.ObjectType IN ('ENTITY', 'MICROFLOW', 'NANOFLOW', 'PAGE', 'SNIPPET')
+			WHERE o.ObjectType IN ('ENTITY', 'MICROFLOW', 'NANOFLOW', 'PAGE', 'SNIPPET', 'JAVA_ACTION')
 				AND NOT EXISTS (SELECT 1 FROM refs r WHERE r.TargetName = o.QualifiedName)
 				-- An entry point is used without an inbound edge: Studio Pro's
 				-- "Mark as used", and a page or microflow URL (ako/mxcli#2241).
