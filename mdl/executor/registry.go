@@ -43,6 +43,7 @@ func NewRegistry() *Registry {
 	registerQueueHandlers(r)
 	registerScheduledEventHandlers(r)
 	registerRegularExpressionHandlers(r)
+	registerAuthenticationHandlers(r)
 	registerValidationRuleHandlers(r)
 	registerWorkflowHandlers(r)
 	registerBusinessEventHandlers(r)

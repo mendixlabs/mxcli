@@ -44,6 +44,7 @@ showStatement
     | showOrList taskQueuesKw (IN (qualifiedName | IDENTIFIER))?
     | showOrList SCHEDULED EVENTS (IN (qualifiedName | IDENTIFIER))?
     | showOrList REGULAR EXPRESSIONS (IN (qualifiedName | IDENTIFIER))?
+    | showOrList AUTHENTICATIONS (IN (qualifiedName | IDENTIFIER))?
     | showOrList JAVA ACTIONS (IN (qualifiedName | IDENTIFIER))?
     | showOrList JAVASCRIPT ACTIONS (IN (qualifiedName | IDENTIFIER))?
     // COLLECTION also matches `collections` (lexer); the plural is canonical,
@@ -216,6 +217,7 @@ describeStatement
     | DESCRIBE taskQueueKw qualifiedName               // DESCRIBE TASK QUEUE Module.Name
     | DESCRIBE SCHEDULED EVENT qualifiedName           // DESCRIBE SCHEDULED EVENT Module.Name
     | DESCRIBE REGULAR EXPRESSION qualifiedName        // DESCRIBE REGULAR EXPRESSION Module.Name
+    | DESCRIBE AUTHENTICATION qualifiedName            // DESCRIBE AUTHENTICATION Module.Name (Mendix 11.18)
     | DESCRIBE DATABASE CONNECTION qualifiedName       // DESCRIBE DATABASE CONNECTION Module.Name
     | DESCRIBE SETTINGS (CONFIGURATION STRING_LITERAL)?  // DESCRIBE SETTINGS [CONFIGURATION 'Default']
     | DESCRIBE FRAGMENT FROM PAGE qualifiedName WIDGET identifierOrKeyword     // DESCRIBE FRAGMENT FROM PAGE Module.Page WIDGET name
@@ -273,6 +275,7 @@ catalogTableName
     | NANOFLOWS
     | RULES
     | TESTFLOWS     // keyword token (LIST TESTFLOWS) — for CATALOG.TESTFLOWS (ako/mxcli#3225)
+    | AUTHENTICATIONS  // keyword token (LIST AUTHENTICATIONS) — for CATALOG.AUTHENTICATIONS
     | PAGES
     | SNIPPETS
     | LAYOUTS

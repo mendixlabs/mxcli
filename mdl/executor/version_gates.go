@@ -151,6 +151,8 @@ func statementCaseGates(stmt ast.Statement) []versionGate {
 		return append(gates, flowReturnsGates(s)...)
 	case *ast.CreateSnippetStmtV3, *ast.AlterPageStmt:
 		return append(snippetPrimitiveParameterGates(s), flowReturnsGates(s)...)
+	case *ast.CreateAuthenticationStmt:
+		return []versionGate{authenticationDocumentGate}
 	case *ast.CreateTestflowStmt:
 		return append([]versionGate{testflowGate}, microflowBodyGates(nil, s.Body)...)
 	case *ast.CreateMicroflowStmt:
@@ -679,6 +681,11 @@ var (
 // catches an older project: the documents are custom blobs, so mxbuild does not
 // validate them and the build stays green while Studio Pro cannot open the
 // result.
+// authenticationDocumentGate refuses an authentication document on a project
+// older than 11.18, the one version it is measured on (ako/mxcli#3230).
+var authenticationDocumentGate = versionGate{"integration", "authentication_document", "create authentication",
+	"authentication documents are Mendix 11.18+ (beta): upgrade the project, or put the credentials on the activity"}
+
 // assertGate and testflowGate refuse the 11.18 integrated-testing statements
 // on an older project.
 var (

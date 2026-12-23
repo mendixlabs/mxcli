@@ -449,6 +449,13 @@ func structureDepth2(ctx *ExecContext, modules []structureModule, rows *TableRes
 		eventsByModule[modName] = append(eventsByModule[modName], ev)
 	}
 
+	allAuths, _ := ctx.Backend.ListAuthentications()
+	authsByModule := make(map[string][]*model.Authentication)
+	for _, a := range allAuths {
+		modName := h.GetModuleName(h.FindModuleID(a.ContainerID))
+		authsByModule[modName] = append(authsByModule[modName], a)
+	}
+
 	allQueues, _ := ctx.Backend.ListQueues()
 	queuesByModule := make(map[string][]*types.Queue)
 	for _, q := range allQueues {
@@ -547,6 +554,14 @@ func structureDepth2(ctx *ExecContext, modules []structureModule, rows *TableRes
 				}
 			}
 
+			// Authentication documents (Mendix 11.18)
+			if auths, ok := authsByModule[m.Name]; ok {
+				sort.Slice(auths, func(i, j int) bool { return auths[i].Name < auths[j].Name })
+				for _, a := range auths {
+					fmt.Fprintf(ctx.Output, "  Authentication %s.%s: %s\n", m.Name, a.Name, authenticationKindLabel(a))
+				}
+			}
+
 			// Task Queues
 			if queues, ok := queuesByModule[m.Name]; ok {
 				sort.Slice(queues, func(i, j int) bool { return queues[i].Name < queues[j].Name })
@@ -635,6 +650,13 @@ func structureDepth3(ctx *ExecContext, modules []structureModule, rows *TableRes
 		modID := h.FindModuleID(ev.ContainerID)
 		modName := h.GetModuleName(modID)
 		eventsByModule[modName] = append(eventsByModule[modName], ev)
+	}
+
+	allAuths, _ := ctx.Backend.ListAuthentications()
+	authsByModule := make(map[string][]*model.Authentication)
+	for _, a := range allAuths {
+		modName := h.GetModuleName(h.FindModuleID(a.ContainerID))
+		authsByModule[modName] = append(authsByModule[modName], a)
 	}
 
 	allQueues, _ := ctx.Backend.ListQueues()
@@ -735,6 +757,14 @@ func structureDepth3(ctx *ExecContext, modules []structureModule, rows *TableRes
 				sortScheduledEvents(events)
 				for _, ev := range events {
 					fmt.Fprintf(ctx.Output, "  ScheduledEvent %s.%s\n", m.Name, ev.Name)
+				}
+			}
+
+			// Authentication documents (Mendix 11.18)
+			if auths, ok := authsByModule[m.Name]; ok {
+				sort.Slice(auths, func(i, j int) bool { return auths[i].Name < auths[j].Name })
+				for _, a := range auths {
+					fmt.Fprintf(ctx.Output, "  Authentication %s.%s: %s\n", m.Name, a.Name, authenticationKindLabel(a))
 				}
 			}
 
