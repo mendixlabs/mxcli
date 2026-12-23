@@ -170,6 +170,20 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			c.checkSourceAs(n.Offset, "RetrieveStmt.Offset", mf, exprcheck.KindInteger, r)
 		case *ast.ListOperationStmt:
 			c.checkListOperationCondition(n, mf, scope, r)
+			if n.Operation == ast.ListOpRange {
+				// A range's offset and amount are Integers: a String or a
+				// Decimal is CE0117 (check-gap sweep 12 f242-f244, MxBuild 11.18.0).
+				c.checkExpr(n.OffsetExpr, "ListOperation.RangeOffset", mf, r)
+				c.checkExpr(n.LimitExpr, "ListOperation.RangeLimit", mf, r)
+			}
+		case *ast.ShowMessageStmt:
+			for _, a := range n.TemplateArgs {
+				c.checkExpr(a, "ShowMessage.TemplateParam", mf, r)
+			}
+		case *ast.ValidationFeedbackStmt:
+			for _, a := range n.TemplateArgs {
+				c.checkExpr(a, "ValidationFeedback.TemplateParam", mf, r)
+			}
 		case *ast.ReturnStmt:
 			c.checkExprAsRef(n.Value, "ReturnStmt.Value", mf, c.returnKind, c.returnRef, r)
 		case *ast.DeclareStmt:
@@ -298,8 +312,58 @@ func (c *CheckAdapter) checkListOperationCondition(n *ast.ListOperationStmt, mf 
 	vars["currentObject"] = elem
 	saved := c.entities
 	c.entities = entityScope{vars: vars, assoc: c.assoc}
-	c.checkExpr(n.Condition, "ListOperation.Condition", mf, r)
+	c.checkExpr(c.anchorBareAttributes(n.Condition, elem), "ListOperation.Condition", mf, r)
 	c.entities = saved
+}
+
+// anchorBareAttributes rewrites a bare attribute name in a FIND/FILTER
+// predicate to `$currentObject/<Attr>`, as exec does when it writes the
+// activity (qualifyIteratorAttributes). Judged as written, a bare name has no
+// kind, so `filter $L where Qty` (an Integer attribute) passed, and MxBuild
+// 11.18.0 refused it with CE0117 (check-gap sweep 12 f241); a bare Boolean
+// attribute there is clean. Only a name the catalog knows as an attribute of
+// the element entity is anchored. The copy is for checking only, so a
+// SourceExpr's text is dropped in favour of the rewritten tree.
+func (c *CheckAdapter) anchorBareAttributes(cond ast.Expression, elem string) ast.Expression {
+	if c.catalog == nil || cond == nil {
+		return cond
+	}
+	var rewrite func(ast.Expression) ast.Expression
+	rewrite = func(e ast.Expression) ast.Expression {
+		switch n := e.(type) {
+		case *ast.IdentifierExpr:
+			if _, ok := c.catalog.AttributeKind(elem, n.Name); !ok {
+				return n
+			}
+			return &ast.AttributePathExpr{
+				Variable: "currentObject",
+				Path:     []string{n.Name},
+				Segments: []ast.PathSegment{{Name: n.Name, Separator: "/"}},
+			}
+		case *ast.BinaryExpr:
+			return &ast.BinaryExpr{Left: rewrite(n.Left), Operator: n.Operator, Right: rewrite(n.Right)}
+		case *ast.UnaryExpr:
+			return &ast.UnaryExpr{Operator: n.Operator, Operand: rewrite(n.Operand)}
+		case *ast.ParenExpr:
+			return &ast.ParenExpr{Inner: rewrite(n.Inner)}
+		case *ast.FunctionCallExpr:
+			args := make([]ast.Expression, len(n.Arguments))
+			for i, a := range n.Arguments {
+				args[i] = rewrite(a)
+			}
+			return &ast.FunctionCallExpr{Name: n.Name, Arguments: args}
+		case *ast.IfThenElseExpr:
+			return &ast.IfThenElseExpr{Condition: rewrite(n.Condition), ThenExpr: rewrite(n.ThenExpr), ElseExpr: rewrite(n.ElseExpr)}
+		case *ast.SourceExpr:
+			inner := rewrite(n.Expression)
+			if inner == n.Expression {
+				return n
+			}
+			return inner
+		}
+		return e
+	}
+	return rewrite(cond)
 }
 
 func (c *CheckAdapter) checkExpr(expr ast.Expression, slot, mf string, r *Result) {
