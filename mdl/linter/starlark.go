@@ -235,7 +235,7 @@ var communityBuiltins = []string{
 // any builtin whose answer differs and is not listed here.
 var fullBuiltins = []string{
 	"refs_to", "refs_from",
-	"widgets", "widget_objects", "xpath_expressions", "activities_for", "flows_for", "expressions_for",
+	"widgets", "widget_objects", "widget_actions", "xpath_expressions", "activities_for", "flows_for", "expressions_for",
 	"permissions", "permissions_for",
 	"strings",
 }
@@ -465,6 +465,7 @@ func (r *StarlarkRule) buildPredeclared() starlark.StringDict {
 		"flows_for":            starlark.NewBuiltin("flows_for", r.builtinFlowsFor),
 		"microflow_parameters": starlark.NewBuiltin("microflow_parameters", r.builtinMicroflowParameters),
 		"widget_objects":       starlark.NewBuiltin("widget_objects", r.builtinWidgetObjects),
+		"widget_actions":       starlark.NewBuiltin("widget_actions", r.builtinWidgetActions),
 		"expressions_for":      starlark.NewBuiltin("expressions_for", r.builtinExpressionsFor),
 
 		// Project-level queries
