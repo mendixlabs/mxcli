@@ -1,2 +1,2 @@
 mdl 1;
-create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dataview dv (DataSource: $I) { textbox t (Label: 'L', Attribute: Name, Visible: 'abc') } };
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dataview dv (DataSource: $I) { textbox t (Label: 'L', Attribute: Name, Visible: $currentObject/Name + 'x') } };
