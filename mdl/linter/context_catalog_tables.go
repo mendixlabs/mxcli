@@ -676,6 +676,9 @@ type Workflow struct {
 	UserTaskCount      int
 	MicroflowCallCount int
 	DecisionCount      int
+	// Annotation is the header note describe prints (the start activity's
+	// note, else the workflow's own), "" for none (ako/mxcli#3279).
+	Annotation string
 }
 
 // MicroflowParameter is one parameter of a microflow, nanoflow or rule
@@ -1002,7 +1005,8 @@ func (ctx *LintContext) Workflows() iter.Seq[Workflow] {
 			SELECT w.Id, COALESCE(w.QualifiedName, ''), COALESCE(w.Name, ''), COALESCE(w.ModuleName, ''),
 			       COALESCE(w.Description, ''), COALESCE(w.ParameterEntity, ''),
 			       COALESCE(w.ActivityCount, 0), COALESCE(w.UserTaskCount, 0),
-			       COALESCE(w.MicroflowCallCount, 0), COALESCE(w.DecisionCount, 0)
+			       COALESCE(w.MicroflowCallCount, 0), COALESCE(w.DecisionCount, 0),
+			       COALESCE(w.Annotation, '')
 			FROM workflows w
 			LEFT JOIN modules m ON w.ModuleName = m.Name
 			WHERE %s AND %s
@@ -1017,7 +1021,7 @@ func (ctx *LintContext) Workflows() iter.Seq[Workflow] {
 			var w Workflow
 			if err := rows.Scan(&w.ID, &w.QualifiedName, &w.Name, &w.ModuleName, &w.Description,
 				&w.ParameterEntity, &w.ActivityCount, &w.UserTaskCount, &w.MicroflowCallCount,
-				&w.DecisionCount); err != nil {
+				&w.DecisionCount, &w.Annotation); err != nil {
 				ctx.recordQueryError("Workflows (row scan)", err)
 				continue
 			}
@@ -1050,6 +1054,7 @@ type WorkflowActivity struct {
 	Page                  string // a user task's page
 	UserTaskEntity        string // a user task's task entity
 	CalledWorkflow        string // a call-workflow activity's workflow
+	Annotation            string // the activity's note; a standalone note's text (ako/mxcli#3279)
 }
 
 // WorkflowActivities iterates the activities of every workflow outside System
@@ -1062,7 +1067,8 @@ func (ctx *LintContext) WorkflowActivities() iter.Seq[WorkflowActivity] {
 			       COALESCE(a.Name, ''), COALESCE(a.Caption, ''), COALESCE(a.ActivityType, ''),
 			       COALESCE(a.Microflow, ''), COALESCE(a.UserSourceMicroflow, ''),
 			       COALESCE(a.OnCreatedMicroflow, ''), COALESCE(a.CompletionMicroflow, ''),
-			       COALESCE(a.Page, ''), COALESCE(a.UserTaskEntity, ''), COALESCE(a.CalledWorkflow, '')
+			       COALESCE(a.Page, ''), COALESCE(a.UserTaskEntity, ''), COALESCE(a.CalledWorkflow, ''),
+			       COALESCE(a.Annotation, '')
 			FROM workflow_activities a
 			LEFT JOIN modules m ON a.ModuleName = m.Name
 			WHERE %s AND %s
@@ -1077,7 +1083,7 @@ func (ctx *LintContext) WorkflowActivities() iter.Seq[WorkflowActivity] {
 			var a WorkflowActivity
 			if err := rows.Scan(&a.ID, &a.WorkflowQualifiedName, &a.ModuleName, &a.Name, &a.Caption,
 				&a.ActivityType, &a.Microflow, &a.UserSourceMicroflow, &a.OnCreatedMicroflow,
-				&a.CompletionMicroflow, &a.Page, &a.UserTaskEntity, &a.CalledWorkflow); err != nil {
+				&a.CompletionMicroflow, &a.Page, &a.UserTaskEntity, &a.CalledWorkflow, &a.Annotation); err != nil {
 				ctx.recordQueryError("WorkflowActivities (row scan)", err)
 				continue
 			}

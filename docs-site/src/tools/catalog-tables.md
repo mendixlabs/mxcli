@@ -316,6 +316,11 @@ NULL.
 | `CompletionMicroflow` | A multi-user task's completion microflow |
 | `Page`, `UserTaskEntity` | A user task's page and task entity |
 | `CalledWorkflow` | The workflow a call-workflow activity calls |
+| `Annotation` | The activity's note (`@annotation` in `describe`); for a standalone note (`WorkflowAnnotation`) its text. Empty for none |
+
+`CATALOG.WORKFLOWS.Annotation` is the workflow's header note, the `annotation '…'` that
+`describe workflow` prints. Studio Pro stores it on the start activity, so it is
+usually also that `StartWorkflow` row's `Annotation`.
 
 `CATALOG.REFS` records that a workflow calls a microflow; this table says from
 which kind of activity and which slot.

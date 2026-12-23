@@ -486,6 +486,7 @@ func workflowToStarlark(w Workflow) starlark.Value {
 		"user_task_count":      starlark.MakeInt(w.UserTaskCount),
 		"microflow_call_count": starlark.MakeInt(w.MicroflowCallCount),
 		"decision_count":       starlark.MakeInt(w.DecisionCount),
+		"annotation":           starlark.String(w.Annotation),
 	})
 }
 
@@ -504,5 +505,6 @@ func workflowActivityToStarlark(a WorkflowActivity) starlark.Value {
 		"page":                    starlark.String(a.Page),
 		"user_task_entity":        starlark.String(a.UserTaskEntity),
 		"called_workflow":         starlark.String(a.CalledWorkflow),
+		"annotation":              starlark.String(a.Annotation),
 	})
 }
