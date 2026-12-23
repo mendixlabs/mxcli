@@ -82,6 +82,8 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 			out = append(out, adapter.CheckMicroflow(s).AsViolations()...)
 		case *ast.CreateNanoflowStmt:
 			out = append(out, adapter.CheckNanoflow(s).AsViolations()...)
+		case *ast.CreateTestflowStmt:
+			out = append(out, adapter.CheckTestflow(s).AsViolations()...)
 		}
 	}
 	// Enumeration splits against the members of the enumeration they split on.

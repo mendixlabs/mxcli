@@ -114,6 +114,20 @@ func (c *CheckAdapter) CheckNanoflow(stmt *ast.CreateNanoflowStmt) *Result {
 	return r
 }
 
+// CheckTestflow checks a testflow's expressions. A testflow takes no
+// parameters and returns nothing; its own activity, assert, decides on a
+// Boolean (check-gap sweep 11 f234 f235: a String or an Integer there is
+// CE0117 on MxBuild 11.18.0, and a comparison is clean).
+func (c *CheckAdapter) CheckTestflow(stmt *ast.CreateTestflowStmt) *Result {
+	r := &Result{}
+	if stmt == nil {
+		return r
+	}
+	c.returnKind, c.returnRef = exprcheck.KindUnknown, ""
+	c.walkFlow(stmt.Body, nil, stmt.Name.String(), r)
+	return r
+}
+
 // walkFlow checks one flow's expressions with its variables typed.
 //
 // The variable→entity map used to be built here and used only to label a
@@ -144,6 +158,8 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 		case *ast.WhileStmt:
 			c.checkExpr(n.Condition, "WhileStmt.Condition", mf, r)
 			c.walkBodyWithScope(n.Body, mf, scope, r)
+		case *ast.AssertStmt:
+			c.checkExpr(n.Expression, "AssertStmt.Expression", mf, r)
 		case *ast.LoopStmt:
 			c.walkBodyWithScope(n.Body, mf, scope, r)
 		case *ast.RetrieveStmt:

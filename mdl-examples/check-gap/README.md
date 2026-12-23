@@ -367,5 +367,5 @@ constant and enumeration value, `toString` of a constant and of an Integer, a co
 | f231 | a rule call passing an object of another entity | CE0117 | — now `check`
 | f232 | a rule call leaving out the rule's parameter | CE0115 | — now `check`
 | f233 | a rule call naming a parameter the rule does not have | CE1613 | — now `check`
-| f234 | a testflow `assert` on a String | CE0117 |
-| f235 | a testflow `assert` on an Integer attribute | CE0117 |
+| f234 | a testflow `assert` on a String | CE0117 | — now `check -p`
+| f235 | a testflow `assert` on an Integer attribute | CE0117 | — now `check -p`
