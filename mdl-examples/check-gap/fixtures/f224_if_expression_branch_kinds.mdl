@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.Mc15_ifexpr_branch_kinds ($I: Sp.Item) returns String as $R begin
+declare $s String = if true then 1 else 'a';
+return 'x';
+end;

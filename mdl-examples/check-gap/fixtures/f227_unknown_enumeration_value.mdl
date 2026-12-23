@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.Mc21_unknown_enum_value ($I: Sp.Item) returns String as $R begin
+declare $b Boolean = $I/Name = Sp.NoEnum.Z;
+return 'x';
+end;

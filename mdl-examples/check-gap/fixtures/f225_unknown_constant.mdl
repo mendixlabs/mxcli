@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.Mc19_unknown_constant ($I: Sp.Item) returns String as $R begin
+declare $s String = @Sp.NoSuchConst;
+return 'x';
+end;
