@@ -79,6 +79,11 @@ Headline: **Mendix 11.18 support: native testflows from MDL and the command line
   - A visibility or editability condition that is not a Boolean: a String expression, or an Integer or String variable or parameter.
   - A condition that compares values of different kinds, such as an Integer attribute with a String.
   - A page variable whose default is of another type. An Integer still widens into a Decimal, as MxBuild allows.
+- **`check` rejects domain-model indexes, AutoNumber start values and view entity sources the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild (11.16.1 and 11.18.0) then failed the build:
+  - An index on an entity that is not persistable, declared or added, including a specialization of a non-persistent entity (MDL138; CE0071).
+  - An index that lists the same attribute twice in the same direction (MDL139; CE0800).
+  - An AutoNumber start value that is not a whole number, or is below 1 (MDL137; CE7247).
+  - A view entity whose OQL reads from an entity that does not exist, in a module the script itself creates. That case was skipped before, so the common one-script case went unchecked (CE0174).
 - **`check -p` rejects XPath constraints and page sort orders the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - A hashed string attribute in an XPath constraint, in a retrieve or a page data source (CE0161).
   - `contains()`, `starts-with()` or `ends-with()` on an attribute that is not a String (CE0161).

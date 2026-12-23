@@ -506,6 +506,7 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// document named with a reserved word (CE7247).
 	violations = append(violations, ValidateConstantDefaults(prog)...)
 	violations = append(violations, ValidateIndexAttributeTypes(prog, project)...)
+	violations = append(violations, ValidateEntityIndexes(prog, project)...)
 	violations = append(violations, ValidateAutoNumberAssignments(prog, project)...)
 	violations = append(violations, ValidateReservedDocumentNames(prog)...)
 	// A page URL that is duplicated or starts with a slash (CE5600/CE0899), and

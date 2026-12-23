@@ -78,25 +78,37 @@ func TestOQLQueryRefs_Reported(t *testing.T) {
 	}
 }
 
+// A module the script creates holds only what the script declares in it (and
+// the project's, if it existed), so an undeclared entity there is missing —
+// check-gap sweep 10 f213, CE0174 on MxBuild 11.16.1 and 11.18.0. Before, any
+// script-created module was silence.
+func TestOQLQueryRefs_ScriptModuleEntityMissing(t *testing.T) {
+	got := oqlQueryRefs(t, "create module Fresh; create persistent entity Fresh.Thing (Whatever: Integer);",
+		"select count(*) as n from Fresh.Other")
+	if !strings.Contains(got, "Fresh.Other") || !strings.Contains(got, "does not exist") {
+		t.Errorf("got %q, want a finding that Fresh.Other does not exist", got)
+	}
+}
+
 func TestOQLQueryRefs_Controls(t *testing.T) {
 	cases := map[string]string{
-		"stored entity and attribute": "select count(*) as n from MyModule.Customer where Name = 'x'",
-		"entity the script creates":   "select count(*) as n from MyModule.Order where Ref = 'x'",
-		"module the script creates":   "select count(*) as n from Fresh.Thing where Whatever = 1",
-		"System entity":               "select count(*) as n from System.User where Name = 'x' and Blocked = false",
-		"ID and system dates":         "select count(*) as n from MyModule.Customer where ID != empty and createdDate > '[%BeginOfCurrentDay%]'",
-		"association path":            "select count(*) as n from MyModule.Customer as c where c/MyModule.Customer_X/MyModule.Other/Code = 1",
-		"bare association path":       "select count(*) as n from MyModule.Customer where MyModule.Customer_X/MyModule.Other/Code = 1",
-		"a join leaves bare names":    "select count(*) as n from MyModule.Customer as c join MyModule.Order as o on o.Ref = c.Name where Ref = 'x'",
-		"a subquery's own names":      "select count(*) as n from MyModule.Customer where Name in (select o.Ref from MyModule.Order as o where Ref = 'x')",
-		"function, cast, datepart":    "select count(*) as n from MyModule.Customer where length(Name) > 0 and datepart(YEAR, createdDate) = 2026 and cast(Name as string) = 'x'",
-		"select alias in order by":    "select Name as N from MyModule.Customer order by N",
-		"string literal":              "select count(*) as n from MyModule.Customer where Name = 'Nmae and Other'",
-		"parameter-like token":        "select count(*) as n from MyModule.Customer where Name = $Name",
+		"stored entity and attribute":           "select count(*) as n from MyModule.Customer where Name = 'x'",
+		"entity the script creates":             "select count(*) as n from MyModule.Order where Ref = 'x'",
+		"entity in a module the script creates": "select count(*) as n from Fresh.Thing where Whatever = 1",
+		"System entity":                         "select count(*) as n from System.User where Name = 'x' and Blocked = false",
+		"ID and system dates":                   "select count(*) as n from MyModule.Customer where ID != empty and createdDate > '[%BeginOfCurrentDay%]'",
+		"association path":                      "select count(*) as n from MyModule.Customer as c where c/MyModule.Customer_X/MyModule.Other/Code = 1",
+		"bare association path":                 "select count(*) as n from MyModule.Customer where MyModule.Customer_X/MyModule.Other/Code = 1",
+		"a join leaves bare names":              "select count(*) as n from MyModule.Customer as c join MyModule.Order as o on o.Ref = c.Name where Ref = 'x'",
+		"a subquery's own names":                "select count(*) as n from MyModule.Customer where Name in (select o.Ref from MyModule.Order as o where Ref = 'x')",
+		"function, cast, datepart":              "select count(*) as n from MyModule.Customer where length(Name) > 0 and datepart(YEAR, createdDate) = 2026 and cast(Name as string) = 'x'",
+		"select alias in order by":              "select Name as N from MyModule.Customer order by N",
+		"string literal":                        "select count(*) as n from MyModule.Customer where Name = 'Nmae and Other'",
+		"parameter-like token":                  "select count(*) as n from MyModule.Customer where Name = $Name",
 	}
 	for name, oql := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := oqlQueryRefs(t, "create module Fresh; create persistent entity MyModule.Order (Ref: String(20));", oql); got != "" {
+			if got := oqlQueryRefs(t, "create module Fresh; create persistent entity Fresh.Thing (Whatever: Integer); create persistent entity MyModule.Order (Ref: String(20));", oql); got != "" {
 				t.Errorf("%s: got %q, want no finding", oql, got)
 			}
 		})
