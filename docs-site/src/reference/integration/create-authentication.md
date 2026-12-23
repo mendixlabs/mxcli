@@ -2,7 +2,7 @@
 
 ## Synopsis
 
-```sql
+```text
 [ /** description */ ]
 CREATE [ OR MODIFY ] AUTHENTICATION module.Name
     [ FOLDER 'folder/path' ]
@@ -75,6 +75,7 @@ Each constant a document reads is a `read` edge in `refs`, so
 ## Examples
 
 ```sql
+mdl 1;
 create constant Billing.ApiUser ( Type: String, DefaultValue: 'svc' );
 create constant Billing.ApiPassword ( Type: String, DefaultValue: '' );
 
