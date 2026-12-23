@@ -538,8 +538,8 @@ def count_not(node):
 | `log_level` | string | Log message: exactly `"Trace"`, `"Debug"`, `"Info"`, `"Warning"`, `"Error"` or `"Critical"` |
 | `log_node_expression` | string | Log message: the log node as stored, an expression — `"'MyNode'"` (a quoted string literal) or `"getKey(Sales.LogNodes.Orders)"` |
 | `log_message` | string | Log message: the message template, e.g. `"Amount is {1}"` |
-| `commit_type` | string | Create or change object: exactly `"Yes"`, `"YesWithoutEvents"` or `"No"`. Empty for other actions |
-| `with_events` | bool | True for a commit action with events, and for a create or change object with `commit_type` `"Yes"` |
+| `commit_type` | string | Create or change object, import mapping, REST call with an import mapping: exactly `"Yes"`, `"YesWithoutEvents"` or `"No"`. Empty for other actions |
+| `with_events` | bool | True for a commit action with events, and for any other action with `commit_type` `"Yes"` |
 | `retrieve_source` | string | Retrieve: exactly `"database"` or `"association"`. For `"database"`, `entity_ref` is the retrieved entity |
 | `output_variable` | string | The variable the object defines, without `$`: an action's output (create, retrieve, call, list operation, …), a declared variable, a loop's iterator. `""` for a call whose result is not used and for objects that define none |
 | `uses_return_value` | bool | Microflow, nanoflow, Java action, JavaScript action or service call: true when its result is put in a variable (`output_variable` set). Studio Pro stores "Use return value" as set on calls to flows that return nothing; those read false here |

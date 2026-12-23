@@ -218,8 +218,8 @@ query written then that should keep its old result filters on
 | `ConditionRule` | The rule a rule-based split calls |
 | `ErrorHandlingType` | `Rollback`, `Custom`, `CustomWithoutRollBack` (capital B), `Continue` or `Abort` — read from the action for an action activity |
 | `LogLevel`, `LogNodeExpression`, `LogMessage` | A log message action's level, node expression (`'MyNode'` or `getKey(…)`) and template |
-| `CommitType` | Create/change object: `Yes`, `YesWithoutEvents` or `No` |
-| `WithEvents` | 1 for a commit with events, and a create/change with `CommitType` `Yes` |
+| `CommitType` | Create/change object, import mapping, REST call with an import mapping: `Yes`, `YesWithoutEvents` or `No` |
+| `WithEvents` | 1 for a commit with events, and any other action with `CommitType` `Yes` |
 | `RetrieveSource` | `database` or `association` |
 | `X`, `Y` | The object's stored middle point on the canvas, as `describe` prints it in `@position`. Y grows downwards. Inside a loop it is relative to the loop's box, not to the canvas |
 | `Width`, `Height` | The object's box size |
