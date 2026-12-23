@@ -57,6 +57,14 @@ func qual004FixtureDB(t *testing.T, refs []qual004Ref) catalog.CatalogDB {
 			('p1','Orders_Overview','M.Orders_Overview','M','','','','',0),
 			('p2','Unused_Page','M.Unused_Page','M','','','','',0),
 			('p3','TargetPage','M.TargetPage','M','','','','',0)`,
+		`CREATE TABLE java_actions (Id TEXT, Name TEXT, QualifiedName TEXT, ModuleName TEXT,
+			Folder TEXT, Documentation TEXT, ExportLevel TEXT, ReturnType TEXT)`,
+		`INSERT INTO java_actions VALUES
+			('j1','JA_Unused','M.JA_Unused','M','','','Hidden','Boolean'),
+			('j2','JA_Target','M.JA_Target','M','','','Hidden','Boolean'),
+			('j3','ACT_JavaEntry','M.ACT_JavaEntry','M','','','Hidden','Boolean')`,
+		`CREATE TABLE java_action_parameters (JavaActionId TEXT, Name TEXT, Description TEXT,
+			ParameterType TEXT, IsRequired INTEGER, Ordinal INTEGER)`,
 		`CREATE TABLE refs (
 			SourceType TEXT, SourceId TEXT, SourceName TEXT, TargetType TEXT,
 			TargetId TEXT, TargetName TEXT, RefKind TEXT, ModuleName TEXT)`,
@@ -153,8 +161,9 @@ func TestQUAL004CountsEveryRefKind(t *testing.T) {
 				{"MICROFLOW", "M.Caller", "MICROFLOW", "M.Target", kind},
 				{"MICROFLOW", "M.Caller", "NANOFLOW", "M.TargetNF", kind},
 				{"MICROFLOW", "M.Caller", "PAGE", "M.TargetPage", kind},
+				{"MICROFLOW", "M.Caller", "JAVA_ACTION", "M.JA_Target", kind},
 			}))
-			for _, target := range []string{"M.Target", "M.TargetNF", "M.TargetPage"} {
+			for _, target := range []string{"M.Target", "M.TargetNF", "M.TargetPage", "M.JA_Target"} {
 				if slices.Contains(flagged, target) {
 					t.Errorf("a %q edge into %s does not count: QUAL004 reports it as not called from "+
 						"anywhere while `mxcli refs` lists the reference", kind, target)
@@ -184,5 +193,25 @@ func TestQUAL004DoesNotReportATestflow(t *testing.T) {
 	// CONTROL: an unreferenced microflow is still reported.
 	if !slices.Contains(flagged, "M.Unused") {
 		t.Errorf("control: M.Unused has no reference and is not reported; got %v", flagged)
+	}
+}
+
+// A Java action nothing calls was never reported: the rule swept microflows()
+// and pages() only, though the catalog indexes Java actions and the refs graph
+// carries their inbound `call` edges (ako/mxcli#3256).
+func TestQUAL004ReportsAnUncalledJavaAction(t *testing.T) {
+	flagged := qual004Flagged(t, qual004FixtureDB(t, []qual004Ref{
+		{"MICROFLOW", "M.ACT_Entry", "JAVA_ACTION", "M.JA_Target", catalog.RefKindCall},
+	}))
+	if !slices.Contains(flagged, "M.JA_Unused") {
+		t.Errorf("QUAL004 does not report M.JA_Unused, which nothing calls; got %v", flagged)
+	}
+	// CONTROLS: a called Java action is not reported, and an entry-point
+	// prefix exempts a Java action as it does a microflow.
+	if slices.Contains(flagged, "M.JA_Target") {
+		t.Errorf("control: M.JA_Target is called from M.ACT_Entry and is reported; got %v", flagged)
+	}
+	if slices.Contains(flagged, "M.ACT_JavaEntry") {
+		t.Errorf("control: M.ACT_JavaEntry carries an entry-point prefix and is reported; got %v", flagged)
 	}
 }

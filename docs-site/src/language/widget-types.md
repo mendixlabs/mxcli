@@ -719,7 +719,9 @@ the id form when the name would be ambiguous.
 ### When a widget is not found
 
 A name that resolves to no installed definition is an error, not a silently
-accepted widget — MDL-WIDGET25, with the nearest known names suggested. A
+accepted widget — MDL-WIDGET25, with the nearest known names suggested. When
+the widget does have a definition in `.mxcli/widgets/` that mxcli refused to
+load, the same error says so and names the file and the reason instead. A
 container keyword the parent widget does not declare is MDL-WIDGET26. Both need
 a project open (`-p`), since without one mxcli knows only its embedded widgets.
 
