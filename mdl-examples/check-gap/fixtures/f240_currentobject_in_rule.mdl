@@ -1,0 +1,2 @@
+mdl 1;
+create rule Sp.R1 ($I: Sp.Item) returns Boolean begin return $currentObject/Qty > 1; end;
