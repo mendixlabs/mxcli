@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($I: Sp.Item) begin validation feedback $I/Name message 'a={1}' with ({1} = $I/Amount); end;
