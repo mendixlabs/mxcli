@@ -228,6 +228,7 @@ Returned by `workflows()`.
 | `user_task_count` | int | User tasks and multi-user tasks |
 | `microflow_call_count` | int | System tasks and call-microflow activities |
 | `decision_count` | int | Decisions |
+| `annotation` | string | The header note `describe workflow` prints as `annotation '…'`, `""` for none. Studio Pro keeps it on the start activity, so the `StartWorkflow` row of `workflow_activities()` usually has the same text: a note rule reading both should skip one |
 
 ### workflow_activity
 Returned by `workflow_activities()`, each workflow's activities in walk order: the main flow, each activity followed by the paths of its boundary events, then the event sub-processes. A slot that names nothing is `""`.
@@ -247,6 +248,7 @@ Returned by `workflow_activities()`, each workflow's activities in walk order: t
 | `page` | string | A user task's page |
 | `user_task_entity` | string | A user task's task entity |
 | `called_workflow` | string | The workflow a `CallWorkflow` activity calls |
+| `annotation` | string | The activity's note (`@annotation '…'`); for a standalone note (`activity_type` `"WorkflowAnnotation"`) its text. `""` for none. With `activities_for()` captions (microflows) and `annotations()` (domain models), this covers every note a project holds |
 
 ### widget
 Returned by `widgets()` (full catalog — auto-detected).
@@ -262,7 +264,7 @@ Returned by `widgets()` (full catalog — auto-detected).
 | `module_name` | string | `"Sales"` |
 | `entity_ref` | string | Referenced entity qualified name |
 | `attribute_ref` | string | Referenced attribute path |
-| `microflow_ref` | string | Action/datasource microflow qualified name (e.g. a microflow-datasource ListView), else `""`. **One name only**: a widget that names several — a data grid 2 with a microflow datasource *and* an on-click microflow — shows the alphabetically smallest. Every one is in `refs` (kind `action`), so ask `refs_to(name)` whether a microflow is used, never this column. The same holds for `entity_ref`, `nanoflow_ref` and `page_ref` |
+| `microflow_ref` | string | Action/datasource microflow qualified name (e.g. a microflow-datasource ListView), else `""`. **One name only**: a widget that names several — a data grid 2 with a microflow datasource *and* an on-click microflow — shows the alphabetically smallest. Every one is in `refs` (kind `action`), so ask `refs_to(name)` whether a microflow is used, never this column. Every one is also in `widget_actions()` with the event that calls it. The same holds for `entity_ref`, `nanoflow_ref` and `page_ref` |
 | `nanoflow_ref` | string | Action/datasource nanoflow qualified name, else `""` |
 | `page_ref` | string | The page the widget's action opens (show page, create object then open page), else `""` |
 | `snippet_ref` | string | The snippet a snippet call places, else `""`. Its edge in `refs` is `snippet_call` to a `SNIPPET` |
@@ -379,6 +381,34 @@ Returned by `widget_objects(widget_id = "")` (full catalog — auto-detected): o
 | `container_qualified_name` | string | `"Sales.Customer_Overview"` |
 | `container_type` | string | `"PAGE"`, `"SNIPPET"` or `"LAYOUT"` |
 | `module_name` | string | `"Sales"` |
+
+### widget_action
+Returned by `widget_actions(widget_id = "")` (full catalog — auto-detected): one row per microflow or nanoflow a widget calls, with the event or property that calls it. With a `widget_id`, that widget's only. A text box with an on-change and an on-leave microflow has two rows, a list view with a microflow data source and an on-click microflow two.
+
+| Property | Type | Example |
+|----------|------|---------|
+| `widget_id` | string | `id` of the widget in `widgets()` |
+| `event` | string | Built-in widget: `"OnChange"`, `"OnEnter"`, `"OnLeave"`, `"OnEnterKeyPress"`, `"DataSource"`, and `"OnClick"` for every click (button action, list view click action). Pluggable widget: the property key its package declares, e.g. `"onClick"`, `"datasource"` |
+| `target_type` | string | `"MICROFLOW"` or `"NANOFLOW"` |
+| `target` | string | `"Sales.OCh_Order"` |
+| `container_qualified_name` | string | `"Sales.Order_Edit"` |
+| `container_type` | string | `"PAGE"`, `"SNIPPET"` or `"LAYOUT"` |
+| `module_name` | string | `"Sales"` |
+
+```python
+PREFIX = {"OnChange": "OCh_", "OnLeave": "OLe_", "DataSource": "DS_"}
+
+def check():
+    out = []
+    for a in widget_actions():
+        want = PREFIX.get(a.event)
+        if want and a.target_type == "MICROFLOW" and not a.target.split(".")[-1].startswith(want):
+            out.append(violation(
+                message = "%s is called %s; name it %s…" % (a.target, a.event, want),
+                location = location(module = a.module_name, document_type = a.container_type.lower(),
+                                    document_name = a.container_qualified_name.split(".")[-1])))
+    return out
+```
 
 ### flow_expression
 Returned by `expressions_for(microflow_qualified_name)` (full catalog — auto-detected): one row per expression, XPath constraint or variable reference stored on an object of the flow, loop bodies included, in flow order. Captions and documentation are not rows, and neither is a name an action *defines* (its output variable).

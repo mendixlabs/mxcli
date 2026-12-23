@@ -32,7 +32,7 @@ func (b *Builder) buildPages() error {
 	defer pageStmt.Close()
 
 	// Prepare widget statement only in full mode
-	var widgetStmt, objectStmt *Stmt
+	var widgetStmt, objectStmt, actionStmt *Stmt
 	if b.fullMode {
 		widgetStmt, err = b.tx.Prepare(`
 			INSERT INTO widgets_data (Id, Name, WidgetType, ContainerId, ContainerQualifiedName, ContainerType,
@@ -49,6 +49,10 @@ func (b *Builder) buildPages() error {
 			return err
 		}
 		defer objectStmt.Close()
+		if actionStmt, err = b.prepareWidgetActionStmt(); err != nil {
+			return err
+		}
+		defer actionStmt.Close()
 	}
 
 	projectID, snapshotID := b.snapshotMeta()
@@ -145,6 +149,9 @@ func (b *Builder) buildPages() error {
 				if err := b.insertWidgetObjects(objectStmt, w, string(pg.ID), qualifiedName, "PAGE", moduleName, projectID, snapshotID); err != nil {
 					return err
 				}
+				if err := b.insertWidgetActions(actionStmt, w, string(pg.ID), qualifiedName, "PAGE", moduleName, projectID, snapshotID); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -178,7 +185,7 @@ func (b *Builder) buildSnippets() error {
 	// Snippet widgets feed the same widgets_data table as page widgets (full mode
 	// only), with ContainerType=SNIPPET, so the refs projection in buildReferences
 	// emits snippet → entity/microflow/nanoflow edges automatically.
-	var widgetStmt, objectStmt *Stmt
+	var widgetStmt, objectStmt, actionStmt *Stmt
 	if b.fullMode {
 		widgetStmt, err = b.tx.Prepare(`
 			INSERT INTO widgets_data (Id, Name, WidgetType, ContainerId, ContainerQualifiedName, ContainerType,
@@ -195,6 +202,10 @@ func (b *Builder) buildSnippets() error {
 			return err
 		}
 		defer objectStmt.Close()
+		if actionStmt, err = b.prepareWidgetActionStmt(); err != nil {
+			return err
+		}
+		defer actionStmt.Close()
 	}
 
 	projectID, snapshotID := b.snapshotMeta()
@@ -253,6 +264,9 @@ func (b *Builder) buildSnippets() error {
 				widgetCount++
 				b.collectWidgetExtraRefs("SNIPPET", qualifiedName, moduleName, w)
 				if err := b.insertWidgetObjects(objectStmt, w, string(sn.ID), qualifiedName, "SNIPPET", moduleName, projectID, snapshotID); err != nil {
+					return err
+				}
+				if err := b.insertWidgetActions(actionStmt, w, string(sn.ID), qualifiedName, "SNIPPET", moduleName, projectID, snapshotID); err != nil {
 					return err
 				}
 			}
@@ -403,6 +417,10 @@ type rawWidgetInfo struct {
 	Objects   []rawWidgetObject
 	ObjectID  string
 	Slot      string
+
+	// Actions is every microflow and nanoflow the widget calls with the event
+	// or property that calls it (ako/mxcli#3280); see builder_widget_actions.go.
+	Actions []rawWidgetAction
 }
 
 // widgetTexts reads a widget's own caption and tooltip. Measured on
@@ -786,6 +804,7 @@ func walkWidget(w map[string]any, parentID string, depth int) []rawWidgetInfo {
 		widget.Props, widget.PropTexts = readWidgetProperties(pluggableObject, propTypes)
 		widget.Objects = walkWidgetObjects(pluggableObject, propTypes, "")
 	}
+	widget.Actions = scanWidgetActions(w, propTypes)
 
 	// Index user-authored containers, but skip the synthetic
 	// "conditionalVisibilityWidget*" wrapper that mxcli / Studio Pro insert as a
@@ -1191,7 +1210,7 @@ func (b *Builder) buildLayouts() error {
 	// ContainerType=LAYOUT (full mode only). Without them a "no inline styles"
 	// rule passed the styling that reaches every page on the layout, and a
 	// microflow only a layout's button calls had no caller (ako/mxcli#1302).
-	var widgetStmt, objectStmt *Stmt
+	var widgetStmt, objectStmt, actionStmt *Stmt
 	if b.fullMode {
 		widgetStmt, err = b.tx.Prepare(`
 			INSERT INTO widgets_data (Id, Name, WidgetType, ContainerId, ContainerQualifiedName, ContainerType,
@@ -1208,6 +1227,10 @@ func (b *Builder) buildLayouts() error {
 			return err
 		}
 		defer objectStmt.Close()
+		if actionStmt, err = b.prepareWidgetActionStmt(); err != nil {
+			return err
+		}
+		defer actionStmt.Close()
 	}
 
 	projectID, snapshotID := b.snapshotMeta()
@@ -1269,6 +1292,9 @@ func (b *Builder) buildLayouts() error {
 			widgetCount++
 			b.collectWidgetExtraRefs("LAYOUT", qualifiedName, moduleName, w)
 			if err := b.insertWidgetObjects(objectStmt, w, string(l.ID), qualifiedName, "LAYOUT", moduleName, projectID, snapshotID); err != nil {
+				return err
+			}
+			if err := b.insertWidgetActions(actionStmt, w, string(l.ID), qualifiedName, "LAYOUT", moduleName, projectID, snapshotID); err != nil {
 				return err
 			}
 		}

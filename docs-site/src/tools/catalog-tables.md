@@ -218,8 +218,8 @@ query written then that should keep its old result filters on
 | `ConditionRule` | The rule a rule-based split calls |
 | `ErrorHandlingType` | `Rollback`, `Custom`, `CustomWithoutRollBack` (capital B), `Continue` or `Abort` — read from the action for an action activity |
 | `LogLevel`, `LogNodeExpression`, `LogMessage` | A log message action's level, node expression (`'MyNode'` or `getKey(…)`) and template |
-| `CommitType` | Create/change object: `Yes`, `YesWithoutEvents` or `No` |
-| `WithEvents` | 1 for a commit with events, and a create/change with `CommitType` `Yes` |
+| `CommitType` | Create/change object, import mapping, REST call with an import mapping: `Yes`, `YesWithoutEvents` or `No` |
+| `WithEvents` | 1 for a commit with events, and any other action with `CommitType` `Yes` |
 | `RetrieveSource` | `database` or `association` |
 | `X`, `Y` | The object's stored middle point on the canvas, as `describe` prints it in `@position`. Y grows downwards. Inside a loop it is relative to the loop's box, not to the canvas |
 | `Width`, `Height` | The object's box size |
@@ -316,6 +316,11 @@ NULL.
 | `CompletionMicroflow` | A multi-user task's completion microflow |
 | `Page`, `UserTaskEntity` | A user task's page and task entity |
 | `CalledWorkflow` | The workflow a call-workflow activity calls |
+| `Annotation` | The activity's note (`@annotation` in `describe`); for a standalone note (`WorkflowAnnotation`) its text. Empty for none |
+
+`CATALOG.WORKFLOWS.Annotation` is the workflow's header note, the `annotation '…'` that
+`describe workflow` prints. Studio Pro stores it on the start activity, so it is
+usually also that `StartWorkflow` row's `Annotation`.
 
 `CATALOG.REFS` records that a workflow calls a microflow; this table says from
 which kind of activity and which slot.
@@ -447,6 +452,30 @@ LEFT JOIN CATALOG.WIDGETS f ON f.ObjectId = o.Id AND f.Slot = 'filter'
 WHERE o.ListKey = 'columns'
   AND w.WidgetType = 'com.mendix.widget.web.datagrid.Datagrid'
   AND f.Id IS NULL;
+```
+
+### CATALOG.WIDGET_ACTIONS
+
+One row per microflow or nanoflow a widget calls, with the event or property
+that calls it. `CATALOG.WIDGETS.MicroflowRef` holds one microflow per widget and
+`CATALOG.REFS` one edge per page, so this is the table that says *when* a flow
+runs. Full build only.
+
+| Column | Description |
+|--------|-------------|
+| `Id` | The widget's ID and the row's position, `<WidgetId>#<n>` |
+| `WidgetId` | The `CATALOG.WIDGETS` row that calls the flow |
+| `Event` | For a built-in widget the stored property without `Action`: `OnChange`, `OnEnter`, `OnLeave`, `OnEnterKeyPress`, `DataSource`, and `OnClick` for every click (a button's action, a list view's click action). For a pluggable widget the property key its package declares: `onClick`, `datasource`, … |
+| `TargetType`, `Target` | `MICROFLOW` or `NANOFLOW`, and its qualified name |
+| `ContainerId`, `ContainerQualifiedName`, `ContainerType`, `ModuleName` | As in `CATALOG.WIDGETS` |
+
+```sql
+-- On-change microflows that do not follow the OCh_ prefix
+SELECT a.ContainerQualifiedName, w.Name AS Widget, a.Target
+FROM CATALOG.WIDGET_ACTIONS a
+JOIN CATALOG.WIDGETS w ON a.WidgetId = w.Id
+WHERE a.Event = 'OnChange' AND a.TargetType = 'MICROFLOW'
+  AND instr(a.Target, '.OCh_') = 0;
 ```
 
 ### CATALOG.PAGE_TEMPLATES
