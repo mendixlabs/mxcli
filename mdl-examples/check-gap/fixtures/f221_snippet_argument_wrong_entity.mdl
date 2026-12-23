@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Y ( V: Integer );
+create snippet Sp.S ( Params: ( $Y: Sp.Y ) ) { };
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dataview dv (DataSource: $I) { snippetcall sc (Snippet: Sp.S, Params: (Y = $dv)) } };
