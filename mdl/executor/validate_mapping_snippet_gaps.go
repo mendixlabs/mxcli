@@ -458,6 +458,18 @@ func (v *attributeScopeValidator) checkSnippetCallParams(w *ast.WidgetV3, enclos
 		}
 		argEntity := v.paramEntity(strings.TrimPrefix(arg, "$"))
 		if argEntity == "" {
+			// `$dataView1` names a data container, not a variable. exec stores
+			// it as a bare widget reference, a form no Studio Pro-authored
+			// snippet call has, and MxBuild 11.18.0 rejects it with CE0115
+			// whether the container holds the parameter's entity or another
+			// (check-gap sweep 10 f221). `$currentObject` and the page
+			// parameter the container shows were measured clean.
+			if container, ok := v.containerEntities[strings.ToLower(strings.TrimPrefix(arg, "$"))]; ok {
+				v.errs = append(v.errs, fmt.Sprintf("snippetcall `%s`: %s names the data container `%s` (a %s), not a variable — "+
+					"a snippet argument cannot name a widget, and mxbuild reports CE0115 \"The arguments that are passed to snippet … "+
+					"do not match the expected parameters\" whatever its entity. Pass $currentObject for the enclosing container's "+
+					"object, or the page parameter the container shows", w.Name, arg, strings.TrimPrefix(arg, "$"), container))
+			}
 			continue
 		}
 		yes, complete := v.entityExtends(argEntity, d.entity)

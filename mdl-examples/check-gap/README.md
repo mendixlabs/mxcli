@@ -323,11 +323,16 @@ written project — the new backlog:
 | f216 | a visibility condition comparing an Integer attribute with a String | CE0117 | — now `check -p`
 | f217 | a page variable whose default does not match its type | CE0117 | — now `check -p`
 | f218 | an Integer page variable used as a visibility condition | CE0117 | — now `check -p`
-| f219 | `open link` reading the address from an Integer attribute | CE7247 |
-| f220 | `create object … then show page` to a page with no parameter for the object | CE7410 |
-| f221 | a snippet call passing an object of a different entity than the snippet's parameter | CE0115 |
-| f222 | a text box in a gallery bound to an attribute the entity does not have | CE1613 |
+| f219 | `open link` reading the address from an Integer attribute | CE7247 | — now `check -p`
+| f220 | `create object … then show page` to a page with no parameter for the object | CE7410 | — now `check`
+| f221 | a snippet call passing an object of a different entity than the snippet's parameter | CE0115 | — now `check -p`
+| f222 | a text box in a gallery bound to an attribute the entity does not have | CE1613 | — now `check -p`
 
 f215 first read `Visible: 'abc'`. A quoted condition is the old spelling that wraps an expression,
 so it stored the bare name `abc`, not a String. It was replaced by a real String expression,
 measured CE0117 on 11.16.1 and 11.18.0. The fixes for this sweep were measured on MxBuild 11.18.0.
+
+f221's mistake is not the entity. A snippet argument that names a data container (`$dv`) is CE0115
+even when the container holds the snippet parameter's entity, because exec stores it as a bare
+widget reference. `$currentObject` and the page parameter the container shows are clean. A
+gallery's `filter` slot binds to its source as well: an unknown attribute there is CE1613 too.
