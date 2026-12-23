@@ -117,6 +117,23 @@ func validateWidgetKind(w *ast.WidgetV3, registry *WidgetRegistry, parentDef *Wi
 				Suggestion: "use one of the parent widget's own containers, or move this out of the widget's body",
 			}}
 		}
+		// The widget has a definition file that the loader refused. "Not a
+		// widget in this project" is false then, and `widget init` is the
+		// remedy for a different problem (ako/mxcli#3272): name the file and
+		// the reason, which the load-time warning carries but this error, read
+		// later and from another command, did not.
+		if refused, ok := registry.Refused(w.Type); ok {
+			return []linter.Violation{{
+				RuleID:   "MDL-WIDGET25",
+				Severity: linter.SeverityError,
+				Message: fmt.Sprintf("%s: `%s` has a widget definition, but mxcli refused to load it: %v",
+					locationPrefix, strings.ToLower(w.Type), refused.Err),
+				Suggestion: fmt.Sprintf("the widget is not missing; its definition is unusable. "+
+					"Run `mxcli widget init --force` to regenerate %s from the installed package, or fix it by hand. "+
+					"If the regenerated definition is refused too, mxcli cannot map this widget yet: report it with this message",
+					refused.File),
+			}}
+		}
 		return []linter.Violation{{
 			RuleID:   "MDL-WIDGET25",
 			Severity: linter.SeverityError,
