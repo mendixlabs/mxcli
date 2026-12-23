@@ -63,7 +63,9 @@ type Reader struct {
 	// detectable with it (ako/mxcli#2096).
 	mfParamRef map[string]string
 	// assoc maps an association's qualified name to its two ends, FROM first.
-	assoc map[string][2]string
+	// constKind is each constant's type, by qualified name.
+	constKind map[string]exprcheck.TypeKind
+	assoc     map[string][2]string
 	// parent maps an entity to the entity it extends. An attribute is stored
 	// on the entity that declares it, so a path through a specialization —
 	// `$Note/Sticky` with Sticky on Log — typed Unknown without it, and every
@@ -92,10 +94,11 @@ func Load(db Querier) (*Reader, error) {
 		mfParamRef: map[string]string{},
 		assoc:      map[string][2]string{},
 		parent:     map[string]string{},
+		constKind:  map[string]exprcheck.TypeKind{},
 	}
 	for _, load := range []func(Querier) error{
 		r.loadAttributes, r.loadEnumValues, r.loadMicroflows, r.loadParameters,
-		r.loadAssociations, r.loadGeneralizations,
+		r.loadAssociations, r.loadGeneralizations, r.loadConstants,
 	} {
 		if err := load(db); err != nil {
 			return nil, err
@@ -507,4 +510,40 @@ func missingTableOK(err error) error {
 		return nil
 	}
 	return err
+}
+
+var _ exprcheck.ConstantKindReader = (*Reader)(nil)
+
+// loadConstants reads each constant's type.
+func (r *Reader) loadConstants(db Querier) error {
+	rows, err := db.Query(`SELECT QualifiedName, DataType FROM constants`)
+	if err != nil {
+		return missingTableOK(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var qn, dt sql.NullString
+		if err := rows.Scan(&qn, &dt); err != nil {
+			return err
+		}
+		if k, ok := attributeKind(dt.String); ok && qn.String != "" {
+			r.constKind[qn.String] = k
+		}
+	}
+	return rows.Err()
+}
+
+// DeclareConstant records a constant the script creates, ahead of the stored
+// model.
+func (r *Reader) DeclareConstant(qn string, kind exprcheck.TypeKind) {
+	if r.constKind == nil {
+		r.constKind = map[string]exprcheck.TypeKind{}
+	}
+	r.constKind[qn] = kind
+}
+
+// ConstantKind is the constant's type, when it is known.
+func (r *Reader) ConstantKind(qn string) (exprcheck.TypeKind, bool) {
+	k, ok := r.constKind[qn]
+	return k, ok && k != exprcheck.KindUnknown
 }

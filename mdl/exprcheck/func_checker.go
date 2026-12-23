@@ -383,6 +383,23 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 	for i, a := range c.Args {
 		k := argKind(a, ctx)
 		want := sig.accepts(i)
+		if c.Name == "toString" && k == KindObject {
+			// toString($Object) is CE0117 (check-gap sweep 11, MxBuild 11.18.0);
+			// its parameter is typed Any, which argAccepted never refuses.
+			out = append(out, Hint{
+				Code: "E005", Slug: "func-arg-type",
+				Severity: hints.SeverityError,
+				Where: hints.Location{
+					File: ctx.File, Line: a.Pos().Line, Column: a.Pos().Column,
+					Microflow: ctx.Microflow,
+					Context:   "argument 1 of toString()",
+				},
+				YouWrote: "toString(...) with an object",
+				Problem:  "toString() converts a value, not an object — the build fails CE0117 \"Error(s) in expression\".",
+				Fix:      "Pass one of the object's attributes, for example toString($Object/Name).",
+			})
+			continue
+		}
 		if argAccepted(want, k) {
 			continue
 		}

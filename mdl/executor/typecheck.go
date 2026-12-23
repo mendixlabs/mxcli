@@ -115,6 +115,12 @@ func declareScriptTypes(reader *exprcatalog.Reader, prog *ast.Program) {
 			for i := range s.Attributes {
 				declareScriptAttribute(reader, s.Name.String(), s.Attributes[i].Name, s.Attributes[i].Type)
 			}
+		case *ast.CreateConstantStmt:
+			// A constant's type, so @Module.Name is typed in an expression
+			// (check-gap sweep 11, f226).
+			if k, ok := adapters.DataTypeKind(s.DataType.Kind); ok {
+				reader.DeclareConstant(s.Name.String(), k)
+			}
 		case *ast.AlterEntityStmt:
 			switch {
 			case s.Operation == ast.AlterEntityAddAttribute && s.Attribute != nil:
