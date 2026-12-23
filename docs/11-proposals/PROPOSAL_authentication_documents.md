@@ -165,6 +165,11 @@ describe authentication AuthDoc.AuthExample2;
 drop authentication [if exists] AuthDoc.AuthExample1;
 ```
 
+- **The detail type is a word after the name** (`basic`, `oauth client
+  credentials`), not an `Authentication:` property, which would say
+  "authentication" twice. Decided in review on 2026-12-23. It keeps the
+  `basic ( … )` fragment identical to the inline credentials of a REST call and
+  Send Email.
 - **Keys are the stored property names.** That includes `TokenEndPoint` with
   Studio Pro's capital P. `Audience`, `ProviderName` and `WellKnownEndPoint` are
   optional, and `describe` omits them when they are empty (R12).
@@ -265,20 +270,15 @@ Phase 2 waits for a sample.
 
 ## Open Questions
 
-1. **Syntax for the detail type.** The proposal writes it as a word after the
-   name (`basic ( … )`, `oauth client credentials ( … )`), matching the inline
-   `Authentication: basic ( … )` fragment. The alternative is a property:
-   `create authentication X ( Authentication: basic ( … ) )`. That is more regular
-   but says "authentication" twice.
-2. **Send Email shape.** Studio Pro may store a document reference as an
+1. **Send Email shape.** Studio Pro may store a document reference as an
    `AuthenticationDocumentConfig` or as a `BasicAuthConfig` with
    `OptForAuthDocument`. It needs a sample: a Send Email activity in TestApp that
    uses `AuthDoc.AuthExample1`.
-3. **The result entity.** `System.AuthenticationData` is inferred from the
+2. **The result entity.** `System.AuthenticationData` is inferred from the
    modeler's strings. Its attributes and associations have to be measured from
    an 11.18 `model.mdp` before `$AuthenticationData/...` can be checked.
-4. **Authorization-code details.** A sample would let `create` support the third
+3. **Authorization-code details.** A sample would let `create` support the third
    detail type.
-5. **Unset references.** What does Studio Pro store for an OAuth reference left
+4. **Unset references.** What does Studio Pro store for an OAuth reference left
    empty, for example no `TenantId`? Assumed `""`; to be measured before `TenantId`
    is made optional.
