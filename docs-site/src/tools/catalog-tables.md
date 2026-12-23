@@ -449,6 +449,30 @@ WHERE o.ListKey = 'columns'
   AND f.Id IS NULL;
 ```
 
+### CATALOG.WIDGET_ACTIONS
+
+One row per microflow or nanoflow a widget calls, with the event or property
+that calls it. `CATALOG.WIDGETS.MicroflowRef` holds one microflow per widget and
+`CATALOG.REFS` one edge per page, so this is the table that says *when* a flow
+runs. Full build only.
+
+| Column | Description |
+|--------|-------------|
+| `Id` | The widget's ID and the row's position, `<WidgetId>#<n>` |
+| `WidgetId` | The `CATALOG.WIDGETS` row that calls the flow |
+| `Event` | For a built-in widget the stored property without `Action`: `OnChange`, `OnEnter`, `OnLeave`, `OnEnterKeyPress`, `DataSource`, and `OnClick` for every click (a button's action, a list view's click action). For a pluggable widget the property key its package declares: `onClick`, `datasource`, … |
+| `TargetType`, `Target` | `MICROFLOW` or `NANOFLOW`, and its qualified name |
+| `ContainerId`, `ContainerQualifiedName`, `ContainerType`, `ModuleName` | As in `CATALOG.WIDGETS` |
+
+```sql
+-- On-change microflows that do not follow the OCh_ prefix
+SELECT a.ContainerQualifiedName, w.Name AS Widget, a.Target
+FROM CATALOG.WIDGET_ACTIONS a
+JOIN CATALOG.WIDGETS w ON a.WidgetId = w.Id
+WHERE a.Event = 'OnChange' AND a.TargetType = 'MICROFLOW'
+  AND instr(a.Target, '.OCh_') = 0;
+```
+
 ### CATALOG.PAGE_TEMPLATES
 
 The starting points Studio Pro's "new page" dialog offers (`Forms$PageTemplate`).

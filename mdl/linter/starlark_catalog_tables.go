@@ -186,6 +186,32 @@ func (r *StarlarkRule) builtinWidgetObjects(_ *starlark.Thread, b *starlark.Buil
 	return starlark.NewList(out), nil
 }
 
+// builtinWidgetActions lists the microflows and nanoflows a widget calls with
+// the event that calls each, or every user widget's with no id
+// (ako/mxcli#3280).
+func (r *StarlarkRule) builtinWidgetActions(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var widgetID string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "widget_id?", &widgetID); err != nil {
+		return nil, err
+	}
+	if r.ctx == nil {
+		return starlark.NewList(nil), nil
+	}
+	var out []starlark.Value
+	for a := range r.ctx.WidgetActions(widgetID) {
+		out = append(out, starlarkstruct.FromStringDict(starlark.String("widget_action"), starlark.StringDict{
+			"widget_id":                starlark.String(a.WidgetID),
+			"event":                    starlark.String(a.Event),
+			"target_type":              starlark.String(a.TargetType),
+			"target":                   starlark.String(a.Target),
+			"container_qualified_name": starlark.String(a.ContainerQualifiedName),
+			"container_type":           starlark.String(a.ContainerType),
+			"module_name":              starlark.String(a.ModuleName),
+		}))
+	}
+	return starlark.NewList(out), nil
+}
+
 // builtinPublishedWebServices lists the published SOAP web services
 // (ako/mxcli#1295).
 func (r *StarlarkRule) builtinPublishedWebServices(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

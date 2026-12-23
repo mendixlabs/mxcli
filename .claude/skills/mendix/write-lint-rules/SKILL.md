@@ -11,11 +11,11 @@ description: "Write custom Starlark lint rules in .claude/lint-rules/ that run b
 | lines | section |
 |---|---|
 | 25-67 | Rule File Structure |
-| 68-177 | Available Query Functions |
-| 178-602 | Object Properties |
-| 603-616 | Helper Functions |
-| 617-703 | Common Patterns |
-| 704-712 | Validation |
+| 68-178 | Available Query Functions |
+| 179-603 | Object Properties |
+| 604-617 | Helper Functions |
+| 618-704 | Common Patterns |
+| 705-713 | Validation |
 
 <!-- /skill-index -->
 # Writing Custom Starlark Lint Rules
@@ -77,6 +77,7 @@ Without this, a rule that reads a full-only table under a fast build gets
 | `constant_values()` | list of constant_value | The constant values the run configurations set (Settings → Configurations), in constant then configuration order. A configuration that does not override a constant has no entry: it runs on the constant's `default_value` |
 | `widgets()` | list of widget | All non-system page and snippet widgets (full catalog — auto-detected) |
 | `widget_objects(widget_id = "")` | list of widget_object | Items of pluggable widgets' object lists — a Data grid 2's columns — with their settings by key (full catalog — auto-detected). A widget in a column has the column's `id` as `object_id` and its slot (`"content"`, `"filter"`) as `slot` |
+| `widget_actions(widget_id = "")` | list of widget_action | Every microflow and nanoflow a widget calls, with the event that calls it: `"OnChange"`, `"OnLeave"`, `"DataSource"`, `"OnClick"`, or a pluggable widget's property key (full catalog — auto-detected). Use it for a rule per event; `widget.microflow_ref` holds one name without the event |
 | `snippets()` | list of snippet | All non-system snippets |
 | `scheduled_events()` | list of scheduled_event | All non-system scheduled events (requires MPR reader) |
 | `queues()` | list of queue | All non-system task queues |
