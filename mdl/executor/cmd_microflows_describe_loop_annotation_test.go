@@ -120,8 +120,12 @@ func TestEmitLoopBody_AnnotationOnlyBodyIsEmptyNotFatal(t *testing.T) {
 
 	var lines []string
 	emitLoopBody(nil, loop, nil, nil, nil, nil, &lines, 0, nil, 0, nil)
-	if len(lines) != 0 {
-		t.Errorf("an annotation-only body has no statements to emit, got:\n%s", strings.Join(lines, "\n"))
+	// The note itself has nothing to ride on, so it is named in a warning
+	// comment (upstream mendixlabs/mxcli#2248) — but no statement is emitted.
+	for _, l := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(l), "-- WARNING:") {
+			t.Errorf("an annotation-only body has no statements to emit, got:\n%s", strings.Join(lines, "\n"))
+		}
 	}
 }
 

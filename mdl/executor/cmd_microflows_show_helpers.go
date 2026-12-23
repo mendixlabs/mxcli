@@ -2463,12 +2463,104 @@ func emitLoopBody(
 	}
 
 	// Traverse the loop body
+	bodyStart := len(*lines)
 	if firstID != "" {
 		loopVisited := make(map[model.ID]bool)
 		// Build split→merge map for ExclusiveSplit handling inside the loop
 		loopSplitMergeMap := findSplitMergePoints(ctx, loop.ObjectCollection, loopActivityMap)
 		traverseLoopBody(ctx, firstID, loopActivityMap, loopFlowsByOrigin, loopFlowsByDest, loopSplitMergeMap, loopVisited, entityNames, microflowNames, lines, indent+1, sourceMap, headerLineCount, loopAnnotationsByTarget, mergeLabels{})
 	}
+	insertLoopFreeNoteLines(ctx, loop.ObjectCollection, loopAnnotationsByTarget, lines, bodyStart, indent+1)
+}
+
+// insertLoopFreeNoteLines describes the notes on a loop body's canvas that are
+// attached to nothing (upstream mendixlabs/mxcli#2248). The top-level free-note
+// prefix only reads the microflow's own collection, and the body traversal
+// only prints notes attached to an activity, so such a note was dropped from
+// DESCRIBE without a word. It is printed as `free: true` ahead of the body's
+// first statement, which the builder places on the loop's own canvas.
+//
+// A body with no statement has nothing to carry an annotation, so the note is
+// named in a warning instead.
+func insertLoopFreeNoteLines(
+	ctx *ExecContext,
+	oc *microflows.MicroflowObjectCollection,
+	notes *annotationEmitter,
+	lines *[]string,
+	bodyStart, indent int,
+) {
+	free := loopFreeNotes(oc, notes)
+	if len(free) == 0 {
+		return
+	}
+	var links *noteLinkGraph
+	if notes != nil {
+		links = notes.links
+	}
+	indentStr := strings.Repeat("  ", indent)
+	var add []string
+	if len(*lines) == bodyStart {
+		for _, n := range free {
+			add = append(add, indentStr+fmt.Sprintf(
+				"-- WARNING: the note %s sits in this loop body, which has no statement to carry it. "+
+					"Re-executing this description drops the note",
+				commentLine(mdlQuote(ctx, n.Caption))))
+		}
+	} else {
+		for _, n := range free {
+			line := "@annotation("
+			if label := links.labelOf(n.ID); label != "" {
+				line += "id: " + label + ", "
+			}
+			line += fmt.Sprintf("text: %s, position: (%d, %d)", mdlQuote(ctx, n.Caption), n.Position.X, n.Position.Y)
+			if n.Size != (model.Size{}) {
+				line += fmt.Sprintf(", size: (%d, %d)", n.Size.Width, n.Size.Height)
+			}
+			add = append(add, indentStr+line+links.params(n.ID)+", free: true)")
+		}
+	}
+	rest := append([]string(nil), (*lines)[bodyStart:]...)
+	*lines = append(append((*lines)[:bodyStart], add...), rest...)
+}
+
+// loopFreeNotes returns the captioned notes held directly by a loop body's
+// collection that no annotation flow attaches to an activity: not the ones
+// the emitter files under a target (parent and loop flows alike), nor ones a
+// flow in a nested loop's collection attaches.
+func loopFreeNotes(oc *microflows.MicroflowObjectCollection, notes *annotationEmitter) []*microflows.Annotation {
+	if oc == nil {
+		return nil
+	}
+	attached := map[model.ID]bool{}
+	if notes != nil {
+		for _, ds := range notes.byTarget {
+			for _, d := range ds {
+				attached[d.ID] = true
+			}
+		}
+	}
+	var nested func(c *microflows.MicroflowObjectCollection)
+	nested = func(c *microflows.MicroflowObjectCollection) {
+		for _, o := range c.Objects {
+			if l, ok := o.(*microflows.LoopedActivity); ok && l.ObjectCollection != nil {
+				for _, af := range l.ObjectCollection.AnnotationFlows {
+					if af != nil && (notes == nil || !notes.links.isLink(af)) {
+						attached[af.OriginID] = true
+					}
+				}
+				nested(l.ObjectCollection)
+			}
+		}
+	}
+	nested(oc)
+
+	var out []*microflows.Annotation
+	for _, o := range oc.Objects {
+		if a, ok := o.(*microflows.Annotation); ok && a.Caption != "" && !attached[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func collectLoopObjectIDs(oc *microflows.MicroflowObjectCollection) map[model.ID]bool {
