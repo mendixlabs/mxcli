@@ -132,7 +132,7 @@ filter store" if you put a column filter there.
 ### When the name is not found
 
 A name resolving to no installed definition is an **error** (MDL-WIDGET25, with
-near-miss suggestions), and a container the parent does not declare is
+near-miss suggestions; "refused" means the `.def.json` is broken, not missing), and a container the parent does not declare is
 MDL-WIDGET26. Both need `-p`: without a project, mxcli knows only its embedded
 widgets, so it stays quiet rather than reporting every real widget as unknown.
 
