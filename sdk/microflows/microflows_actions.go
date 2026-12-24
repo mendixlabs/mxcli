@@ -708,6 +708,21 @@ type AssertAction struct {
 
 func (AssertAction) isMicroflowAction() {}
 
+// GetAuthenticationDataAction is the Mendix 11.18 Get Authentication Data
+// activity (Authentication$GetAuthenticationDataAction — in the Authentication
+// domain, not Microflows$). It reads an authentication document at runtime
+// into an object of System.AuthenticationData. The generated metamodel has no
+// type for it, so the backend reads and writes its keys directly.
+type GetAuthenticationDataAction struct {
+	model.BaseElement
+	// Authentication is the document's qualified name (a by-name reference).
+	Authentication    string            `json:"authentication"`
+	OutputVariable    string            `json:"outputVariable"`
+	ErrorHandlingType ErrorHandlingType `json:"errorHandlingType,omitempty"`
+}
+
+func (GetAuthenticationDataAction) isMicroflowAction() {}
+
 // MeterTag is one tag of a metrics activity (Microflows$MeterTagMapping). Key
 // and Value are both Mendix expressions: Studio Pro stores `'region'`, quoted.
 type MeterTag struct {

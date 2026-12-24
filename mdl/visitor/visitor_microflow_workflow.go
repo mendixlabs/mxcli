@@ -72,6 +72,24 @@ func buildGetWorkflowDataStatement(ctx parser.IGetWorkflowDataStatementContext) 
 	return stmt
 }
 
+func buildGetAuthenticationDataStatement(ctx parser.IGetAuthenticationDataStatementContext) *ast.GetAuthenticationDataStmt {
+	c, ok := ctx.(*parser.GetAuthenticationDataStatementContext)
+	if !ok || c == nil {
+		return nil
+	}
+	stmt := &ast.GetAuthenticationDataStmt{}
+	if v := c.VARIABLE(); v != nil {
+		stmt.OutputVariable = strings.TrimPrefix(v.GetText(), "$")
+	}
+	if qn := c.QualifiedName(); qn != nil {
+		stmt.Authentication = buildQualifiedName(qn)
+	}
+	if errClause := c.OnErrorClause(); errClause != nil {
+		stmt.ErrorHandling = buildOnErrorClause(errClause)
+	}
+	return stmt
+}
+
 func buildGetWorkflowsStatement(ctx parser.IGetWorkflowsStatementContext) *ast.GetWorkflowsStmt {
 	if ctx == nil {
 		return nil

@@ -802,6 +802,14 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 			g.AddTags(t)
 		}
 		return g
+	case *microflows.GetAuthenticationDataAction:
+		// No generated type (the vendored metamodel predates 11.18): a bare
+		// element with Studio Pro's keys, in its order.
+		g := newElem(getAuthenticationDataType, string(a.ID))
+		addStr(g, "Authentication", a.Authentication)
+		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))
+		addStr(g, "OutputVariableName", a.OutputVariable)
+		return g
 	case *microflows.AssertAction:
 		g := genMf.NewAssertAction()
 		g.SetID(element.ID(a.ID))

@@ -353,6 +353,7 @@ microflowStatement
     | annotation* transformJsonStatement SEMICOLON
     | annotation* callWorkflowStatement SEMICOLON
     | annotation* getWorkflowDataStatement SEMICOLON
+    | annotation* getAuthenticationDataStatement SEMICOLON
     | annotation* getWorkflowsStatement SEMICOLON
     | annotation* getWorkflowActivityRecordsStatement SEMICOLON
     | annotation* generateJumpToOptionsStatement SEMICOLON
@@ -739,6 +740,13 @@ callWorkflowStatement
 // $Data = GET WORKFLOW DATA $WorkflowVar AS Module.WorkflowName;
 getWorkflowDataStatement
     : (VARIABLE EQUALS)? GET WORKFLOW DATA VARIABLE AS qualifiedName onErrorClause?
+    ;
+
+// $AuthenticationData = GET AUTHENTICATION DATA Module.Document [ON ERROR ...];
+// Mendix 11.18 (Authentication$GetAuthenticationDataAction). The output
+// variable is required: Studio Pro always stores one.
+getAuthenticationDataStatement
+    : VARIABLE EQUALS GET AUTHENTICATION DATA qualifiedName onErrorClause?
     ;
 
 // $Wfs = GET WORKFLOWS FOR $ContextObj;

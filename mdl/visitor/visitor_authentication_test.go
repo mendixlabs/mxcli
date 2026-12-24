@@ -87,3 +87,39 @@ drop authentication if exists AuthDoc.Api;`)
 		t.Errorf("drop: %#v", prog.Statements[2])
 	}
 }
+
+// Get Authentication Data is an activity (ADR-0013): the verb, `$x =`, the
+// document as the operand, and `on error`.
+func TestGetAuthenticationDataStatement(t *testing.T) {
+	prog, errs := Build(`create microflow M.F () begin
+  $AuthenticationData = get authentication data AuthDoc.AuthExample2;
+  @caption 'Fetch token'
+  $Data2 = get authentication data AuthDoc.AuthExample1 on error continue;
+end;`)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	body := prog.Statements[0].(*ast.CreateMicroflowStmt).Body
+	if len(body) != 2 {
+		t.Fatalf("body has %d statements, want 2", len(body))
+	}
+	s, ok := body[0].(*ast.GetAuthenticationDataStmt)
+	if !ok {
+		t.Fatalf("statement 1 is %T", body[0])
+	}
+	if s.OutputVariable != "AuthenticationData" || s.Authentication.String() != "AuthDoc.AuthExample2" || s.ErrorHandling != nil {
+		t.Errorf("statement 1: %+v", s)
+	}
+	s2 := body[1].(*ast.GetAuthenticationDataStmt)
+	if s2.ErrorHandling == nil || s2.ErrorHandling.Type != ast.ErrorHandlingContinue {
+		t.Errorf("statement 2 error handling: %+v", s2.ErrorHandling)
+	}
+	if s2.Annotations == nil || s2.Annotations.Caption != "Fetch token" {
+		t.Errorf("statement 2 annotations: %+v", s2.Annotations)
+	}
+
+	// The output variable is required: Studio Pro stores one.
+	if _, errs := Build(`create microflow M.F () begin get authentication data AuthDoc.A; end;`); len(errs) == 0 {
+		t.Error("get authentication data without an output variable parsed")
+	}
+}

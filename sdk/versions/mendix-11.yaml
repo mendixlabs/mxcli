@@ -330,6 +330,12 @@ features:
       min_version: "11.18.0"
       mdl: "CREATE AUTHENTICATION Module.Name basic ( Username: @M.User, Password: @M.Pass )"
       notes: "Basic and OAuth 2.0 client credentials details; every value a String constant (ako/mxcli#3230)."
+    get_authentication_data:
+      # Authentication$GetAuthenticationDataAction (Mendix 11.18, beta). Not in
+      # the vendored metamodel; measured in ako/TestApp (11.18.0).
+      min_version: "11.18.0"
+      mdl: "$AuthenticationData = get authentication data Module.Document"
+      notes: "Returns a System.AuthenticationData object (11.18+ System module) (ako/mxcli#3230)."
     rest_client_authentication:
       min_version: "10.2.0"
       mdl: "authentication: basic (username: '…', password: '…')"

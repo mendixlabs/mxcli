@@ -60,3 +60,14 @@ create authentication AuthDemo.Scratch basic (
 );
 drop authentication AuthDemo.Scratch;
 drop authentication if exists AuthDemo.Scratch;
+
+-- Get Authentication Data (11.18, beta): the output is a System.AuthenticationData
+-- object; its headers hang off it over System.AuthenticationHeader_AuthenticationData.
+create microflow AuthDemo.ACT_InvoiceApiHeader () returns String
+begin
+  $AuthenticationData = get authentication data AuthDemo.InvoiceApi;
+  retrieve $Headers from $AuthenticationData/System.AuthenticationHeader_AuthenticationData;
+  $Header = head $Headers;
+  log info node 'AuthDemo' 'Credentials from ' + $AuthenticationData/AuthenticationDocumentName;
+  return $Header/Value;
+end;

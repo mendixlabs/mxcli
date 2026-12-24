@@ -6,7 +6,7 @@ date: 2026-12-23
 
 # Proposal: Authentication documents
 
-**Status:** In progress. Phase 1 (the document) is implemented. Measured from Studio Pro-authored samples in ako/TestApp
+**Status:** In progress. Phase 1 (the document and the Get Authentication Data activity) is implemented. Measured from Studio Pro-authored samples in ako/TestApp
 (11.18.0): two documents and a Get Authentication Data activity. Send Email
 through a document is **not** measured yet (see [Open questions](#open-questions)).
 **Date:** 2026-12-23
@@ -203,7 +203,10 @@ $AuthenticationData = get authentication data AuthDoc.AuthExample2 on error cont
 ```
 
 `describe` omits `on error rollback`, the stored default. The output variable
-is required, as Studio Pro stores one. The executor checks that the operand
+is required, as Studio Pro stores one. Measured on 11.18.0 (mx check): `on error
+continue` is CE6035 and a custom handler builds; a document that does not exist is
+CE1613 "The selected authentication (Beta) '…' no longer exists.", which `check
+--references` reports first. The executor checks that the operand
 names an existing authentication document, and declares the variable as
 `System.AuthenticationData`.
 

@@ -194,6 +194,13 @@ func TestMicroflowActionRef(t *testing.T) {
 			targetType: "REST_OPERATION", targetName: "M.Svc.GetThing", refKind: RefKindCall,
 		},
 		{
+			// ako/mxcli#3230: the microflow reads the authentication document.
+			name:       "GetAuthenticationDataAction",
+			action:     &microflows.GetAuthenticationDataAction{Authentication: "AuthDoc.AuthExample2"},
+			wantOK:     true,
+			targetType: "AUTHENTICATION", targetName: "AuthDoc.AuthExample2", refKind: RefKindRead,
+		},
+		{
 			name:       "JavaActionCallAction",
 			action:     &microflows.JavaActionCallAction{JavaAction: "M.DoJava"},
 			wantOK:     true,

@@ -54,7 +54,7 @@ const (
 	RefKindByName      = "by_name"      // A constant's value (default or a configuration's), or a string literal in a flow's expression, is a flow's qualified name: the flow is called by name
 	RefKindQueue       = "queue"        // A task queue runs a microflow or Java action a call places in it
 	RefKindEnqueue     = "enqueue"      // A microflow places a call in a task queue: the caller uses the queue (ako/mxcli#2503)
-	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799)
+	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799); a flow reads an authentication document (ako/mxcli#3230)
 	// A change data capture service publishes an entity's changes, and names
 	// the attributes and associations it publishes. The service is an EXIT from
 	// the model — nothing in the app calls it — so without these edges an
@@ -218,6 +218,7 @@ var (
 		RefObjectJavaScriptAction,
 		RefObjectRestOperation,
 		RefObjectRegularExpression,
+		RefObjectAuthentication,
 		RefObjectAttribute,
 		RefObjectEnumeration,
 		RefObjectEnumerationValue,
@@ -357,6 +358,12 @@ func microflowActionRef(action microflows.MicroflowAction) (targetType, targetNa
 	case *microflows.CreateObjectAction:
 		if a.EntityQualifiedName != "" {
 			return RefObjectEntity, a.EntityQualifiedName, RefKindCreate, true
+		}
+	case *microflows.GetAuthenticationDataAction:
+		// The microflow reads the authentication document (ako/mxcli#3230):
+		// without the edge, dropping a document a flow reads looked safe.
+		if a.Authentication != "" {
+			return RefObjectAuthentication, a.Authentication, RefKindRead, true
 		}
 	case *microflows.ShowPageAction:
 		if a.PageName != "" {

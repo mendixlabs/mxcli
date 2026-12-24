@@ -90,6 +90,9 @@ var continueUnsupportedOn = map[string]string{
 	// handler with or without rollback build.
 	"generate jump to options": "Generate jump-to options activity",
 	"apply jump to option":     "Apply jump-to option activity",
+	// ako/mxcli#3230, measured on 11.18.0 (ako/TestApp): continue is CE6035;
+	// no clause builds.
+	"get authentication data": "Get Authentication Data activity",
 }
 
 // checkErrorHandlingContinueSupported reports `ON ERROR CONTINUE` on a statement
@@ -177,6 +180,8 @@ func continueUnsupportedStatement(stmt ast.MicroflowStatement) (keyword, activit
 		keyword = "set gauge"
 	case *ast.GenerateJumpToOptionsStmt:
 		keyword = "generate jump to options"
+	case *ast.GetAuthenticationDataStmt:
+		keyword = "get authentication data"
 	case *ast.ApplyJumpToOptionStmt:
 		keyword = "apply jump to option"
 	case *ast.ExternalObjectStmt:

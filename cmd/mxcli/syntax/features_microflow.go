@@ -121,6 +121,35 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "microflow.get-authentication-data",
+		Features: []string{"integration/get_authentication_data"},
+		Summary:  "GET AUTHENTICATION DATA — read the credentials an authentication document resolves to (Mendix 11.18)",
+		Keywords: []string{
+			"get authentication data", "authentication data", "authenticationdata", "access token",
+			"bearer token", "authentication header", "oauth token", "authentication",
+		},
+		Syntax: "$Var = GET AUTHENTICATION DATA Module.AuthenticationDocument [ON ERROR ...];\n\n" +
+			"Microflow only, Mendix 11.18+ (beta); Authentication$GetAuthenticationDataAction.\n" +
+			"The output variable is required and is an object of System.AuthenticationData\n" +
+			"(AuthenticationType, AuthenticationDocumentName, Expiry). Its headers, query\n" +
+			"parameters and properties are System.AuthenticationHeader /\n" +
+			"AuthenticationQueryParameter / AuthenticationProperty objects (Key, Value),\n" +
+			"reached over System.AuthenticationHeader_AuthenticationData and its siblings.\n\n" +
+			"The document must exist: `check --references` reports a missing one, which\n" +
+			"mxbuild reports as CE1613. ON ERROR CONTINUE is CE6035 (MDL076); a custom\n" +
+			"handler works. DESCRIBE omits ON ERROR ROLLBACK, the stored default.",
+		Example: "mdl 1;\n" +
+			"create or modify microflow Billing.ACT_CallInvoiceApi () returns String\n" +
+			"begin\n" +
+			"  $AuthenticationData = get authentication data Billing.InvoiceApi;\n" +
+			"  retrieve $Headers from $AuthenticationData/System.AuthenticationHeader_AuthenticationData;\n" +
+			"  $Header = head $Headers;\n" +
+			"  return $Header/Value;\n" +
+			"end;",
+		SeeAlso: []string{"authentication", "microflow.error-handling"},
+	})
+
+	Register(SyntaxFeature{
 		Path:     "microflow.metrics",
 		Features: []string{"microflows/metrics_activities"},
 		Summary:  "INCREMENT COUNTER / SET GAUGE — the metrics activities (OpenTelemetry, Prometheus, … via Micrometer)",
