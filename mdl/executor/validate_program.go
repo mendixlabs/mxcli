@@ -160,6 +160,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 		// A page with parameters and a Url must name each parameter in it (CE5601).
 		if pageStmt, ok := stmt.(*ast.CreatePageStmtV3); ok {
 			violations = append(violations, ValidatePageURLParameters(pageStmt)...)
+			// …and every `{…}` segment must name a parameter (CE5606/CE5603).
+			violations = append(violations, ValidatePageURLSegments(pageStmt)...)
 		}
 		// A Java action parameter typed by an unqualified name that is no
 		// declared type parameter is written as the entity `.Name` — CE1613
@@ -502,6 +504,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateInheritanceSplits(prog, project)...)
 	// `show page` passing a value the page parameter cannot take (CE0117).
 	violations = append(violations, ValidateShowPageArgumentTypes(prog, project)...)
+	// A data source or text-template parameter naming a parameter it cannot take (MDL-PAGE22).
+	violations = append(violations, ValidatePageParameterBindings(prog)...)
 	// `create object … then show page` to a page that cannot take the new object (CE7410/CE7411/CE1620).
 	violations = append(violations, ValidateCreateObjectShowPage(prog, project)...)
 	// A decision calling a rule with arguments that do not match its parameters (CE0117/CE0115/CE1613).

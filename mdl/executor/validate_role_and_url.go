@@ -124,6 +124,57 @@ func ValidatePageURLParameters(stmt *ast.CreatePageStmtV3) []linter.Violation {
 	}}
 }
 
+// ValidatePageURLSegments reports MDL-PAGE21 for a `{…}` segment of a page URL
+// that names no parameter of the page — MDL-PAGE20 the other way round. Measured
+// on MxBuild 11.18.0 (check-gap sweep 13 f249): `Url: 'items/{Nope}'` on a page
+// with no parameters is CE5606 "The URL parameter "Nope" cannot be resolved to
+// the attribute of an entity." and CE5603 "The URL is invalid". `{I}`,
+// `{I/Name}` and `{I/Id}` naming a parameter I are clean, as is `{S}` naming a
+// String parameter. Only the segment's leading name is judged: an attribute
+// after it is not looked up.
+func ValidatePageURLSegments(stmt *ast.CreatePageStmtV3) []linter.Violation {
+	if stmt == nil || !strings.Contains(stmt.URL, "{") {
+		return nil
+	}
+	params := map[string]bool{}
+	for _, p := range stmt.Parameters {
+		params[strings.ToLower(strings.TrimPrefix(p.Name, "$"))] = true
+	}
+	var out []linter.Violation
+	seen := map[string]bool{}
+	rest := stmt.URL
+	for {
+		open := strings.Index(rest, "{")
+		if open < 0 {
+			break
+		}
+		rest = rest[open+1:]
+		end := strings.Index(rest, "}")
+		if end < 0 {
+			break
+		}
+		seg := rest[:end]
+		rest = rest[end+1:]
+		head, _, _ := strings.Cut(seg, "/")
+		head = strings.TrimSpace(strings.TrimPrefix(head, "$"))
+		key := strings.ToLower(head)
+		if head == "" || params[key] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, linter.Violation{
+			RuleID:   "MDL-PAGE21",
+			Severity: linter.SeverityError,
+			Message: fmt.Sprintf(
+				"page %s: Url segment {%s} names %q, which is no parameter of the page — mxbuild reports "+
+					"CE5606 \"The URL parameter \"%s\" cannot be resolved to the attribute of an entity.\" and "+
+					"CE5603 \"The URL is invalid\"", stmt.Name.String(), seg, head, seg),
+			Suggestion: "Name a page parameter in the segment ({Param} or {Param/Attribute}), or add the parameter to the page.",
+		})
+	}
+	return out
+}
+
 // urlBindsParameter reports whether the URL has a segment binding this
 // parameter. Mendix allows an attribute path inside the segment — the common
 // form is `{Customer/Name}`, which binds the Customer parameter by one of its

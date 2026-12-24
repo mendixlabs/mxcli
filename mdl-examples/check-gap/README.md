@@ -436,10 +436,10 @@ data source, and a range rule on an Integer attribute.
 | f246 | `all` whose predicate is an Integer attribute | CE0117 — now `check -p` |
 | f247 | a `reduce` whose initial value is a String and whose type is Integer | CE0117 — now `check -p` |
 | f248 | returning a list from a microflow that returns an Integer | CE0117 — now `check` |
-| f249 | a page URL naming a parameter the page does not have | CE5603 CE5606 |
-| f250 | a dynamic-text parameter that is an object | CE1613 |
-| f251 | a button showing a page with an object of another entity | CE1571 |
+| f249 | a page URL naming a parameter the page does not have | CE5603 CE5606 — now `check` |
+| f250 | a dynamic-text parameter that is an object | CE1613 — now `check` |
+| f251 | a button showing a page with an object of another entity | CE1571 — now `check` |
 | f252 | a show-message text that is an Integer | CE0117 — now `check -p` |
 | f253 | a validation-feedback message that is an Integer attribute | CE0117 — now `check -p` |
-| f254 | a data view whose source is a String page parameter | — (`exec` refuses) |
+| f254 | a data view whose source is a String page parameter | — (`exec` refuses) — now `check` |
 | f255 | a range rule with Integer bounds on a DateTime attribute | CE7247 — now `check` |
