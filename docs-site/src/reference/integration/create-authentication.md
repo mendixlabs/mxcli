@@ -72,6 +72,31 @@ The `authentications` table lists the documents with their type and scopes.
 Each constant a document reads is a `read` edge in `refs`, so
 `show references to Module.Constant` names the documents that use it.
 
+## Reading the credentials in a microflow
+
+The Get Authentication Data activity resolves a document at runtime:
+
+```sql
+mdl 1;
+create microflow Billing.ACT_InvoiceApiHeader () returns String
+begin
+  $AuthenticationData = get authentication data Billing.InvoiceApi;
+  retrieve $Headers from $AuthenticationData/System.AuthenticationHeader_AuthenticationData;
+  $Header = head $Headers;
+  return $Header/Value;
+end;
+```
+
+The output is required and is a `System.AuthenticationData` object
+(`AuthenticationType`, `AuthenticationDocumentName`, `Expiry`). Its headers,
+query parameters and properties are `System.AuthenticationHeader`,
+`System.AuthenticationQueryParameter` and `System.AuthenticationProperty`
+objects, each with `Key` and `Value`. The activity is microflow-only.
+`check --references` reports a document that does not exist (mxbuild
+CE1613), and `on error continue` (CE6035); a custom handler works. Each
+such microflow is a `read` edge to the document, so
+`show references to Billing.InvoiceApi` names it.
+
 ## Examples
 
 ```sql
@@ -89,4 +114,5 @@ create authentication Billing.InvoiceApi basic (
 ## See Also
 
 - `mxcli syntax authentication`
+- `mxcli syntax microflow.get-authentication-data`
 - [CREATE CONSTANT](../domain-model/create-constant.md)

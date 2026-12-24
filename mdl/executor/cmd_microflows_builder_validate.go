@@ -282,6 +282,13 @@ func (fb *flowBuilder) validateStatement(stmt ast.MicroflowStatement) {
 			fb.validateStatements(s.ErrorHandling.Body)
 		}
 
+	case *ast.GetAuthenticationDataStmt:
+		// The output is an object of System.AuthenticationData (measured from
+		// the 11.18.0 model.mdp; ako/mxcli#3230).
+		if s.OutputVariable != "" {
+			fb.validateOutputVariable(s.OutputVariable, "get authentication data")
+			fb.varTypes[s.OutputVariable] = "System.AuthenticationData"
+		}
 	case *ast.RestCallStmt:
 		// Register result variable if assigned
 		if s.OutputVariable != "" {

@@ -87,6 +87,10 @@ func checkDisallowedNanoflowAction(stmt ast.MicroflowStatement) string {
 		return "export mapping is not allowed in nanoflows"
 	case *ast.TransformJsonStmt:
 		return "JSON transformation is not allowed in nanoflows"
+	case *ast.GetAuthenticationDataStmt:
+		// It reads credentials from server-side constants. Not measured in a
+		// nanoflow; refused rather than written for mxbuild to judge.
+		return "GET AUTHENTICATION DATA is not allowed in nanoflows — it reads server-side credentials"
 	// Workflow actions — all server-side only
 	case *ast.CallWorkflowStmt,
 		*ast.GetWorkflowDataStmt,

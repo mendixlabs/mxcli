@@ -425,7 +425,7 @@ func init() {
 			"create constant Billing.ApiPassword ( Type: String, DefaultValue: '' );\n" +
 			"create authentication Billing.InvoiceApi basic (\n" +
 			"  Username: @Billing.ApiUser,\n  Password: @Billing.ApiPassword\n);",
-		SeeAlso: []string{"rest.consumed", "integration"},
+		SeeAlso: []string{"microflow.get-authentication-data", "rest.consumed", "integration"},
 	})
 
 	Register(SyntaxFeature{

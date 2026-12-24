@@ -344,6 +344,11 @@ func microflowBodyGates(params []ast.MicroflowParam, body []ast.MicroflowStateme
 	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.AssertStmt); return ok }) {
 		gates = append(gates, assertGate)
 	}
+	// GET AUTHENTICATION DATA writes Authentication$GetAuthenticationDataAction
+	// (11.18), which no vendored metamodel has: this gate is the only one.
+	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.GetAuthenticationDataStmt); return ok }) {
+		gates = append(gates, getAuthenticationDataGate)
+	}
 	if bodyContains(body, selectsWorkflowDefinition) {
 		gates = append(gates, workflowDefinitionSelectionGate)
 	}
@@ -681,6 +686,11 @@ var (
 // catches an older project: the documents are custom blobs, so mxbuild does not
 // validate them and the build stays green while Studio Pro cannot open the
 // result.
+// getAuthenticationDataGate refuses the Get Authentication Data activity on a
+// project older than 11.18 (ako/mxcli#3230).
+var getAuthenticationDataGate = versionGate{"integration", "get_authentication_data", "get authentication data",
+	"Get Authentication Data is Mendix 11.18+ (beta): upgrade the project"}
+
 // authenticationDocumentGate refuses an authentication document on a project
 // older than 11.18, the one version it is measured on (ako/mxcli#3230).
 var authenticationDocumentGate = versionGate{"integration", "authentication_document", "create authentication",

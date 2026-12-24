@@ -582,6 +582,7 @@ it is for pages.
 | Call web service | `$Result = call web service Module.Service operation OperationName;` | Legacy SOAP; quoted refs are fallback for dangling raw IDs |
 | Call web service (arguments) | `$Result = call web service Module.Service operation GetOrder (OrderId = $Id) receive mapping Module.IMM;` | Binds the operation's parameters, same `(Name = value)` form as every other call. mxcli builds the stored `ParameterPath` from the operation, so the script names only the parameter. Needs the consumed service present — an operation it cannot resolve is refused, not guessed. Without them an operation that takes parameters is **CE0178** |
 | Call web service (send mapping) | `call web service Module.Service operation SaveOrder send mapping Module.EMM from $Order;` | Request body built by an export mapping. `from $var` is **required** — Mendix stores which object is mapped, and without it the call is **CE0369** |
+| Get authentication data | `$AuthenticationData = get authentication data Module.AuthDoc;` | Mendix 11.18+ (beta). The output is a `System.AuthenticationData` object; its headers are reached over `System.AuthenticationHeader_AuthenticationData`. A missing document is CE1613; `on error continue` is CE6035 (MDL076) |
 | Call web service raw | `$Result = call web service raw 'base64-bson';` | Escape hatch for byte-for-byte legacy SOAP round-trip |
 
 > **A call has ONE request body.** Arguments and a send mapping are alternatives —

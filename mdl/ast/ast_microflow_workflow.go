@@ -28,6 +28,19 @@ type GetWorkflowDataStmt struct {
 
 func (*GetWorkflowDataStmt) isMicroflowStatement() {}
 
+// GetAuthenticationDataStmt represents:
+// $Data = GET AUTHENTICATION DATA Module.Document [ON ERROR ...]
+// (Authentication$GetAuthenticationDataAction, Mendix 11.18). The output is
+// an object of System.AuthenticationData.
+type GetAuthenticationDataStmt struct {
+	OutputVariable string
+	Authentication QualifiedName
+	ErrorHandling  *ErrorHandlingClause
+	Annotations    *ActivityAnnotations
+}
+
+func (*GetAuthenticationDataStmt) isMicroflowStatement() {}
+
 // GetWorkflowsStmt represents: [$Wfs =] GET WORKFLOWS FOR $ContextObj
 type GetWorkflowsStmt struct {
 	OutputVariable              string

@@ -1102,6 +1102,9 @@ func formatAction(
 		return formatTransformJsonAction(a)
 
 	// Workflow microflow actions
+	case *microflows.GetAuthenticationDataAction:
+		return fmt.Sprintf("$%s = get authentication data %s;", a.OutputVariable, a.Authentication)
+
 	case *microflows.GetWorkflowDataAction:
 		if a.OutputVariableName != "" {
 			return fmt.Sprintf("$%s = get workflow data $%s as %s;", a.OutputVariableName, a.WorkflowVariable, a.Workflow)

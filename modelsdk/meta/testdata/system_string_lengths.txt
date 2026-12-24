@@ -11,17 +11,29 @@
 #	go test ./modelsdk/meta -run TestSystemStringLengths \
 #	    -mdp Probe/deployment/model/model.mdp -update
 #
-# Measured on Mendix 11.14.0. Of the 115 attributes below, 108 also exist in
+# Measured on Mendix 11.14.0. Of the first 115 attributes, 108 also exist in
 # 10.24.4.77222 and ALL 108 carry the same length there -- so the lengths are
 # stable across a major-version boundary and one table serves every supported
 # version, rather than a per-version registry. (The 7 that do not appear in
 # 10.24.4 are Mendix 11 workflow additions.)
+#
+# The 8 System.Authentication* attributes (AuthenticationData, -Header,
+# -QueryParameter, -Property) exist from 11.18 only and were measured on
+# 11.18.0 (ako/TestApp's deploy build); re-measuring needs an 11.18+ build.
 #
 # A length of 0 is Mendix's own encoding of "unlimited", NOT "unmeasured". This
 # file lists every String attribute `SystemEntities` declares, so an unmeasured
 # one cannot exist without failing the test.
 #
 # entity	attribute	length
+AuthenticationData	AuthenticationDocumentName	0
+AuthenticationData	AuthenticationType	0
+AuthenticationHeader	Key	0
+AuthenticationHeader	Value	0
+AuthenticationProperty	Key	0
+AuthenticationProperty	Value	0
+AuthenticationQueryParameter	Key	0
+AuthenticationQueryParameter	Value	0
 AutoCommitEntry	SessionId	36
 BackgroundJob	Result	0
 ChangeHash	Attribute	200
