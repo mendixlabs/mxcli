@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($N: Integer) begin show message $N type information; end;

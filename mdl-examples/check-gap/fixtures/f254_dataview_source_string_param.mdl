@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $S: String ) ) { dataview dv (DataSource: $S) { dynamictext t (Content: 'x') } };

@@ -1,0 +1,2 @@
+mdl 1;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Url: 'items/{Nope}' ) { dynamictext t (Content: 'x') };

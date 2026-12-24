@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Y ( D: DateTime );
+create validation rule for Sp.Y.D range from 1 to 10 error message 'r';

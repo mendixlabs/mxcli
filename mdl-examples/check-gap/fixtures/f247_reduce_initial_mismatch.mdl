@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($L: List of Sp.Item) begin $r = reduce $L from 'a' as Integer using $currentResult + $currentObject/Qty; end;

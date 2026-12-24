@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( L: String(10) );
+create page Sp.PO ( Title: 'PO', Layout: Atlas_Core.Atlas_Default, Params: ( $O: Sp.Other ) ) { dynamictext t (Content: 'x') };
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dataview dv (DataSource: $I) { actionbutton b (Caption: 'Go', Action: SHOW PAGE Sp.PO (O = $currentObject)) } };
