@@ -1,0 +1,62 @@
+mdl 1;
+-- ============================================================================
+-- Authentication documents — Mendix 11.18 (beta) outbound credentials
+-- ============================================================================
+--
+-- An authentication document (Authentication$Authentication) holds one set of
+-- outbound credentials. Every value is a String CONSTANT: Studio Pro stores the
+-- constant's qualified name, never a literal, so a credential is written
+-- `@Module.Constant` and the constant must exist.
+--
+-- Shape measured against two Studio Pro-authored documents in ako/TestApp
+-- (11.18.0). The trap: modelsdk/gen types Scopes as a string, but the stored
+-- value is a list, and reading it through gen gives "".
+--
+-- Client credentials needs ClientId, ClientSecret, TenantId and TokenEndPoint:
+-- without TenantId mx check 11.18 reports CE0166.
+--
+-- Verify:
+--   mxcli exec mdl-examples/doctype-tests/authentication-documents.mdl -p app.mpr
+--   mx check app.mpr    # 0 errors
+--   mxcli -p app.mpr -c "list authentications"
+--   mxcli -p app.mpr -c "describe authentication AuthDemo.InvoiceApi"
+-- ============================================================================
+-- @version: 11.18+
+
+create module AuthDemo;
+
+create constant AuthDemo.ApiUser ( Type: String, DefaultValue: 'svc-invoices' );
+create constant AuthDemo.ApiPassword ( Type: String, DefaultValue: '' );
+create constant AuthDemo.IdpClientId ( Type: String, DefaultValue: 'mendix-app' );
+create constant AuthDemo.IdpClientSecret ( Type: String, DefaultValue: '' );
+create constant AuthDemo.IdpTenant ( Type: String, DefaultValue: 'contoso' );
+create constant AuthDemo.IdpTokenUrl ( Type: String, DefaultValue: 'https://login.example.com/oauth2/token' );
+
+/** Basic credentials for the invoice API */
+create authentication AuthDemo.InvoiceApi folder 'Integration' basic (
+  Username: @AuthDemo.ApiUser,
+  Password: @AuthDemo.ApiPassword
+);
+
+create authentication AuthDemo.IdentityProvider oauth client credentials (
+  ClientId: @AuthDemo.IdpClientId,
+  ClientSecret: @AuthDemo.IdpClientSecret,
+  TenantId: @AuthDemo.IdpTenant,
+  TokenEndPoint: @AuthDemo.IdpTokenUrl,
+  Scopes: ('invoices.read', 'invoices.write'),
+  Audience: 'api://invoices'
+);
+
+-- Re-running with OR MODIFY keeps the document's $ID, its details' $ID and
+-- the documentation the statement leaves out.
+create or modify authentication AuthDemo.InvoiceApi basic (
+  Username: @AuthDemo.ApiUser,
+  Password: @AuthDemo.ApiPassword
+);
+
+create authentication AuthDemo.Scratch basic (
+  Username: @AuthDemo.ApiUser,
+  Password: @AuthDemo.ApiPassword
+);
+drop authentication AuthDemo.Scratch;
+drop authentication if exists AuthDemo.Scratch;

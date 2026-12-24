@@ -322,6 +322,14 @@ features:
       # definition, the 11.15 replacement for the collection (ako/mxcli#987).
       min_version: "11.15.0"
       mdl: "CREATE MESSAGE DEFINITION Module.Name FOR Module.Entity { ... }"
+    authentication_document:
+      # Authentication$Authentication (Mendix 11.18, beta): the document is in
+      # mendixmodelsdk's metamodel from 11.5 behind a beta flag, but only 11.18
+      # shows it in Studio Pro and only 11.18 is measured (ako/TestApp), so the
+      # write is gated here. Read on any version.
+      min_version: "11.18.0"
+      mdl: "CREATE AUTHENTICATION Module.Name basic ( Username: @M.User, Password: @M.Pass )"
+      notes: "Basic and OAuth 2.0 client credentials details; every value a String constant (ako/mxcli#3230)."
     rest_client_authentication:
       min_version: "10.2.0"
       mdl: "authentication: basic (username: '…', password: '…')"

@@ -208,6 +208,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 			// …and its templates' braces (MDL-TEMPLATE02, ako/mxcli#1397).
 			violations = append(violations,
 				templateGrammarViolations("rule", ruleStmt.Name.String(), ruleStmt.Body)...)
+			// $currentObject outside an iterator expression (CE0109).
+			violations = append(violations, ruleCurrentObjectViolations(ruleStmt)...)
 		}
 		// Check workflow for constructs MxBuild rejects (missing page,
 		// single-outcome-with-activities, invalid decision outcome names)
@@ -502,6 +504,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateShowPageArgumentTypes(prog, project)...)
 	// `create object … then show page` to a page that cannot take the new object (CE7410/CE7411/CE1620).
 	violations = append(violations, ValidateCreateObjectShowPage(prog, project)...)
+	// A decision calling a rule with arguments that do not match its parameters (CE0117/CE0115/CE1613).
+	violations = append(violations, ValidateRuleCalls(prog, project)...)
 	// Gaps the check-gap parity sweep found: a constant default that does not parse
 	// (CE0047), an index on an unlimited String, HashedString or Binary attribute
 	// (CE0085/CE0084), a change or create that sets an AutoNumber (CE0852), and a

@@ -86,6 +86,11 @@ var moduleDocKindsAfterDomainModel = []moduleDocKind{
 		l, err := ctx.Backend.ListRegularExpressions()
 		return docs(l, err, func(x *model.RegularExpression) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
 	}},
+	// Reads constants, which describe module prints before its documents.
+	{ast.DescribeAuthentication, func(ctx *ExecContext) ([]moduleDoc, error) {
+		l, err := ctx.Backend.ListAuthentications()
+		return docs(l, err, func(x *model.Authentication) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })
+	}},
 	{ast.DescribeImageCollection, func(ctx *ExecContext) ([]moduleDoc, error) {
 		l, err := ctx.Backend.ListImageCollections()
 		return docs(l, err, func(x *types.ImageCollection) moduleDoc { return moduleDoc{x.ID, x.ContainerID, x.Name} })

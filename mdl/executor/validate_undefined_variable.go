@@ -28,9 +28,15 @@ const undefinedVariableRule = "MDL098"
 // same kind of name as $currentObject; the reduce expression became an
 // expression site then, and the name is Mendix's own.
 //
-// The rule treats $currentIndex, $currentObject and $currentResult as defined everywhere. MxBuild
-// is stricter (CE0109 outside the loop or predicate), but a missed report costs
+// The rule treats $currentIndex and $currentResult as defined everywhere. MxBuild
+// is stricter (CE0109 outside the loop or reduce), but a missed report costs
 // less than a false one: exec refuses what check reports.
+//
+// $currentObject is judged by position (check-gap sweep 12 f238-f240, MxBuild
+// 11.18.0): clean in a find/filter predicate, a sum-by-expression and an
+// any-where, also inside a loop and in a nanoflow; CE0109 in a plain microflow,
+// nanoflow or rule expression, in a loop body and in a range bound. Its entry
+// here stands only for the iterator positions (iteratorExpr).
 var implicitVariables = map[string]bool{
 	"currentuser": true, "currentsession": true,
 	"latesterror": true, "latesthttpresponse": true, "latestsoapfault": true,
@@ -75,6 +81,18 @@ func (v *microflowValidator) checkUndefinedVariables(label, src string) {
 	}
 	for _, r := range exprcheck.VariableReferences(src) {
 		key := strings.ToLower(r.Name)
+		if key == "currentobject" && !v.iteratorExpr && !v.definedVars[key] {
+			if v.undefinedReported[key] {
+				continue
+			}
+			v.undefinedReported[key] = true
+			v.addViolation(undefinedVariableRule, linter.SeverityError,
+				fmt.Sprintf("%s reads $%s, which a %s defines only inside a find/filter predicate or an "+
+					"aggregate's expression — the build fails CE0109 \"Undefined variable '%s'\"",
+					label, r.Name, v.docType, r.Name),
+				"Name the object: pass it as a parameter, or use the loop variable (`loop $Item in $List`) inside a loop.")
+			continue
+		}
 		if v.definedVars[key] || implicitVariables[key] || v.undefinedReported[key] ||
 			(microflowOnlyVariables[key] && v.docType == "microflow") {
 			continue

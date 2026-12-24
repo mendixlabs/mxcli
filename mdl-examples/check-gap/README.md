@@ -336,3 +336,72 @@ f221's mistake is not the entity. A snippet argument that names a data container
 even when the container holds the snippet parameter's entity, because exec stores it as a bare
 widget reference. `$currentObject` and the page parameter the container shows are clean. A
 gallery's `filter` slot binds to its source as well: an unknown attribute there is CE1613 too.
+
+## Eleventh sweep: f223–f235, MxBuild 11.18.0, 2026-12-23
+
+Fixtures for microflow expressions (if-expressions, constants, enumeration values, `toString`,
+arithmetic on `empty` and Booleans), rule calls and testflow asserts. 59 candidates were written.
+32 were already refused by `check -p`. 8 more were refused by `check -p` and by `exec` before
+MxBuild saw them: an unknown function, an empty enumeration (which MDL cannot spell), a duplicate or
+reserved enumeration value, template placeholders without a parameter, `sum … by` a String
+attribute, and validation feedback on an unknown attribute. `not 1` does not parse; `not(1)` is
+refused by `check -p`. Five were clean in MxBuild: an after-commit handler with `raise error`, a
+before-commit handler on a non-persistent entity, an enumeration value with an empty caption, a log
+parameter without a placeholder, and a menu item with an empty caption. One, a testflow ending
+`return 1;`, is clean in MxBuild but refused by `check` (MDL004): a testflow returns nothing, so the
+value has nowhere to go. Each gap below also passes `check --references`. Each has a clean control
+measured beside it: an if-expression on a comparison, numeric branches mixed into a Decimal, a known
+constant and enumeration value, `toString` of a constant and of an Integer, a comparison with
+`empty`, a rule given its own entity, an assert on a comparison, and `1 + 1`.
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f223 | an if-expression whose condition is an Integer | CE0117 | — now `check -p`
+| f224 | an if-expression whose branches are an Integer and a String | CE0117 | — now `check -p`
+| f225 | a constant that does not exist | CE1613 | — now `check -p`
+| f226 | an Integer constant assigned to a String variable | CE0117 | — now `check -p`
+| f227 | an enumeration value of an enumeration that does not exist | CE1613 | — now `check -p`
+| f228 | `toString` of an object | CE0117 | — now `check -p`
+| f229 | `empty + 1` | CE0117 | — now `check`
+| f230 | `true + 1` | CE0117 | — now `check`
+| f231 | a rule call passing an object of another entity | CE0117 | — now `check`
+| f232 | a rule call leaving out the rule's parameter | CE0115 | — now `check`
+| f233 | a rule call naming a parameter the rule does not have | CE1613 | — now `check`
+| f234 | a testflow `assert` on a String | CE0117 | — now `check -p`
+| f235 | a testflow `assert` on an Integer attribute | CE0117 | — now `check -p`
+
+## Twelfth sweep: f236–f244, MxBuild 11.18.0, 2026-12-23
+
+Fixtures for validation-feedback templates, `$currentObject` outside an expression that has one, and
+list-operation arguments. 69 candidates were written. 34 were already refused by `check -p`: attribute
+and constant defaults of the wrong type (an unknown enumeration value, `'maybe'` for a Boolean, a
+Decimal for an Integer), wrong argument types to built-in functions, `not` / `and` / `mod` / `div` on
+the wrong kinds, a show-message parameter that is not a String, an attribute set to a list, a commit
+or delete of a String, a loop over an object, widgets on the wrong attribute type (a check box on a
+String, a text area on an Integer, radio buttons on a String, a drop-down on an Integer), an Integer
+`Editable:`, a caption placeholder with no parameter, a before-commit handler returning a String,
+`raise error` outside an error handler, an unknown token, and `maximum` over a Boolean or a String.
+5 more were refused by `check -p` and by `exec` before MxBuild saw them: a delete button outside a
+data container, a non-persistent entity extending a persistent one, a negative String length, an
+enumeration value starting with a digit, and a reference set from a persistent entity to a
+non-persistent one. Three were written with the wrong syntax and re-measured in their right spelling
+(`cast` outside a type split cannot be spelled, so it was dropped). Four were clean in MxBuild:
+`$latestError` outside an error handler, a save button outside a data container, a layout-grid column
+of width 13, and a range rule whose minimum exceeds its maximum. One, `return 1;` in a microflow with
+no return type, is clean in MxBuild but refused by `check` (MDL004), as the testflow form was in the
+eleventh sweep. Each gap below also passes `check --references`. Each has a clean control measured
+beside it: a validation-feedback parameter that is a String or `toString(…)` of an Integer, a
+`filter` on a comparison, `range` with Integer literals and with an Integer variable, and `maximum`
+over an Integer.
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f236 | a validation-feedback template parameter that is an Integer attribute | CE0117 | — now `check -p`
+| f237 | a validation-feedback template parameter that is a Decimal attribute | CE0117 | — now `check -p`
+| f238 | `$currentObject` in a microflow | CE0109 | — now `check`
+| f239 | `$currentObject` in a nanoflow | CE0109 | — now `check`
+| f240 | `$currentObject` in a rule | CE0109 | — now `check`
+| f241 | a `filter` predicate that is an Integer attribute | CE0117 | — now `check -p`
+| f242 | a `range` offset that is a String | CE0117 | — now `check -p`
+| f243 | a `range` amount that is a String | CE0117 | — now `check -p`
+| f244 | a `range` offset that is a Decimal | CE0117 | — now `check -p`

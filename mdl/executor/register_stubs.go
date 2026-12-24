@@ -315,6 +315,15 @@ func registerRegularExpressionHandlers(r *Registry) {
 	})
 }
 
+func registerAuthenticationHandlers(r *Registry) {
+	r.Register(&ast.CreateAuthenticationStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execCreateAuthentication(ctx, stmt.(*ast.CreateAuthenticationStmt))
+	})
+	r.Register(&ast.DropAuthenticationStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execDropAuthentication(ctx, stmt.(*ast.DropAuthenticationStmt))
+	})
+}
+
 func registerImageHandlers(r *Registry) {
 	r.Register(&ast.CreateAnnotationStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
 		return execCreateAnnotation(ctx, stmt.(*ast.CreateAnnotationStmt))

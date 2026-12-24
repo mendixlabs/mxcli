@@ -424,6 +424,8 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "BASE", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "AUTH", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "AUTHENTICATION", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
+	{Label: "AUTHENTICATIONS", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
+	{Label: "CREDENTIALS", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "BASIC", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "NOTHING", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},
 	{Label: "OAUTH", Kind: protocol.CompletionItemKindKeyword, Detail: "REST keyword"},

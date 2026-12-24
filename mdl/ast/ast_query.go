@@ -114,6 +114,7 @@ const (
 	ShowAnnotations
 	ShowPublishedMCPServices // LIST PUBLISHED MCP SERVICES [IN module] (agent-editor, MCP Server 5.x)
 	ShowTestflows            // LIST TESTFLOWS [IN module] (Mendix 11.18)
+	ShowAuthentications      // LIST AUTHENTICATIONS [IN module] (Mendix 11.18)
 	ShowPageTemplates        // SHOW PAGE TEMPLATES [IN module]
 )
 
@@ -278,6 +279,8 @@ func (t ShowObjectType) String() string {
 		return "PAGE TEMPLATES"
 	case ShowConnections:
 		return "CONNECTIONS"
+	case ShowAuthentications:
+		return "AUTHENTICATIONS"
 	case ShowTestflows:
 		return "TESTFLOWS"
 	default:
@@ -401,6 +404,7 @@ const (
 	DescribeAuto                // DESCRIBE Module.Name — type auto-detected at execution time
 	DescribePublishedMCPService // DESCRIBE PUBLISHED MCP SERVICE Module.Name (agent-editor, MCP Server 5.x)
 	DescribeTestflow            // DESCRIBE TESTFLOW Module.Name (Mendix 11.18)
+	DescribeAuthentication      // DESCRIBE AUTHENTICATION Module.Name (Mendix 11.18)
 	DescribePageTemplate        // DESCRIBE PAGE TEMPLATE Module.Name
 )
 
@@ -509,6 +513,8 @@ func (t DescribeObjectType) String() string {
 		return "AUTO"
 	case DescribeTestflow:
 		return "TESTFLOW"
+	case DescribeAuthentication:
+		return "AUTHENTICATION"
 	default:
 		return "UNKNOWN"
 	}

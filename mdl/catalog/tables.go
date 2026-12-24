@@ -7,6 +7,17 @@ package catalog
 //
 // History:
 //
+//	68 (ako/mxcli#3230): new authentications table (Authentication$
+//	    Authentication, Mendix 11.18) and AUTHENTICATION in objects. The
+//	    objects view is CREATE VIEW IF NOT EXISTS, so a cached catalog would
+//	    keep the old union without the bump.
+//	67 (ako/mxcli#3279): workflows_data and workflow_activities_data gain
+//	    Annotation: the workflow's header note and each activity's own note,
+//	    a standalone note's text included, so a lint rule can read a
+//	    workflow's notes as it reads a microflow's.
+//	66 (ako/mxcli#3280): new widget_actions table, one row per microflow or
+//	    nanoflow a widget calls, with the event or property that calls it
+//	    (OnChange, OnLeave, DataSource, a pluggable widget's "onClick").
 //	65 (ako/mxcli#3256): graph_dead_assets includes JAVA_ACTION. A view is
 //	    CREATE VIEW IF NOT EXISTS, so without the bump a cached catalog keeps
 //	    the old definition and graph-report never lists a dead Java action.
@@ -344,7 +355,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "65"
+const CatalogSchemaVersion = "68"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -881,6 +892,26 @@ func (c *Catalog) createTables() error {
 		)`,
 		viewWithFullSnapshot("regular_expressions"),
 
+		// authentications — outbound credentials documents (Mendix 11.18,
+		// Authentication$Authentication). AuthenticationType is Basic,
+		// OAuthClientCredentials, or the stored detail type mxcli does not
+		// model; Scopes is space-separated, as OAuth writes them.
+		`CREATE TABLE IF NOT EXISTS authentications_data (
+			Id TEXT PRIMARY KEY,
+			Name TEXT,
+			QualifiedName TEXT,
+			ModuleName TEXT,
+			Folder TEXT,
+			Description TEXT,
+			AuthenticationType TEXT,
+			Scopes TEXT,
+			ExportLevel TEXT,
+			Excluded INTEGER,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("authentications"),
+
 		// queues — task queues (Queues$Queue). Parallelism is an expression
 		// string, not a number.
 		`CREATE TABLE IF NOT EXISTS queues_data (
@@ -1240,6 +1271,30 @@ func (c *Catalog) createTables() error {
 		)`,
 		viewWithFullSnapshot("widget_objects"),
 
+		// widget_actions: one row per microflow or nanoflow a widget calls,
+		// with the event or property that calls it (ako/mxcli#3280).
+		// widgets.MicroflowRef holds one microflow per widget and refs one
+		// edge per page, so neither says that a text box calls a flow on
+		// change rather than on leave. Event is the built-in widget's stored
+		// property with "Action" left off and every click spelled OnClick
+		// (OnChange, OnEnter, OnLeave, OnEnterKeyPress, OnClick, DataSource),
+		// or a pluggable widget's property key as its package declares it
+		// ("onClick", "datasource").
+		`CREATE TABLE IF NOT EXISTS widget_actions_data (
+			Id TEXT PRIMARY KEY,
+			WidgetId TEXT,
+			Event TEXT,
+			TargetType TEXT,
+			Target TEXT,
+			ContainerId TEXT,
+			ContainerQualifiedName TEXT,
+			ContainerType TEXT,
+			ModuleName TEXT,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("widget_actions"),
+
 		// xpath_expressions
 		`CREATE TABLE IF NOT EXISTS xpath_expressions_data (
 			Id TEXT PRIMARY KEY,
@@ -1315,6 +1370,11 @@ func (c *Catalog) createTables() error {
 			MicroflowCallCount INTEGER DEFAULT 0,
 			DecisionCount INTEGER DEFAULT 0,
 			DueDate TEXT,
+			-- The note describe prints as the header annotation: the start
+			-- activity's note, where Studio Pro stores and shows it, else the
+			-- workflow's own (where mxcli wrote it before ako/mxcli#1717).
+			-- Empty for none (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1350,6 +1410,10 @@ func (c *Catalog) createTables() error {
 			Page TEXT,
 			UserTaskEntity TEXT,
 			CalledWorkflow TEXT,
+			-- The activity's own note (@annotation); for a standalone note
+			-- (ActivityType WorkflowAnnotation) its text. Empty for none
+			-- (ako/mxcli#3279).
+			Annotation TEXT DEFAULT '',
 			ProjectId TEXT,
 			SnapshotId TEXT
 		)`,
@@ -1979,6 +2043,10 @@ func (c *Catalog) createTables() error {
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM regular_expressions
 			UNION ALL
+			SELECT Id, 'AUTHENTICATION' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
+				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
+			FROM authentications
+			UNION ALL
 			SELECT Id, 'DATA_TRANSFORMER' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM data_transformers
@@ -2175,6 +2243,8 @@ func (c *Catalog) createTables() error {
 		`CREATE INDEX IF NOT EXISTS idx_widgets_type ON widgets_data(WidgetType)`,
 		`CREATE INDEX IF NOT EXISTS idx_widgets_parent ON widgets_data(ParentWidgetId)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_objects_widget ON widget_objects_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_actions_widget ON widget_actions_data(WidgetId)`,
+		`CREATE INDEX IF NOT EXISTS idx_widget_actions_target ON widget_actions_data(Target)`,
 		`CREATE INDEX IF NOT EXISTS idx_flow_expressions_flow ON flow_expressions_data(MicroflowQualifiedName)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_kind ON widget_definitions_data(WidgetKind)`,
 		`CREATE INDEX IF NOT EXISTS idx_widget_defs_mdlname ON widget_definitions_data(MdlName)`,

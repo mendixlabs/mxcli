@@ -1,0 +1,2 @@
+mdl 1;
+create testflow Sp.T1 begin $I = create Sp.Item (Qty = 1); assert $I/Qty; end;

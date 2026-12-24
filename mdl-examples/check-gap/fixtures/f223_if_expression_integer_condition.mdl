@@ -1,0 +1,5 @@
+mdl 1;
+create microflow Sp.Mc14_ifexpr_integer_cond ($I: Sp.Item) returns String as $R begin
+declare $s String = if 1 then 'a' else 'b';
+return 'x';
+end;

@@ -8,6 +8,9 @@ package exprcheck
 var staticExpectations = map[string]SlotConstraint{
 	"IfStmt.Condition":    {Kind: KindBoolean},
 	"WhileStmt.Condition": {Kind: KindBoolean},
+	// A testflow assert passes or fails on a Boolean; a String or an Integer
+	// there is CE0117 (check-gap sweep 11 f234 f235, MxBuild 11.18.0).
+	"AssertStmt.Expression": {Kind: KindBoolean},
 	// A FIND/FILTER predicate is a Boolean expression over the item under test,
 	// the same shape as a WHILE condition. Mendix reports a non-Boolean one as
 	// CE0117 on the list-operation activity.
@@ -28,6 +31,15 @@ var staticExpectations = map[string]SlotConstraint{
 	// literal and an object each fail; a String attribute is clean; and
 	// toString(...) around any of them is clean (mendixlabs/mxcli#1043).
 	"LogStmt.TemplateParam": {Kind: KindString},
+	// The same holds for show message and validation feedback: an Integer or a
+	// Decimal attribute there is CE0117, a String attribute is clean (check-gap
+	// sweep 12 f236 f237, MxBuild 11.18.0). A variable was refused before, by
+	// MDL-TEMPLATE03, which cannot type an attribute path.
+	"ShowMessage.TemplateParam":        {Kind: KindString},
+	"ValidationFeedback.TemplateParam": {Kind: KindString},
+	// A range's offset and amount (check-gap sweep 12 f242-f244).
+	"ListOperation.RangeOffset": {Kind: KindInteger},
+	"ListOperation.RangeLimit":  {Kind: KindInteger},
 	// Send Email (11.13+). Measured on mxbuild 11.15.0-rc.4: an Integer for
 	// From, Server Host or Username is CE9528 "The expression for '…' should
 	// be of type String."; a String port is CE9528 "should be of type

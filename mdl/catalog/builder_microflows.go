@@ -1004,7 +1004,15 @@ func describeAction(action microflows.MicroflowAction, varEntity map[string]stri
 		r.useRequestTimeout = a.UseRequestTimeOut
 		r.timeoutExpression = a.TimeoutExpression
 		r.actionRef = primaryMapping(action)
-	case *microflows.ImportXmlAction, *microflows.ExportXmlAction:
+		if h, ok := a.ResultHandling.(*microflows.ResultHandlingMapping); ok && h != nil {
+			r.setMappingCommit(h)
+		}
+	case *microflows.ImportXmlAction:
+		r.actionRef = primaryMapping(action)
+		if a.ResultHandling != nil {
+			r.setMappingCommit(a.ResultHandling)
+		}
+	case *microflows.ExportXmlAction:
 		r.actionRef = primaryMapping(action)
 	case *microflows.WebServiceCallAction:
 		// ServiceID holds the imported web service's qualified name (a
@@ -1014,6 +1022,20 @@ func describeAction(action microflows.MicroflowAction, varEntity map[string]stri
 		r.useRequestTimeout = a.UseRequestTimeOut
 		r.timeoutExpression = a.TimeoutExpression
 	}
+}
+
+// setMappingCommit records an import mapping call's Commit setting, as for a
+// Create or Change object activity (ako/mxcli#3281). Nothing stored reads as
+// Mendix's default, YesWithoutEvents, which is also what the writer stores for
+// an unwritten Commit — and the commit that skips the event handlers, so the
+// one a rule most needs to see.
+func (r *flowObjectRow) setMappingCommit(h *microflows.ResultHandlingMapping) {
+	commit := h.Commit
+	if commit == "" {
+		commit = string(microflows.CommitTypeYesWithoutEvents)
+	}
+	r.commitType = commit
+	r.withEvents = commit == string(microflows.CommitTypeYes)
 }
 
 // primaryMapping is the one mapping ActionRef names for an action that applies

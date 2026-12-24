@@ -1205,6 +1205,18 @@ Icon collections (`CustomIcons$CustomIconCollection`, e.g. `Atlas_Core.Atlas_Fil
 
 **Export levels:** `'Hidden'` (default, internal to module), `'Public'` (accessible from other modules).
 
+## Authentication Documents (11.18+, beta)
+
+One set of outbound credentials, every value a String constant. `mxcli syntax authentication`.
+
+| Statement | Syntax | Notes |
+|-----------|--------|-------|
+| List | `list authentications [in module];` | Type: Basic or OAuth client credentials |
+| Describe | `describe authentication Module.Name;` | Re-executable MDL |
+| Create basic | `create [or modify] authentication Module.Name [folder 'path'] basic ( Username: @M.C, Password: @M.C );` | Both required |
+| Create client credentials | `create [or modify] authentication Module.Name oauth client credentials ( ClientId: @M.C, ClientSecret: @M.C, TenantId: @M.C, TokenEndPoint: @M.C [, Scopes: ('a', 'b')] [, Audience: '…'] [, ProviderName: '…'] [, WellKnownEndPoint: '…'] );` | The four constants are required (TenantId: CE0166) |
+| Drop | `drop authentication [if exists] Module.Name;` | |
+
 ## Consumed REST Services
 
 | Statement | Syntax | Notes |

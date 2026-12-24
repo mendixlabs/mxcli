@@ -272,6 +272,7 @@ createStatement
       | createQueueStatement
       | createScheduledEventStatement
       | createRegularExpressionStatement
+      | createAuthenticationStatement
       | createJsonStructureStatement
       | createMessageDefinitionCollectionStatement
       | createMessageDefinitionStatement
@@ -1007,6 +1008,7 @@ dropStatement
     | DROP taskQueueKw ifExists? qualifiedName
     | DROP SCHEDULED EVENT ifExists? qualifiedName
     | DROP REGULAR EXPRESSION ifExists? qualifiedName
+    | DROP AUTHENTICATION ifExists? qualifiedName
     | DROP JAVA ACTION ifExists? qualifiedName
     | DROP JAVASCRIPT ACTION ifExists? qualifiedName
     | DROP INDEX qualifiedName ON qualifiedName

@@ -1,0 +1,3 @@
+mdl 1;
+create constant Sp.C ( Type: Integer, DefaultValue: 3 );
+create microflow Sp.Mc ($I: Sp.Item) returns String as $R begin declare $s String = @Sp.C; return $s; end;
