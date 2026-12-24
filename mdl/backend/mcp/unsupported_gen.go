@@ -114,6 +114,11 @@ func (unsupportedBackend) CreateAssociation(_ model.ID, _ *domainmodel.Associati
 	return
 }
 
+func (unsupportedBackend) CreateAuthentication(_ *model.Authentication) (err0 error) {
+	err0 = errUnsupported("CreateAuthentication")
+	return
+}
+
 func (unsupportedBackend) CreateBuildingBlock(_ *pages.BuildingBlock) (err0 error) {
 	err0 = errUnsupported("CreateBuildingBlock")
 	return
@@ -331,6 +336,11 @@ func (unsupportedBackend) DeleteAssociation(_ model.ID, _ model.ID) (err0 error)
 
 func (unsupportedBackend) DeleteAttribute(_ model.ID, _ model.ID, _ model.ID) (err0 error) {
 	err0 = errUnsupported("DeleteAttribute")
+	return
+}
+
+func (unsupportedBackend) DeleteAuthentication(_ string) (err0 error) {
+	err0 = errUnsupported("DeleteAuthentication")
 	return
 }
 
@@ -774,6 +784,11 @@ func (unsupportedBackend) ListAgentEditorPublishedMCPServices() (r0 []*agentedit
 
 func (unsupportedBackend) ListAllUnitIDs() (r0 []string, err1 error) {
 	err1 = errUnsupported("ListAllUnitIDs")
+	return
+}
+
+func (unsupportedBackend) ListAuthentications() (r0 []*model.Authentication, err1 error) {
+	err1 = errUnsupported("ListAuthentications")
 	return
 }
 
@@ -1348,6 +1363,11 @@ func (unsupportedBackend) UpdateAllowedRoles(_ model.ID, _ []string) (err0 error
 
 func (unsupportedBackend) UpdateAttribute(_ model.ID, _ model.ID, _ *domainmodel.Attribute) (err0 error) {
 	err0 = errUnsupported("UpdateAttribute")
+	return
+}
+
+func (unsupportedBackend) UpdateAuthentication(_ *model.Authentication) (err0 error) {
+	err0 = errUnsupported("UpdateAuthentication")
 	return
 }
 

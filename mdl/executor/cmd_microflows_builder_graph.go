@@ -812,6 +812,8 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		return fb.addCallWorkflowAction(s)
 	case *ast.GetWorkflowDataStmt:
 		return fb.addGetWorkflowDataAction(s)
+	case *ast.GetAuthenticationDataStmt:
+		return fb.addGetAuthenticationDataAction(s)
 	case *ast.GetWorkflowsStmt:
 		return fb.addGetWorkflowsAction(s)
 	case *ast.GetWorkflowActivityRecordsStmt:

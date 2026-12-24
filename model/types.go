@@ -282,6 +282,65 @@ func (r *RegularExpression) GetContainerID() ID {
 	return r.ContainerID
 }
 
+// AuthenticationKind is the detail type of an authentication document.
+type AuthenticationKind string
+
+const (
+	// AuthenticationBasic is Authentication$BasicAuthenticationDetails.
+	AuthenticationBasic AuthenticationKind = "Basic"
+	// AuthenticationOAuthClientCredentials is
+	// Authentication$OAuth20ClientCredentialsDetails.
+	AuthenticationOAuthClientCredentials AuthenticationKind = "OAuthClientCredentials"
+	// AuthenticationUnsupported is any other detail type (the OAuth 2.0
+	// authorization-code details are not measured). DetailsType names it, and
+	// the document is read-only.
+	AuthenticationUnsupported AuthenticationKind = "Unsupported"
+)
+
+// Authentication is an Authentication$Authentication document (Mendix 11.18,
+// beta): one set of outbound credentials whose values all come from constants.
+//
+// Every reference field holds a constant's qualified name, or "" when unset.
+type Authentication struct {
+	BaseElement
+	ContainerID   ID     `json:"containerId"`
+	Name          string `json:"name"`
+	Documentation string `json:"documentation,omitempty"`
+	ExportLevel   string `json:"exportLevel,omitempty"`
+	Excluded      bool   `json:"excluded,omitempty"`
+
+	Kind AuthenticationKind `json:"kind"`
+	// DetailsType is the stored $Type of the details part.
+	DetailsType string `json:"detailsType"`
+	// DetailsID is the stored $ID of the details part, carried on a rewrite.
+	DetailsID ID `json:"detailsId,omitempty"`
+
+	// Basic.
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+
+	// OAuth 2.0 client credentials.
+	ClientID          string   `json:"clientId,omitempty"`
+	ClientSecret      string   `json:"clientSecret,omitempty"`
+	TenantID          string   `json:"tenantId,omitempty"`
+	TokenEndPoint     string   `json:"tokenEndPoint,omitempty"`
+	Scopes            []string `json:"scopes,omitempty"`
+	Audience          string   `json:"audience,omitempty"`
+	ProviderName      string   `json:"providerName,omitempty"`
+	WellKnownEndPoint string   `json:"wellKnownEndPoint,omitempty"`
+	GrantType         string   `json:"grantType,omitempty"`
+}
+
+// GetName returns the authentication document's name.
+func (a *Authentication) GetName() string {
+	return a.Name
+}
+
+// GetContainerID returns the ID of the containing element.
+func (a *Authentication) GetContainerID() ID {
+	return a.ContainerID
+}
+
 // ScheduleKind identifies which ScheduledEvents$*Schedule variant a schedule is.
 // The variants differ in which fields they carry, so the kind has to be decided
 // before any field is read or written — see Schedule.

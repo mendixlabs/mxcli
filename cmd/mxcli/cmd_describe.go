@@ -63,6 +63,7 @@ Types:
   taskqueue        Describe a task queue (also: "task queue"; old: queue)
   scheduledevent   Describe a scheduled event (also: "scheduled event")
   regularexpression  Describe a regular expression (also: "regular expression")
+  authentication   Describe an authentication document (Mendix 11.18)
   businesseventservice  Describe a business event service (also: "business event service")
   changedatacaptureservice  Describe a change data capture service (also: "change data capture service")
   databaseconnection    Describe a database connection (also: "database connection")
@@ -323,6 +324,8 @@ func describeMDLCommand(objectType, name string) (mdlCmd string, ok bool) {
 		return fmt.Sprintf("DESCRIBE SCHEDULED EVENT %s", name), true
 	case "REGULAREXPRESSION", "REGULAR EXPRESSION", "REGEX":
 		return fmt.Sprintf("DESCRIBE REGULAR EXPRESSION %s", name), true
+	case "AUTHENTICATION":
+		return fmt.Sprintf("DESCRIBE AUTHENTICATION %s", name), true
 	case "BUSINESSEVENTSERVICE", "BUSINESS EVENT SERVICE":
 		return fmt.Sprintf("DESCRIBE BUSINESS EVENT SERVICE %s", name), true
 	case "CHANGEDATACAPTURESERVICE", "CHANGE DATA CAPTURE SERVICE":
@@ -442,6 +445,7 @@ var unitTypeToDescribe = map[string]string{
 	"Queues$Queue":                         "taskqueue",
 	"ScheduledEvents$ScheduledEvent":       "scheduledevent",
 	"RegularExpressions$RegularExpression": "regularexpression",
+	"Authentication$Authentication":        "authentication",
 	"Rest$PublishedRestService":            "publishedrestservice",
 }
 

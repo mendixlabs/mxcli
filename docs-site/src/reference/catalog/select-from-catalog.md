@@ -25,6 +25,7 @@ The following tables are available after a basic `REFRESH CATALOG`:
 | `CATALOG.SNIPPETS` | Snippets |
 | `CATALOG.ENUMERATIONS` | Enumerations |
 | `CATALOG.WORKFLOWS` | Workflows |
+| `CATALOG.AUTHENTICATIONS` | Authentication documents (Mendix 11.18; empty on an older project) |
 
 The following tables require `REFRESH CATALOG FULL`:
 

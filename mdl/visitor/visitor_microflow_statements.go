@@ -174,6 +174,8 @@ func buildMicroflowStatement(ctx parser.IMicroflowStatementContext) ast.Microflo
 		stmt = buildCallWorkflowStatement(callWf)
 	} else if getWfData := mfCtx.GetWorkflowDataStatement(); getWfData != nil {
 		stmt = buildGetWorkflowDataStatement(getWfData)
+	} else if getAuth := mfCtx.GetAuthenticationDataStatement(); getAuth != nil {
+		stmt = buildGetAuthenticationDataStatement(getAuth)
 	} else if getWfs := mfCtx.GetWorkflowsStatement(); getWfs != nil {
 		stmt = buildGetWorkflowsStatement(getWfs)
 	} else if getWfRecords := mfCtx.GetWorkflowActivityRecordsStatement(); getWfRecords != nil {

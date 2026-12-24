@@ -396,12 +396,50 @@ over an Integer.
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f236 | a validation-feedback template parameter that is an Integer attribute | CE0117 |
-| f237 | a validation-feedback template parameter that is a Decimal attribute | CE0117 |
-| f238 | `$currentObject` in a microflow | CE0109 |
-| f239 | `$currentObject` in a nanoflow | CE0109 |
-| f240 | `$currentObject` in a rule | CE0109 |
-| f241 | a `filter` predicate that is an Integer attribute | CE0117 |
-| f242 | a `range` offset that is a String | CE0117 |
-| f243 | a `range` amount that is a String | CE0117 |
-| f244 | a `range` offset that is a Decimal | CE0117 |
+| f236 | a validation-feedback template parameter that is an Integer attribute | CE0117 | — now `check -p`
+| f237 | a validation-feedback template parameter that is a Decimal attribute | CE0117 | — now `check -p`
+| f238 | `$currentObject` in a microflow | CE0109 | — now `check`
+| f239 | `$currentObject` in a nanoflow | CE0109 | — now `check`
+| f240 | `$currentObject` in a rule | CE0109 | — now `check`
+| f241 | a `filter` predicate that is an Integer attribute | CE0117 | — now `check -p`
+| f242 | a `range` offset that is a String | CE0117 | — now `check -p`
+| f243 | a `range` amount that is a String | CE0117 | — now `check -p`
+| f244 | a `range` offset that is a Decimal | CE0117 | — now `check -p`
+
+## Thirteenth sweep: f245–f255, MxBuild 11.18.0, 2026-12-24
+
+Fixtures for list operations and changes on the wrong shape, aggregate and reduce expressions, message
+texts, page URLs and page bindings. 48 candidates were measured; an `equals` validation rule was
+dropped because MDL cannot spell one. 22 were already refused by `check -p`: intersect, subtract and
+contains across entities, `tail` and `count` of an object, removing an object of another entity, a
+`sum` over a String expression, a rollback of a String, assigning a microflow call that returns
+nothing, an unknown Java action, a String for a DateTime, String and Long defaults that do not fit, a
+default from another enumeration, a date picker on a Boolean, a combo box on a String, a visibility
+comparing a String with an Integer, a list view text box on another entity's attribute, a list of an
+unknown entity, a loop variable reusing a parameter's name, a loop over a `retrieve … first`, and an
+Integer log message. 7 more were refused by `check -p` and by `exec`: `average` over a Boolean, a
+rollback of a list, `close page 0`, an unknown microflow, a text box outside a data container, a
+`while` on an Integer, and a `change` on a list. Five were clean in MxBuild: `union` of a list with an
+object, `clear` and `add` on an object, an after-commit handler on a non-persistent entity, and a
+retrieve over an association from its child end. f254 is a different kind of gap: `check -p` passes it
+and `exec` refuses it ("parameter not found: $S"), so the script fails only when it is run. Each gap
+below also passes `check --references`. Each has a clean control measured beside it: `set` with a
+list of the same entity, `all` on a comparison, a `reduce` whose initial value matches, `count`
+returned as the Integer, a URL naming a declared parameter and a URL with none, a dynamic-text
+parameter that is an attribute, a button passing an object of the page's entity, a String
+show-message text and validation-feedback message (and `toString(…)`), an entity page parameter as a
+data source, and a range rule on an Integer attribute.
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f245 | `set` a list to a list of another entity | CE0117 — now `check` |
+| f246 | `all` whose predicate is an Integer attribute | CE0117 — now `check -p` |
+| f247 | a `reduce` whose initial value is a String and whose type is Integer | CE0117 — now `check -p` |
+| f248 | returning a list from a microflow that returns an Integer | CE0117 — now `check` |
+| f249 | a page URL naming a parameter the page does not have | CE5603 CE5606 |
+| f250 | a dynamic-text parameter that is an object | CE1613 |
+| f251 | a button showing a page with an object of another entity | CE1571 |
+| f252 | a show-message text that is an Integer | CE0117 — now `check -p` |
+| f253 | a validation-feedback message that is an Integer attribute | CE0117 — now `check -p` |
+| f254 | a data view whose source is a String page parameter | — (`exec` refuses) |
+| f255 | a range rule with Integer bounds on a DateTime attribute | CE7247 — now `check` |

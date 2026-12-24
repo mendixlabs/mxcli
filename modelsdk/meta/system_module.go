@@ -305,6 +305,13 @@ func ModelerSystemAssociationsIn(atLeast func(major, minor int) bool) []SystemAs
 // modelled, as its ends and type were never measured.
 const workflowSubProcessIntroduced = "11.8"
 
+// authenticationDataIntroduced is the first Mendix version whose System module
+// has System.AuthenticationData and its associated entities, the result of the
+// Get Authentication Data activity (ako/mxcli#3230). Measured from the
+// deployment/model/model.mdp mxbuild writes: present in 11.18.0 (ako/TestApp),
+// absent from a blank 11.17.0 project.
+const authenticationDataIntroduced = "11.18"
+
 // SystemEntities lists all entities in the System module.
 //
 // Entities, attributes and types were extracted from Mendix Studio Pro 11.6.4
@@ -460,6 +467,26 @@ var SystemEntities = []SystemEntityDef{
 		{Name: "Retried", Type: "Long"},
 		{Name: "Retry", Type: "String", Length: 200},
 		{Name: "ScheduledEventName", Type: "String", Length: 200},
+	}},
+	// Get Authentication Data's result (authenticationDataIntroduced).
+	// Measured from the System domain model in the 11.18.0 model.mdp: all
+	// non-persistent, every String unlimited.
+	{Name: "AuthenticationData", Introduced: authenticationDataIntroduced, Attributes: []SystemAttrDef{
+		{Name: "AuthenticationType", Type: "String"},
+		{Name: "AuthenticationDocumentName", Type: "String"},
+		{Name: "Expiry", Type: "DateTime"},
+	}},
+	{Name: "AuthenticationQueryParameter", Introduced: authenticationDataIntroduced, Attributes: []SystemAttrDef{
+		{Name: "Key", Type: "String"},
+		{Name: "Value", Type: "String"},
+	}},
+	{Name: "AuthenticationHeader", Introduced: authenticationDataIntroduced, Attributes: []SystemAttrDef{
+		{Name: "Key", Type: "String"},
+		{Name: "Value", Type: "String"},
+	}},
+	{Name: "AuthenticationProperty", Introduced: authenticationDataIntroduced, Attributes: []SystemAttrDef{
+		{Name: "Key", Type: "String"},
+		{Name: "Value", Type: "String"},
 	}},
 	// Workflow sub-processes (introduced in workflowSubProcessIntroduced).
 	// Attributes, types and lengths measured from the System domain model in
@@ -731,6 +758,11 @@ var SystemAssociations = []SystemAssocDef{
 	{Name: "WorkflowEndedUserTask_WorkflowSubProcess", Parent: "WorkflowEndedUserTask", Child: "WorkflowSubProcess", Type: "Reference", Owner: "Default"},
 	{Name: "WorkflowCurrentActivity_WorkflowSubProcess", Parent: "WorkflowCurrentActivity", Child: "WorkflowSubProcess", Type: "Reference", Owner: "Default"},
 	{Name: "WorkflowActivity_WorkflowSubProcess", Parent: "WorkflowActivity", Child: "WorkflowSubProcess", Type: "Reference", Owner: "Default"},
+	// Get Authentication Data's result, measured from the 11.18.0 model.mdp.
+	// They exist exactly where their ends do (no Introduced of their own).
+	{Name: "AuthenticationQueryParameter_AuthenticationData", Parent: "AuthenticationQueryParameter", Child: "AuthenticationData", Type: "Reference", Owner: "Default"},
+	{Name: "AuthenticationHeader_AuthenticationData", Parent: "AuthenticationHeader", Child: "AuthenticationData", Type: "Reference", Owner: "Default"},
+	{Name: "AuthenticationProperty_AuthenticationData", Parent: "AuthenticationProperty", Child: "AuthenticationData", Type: "Reference", Owner: "Default"},
 	{Name: "Thumbnail_Image", Parent: "Thumbnail", Child: "Image", Type: "Reference", Owner: "Both"},
 	{Name: "BackgroundJob_Session", Parent: "BackgroundJob", Child: "Session", Type: "Reference", Owner: "Default"},
 	{Name: "BackgroundJob_XASInstance", Parent: "BackgroundJob", Child: "XASInstance", Type: "Reference", Owner: "Default"},

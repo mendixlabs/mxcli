@@ -48,6 +48,8 @@ func execShow(ctx *ExecContext, s *ast.ShowStmt) error {
 		return listRules(ctx, s.InModule)
 	case ast.ShowTestflows:
 		return listTestflows(ctx, s.InModule)
+	case ast.ShowAuthentications:
+		return listAuthentications(ctx, s.InModule)
 	case ast.ShowPages:
 		return listPages(ctx, s.InModule)
 	case ast.ShowSnippets:
@@ -266,6 +268,8 @@ func describeByKind(ctx *ExecContext, s *ast.DescribeStmt) error {
 		return describeRule(ctx, s.Name)
 	case ast.DescribeTestflow:
 		return describeTestflow(ctx, s.Name)
+	case ast.DescribeAuthentication:
+		return describeAuthentication(ctx, s.Name)
 	case ast.DescribeModule:
 		return describeModule(ctx, s.Name.Module, s.WithAll)
 	case ast.DescribePage:
@@ -408,6 +412,8 @@ func describeObjectTypeLabel(t ast.DescribeObjectType) string {
 		return "rule"
 	case ast.DescribeTestflow:
 		return "testflow"
+	case ast.DescribeAuthentication:
+		return "authentication"
 	case ast.DescribeModule:
 		return "module"
 	case ast.DescribePage:

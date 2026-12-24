@@ -170,6 +170,27 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			c.checkSourceAs(n.Offset, "RetrieveStmt.Offset", mf, exprcheck.KindInteger, r)
 		case *ast.ListOperationStmt:
 			c.checkListOperationCondition(n, mf, scope, r)
+			if n.Operation == ast.ListOpRange {
+				// A range's offset and amount are Integers: a String or a
+				// Decimal is CE0117 (check-gap sweep 12 f242-f244, MxBuild 11.18.0).
+				c.checkExpr(n.OffsetExpr, "ListOperation.RangeOffset", mf, r)
+				c.checkExpr(n.LimitExpr, "ListOperation.RangeLimit", mf, r)
+			}
+		case *ast.AggregateListStmt:
+			c.checkAggregate(n, mf, scope, r)
+		case *ast.ShowMessageStmt:
+			// The text itself must be a String, as its arguments must: an
+			// Integer is CE0117 (check-gap sweep 13 f252, MxBuild 11.18.0).
+			c.checkExpr(n.Message, "ShowMessage.Text", mf, r)
+			for _, a := range n.TemplateArgs {
+				c.checkExpr(a, "ShowMessage.TemplateParam", mf, r)
+			}
+		case *ast.ValidationFeedbackStmt:
+			// check-gap sweep 13 f253: an Integer attribute as the message is CE0117.
+			c.checkExpr(n.Message, "ValidationFeedback.Message", mf, r)
+			for _, a := range n.TemplateArgs {
+				c.checkExpr(a, "ValidationFeedback.TemplateParam", mf, r)
+			}
 		case *ast.ReturnStmt:
 			c.checkExprAsRef(n.Value, "ReturnStmt.Value", mf, c.returnKind, c.returnRef, r)
 		case *ast.DeclareStmt:
@@ -298,8 +319,92 @@ func (c *CheckAdapter) checkListOperationCondition(n *ast.ListOperationStmt, mf 
 	vars["currentObject"] = elem
 	saved := c.entities
 	c.entities = entityScope{vars: vars, assoc: c.assoc}
-	c.checkExpr(n.Condition, "ListOperation.Condition", mf, r)
+	c.checkExpr(c.anchorBareAttributes(n.Condition, elem), "ListOperation.Condition", mf, r)
 	c.entities = saved
+}
+
+// checkAggregate types the two aggregate expressions mxbuild judges by kind
+// (check-gap sweep 13, MxBuild 11.18.0): the predicate of `all` / `any`, a
+// Boolean over the item under test like a find/filter predicate (an Integer
+// attribute there is CE0117, f246), and the initial value of a `reduce`, which
+// must be of the type the reduce returns (a String for an Integer is CE0117,
+// f247). The other aggregates' expressions are flowMemberRefs'.
+func (c *CheckAdapter) checkAggregate(n *ast.AggregateListStmt, mf string, scope map[string]string, r *Result) {
+	switch n.Operation {
+	case ast.AggregateAll, ast.AggregateAny:
+		if !n.IsExpression || n.Expression == nil {
+			return
+		}
+		elem := scope[strings.TrimPrefix(n.InputVariable, "$")]
+		if elem == "" {
+			return
+		}
+		vars := make(map[string]string, len(scope)+1)
+		for k, v := range scope {
+			vars[k] = v
+		}
+		vars["currentObject"] = elem
+		saved := c.entities
+		c.entities = entityScope{vars: vars, assoc: c.assoc}
+		c.checkExpr(c.anchorBareAttributes(n.Expression, elem), "Aggregate.Predicate", mf, r)
+		c.entities = saved
+	case ast.AggregateReduce:
+		if n.InitialValue == nil || n.ReturnType == nil {
+			return
+		}
+		k, ref := c.declaredTarget(n.ReturnType)
+		c.checkExprAsRef(n.InitialValue, "Aggregate.ReduceInitial", mf, k, ref, r)
+	}
+}
+
+// anchorBareAttributes rewrites a bare attribute name in a FIND/FILTER
+// predicate to `$currentObject/<Attr>`, as exec does when it writes the
+// activity (qualifyIteratorAttributes). Judged as written, a bare name has no
+// kind, so `filter $L where Qty` (an Integer attribute) passed, and MxBuild
+// 11.18.0 refused it with CE0117 (check-gap sweep 12 f241); a bare Boolean
+// attribute there is clean. Only a name the catalog knows as an attribute of
+// the element entity is anchored. The copy is for checking only, so a
+// SourceExpr's text is dropped in favour of the rewritten tree.
+func (c *CheckAdapter) anchorBareAttributes(cond ast.Expression, elem string) ast.Expression {
+	if c.catalog == nil || cond == nil {
+		return cond
+	}
+	var rewrite func(ast.Expression) ast.Expression
+	rewrite = func(e ast.Expression) ast.Expression {
+		switch n := e.(type) {
+		case *ast.IdentifierExpr:
+			if _, ok := c.catalog.AttributeKind(elem, n.Name); !ok {
+				return n
+			}
+			return &ast.AttributePathExpr{
+				Variable: "currentObject",
+				Path:     []string{n.Name},
+				Segments: []ast.PathSegment{{Name: n.Name, Separator: "/"}},
+			}
+		case *ast.BinaryExpr:
+			return &ast.BinaryExpr{Left: rewrite(n.Left), Operator: n.Operator, Right: rewrite(n.Right)}
+		case *ast.UnaryExpr:
+			return &ast.UnaryExpr{Operator: n.Operator, Operand: rewrite(n.Operand)}
+		case *ast.ParenExpr:
+			return &ast.ParenExpr{Inner: rewrite(n.Inner)}
+		case *ast.FunctionCallExpr:
+			args := make([]ast.Expression, len(n.Arguments))
+			for i, a := range n.Arguments {
+				args[i] = rewrite(a)
+			}
+			return &ast.FunctionCallExpr{Name: n.Name, Arguments: args}
+		case *ast.IfThenElseExpr:
+			return &ast.IfThenElseExpr{Condition: rewrite(n.Condition), ThenExpr: rewrite(n.ThenExpr), ElseExpr: rewrite(n.ElseExpr)}
+		case *ast.SourceExpr:
+			inner := rewrite(n.Expression)
+			if inner == n.Expression {
+				return n
+			}
+			return inner
+		}
+		return e
+	}
+	return rewrite(cond)
 }
 
 func (c *CheckAdapter) checkExpr(expr ast.Expression, slot, mf string, r *Result) {

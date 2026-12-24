@@ -394,6 +394,41 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "authentication",
+		Features: []string{"integration/authentication_document"},
+		Summary:  "CREATE AUTHENTICATION — a Mendix 11.18 document holding one set of outbound credentials",
+		Keywords: []string{
+			"authentication", "authentications", "create authentication", "list authentications",
+			"describe authentication", "drop authentication", "credentials", "oauth", "client credentials",
+			"basic authentication", "token endpoint", "scopes", "authentication document",
+		},
+		Syntax: "[/** documentation */]\n" +
+			"CREATE [OR MODIFY] AUTHENTICATION Module.Name [FOLDER 'path'] BASIC (\n" +
+			"  Username: @Module.Constant,\n  Password: @Module.Constant\n);\n\n" +
+			"CREATE [OR MODIFY] AUTHENTICATION Module.Name [FOLDER 'path'] OAUTH CLIENT CREDENTIALS (\n" +
+			"  ClientId: @Module.Constant,\n  ClientSecret: @Module.Constant,\n" +
+			"  TenantId: @Module.Constant,\n  TokenEndPoint: @Module.Constant,\n" +
+			"  [Scopes: ('scope1', 'scope2'),]\n  [Audience: '…', ProviderName: '…', WellKnownEndPoint: '…']\n);\n\n" +
+			"LIST AUTHENTICATIONS [IN Module];\nDESCRIBE AUTHENTICATION Module.Name;\nDROP AUTHENTICATION Module.Name;\n\n" +
+			"Mendix 11.18+ (beta). Every credential is a String constant: Studio Pro\n" +
+			"stores the constant's name, never a literal, so a value is written\n" +
+			"@Module.Constant and the constant must exist. Basic needs Username and\n" +
+			"Password; client credentials needs ClientId, ClientSecret, TenantId\n" +
+			"and TokenEndPoint (mxbuild: CE0166).\n\n" +
+			"CREATE OR MODIFY keeps the document's identity, its Excluded flag and\n" +
+			"what the statement leaves out of its documentation. The OAuth 2.0\n" +
+			"authorization-code detail type is read but not written: DESCRIBE\n" +
+			"prints a comment for it. The catalog's authentications table lists\n" +
+			"the documents, and refs holds a `read` edge to each constant.",
+		Example: "mdl 1;\n" +
+			"create constant Billing.ApiUser ( Type: String, DefaultValue: 'svc' );\n" +
+			"create constant Billing.ApiPassword ( Type: String, DefaultValue: '' );\n" +
+			"create authentication Billing.InvoiceApi basic (\n" +
+			"  Username: @Billing.ApiUser,\n  Password: @Billing.ApiPassword\n);",
+		SeeAlso: []string{"microflow.get-authentication-data", "rest.consumed", "integration"},
+	})
+
+	Register(SyntaxFeature{
 		Path:     "rest.consumed",
 		Features: []string{"integration/rest_client_basic", "integration/rest_client_authentication", "integration/rest_client_headers", "integration/rest_client_operations", "integration/rest_client_query_params", "integration/rest_client_openapi", "integration/rest_client_dynamic_base_url"},
 		Summary:  "Create consumed REST clients with operations, mappings, and authentication",

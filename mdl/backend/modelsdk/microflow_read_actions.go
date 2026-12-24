@@ -28,6 +28,9 @@ import (
 // accessors; the raw-built actions (list-ops, REST, …) will read their explicit
 // keys in a later batch.
 func actionFromGen(el element.Element) microflows.MicroflowAction {
+	if el != nil && el.TypeName() == getAuthenticationDataType {
+		return getAuthenticationDataFromRaw(el)
+	}
 	switch a := el.(type) {
 	case *genMf.AssertAction:
 		out := &microflows.AssertAction{
@@ -1768,5 +1771,33 @@ func meterTagsFromGen(items []element.Element) []*microflows.MeterTag {
 		t.ID = model.ID(m.ID())
 		out = append(out, t)
 	}
+	return out
+}
+
+// getAuthenticationDataType is the storage name of the Get Authentication Data
+// activity (Mendix 11.18). It is in the Authentication domain, not
+// Microflows$, and in no generated type.
+const getAuthenticationDataType = "Authentication$GetAuthenticationDataAction"
+
+// getAuthenticationDataFromRaw reads Get Authentication Data from its stored
+// keys: with no generated type, the decoder keeps it as raw bytes.
+func getAuthenticationDataFromRaw(el element.Element) microflows.MicroflowAction {
+	out := &microflows.GetAuthenticationDataAction{}
+	out.ID = model.ID(el.ID())
+	raw := el.Raw()
+	str := func(key string) string {
+		if raw == nil {
+			return ""
+		}
+		v, err := raw.LookupErr(key)
+		if err != nil {
+			return ""
+		}
+		s, _ := v.StringValueOK()
+		return s
+	}
+	out.Authentication = str("Authentication")
+	out.OutputVariable = str("OutputVariableName")
+	out.ErrorHandlingType = microflows.ErrorHandlingType(str("ErrorHandlingType"))
 	return out
 }

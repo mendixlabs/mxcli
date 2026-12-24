@@ -82,6 +82,18 @@ func (fb *flowBuilder) addGetWorkflowDataAction(s *ast.GetWorkflowDataStmt) mode
 	return fb.wrapAction(action, s.ErrorHandling)
 }
 
+// addGetAuthenticationDataAction writes `$x = get authentication data M.Doc`
+// (Authentication$GetAuthenticationDataAction, Mendix 11.18; ako/mxcli#3230).
+func (fb *flowBuilder) addGetAuthenticationDataAction(s *ast.GetAuthenticationDataStmt) model.ID {
+	action := &microflows.GetAuthenticationDataAction{
+		BaseElement:       model.BaseElement{ID: model.ID(types.GenerateID())},
+		Authentication:    s.Authentication.String(),
+		OutputVariable:    s.OutputVariable,
+		ErrorHandlingType: convertErrorHandlingType(s.ErrorHandling),
+	}
+	return fb.wrapAction(action, s.ErrorHandling)
+}
+
 func (fb *flowBuilder) addGetWorkflowsAction(s *ast.GetWorkflowsStmt) model.ID {
 	action := &microflows.GetWorkflowsAction{
 		BaseElement:                 model.BaseElement{ID: model.ID(types.GenerateID())},

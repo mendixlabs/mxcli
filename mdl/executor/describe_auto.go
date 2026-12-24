@@ -34,6 +34,7 @@ var objectTypeToDescribeKind = map[string]ast.DescribeObjectType{
 	"QUEUE":                   ast.DescribeQueue, // pre-#1395 catalog
 	"SCHEDULED_EVENT":         ast.DescribeScheduledEvent,
 	"REGULAR_EXPRESSION":      ast.DescribeRegularExpression,
+	"AUTHENTICATION":          ast.DescribeAuthentication,
 	"LAYOUT":                  ast.DescribeLayout,
 	"ENUMERATION":             ast.DescribeEnumeration,
 	"CONSTANT":                ast.DescribeConstant,

@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($L: List of Sp.Item) returns Integer as $R begin return $L; end;

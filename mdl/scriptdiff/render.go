@@ -45,6 +45,7 @@ var describeKinds = map[string]ast.DescribeObjectType{
 	"ScheduledEvents$ScheduledEvent":                 ast.DescribeScheduledEvent,
 	"Queues$Queue":                                   ast.DescribeQueue,
 	"RegularExpressions$RegularExpression":           ast.DescribeRegularExpression,
+	"Authentication$Authentication":                  ast.DescribeAuthentication,
 	"BusinessEvents$BusinessEventService":            ast.DescribeBusinessEventService,
 	"DatabaseConnector$DatabaseConnection":           ast.DescribeDatabaseConnection,
 	"DataTransformers$DataTransformer":               ast.DescribeDataTransformer,

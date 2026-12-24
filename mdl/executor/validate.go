@@ -82,6 +82,9 @@ type scriptContext struct {
 	// `import from mapping` / `export to mapping` names (ako/mxcli#3083).
 	importMappings map[string]bool
 	exportMappings map[string]bool
+	// Authentication documents created (Module.Name, lower-cased), for the
+	// document `get authentication data` names (ako/mxcli#3230).
+	authentications map[string]bool
 
 	// Image collections created (Module.Collection) and the images they declare
 	// (Module.Collection.Image), both spelled as declared, like
@@ -241,6 +244,7 @@ func newScriptContext() *scriptContext {
 		queues:                make(map[string]bool),
 		importMappings:        make(map[string]bool),
 		exportMappings:        make(map[string]bool),
+		authentications:       make(map[string]bool),
 		imageCollections:      make(map[string]bool),
 		images:                make(map[string]bool),
 
@@ -525,6 +529,8 @@ func (sc *scriptContext) collectSingle(stmt ast.Statement) {
 		sc.importMappings[s.Name.String()] = true
 	case *ast.CreateExportMappingStmt:
 		sc.exportMappings[s.Name.String()] = true
+	case *ast.CreateAuthenticationStmt:
+		sc.authentications[strings.ToLower(s.Name.String())] = true
 	case *ast.CreateJavaScriptActionStmt:
 		if s.Name.Module != "" {
 			sc.javaScriptActions[s.Name.String()] = codeActionParamNames(s.Parameters)
@@ -1833,6 +1839,8 @@ func validateFlowBodyReferences(ctx *ExecContext, body []ast.MicroflowStatement,
 		}
 	}
 
+	errors = append(errors, validateFlowAuthenticationRefs(ctx, sc, refs.authentications)...)
+
 	if len(refs.queues) > 0 {
 		known := buildQueueQualifiedNames(ctx)
 		for _, ref := range refs.queues {
@@ -2262,6 +2270,8 @@ type flowRefCollector struct {
 	entities       []entityRef
 	retrieves      []retrieveConstraintRef
 	queues         []string
+	// authentications are the documents `get authentication data` names.
+	authentications []string
 }
 
 // flowCallRef is a `call microflow` / `call nanoflow` and the parameter names
@@ -2432,7 +2442,7 @@ func (c *flowRefCollector) empty() bool {
 	return len(c.pages) == 0 && len(c.microflows) == 0 && len(c.nanoflows) == 0 &&
 		len(c.javaActions) == 0 && len(c.javaScriptActions) == 0 && len(c.entities) == 0 &&
 		len(c.retrieves) == 0 && len(c.queues) == 0 && len(c.mlMappings) == 0 &&
-		len(c.importMappings) == 0 && len(c.exportMappings) == 0
+		len(c.importMappings) == 0 && len(c.exportMappings) == 0 && len(c.authentications) == 0
 }
 
 func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement) {
@@ -2481,6 +2491,10 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 		case *ast.CallMLModelStmt:
 			if s.Mapping.Module != "" {
 				c.mlMappings = append(c.mlMappings, s.Mapping.String())
+			}
+		case *ast.GetAuthenticationDataStmt:
+			if s.Authentication.Module != "" {
+				c.authentications = append(c.authentications, s.Authentication.String())
 			}
 		case *ast.ImportFromMappingStmt:
 			if s.Mapping.Module != "" {

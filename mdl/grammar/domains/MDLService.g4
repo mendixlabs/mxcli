@@ -7,6 +7,42 @@ parser grammar MDLService;
 options { tokenVocab = MDLLexer; }
 
 // =============================================================================
+// AUTHENTICATION DOCUMENT (Mendix 11.18, beta)
+// =============================================================================
+//
+// One set of outbound credentials, every value a constant:
+//
+//   create authentication M.Api basic ( Username: @M.User, Password: @M.Pass );
+//   create authentication M.Idp oauth client credentials (
+//     ClientId: @M.Id, ClientSecret: @M.Secret, TenantId: @M.Tenant,
+//     TokenEndPoint: @M.TokenUrl, Scopes: ('read', 'write'),
+//   );
+//
+// The detail type is a word after the name, so `basic ( … )` reads as it does
+// in a REST call's or Send Email's `Authentication: basic ( … )`. The keys are
+// checked by the visitor (unknown keys are errors, R11).
+
+createAuthenticationStatement
+    : AUTHENTICATION ifNotExists? qualifiedName (FOLDER STRING_LITERAL)? authenticationDetails
+    ;
+
+authenticationDetails
+    : BASIC authenticationProperties
+    | OAUTH CLIENT CREDENTIALS authenticationProperties
+    ;
+
+authenticationProperties
+    : LPAREN (authenticationProperty (COMMA authenticationProperty)* COMMA?)? RPAREN
+    ;
+
+authenticationProperty
+    : identifierOrKeyword COLON AT qualifiedName                                       // ClientId: @Module.Constant
+    | identifierOrKeyword COLON STRING_LITERAL                                         // Audience: '…'
+    | identifierOrKeyword COLON LPAREN (STRING_LITERAL (COMMA STRING_LITERAL)* COMMA?)? RPAREN  // Scopes: ('a', 'b')
+    | identifierOrKeyword COLON identifierOrKeyword                                    // ExportLevel: API
+    ;
+
+// =============================================================================
 // DATABASE / REST CLIENT
 // =============================================================================
 

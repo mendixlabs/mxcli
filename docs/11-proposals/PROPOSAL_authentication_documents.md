@@ -1,12 +1,12 @@
 ---
 title: Authentication documents (11.18)
-status: draft
+status: in-progress
 date: 2026-12-23
 ---
 
 # Proposal: Authentication documents
 
-**Status:** Draft. Measured from Studio Pro-authored samples in ako/TestApp
+**Status:** In progress. Phase 1 (the document and the Get Authentication Data activity) is implemented. Measured from Studio Pro-authored samples in ako/TestApp
 (11.18.0): two documents and a Get Authentication Data activity. Send Email
 through a document is **not** measured yet (see [Open questions](#open-questions)).
 **Date:** 2026-12-23
@@ -203,7 +203,10 @@ $AuthenticationData = get authentication data AuthDoc.AuthExample2 on error cont
 ```
 
 `describe` omits `on error rollback`, the stored default. The output variable
-is required, as Studio Pro stores one. The executor checks that the operand
+is required, as Studio Pro stores one. Measured on 11.18.0 (mx check): `on error
+continue` is CE6035 and a custom handler builds; a document that does not exist is
+CE1613 "The selected authentication (Beta) '…' no longer exists.", which `check
+--references` reports first. The executor checks that the operand
 names an existing authentication document, and declares the variable as
 `System.AuthenticationData`.
 
@@ -280,5 +283,8 @@ Phase 2 waits for a sample.
 3. **Authorization-code details.** A sample would let `create` support the third
    detail type.
 4. **Unset references.** What does Studio Pro store for an OAuth reference left
-   empty, for example no `TenantId`? Assumed `""`; to be measured before `TenantId`
-   is made optional.
+   empty? Assumed `""`. Partly settled in Phase 1: `TenantId` is **not** optional.
+   An mxcli-written client-credentials document without it fails `mx check` 11.18
+   with CE0166 "The 'Tenant Id' property is required.", so `create` requires
+   ClientId, ClientSecret, TenantId and TokenEndPoint. Audience, ProviderName and
+   WellKnownEndPoint left empty pass `mx check`.

@@ -179,6 +179,16 @@ func (b *Builder) ExitShowStatement(ctx *parser.ShowStatementContext) {
 			}
 		}
 		b.statements = append(b.statements, stmt)
+	} else if ctx.AUTHENTICATIONS() != nil {
+		stmt := &ast.ShowStmt{ObjectType: ast.ShowAuthentications}
+		if ctx.IN() != nil {
+			if qn := ctx.QualifiedName(); qn != nil {
+				stmt.InModule = getQualifiedNameText(qn)
+			} else if id := ctx.IDENTIFIER(); id != nil {
+				stmt.InModule = id.GetText()
+			}
+		}
+		b.statements = append(b.statements, stmt)
 	} else if ctx.TESTFLOWS() != nil {
 		stmt := &ast.ShowStmt{ObjectType: ast.ShowTestflows}
 		if ctx.IN() != nil {
@@ -1272,6 +1282,11 @@ func (b *Builder) ExitDescribeStatement(ctx *parser.DescribeStatementContext) {
 	} else if ctx.TESTFLOW() != nil {
 		b.statements = append(b.statements, &ast.DescribeStmt{
 			ObjectType: ast.DescribeTestflow,
+			Name:       name,
+		})
+	} else if ctx.AUTHENTICATION() != nil {
+		b.statements = append(b.statements, &ast.DescribeStmt{
+			ObjectType: ast.DescribeAuthentication,
 			Name:       name,
 		})
 	} else if ctx.RULE() != nil {

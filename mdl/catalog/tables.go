@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	68 (ako/mxcli#3230): new authentications table (Authentication$
+//	    Authentication, Mendix 11.18) and AUTHENTICATION in objects. The
+//	    objects view is CREATE VIEW IF NOT EXISTS, so a cached catalog would
+//	    keep the old union without the bump.
 //	67 (ako/mxcli#3279): workflows_data and workflow_activities_data gain
 //	    Annotation: the workflow's header note and each activity's own note,
 //	    a standalone note's text included, so a lint rule can read a
@@ -351,7 +355,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "67"
+const CatalogSchemaVersion = "68"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -887,6 +891,26 @@ func (c *Catalog) createTables() error {
 			SnapshotId TEXT
 		)`,
 		viewWithFullSnapshot("regular_expressions"),
+
+		// authentications — outbound credentials documents (Mendix 11.18,
+		// Authentication$Authentication). AuthenticationType is Basic,
+		// OAuthClientCredentials, or the stored detail type mxcli does not
+		// model; Scopes is space-separated, as OAuth writes them.
+		`CREATE TABLE IF NOT EXISTS authentications_data (
+			Id TEXT PRIMARY KEY,
+			Name TEXT,
+			QualifiedName TEXT,
+			ModuleName TEXT,
+			Folder TEXT,
+			Description TEXT,
+			AuthenticationType TEXT,
+			Scopes TEXT,
+			ExportLevel TEXT,
+			Excluded INTEGER,
+			ProjectId TEXT,
+			SnapshotId TEXT
+		)`,
+		viewWithFullSnapshot("authentications"),
 
 		// queues — task queues (Queues$Queue). Parallelism is an expression
 		// string, not a number.
@@ -2018,6 +2042,10 @@ func (c *Catalog) createTables() error {
 			SELECT Id, 'REGULAR_EXPRESSION' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
 			FROM regular_expressions
+			UNION ALL
+			SELECT Id, 'AUTHENTICATION' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
+				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource
+			FROM authentications
 			UNION ALL
 			SELECT Id, 'DATA_TRANSFORMER' as ObjectType, Name, QualifiedName, ModuleName, Folder, Description,
 				ProjectId, ProjectName, SnapshotId, SnapshotDate, SnapshotSource

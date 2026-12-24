@@ -112,6 +112,8 @@ const (
 	attrHashedString
 	attrBinary
 	attrAutoNumber
+	attrWholeNumber // Integer, Long
+	attrDateTime
 )
 
 type scriptEntityAttrs struct {
@@ -138,6 +140,10 @@ func astAttrKind(dt ast.DataType) attrKind {
 		return attrBinary
 	case ast.TypeAutoNumber:
 		return attrAutoNumber
+	case ast.TypeInteger, ast.TypeLong:
+		return attrWholeNumber
+	case ast.TypeDateTime:
+		return attrDateTime
 	}
 	return attrOther
 }
@@ -154,6 +160,10 @@ func modelAttrKind(t domainmodel.AttributeType) attrKind {
 		return attrBinary
 	case *domainmodel.AutoNumberAttributeType:
 		return attrAutoNumber
+	case *domainmodel.IntegerAttributeType, *domainmodel.LongAttributeType:
+		return attrWholeNumber
+	case *domainmodel.DateTimeAttributeType:
+		return attrDateTime
 	}
 	return attrOther
 }

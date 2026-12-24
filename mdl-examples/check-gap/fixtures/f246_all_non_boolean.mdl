@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($L: List of Sp.Item) begin $a = all $L where $currentObject/Qty; end;

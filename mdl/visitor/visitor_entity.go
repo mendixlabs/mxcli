@@ -1191,6 +1191,10 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 		b.statements = append(b.statements, &ast.DropRegularExpressionStmt{
 			Name: buildQualifiedName(names[0]),
 		})
+	} else if ctx.AUTHENTICATION() != nil {
+		b.statements = append(b.statements, &ast.DropAuthenticationStmt{
+			Name: buildQualifiedName(names[0]),
+		})
 	} else if ctx.AiModelKw() != nil {
 		b.statements = append(b.statements, &ast.DropModelStmt{
 			Name: buildQualifiedName(names[0]),
