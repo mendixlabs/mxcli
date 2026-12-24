@@ -123,6 +123,10 @@ type microflowValidator struct {
 	// validate_undefined_variable.go). Both are nil until initDefinedVariables.
 	definedVars       map[string]bool
 	undefinedReported map[string]bool
+	// iteratorExpr is set while an expression Mendix evaluates once per list
+	// item is checked: a find/filter predicate or an aggregate's expression.
+	// $currentObject is defined there and nowhere else in a flow.
+	iteratorExpr bool
 	// fragment marks the body of an `alter microflow|nanoflow` operation: a
 	// piece of a stored flow, whose notes `@annotation(existing: '…')` can
 	// attach to (ako/mxcli#1695). Anything else states a whole flow.
@@ -705,14 +709,18 @@ func (v *microflowValidator) checkStmtExprFunctions(s ast.MicroflowStatement) {
 		// undefined path base is MDL-LISTOP01's, which runs first.
 		op := strings.ToLower(stmt.Operation.String())
 		v.checkListOperands(op, stmt.InputVariable, stmt.SecondVariable)
+		v.iteratorExpr = true
 		v.checkExprFunctions(fmt.Sprintf("%s $%s condition", op, stmt.InputVariable), stmt.Condition)
+		v.iteratorExpr = false
 		v.checkExprFunctions(fmt.Sprintf("%s $%s offset", op, stmt.InputVariable), stmt.OffsetExpr)
 		v.checkExprFunctions(fmt.Sprintf("%s $%s limit", op, stmt.InputVariable), stmt.LimitExpr)
 	case *ast.AggregateListStmt:
 		// ako/mxcli#3080: ANY/ALL WHERE, SUM … OF and REDUCE … USING.
 		op := strings.ToLower(stmt.Operation.String())
 		v.checkListOperands(op, stmt.InputVariable)
+		v.iteratorExpr = true
 		v.checkExprFunctions(fmt.Sprintf("%s $%s expression", op, stmt.InputVariable), stmt.Expression)
+		v.iteratorExpr = false
 		v.checkExprFunctions(fmt.Sprintf("%s $%s initial value", op, stmt.InputVariable), stmt.InitialValue)
 	case *ast.SendRestRequestStmt:
 		// The parameter values are expressions held as text.
