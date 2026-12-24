@@ -398,9 +398,9 @@ over an Integer.
 |---|---|---|
 | f236 | a validation-feedback template parameter that is an Integer attribute | CE0117 | — now `check -p`
 | f237 | a validation-feedback template parameter that is a Decimal attribute | CE0117 | — now `check -p`
-| f238 | `$currentObject` in a microflow | CE0109 |
-| f239 | `$currentObject` in a nanoflow | CE0109 |
-| f240 | `$currentObject` in a rule | CE0109 |
+| f238 | `$currentObject` in a microflow | CE0109 | — now `check`
+| f239 | `$currentObject` in a nanoflow | CE0109 | — now `check`
+| f240 | `$currentObject` in a rule | CE0109 | — now `check`
 | f241 | a `filter` predicate that is an Integer attribute | CE0117 | — now `check -p`
 | f242 | a `range` offset that is a String | CE0117 | — now `check -p`
 | f243 | a `range` amount that is a String | CE0117 | — now `check -p`

@@ -208,6 +208,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 			// …and its templates' braces (MDL-TEMPLATE02, ako/mxcli#1397).
 			violations = append(violations,
 				templateGrammarViolations("rule", ruleStmt.Name.String(), ruleStmt.Body)...)
+			// $currentObject outside an iterator expression (CE0109).
+			violations = append(violations, ruleCurrentObjectViolations(ruleStmt)...)
 		}
 		// Check workflow for constructs MxBuild rejects (missing page,
 		// single-outcome-with-activities, invalid decision outcome names)
