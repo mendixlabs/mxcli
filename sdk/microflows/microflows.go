@@ -378,6 +378,13 @@ type SequenceFlow struct {
 	IsErrorHandler           bool        `json:"isErrorHandler,omitempty"`
 	OriginControlVector      string      `json:"originControlVector,omitempty"`
 	DestinationControlVector string      `json:"destinationControlVector,omitempty"`
+	// Orthogonal is a line Studio Pro draws with right-angle corners: a
+	// Microflows$OrthogonalPath line (10.16+) instead of a BezierCurve, so the
+	// control vectors above do not apply. SegmentPositions are its stored
+	// segment offsets, empty when the line is auto-routed. Without them a
+	// rebuild drew every orthogonal line as a curve (ako/mxcli#3310).
+	Orthogonal       bool  `json:"orthogonal,omitempty"`
+	SegmentPositions []int `json:"segmentPositions,omitempty"`
 }
 
 // CaseValue represents a case value for a decision flow.

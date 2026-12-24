@@ -121,6 +121,7 @@ var typeCoverageExceptions = map[string]string{
 	// Lowered: an older version stores the same thing in another shape, which
 	// the writer or canon.LowerToProjectShape writes instead.
 	"Microflows$BezierCurve":                            "lowered: below 10.16 a flow stores Origin/DestinationBezierVector (microflow_write.go hasLine)",
+	"Microflows$OrthogonalPath":                         "lowered: below 10.16 a flow has no Line and stores Origin/DestinationBezierVector instead (microflow_write.go hasLine, ako/mxcli#3310)",
 	"Workflows$SingleUserTaskActivity":                  "lowered: below 10.12 a user task is a Workflows$UserTask (canon lowerUserTaskType)",
 	"Workflows$MultiUserTaskActivity":                   "lowered: below 10.12 a user task is a Workflows$UserTask (canon lowerUserTaskType)",
 	"Workflows$EndOfParallelSplitPathActivity":          "lowered: below 10.21 a parallel path holds its activities only (canon unmarkedPaths)",

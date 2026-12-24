@@ -2114,50 +2114,80 @@ func buildReturnStatement(ctx parser.IReturnStatementContext) *ast.ReturnStmt {
 // parseCurveAnnotation populates result.Curve from @curve(from: (x, y), to: (x, y)),
 // or an IF's per-outcome curves from @curve(true: (from: …, to: …), false: (…))
 // (ako/mxcli#2592). Either end may be omitted, which leaves that end straight.
+//
+// @curve(orthogonal) is a line drawn with right angles instead, and
+// @curve(orthogonal: (525, 281)) one with its stored segment offsets
+// (ako/mxcli#3310); an outcome takes the same, `true: (orthogonal)`.
 func parseCurveAnnotation(params *parser.AnnotationParamsContext, result *ast.ActivityAnnotations) {
 	curve := &ast.FlowCurve{}
 	for _, p := range params.AllAnnotationParam() {
 		pCtx := p.(*parser.AnnotationParamContext)
-		nameCtx := pCtx.AnnotationParamName()
-		if nameCtx == nil {
-			result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(pCtx.GetText()))
-			continue
-		}
-		switch name := strings.ToLower(nameCtx.GetText()); name {
-		case "true", "false":
-			branch, ok := nestedCurve(pCtx)
-			if !ok {
-				result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(pCtx.GetText()))
+		if nameCtx := pCtx.AnnotationParamName(); nameCtx != nil {
+			if name := strings.ToLower(nameCtx.GetText()); name == "true" || name == "false" {
+				branch, ok := nestedCurve(pCtx)
+				if !ok {
+					result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(pCtx.GetText()))
+					continue
+				}
+				if name == "true" {
+					result.TrueCurve = branch
+				} else {
+					result.FalseCurve = branch
+				}
 				continue
 			}
-			if name == "true" {
-				result.TrueCurve = branch
-			} else {
-				result.FalseCurve = branch
-			}
-			continue
 		}
-		pt, ok := annotationPointValue(pCtx)
-		if !ok {
-			result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(pCtx.GetText()))
-			continue
-		}
-		switch strings.ToLower(nameCtx.GetText()) {
-		case "from":
-			curve.From = pt
-		case "to":
-			curve.To = pt
-		default:
+		if !curveParam(pCtx, curve) {
 			result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(pCtx.GetText()))
 		}
 	}
-	if curve.From != nil || curve.To != nil {
+	if curve.Orthogonal && (curve.From != nil || curve.To != nil) {
+		// A line is orthogonal or a bezier curve, never both.
+		result.InvalidCurves = append(result.InvalidCurves, strings.TrimSpace(params.GetText()))
+		return
+	}
+	if curve.From != nil || curve.To != nil || curve.Orthogonal {
 		result.Curve = curve
 	}
 }
 
-// nestedCurve reads an outcome's `(from: (x, y), to: (x, y))`. ok is false for
-// any other shape, or for one that names neither end.
+// curveParam applies one @curve parameter — `from: (x, y)`, `to: (x, y)`,
+// `orthogonal` or `orthogonal: (n, …)` — to c. ok is false for any other shape.
+func curveParam(pCtx *parser.AnnotationParamContext, c *ast.FlowCurve) bool {
+	nameCtx := pCtx.AnnotationParamName()
+	if nameCtx == nil {
+		if strings.EqualFold(strings.TrimSpace(pCtx.GetText()), "orthogonal") {
+			c.Orthogonal = true
+			return true
+		}
+		return false
+	}
+	switch strings.ToLower(nameCtx.GetText()) {
+	case "from", "to":
+		pt, ok := annotationPointValue(pCtx)
+		if !ok {
+			return false
+		}
+		if strings.EqualFold(nameCtx.GetText(), "from") {
+			c.From = pt
+		} else {
+			c.To = pt
+		}
+		return true
+	case "orthogonal":
+		segments, ok := annotationIntList(pCtx)
+		if !ok {
+			return false
+		}
+		c.Orthogonal, c.Segments = true, segments
+		return true
+	}
+	return false
+}
+
+// nestedCurve reads an outcome's `(from: (x, y), to: (x, y))` or
+// `(orthogonal…)`. ok is false for any other shape, for one that names
+// nothing, or for one that is both orthogonal and curved.
 func nestedCurve(pCtx *parser.AnnotationParamContext) (*ast.FlowCurve, bool) {
 	paren := pCtx.AnnotationParenValue()
 	if paren == nil {
@@ -2169,25 +2199,43 @@ func nestedCurve(pCtx *parser.AnnotationParamContext) (*ast.FlowCurve, bool) {
 	}
 	c := &ast.FlowCurve{}
 	for _, p := range inner.(*parser.AnnotationParamsContext).AllAnnotationParam() {
-		ip := p.(*parser.AnnotationParamContext)
-		n := ip.AnnotationParamName()
-		pt, ok := annotationPointValue(ip)
-		if n == nil || !ok {
-			return nil, false
-		}
-		switch strings.ToLower(n.GetText()) {
-		case "from":
-			c.From = pt
-		case "to":
-			c.To = pt
-		default:
+		if !curveParam(p.(*parser.AnnotationParamContext), c) {
 			return nil, false
 		}
 	}
-	if c.From == nil && c.To == nil {
+	if c.Orthogonal && (c.From != nil || c.To != nil) {
+		return nil, false
+	}
+	if c.From == nil && c.To == nil && !c.Orthogonal {
 		return nil, false
 	}
 	return c, true
+}
+
+// annotationIntList reads a `(n, …)` parenthesised list of whole numbers.
+// Reports false for any other shape.
+func annotationIntList(paramCtx *parser.AnnotationParamContext) ([]int, bool) {
+	paren := paramCtx.AnnotationParenValue()
+	if paren == nil {
+		return nil, false
+	}
+	inner := paren.(*parser.AnnotationParenValueContext).AnnotationParams()
+	if inner == nil {
+		return nil, false
+	}
+	var vals []int
+	for _, c := range inner.(*parser.AnnotationParamsContext).AllAnnotationParam() {
+		cCtx := c.(*parser.AnnotationParamContext)
+		if cCtx.AnnotationParamName() != nil {
+			return nil, false
+		}
+		v, err := strconv.Atoi(strings.TrimSpace(cCtx.GetText()))
+		if err != nil {
+			return nil, false
+		}
+		vals = append(vals, v)
+	}
+	return vals, true
 }
 
 // annotationPointValue reads a `(x, y)` parenthesised annotation value into a

@@ -7,6 +7,7 @@ package executor
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -556,9 +557,18 @@ func pinMisroutedFlows(p *flowPairing, keep *flowLayoutKeep) bool {
 			}
 		}
 		if orZeroVector(sf.OriginControlVector) != orZeroVector(bf.OriginControlVector) ||
-			orZeroVector(sf.DestinationControlVector) != orZeroVector(bf.DestinationControlVector) {
+			orZeroVector(sf.DestinationControlVector) != orZeroVector(bf.DestinationControlVector) ||
+			!sameLineStyle(sf, bf) {
 			pin(keep.curve, sf.OriginID)
 		}
 	}
 	return grew
+}
+
+// sameLineStyle reports whether two flows are drawn alike: both bezier curves,
+// or both orthogonal with the same segment offsets. The rebuild draws a curve
+// unless @curve(orthogonal) says otherwise, so a stored orthogonal line keeps
+// its annotation (ako/mxcli#3310).
+func sameLineStyle(a, b *microflows.SequenceFlow) bool {
+	return a.Orthogonal == b.Orthogonal && slices.Equal(a.SegmentPositions, b.SegmentPositions)
 }
