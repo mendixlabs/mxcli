@@ -200,6 +200,8 @@ func stmtCreateKind(stmt ast.Statement) (docType, name string, idempotent bool) 
 		return "scheduled-event", s.Name.String(), s.CreateOrModify
 	case *ast.CreateRegularExpressionStmt:
 		return "regular-expression", s.Name.String(), s.CreateOrModify
+	case *ast.CreateAuthenticationStmt:
+		return "authentication", s.Name.String(), s.CreateOrModify
 	case *ast.CreateMessageDefinitionCollectionStmt:
 		return "message-definition-collection", s.Name.String(), s.CreateOrModify
 	case *ast.CreateMessageDefinitionStmt:
@@ -305,6 +307,8 @@ func stmtDropInfo(stmt ast.Statement) (docType, name string) {
 		return "scheduled-event", s.Name.String()
 	case *ast.DropRegularExpressionStmt:
 		return "regular-expression", s.Name.String()
+	case *ast.DropAuthenticationStmt:
+		return "authentication", s.Name.String()
 	case *ast.DropMessageDefinitionCollectionStmt:
 		return "message-definition-collection", s.Name.String()
 	case *ast.DropMessageDefinitionStmt:
@@ -640,6 +644,8 @@ func (ps *projectNameSets) setFor(docType string) map[string]bool {
 		set = listedQualifiedNames(h, ctx.Backend.ListScheduledEvents)
 	case "regular-expression":
 		set = listedQualifiedNames(h, ctx.Backend.ListRegularExpressions)
+	case "authentication":
+		set = listedQualifiedNames(h, ctx.Backend.ListAuthentications)
 	case "message-definition-collection":
 		set = listedQualifiedNames(h, ctx.Backend.ListMessageDefinitionCollections)
 	case "message-definition":

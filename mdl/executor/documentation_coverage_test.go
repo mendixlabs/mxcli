@@ -31,6 +31,7 @@ var docCarryDone = map[string]bool{
 	"CreateEnumerationStmt":              true,
 	"CreateQueueStmt":                    true,
 	"CreateRegularExpressionStmt":        true,
+	"CreateAuthenticationStmt":           true,
 	"CreateScheduledEventStmt":           true,
 	"CreateNanoflowStmt":                 true,
 	"CreateRuleStmt":                     true,

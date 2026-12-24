@@ -127,6 +127,7 @@ const (
 	RefObjectConsumedODataService         = "CONSUMED_ODATA_SERVICE"
 	RefObjectBusinessEventService         = "BUSINESS_EVENT_SERVICE"
 	RefObjectRegularExpression            = "REGULAR_EXPRESSION"
+	RefObjectAuthentication               = "AUTHENTICATION" // Mendix 11.18 (ako/mxcli#3230)
 	RefObjectScheduledEvent               = "SCHEDULED_EVENT"
 	RefObjectProjectSettings              = "PROJECT_SETTINGS"
 	RefObjectAttribute                    = "ATTRIBUTE"
@@ -178,6 +179,7 @@ var (
 		RefObjectNavigation,
 		RefObjectMenu,
 		RefObjectScheduledEvent,
+		RefObjectAuthentication,
 		RefObjectPublishedRestOperation,
 		RefObjectPublishedRestService,
 		RefObjectPublishedWebService,
@@ -1102,6 +1104,9 @@ func (b *Builder) buildReferences() error {
 	// `show references to <regex>` can answer which entities depend on a shared
 	// pattern.
 	refCount += b.extractRegexRuleRefs(stmt, projectID, snapshotID)
+
+	// An authentication document reads its credentials from constants.
+	refCount += b.extractAuthenticationRefs(stmt, projectID, snapshotID)
 
 	// Entity event handlers run a microflow on every create/commit/delete of
 	// the entity. Same class as the scheduled-event edge above, and worse in

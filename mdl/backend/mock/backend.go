@@ -338,6 +338,12 @@ type MockBackend struct {
 	UpdateRegularExpressionFunc func(re *model.RegularExpression) error
 	DeleteRegularExpressionFunc func(id string) error
 
+	// AuthenticationBackend
+	ListAuthenticationsFunc  func() ([]*model.Authentication, error)
+	CreateAuthenticationFunc func(a *model.Authentication) error
+	UpdateAuthenticationFunc func(a *model.Authentication) error
+	DeleteAuthenticationFunc func(id string) error
+
 	// RenameBackend
 	UpdateQualifiedNameInAllUnitsFunc func(oldName, newName string) (int, error)
 	RenameReferencesFunc              func(oldName, newName string, dryRun bool) ([]types.RenameHit, error)

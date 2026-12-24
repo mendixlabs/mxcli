@@ -286,6 +286,7 @@
   - [CREATE IMPORT MAPPING](reference/integration/create-import-mapping.md)
   - [CREATE EXPORT MAPPING](reference/integration/create-export-mapping.md)
   - [CREATE DATA TRANSFORMER](reference/integration/create-data-transformer.md)
+  - [CREATE AUTHENTICATION](reference/integration/create-authentication.md)
 - [Agent Editor Statements](reference/agent/README.md)
   - [CREATE AI MODEL](reference/agent/create-model.md)
   - [CREATE KNOWLEDGE BASE](reference/agent/create-knowledge-base.md)

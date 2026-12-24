@@ -187,6 +187,7 @@ func init() {
 			"DROP CONSUMED REST SERVICE Module.Name;\n" +
 			"DROP PUBLISHED REST SERVICE Module.Name;\n" +
 			"DROP BUSINESS EVENT SERVICE Module.Name;\n" +
+			"DROP AUTHENTICATION Module.Name;\n" +
 			"DROP CHANGE DATA CAPTURE SERVICE Module.Name;\n" +
 			"DROP DATABASE CONNECTION Module.Name;\n" +
 			"DROP JSON STRUCTURE Module.Name;\n" +
@@ -247,7 +248,7 @@ func init() {
 			"-- workflow, image collection, json structure, message definition\n" +
 			"-- collection, import/export mapping, rest client, published rest\n" +
 			"-- service, data transformer, model, consumed mcp service, knowledge\n" +
-			"-- base, agent, configuration, folder.\n" +
+			"-- base, agent, configuration, authentication, folder.\n" +
 			"--\n" +
 			"-- A missing target -- or a missing module -- is reported as skipped\n" +
 			"-- instead of stopping the script. Any other failure still errors. The\n" +

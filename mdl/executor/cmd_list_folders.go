@@ -252,6 +252,11 @@ func documentsByContainer(ctx *ExecContext, h *ContainerHierarchy) map[model.ID]
 			put("RegularExpression", x.Name, x.ContainerID)
 		}
 	}
+	if v, err := ctx.Backend.ListAuthentications(); err == nil {
+		for _, x := range v {
+			put("Authentication", x.Name, x.ContainerID)
+		}
+	}
 	if v, err := ctx.Backend.ListImageCollections(); err == nil {
 		for _, x := range v {
 			put("ImageCollection", x.Name, x.ContainerID)

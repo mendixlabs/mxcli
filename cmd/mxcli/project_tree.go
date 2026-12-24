@@ -333,6 +333,16 @@ func buildProjectTree(projectPath string) ([]*TreeNode, error) {
 		md.documents = append(md.documents, treeElement{Name: re.Name, ContainerID: re.ContainerID, Type: "regularexpression"})
 	}
 
+	// Collect authentication documents (Mendix 11.18)
+	auths, _ := reader.ListAuthentications()
+	for _, a := range auths {
+		md, ok := modData[h.FindModuleID(a.ContainerID)]
+		if !ok {
+			continue
+		}
+		md.documents = append(md.documents, treeElement{Name: a.Name, ContainerID: a.ContainerID, Type: "authentication"})
+	}
+
 	// Collect JavaScript actions
 	jsas, _ := reader.ListJavaScriptActions()
 	for _, jsa := range jsas {

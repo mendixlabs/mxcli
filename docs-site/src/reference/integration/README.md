@@ -14,6 +14,7 @@ These document types support moving data between Mendix entities and external da
 | [CREATE IMPORT MAPPING](create-import-mapping.md) | Map incoming JSON/XML to Mendix entities |
 | [CREATE EXPORT MAPPING](create-export-mapping.md) | Map Mendix entities to outgoing JSON/XML |
 | [CREATE DATA TRANSFORMER](create-data-transformer.md) | Transform raw JSON or XML with JSLT/XSLT steps |
+| [CREATE AUTHENTICATION](create-authentication.md) | Outbound credentials from constants (Mendix 11.18, beta) |
 
 ## Related Show/Describe Statements
 

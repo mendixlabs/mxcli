@@ -140,6 +140,8 @@ type Builder struct {
 	// and emitted by buildReferences (a later pass). Carried on the Builder
 	// rather than re-queried because CatalogTx has no Query.
 	scheduledEventRefs []scheduledEventRef
+	// Authentication document → constant edges (ako/mxcli#3230).
+	authenticationRefs []authenticationConstantRef
 	// agentDocRefs are the decoded agent-editor documents, whose edges
 	// buildReferences writes once every table their names resolve against is
 	// filled (ako/mxcli#2074).
@@ -499,6 +501,7 @@ func (b *Builder) phases() []buildPhase {
 		{"scheduled events", b.buildScheduledEvents},
 		{"queues", b.buildQueues},
 		{"regular expressions", b.buildRegularExpressions},
+		{"authentications", b.buildAuthentications},
 		{"agent-editor documents", b.buildAgentEditorDocs},
 		{"microflows", b.buildMicroflows},
 		{"flow expressions", b.buildFlowExpressions},

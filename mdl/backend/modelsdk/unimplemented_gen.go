@@ -100,6 +100,10 @@ func (unimplemented) CreateAssociation(_ model.ID, _ *domainmodel.Association) e
 	return errUnimplemented("CreateAssociation")
 }
 
+func (unimplemented) CreateAuthentication(_ *model.Authentication) error {
+	return errUnimplemented("CreateAuthentication")
+}
+
 func (unimplemented) CreateBuildingBlock(_ *pages.BuildingBlock) error {
 	return errUnimplemented("CreateBuildingBlock")
 }
@@ -275,6 +279,10 @@ func (unimplemented) DeleteAssociation(_ model.ID, _ model.ID) error {
 
 func (unimplemented) DeleteAttribute(_ model.ID, _ model.ID, _ model.ID) error {
 	return errUnimplemented("DeleteAttribute")
+}
+
+func (unimplemented) DeleteAuthentication(_ string) error {
+	return errUnimplemented("DeleteAuthentication")
 }
 
 func (unimplemented) DeleteBuildingBlock(_ model.ID) error {
@@ -676,6 +684,11 @@ func (unimplemented) ListAgentEditorPublishedMCPServices() ([]*agenteditor.Publi
 func (unimplemented) ListAllUnitIDs() ([]string, error) {
 	var r0 []string
 	return r0, errUnimplemented("ListAllUnitIDs")
+}
+
+func (unimplemented) ListAuthentications() ([]*model.Authentication, error) {
+	var r0 []*model.Authentication
+	return r0, errUnimplemented("ListAuthentications")
 }
 
 func (unimplemented) ListBuildingBlocks() ([]*pages.BuildingBlock, error) {
@@ -1216,6 +1229,10 @@ func (unimplemented) UpdateAllowedRoles(_ model.ID, _ []string) error {
 
 func (unimplemented) UpdateAttribute(_ model.ID, _ model.ID, _ *domainmodel.Attribute) error {
 	return errUnimplemented("UpdateAttribute")
+}
+
+func (unimplemented) UpdateAuthentication(_ *model.Authentication) error {
+	return errUnimplemented("UpdateAuthentication")
 }
 
 func (unimplemented) UpdateBuildingBlock(_ *pages.BuildingBlock) error {

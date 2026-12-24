@@ -101,6 +101,7 @@ var createOrReplaceCases = map[string]string{
 	"queue":                       "task queue M.Q_Orders (Parallelism: 3);",
 	"scheduledevent":              "scheduled event M.NightlyCleanup (Microflow: M.SE_Cleanup, Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: true);",
 	"regularexpression":           "regular expression M.Email (Expression: '.+@.+');",
+	"authentication":              "authentication M.Api basic (Username: @M.User, Password: @M.Pass);",
 	"jsonstructure":               "json structure M.JSON_Pet sample '{\"id\": 1}';",
 	"messagedefinitioncollection": "message definition collection M.MD_Order {definition OrderMessage for M.Order as 'Orders' {OrderId}};",
 	"messagedefinition":           "message definition M.OrderMessage for M.Order as 'Orders' {OrderId};",
