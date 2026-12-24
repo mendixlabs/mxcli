@@ -170,7 +170,7 @@ which processes every pair on purpose.
 | **CONV026** | Validation stops at first failure -- A decision branch shows validation feedback and ends while the decision's other branch still reaches further checks, so the user learns about one invalid field per submit ([details](#conv026-details)) |
 | **CONV027** | Literal endpoint -- A REST call action's location or a consumed REST service's base URL written as a literal instead of read from a constant, so no environment can change it ([details](#conv027-details)) |
 | **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load. Also a nested data view whose microflow only fetches what the enclosing object reaches over an association, or that object itself ([details](#conv028-details)) |
-| **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages ([details](#conv029-details)) |
+| **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes or of the pluggable widgets it styles on the app's pages ([details](#conv029-details)) |
 | **CONV030** | Commit without refresh from a page -- A button or other client action on a page calls a microflow (directly, through sub-microflows, or through a nanoflow) that commits an object of an entity a database data source on that page lists, without Refresh in client, so the list keeps its old rows until the page is reloaded ([details](#conv030-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
@@ -434,11 +434,16 @@ snippet, a generalization, a navigation entry, an after-startup setting), when
 a Marketplace module the app uses refers to it (NanoflowCommons under
 WorkflowCommons), or when a widget in the app's own modules carries a CSS class
 the module's `themesource` styles define, which is how Atlas_Web_Content's page
-templates are used. A module with no documents is not reported.
+templates are used. It also counts as used when a pluggable widget on a page
+of the app's modules, or of a Marketplace module the app uses, is one the
+module declares design properties for in its `themesource`
+`design-properties.json`: that is how Data Widgets is used, since a Data grid 2
+references none of its documents but takes its styling and design properties
+from the module (ako/mxcli#3299). A module with no documents is not reported.
 
 Two kinds of use are invisible to it: Java code in `javasource/` calling the
-module's Java, and styles applied through a design property rather than a class
-name. Check both before removing a module. To use a module rather than rebuild
+module's Java, and styles applied through a design property of a widget the
+module does not declare properties for. Check both before removing a module. To use a module rather than rebuild
 it, read its `USE_ME` folder and examples first (the
 `download-marketplace-content` skill).
 

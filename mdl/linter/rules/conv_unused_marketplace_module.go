@@ -3,6 +3,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,13 @@ import (
 //   - a widget in the app's own modules carries a CSS class the module's
 //     themesource styles define. That is how Atlas_Web_Content is used: its
 //     page templates and building blocks leave class names on the pages, not
-//     references.
+//     references;
+//   - a pluggable widget on a page of the app's modules, or of a Marketplace
+//     module the app uses, is one the module declares design properties for
+//     in its own themesource design-properties.json. That is how Data Widgets
+//     is used (ako/mxcli#3299): a Data grid 2 references none of its documents
+//     and carries none of its classes, but its styling and design properties
+//     come from the module, and removing the module breaks every grid.
 //
 // Not reported: a module with no documents (a widget package or an empty
 // probe has nothing to call). Not seen: Java code in javasource/ calling a
@@ -49,7 +56,7 @@ func (r *UnusedMarketplaceModuleRule) Name() string                     { return
 func (r *UnusedMarketplaceModuleRule) Category() string                 { return "quality" }
 func (r *UnusedMarketplaceModuleRule) DefaultSeverity() linter.Severity { return linter.SeverityInfo }
 func (r *UnusedMarketplaceModuleRule) Description() string {
-	return "A Marketplace module nothing in the app uses: no reference from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes on the app's pages"
+	return "A Marketplace module nothing in the app uses: no reference from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes or of the pluggable widgets it styles on the app's pages"
 }
 
 // RequiredCatalogMode asks for the refs and widgets tables.
@@ -71,7 +78,7 @@ func (r *UnusedMarketplaceModuleRule) Check(ctx *linter.LintContext) []linter.Vi
 	}
 	used := usedMarketplaceModules(market, edges)
 
-	var classes map[string]bool
+	var classes, pluggables map[string]bool
 	dir := r.projectDir
 	if dir == "" {
 		dir = ctx.ProjectDir()
@@ -86,6 +93,14 @@ func (r *UnusedMarketplaceModuleRule) Check(ctx *linter.LintContext) []linter.Vi
 		if used[m] || market[m] == 0 || ctx.IsExcluded(m) {
 			continue
 		}
+		if styled := themeWidgetIDs(dir, m); len(styled) > 0 {
+			if pluggables == nil {
+				pluggables = appPluggableWidgets(ctx, market, used)
+			}
+			if usesAny(pluggables, styled) {
+				continue
+			}
+		}
 		defined := themeClasses(dir, m)
 		if len(defined) > 0 {
 			if classes == nil {
@@ -98,7 +113,7 @@ func (r *UnusedMarketplaceModuleRule) Check(ctx *linter.LintContext) []linter.Vi
 		out = append(out, linter.Violation{
 			RuleID:   r.ID(),
 			Severity: r.DefaultSeverity(),
-			Message: fmt.Sprintf("Marketplace module %s is installed but nothing in the app uses it: none of its %d documents is referenced from the app's modules, navigation, settings or a Marketplace module the app uses, and the app's pages carry none of its CSS classes.",
+			Message: fmt.Sprintf("Marketplace module %s is installed but nothing in the app uses it: none of its %d documents is referenced from the app's modules, navigation, settings or a Marketplace module the app uses, and the app's pages carry none of its CSS classes and none of the pluggable widgets it styles.",
 				m, market[m]),
 			Location: linter.Location{Module: m, DocumentType: "module", DocumentName: m},
 			Suggestion: fmt.Sprintf("Use the module through its public API (its USE_ME folder, example pages and exposed microflows: `show folders in %s`) instead of rebuilding what it does, or remove it. "+
@@ -220,6 +235,64 @@ func themeClasses(projectDir, module string) map[string]bool {
 	})
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// themeWidgetIDs returns the widget IDs a module's themesource
+// design-properties.json files declare properties for, lowercased, or nil.
+func themeWidgetIDs(projectDir, module string) map[string]bool {
+	if projectDir == "" {
+		return nil
+	}
+	root := filepath.Join(projectDir, "themesource", strings.ToLower(module))
+	out := map[string]bool{}
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() != "design-properties.json" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		var props map[string]json.RawMessage
+		if json.Unmarshal(data, &props) != nil {
+			return nil
+		}
+		for id := range props {
+			// Only a pluggable widget's ID is qualified; "Button" or
+			// "DivContainer" keys style built-in widgets every theme has.
+			if strings.Contains(id, ".") {
+				out[strings.ToLower(id)] = true
+			}
+		}
+		return nil
+	})
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// appPluggableWidgets is the lowercased widget ID of every pluggable widget on
+// a page, snippet or layout of a non-Marketplace module or a used one.
+func appPluggableWidgets(ctx *linter.LintContext, market map[string]int, used map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	rows, err := ctx.Query(`SELECT DISTINCT COALESCE(WidgetType, ''), COALESCE(ModuleName, '') FROM widgets
+		WHERE WidgetType NOT LIKE '%$%'`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var widgetType, module string
+		if rows.Scan(&widgetType, &module) != nil {
+			continue
+		}
+		if _, isMarket := market[module]; isMarket && !used[module] {
+			continue
+		}
+		out[strings.ToLower(widgetType)] = true
 	}
 	return out
 }

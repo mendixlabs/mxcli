@@ -63,6 +63,21 @@ func (f *mktFixture) widgetClass(module, class string) {
 		f.id(), module, class)
 }
 
+func (f *mktFixture) pluggable(module, widgetID string) {
+	f.exec(`INSERT INTO widgets_data (Id, Name, WidgetType, ModuleName) VALUES (?, 'grid', ?, ?)`,
+		f.id(), widgetID, module)
+}
+
+func (f *mktFixture) designProps(module, body string) {
+	dir := filepath.Join(f.dir, "themesource", module, "web")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "design-properties.json"), []byte(body), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
 func (f *mktFixture) scss(module, body string) {
 	dir := filepath.Join(f.dir, "themesource", module, "web")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -139,6 +154,56 @@ func TestUnusedMarketplaceModule_UsedThroughItsCSSClasses(t *testing.T) {
 	if got, want := f.unused(), []string{"FeedbackModule"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("unused = %v, want %v", got, want)
 	}
+}
+
+func TestUnusedMarketplaceModule_UsedThroughThePluggableWidgetsItStyles_3299(t *testing.T) {
+	// ako/mxcli#3299: Data Widgets is used through its pluggable widgets. A
+	// Data grid 2 on a page references none of the module's documents and
+	// carries none of its classes, yet removing the module removes the
+	// grid's styling and its design properties. The module declares them in
+	// its own themesource design-properties.json, keyed by widget ID.
+	const grid = "com.mendix.widget.web.datagrid.Datagrid"
+	const gallery = "com.mendix.widget.web.gallery.Gallery"
+	const dataWidgetsProps = `{"` + grid + `": [{"name": "Striped", "type": "Toggle", "class": "datagrid-striped"}], "` + gallery + `": []}`
+
+	t.Run("a grid on an app page", func(t *testing.T) {
+		f := newMktFixture(t)
+		f.module("Shop", "", "ACT_Order")
+		f.module("DataWidgets", "Marketplace v3.8.1", "Reset_Filter")
+		f.designProps("datawidgets", dataWidgetsProps)
+		f.pluggable("Shop", grid)
+		if got := f.unused(); len(got) != 0 {
+			t.Fatalf("unused = %v, want none: the app's Data grid 2 uses Data Widgets", got)
+		}
+	})
+	t.Run("a grid on a page of a Marketplace module the app uses", func(t *testing.T) {
+		f := newMktFixture(t)
+		f.module("Shop", "", "ACT_Order")
+		f.module("Administration", "Marketplace v4.3.2", "Account_Overview")
+		f.module("DataWidgets", "Marketplace v3.8.1", "Reset_Filter")
+		f.designProps("datawidgets", dataWidgetsProps)
+		f.ref("Navigation", "Administration.Account_Overview", "menu_item")
+		f.pluggable("Administration", gallery)
+		if got := f.unused(); len(got) != 0 {
+			t.Fatalf("unused = %v, want none: a used module's Gallery uses Data Widgets", got)
+		}
+	})
+	t.Run("controls", func(t *testing.T) {
+		// No grid anywhere, a grid only in an unused Marketplace module, and
+		// a module whose properties name a widget no page has: all unused.
+		f := newMktFixture(t)
+		f.module("Shop", "", "ACT_Order")
+		f.module("DataWidgets", "Marketplace v3.8.1", "Reset_Filter")
+		f.module("FeedbackModule", "Marketplace v4.0.2", "Show")
+		f.module("Charts", "Marketplace v5.0.0", "GetData")
+		f.designProps("datawidgets", dataWidgetsProps)
+		f.designProps("charts", `{"com.mendix.widget.web.linechart.LineChart": []}`)
+		f.pluggable("FeedbackModule", grid)
+		f.pluggable("Shop", "com.mendix.widget.web.combobox.Combobox")
+		if got, want := f.unused(), []string{"Charts", "DataWidgets", "FeedbackModule"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("unused = %v, want %v", got, want)
+		}
+	})
 }
 
 func TestUnusedMarketplaceModule_NoRefsTableIsSilent(t *testing.T) {
