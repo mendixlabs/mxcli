@@ -506,6 +506,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	violations = append(violations, ValidateCreateObjectShowPage(prog, project)...)
 	// A decision calling a rule with arguments that do not match its parameters (CE0117/CE0115/CE1613).
 	violations = append(violations, ValidateRuleCalls(prog, project)...)
+	// A range validation rule whose bound the attribute's type cannot hold (CE7247).
+	violations = append(violations, ValidateValidationRuleBounds(prog, project)...)
 	// Gaps the check-gap parity sweep found: a constant default that does not parse
 	// (CE0047), an index on an unlimited String, HashedString or Binary attribute
 	// (CE0085/CE0084), a change or create that sets an AutoNumber (CE0852), and a

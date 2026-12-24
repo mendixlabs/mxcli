@@ -37,6 +37,15 @@ var staticExpectations = map[string]SlotConstraint{
 	// MDL-TEMPLATE03, which cannot type an attribute path.
 	"ShowMessage.TemplateParam":        {Kind: KindString},
 	"ValidationFeedback.TemplateParam": {Kind: KindString},
+	// The show-message text and the validation-feedback message themselves:
+	// an Integer is CE0117, a String clean (check-gap sweep 13 f252 f253).
+	"ShowMessage.Text":           {Kind: KindString},
+	"ValidationFeedback.Message": {Kind: KindString},
+	// The predicate of `all` / `any`, like a find/filter predicate (f246).
+	"Aggregate.Predicate": {Kind: KindBoolean},
+	// A reduce's initial value has the reduce's declared type, which the
+	// adapter hands over as Context.Target (f247).
+	"Aggregate.ReduceInitial": {Kind: KindUnknown, ResolveBy: "ReduceType"},
 	// A range's offset and amount (check-gap sweep 12 f242-f244).
 	"ListOperation.RangeOffset": {Kind: KindInteger},
 	"ListOperation.RangeLimit":  {Kind: KindInteger},

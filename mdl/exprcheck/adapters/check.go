@@ -176,11 +176,18 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 				c.checkExpr(n.OffsetExpr, "ListOperation.RangeOffset", mf, r)
 				c.checkExpr(n.LimitExpr, "ListOperation.RangeLimit", mf, r)
 			}
+		case *ast.AggregateListStmt:
+			c.checkAggregate(n, mf, scope, r)
 		case *ast.ShowMessageStmt:
+			// The text itself must be a String, as its arguments must: an
+			// Integer is CE0117 (check-gap sweep 13 f252, MxBuild 11.18.0).
+			c.checkExpr(n.Message, "ShowMessage.Text", mf, r)
 			for _, a := range n.TemplateArgs {
 				c.checkExpr(a, "ShowMessage.TemplateParam", mf, r)
 			}
 		case *ast.ValidationFeedbackStmt:
+			// check-gap sweep 13 f253: an Integer attribute as the message is CE0117.
+			c.checkExpr(n.Message, "ValidationFeedback.Message", mf, r)
 			for _, a := range n.TemplateArgs {
 				c.checkExpr(a, "ValidationFeedback.TemplateParam", mf, r)
 			}
@@ -314,6 +321,40 @@ func (c *CheckAdapter) checkListOperationCondition(n *ast.ListOperationStmt, mf 
 	c.entities = entityScope{vars: vars, assoc: c.assoc}
 	c.checkExpr(c.anchorBareAttributes(n.Condition, elem), "ListOperation.Condition", mf, r)
 	c.entities = saved
+}
+
+// checkAggregate types the two aggregate expressions mxbuild judges by kind
+// (check-gap sweep 13, MxBuild 11.18.0): the predicate of `all` / `any`, a
+// Boolean over the item under test like a find/filter predicate (an Integer
+// attribute there is CE0117, f246), and the initial value of a `reduce`, which
+// must be of the type the reduce returns (a String for an Integer is CE0117,
+// f247). The other aggregates' expressions are flowMemberRefs'.
+func (c *CheckAdapter) checkAggregate(n *ast.AggregateListStmt, mf string, scope map[string]string, r *Result) {
+	switch n.Operation {
+	case ast.AggregateAll, ast.AggregateAny:
+		if !n.IsExpression || n.Expression == nil {
+			return
+		}
+		elem := scope[strings.TrimPrefix(n.InputVariable, "$")]
+		if elem == "" {
+			return
+		}
+		vars := make(map[string]string, len(scope)+1)
+		for k, v := range scope {
+			vars[k] = v
+		}
+		vars["currentObject"] = elem
+		saved := c.entities
+		c.entities = entityScope{vars: vars, assoc: c.assoc}
+		c.checkExpr(c.anchorBareAttributes(n.Expression, elem), "Aggregate.Predicate", mf, r)
+		c.entities = saved
+	case ast.AggregateReduce:
+		if n.InitialValue == nil || n.ReturnType == nil {
+			return
+		}
+		k, ref := c.declaredTarget(n.ReturnType)
+		c.checkExprAsRef(n.InitialValue, "Aggregate.ReduceInitial", mf, k, ref, r)
+	}
 }
 
 // anchorBareAttributes rewrites a bare attribute name in a FIND/FILTER
