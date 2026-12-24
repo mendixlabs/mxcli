@@ -40,7 +40,13 @@ func TestSweep13MicroflowGaps(t *testing.T) {
 		{"a Decimal validation-feedback message", x13Flow("$I: X13.Item", "", "validation feedback $I/Name message $I/Amount;"), k("String", "Decimal")},
 		{"range rule with Integer bounds on a DateTime", x13Head + "create validation rule for X13.Item.When range from 1 to 10 error message 'r';", "MDL142:"},
 		{"range rule with one Integer bound on a DateTime", x13Head + "create validation rule for X13.Item.When range from 1 error message 'r';", "MDL142:"},
-		{"range rule with quoted date bounds on a DateTime", x13Head + "create validation rule for X13.Item.When range from '2020-01-01' to '2030-01-01' error message 'r';", "cannot write a DateTime range bound"},
+		// ako/mxcli#3315, measured on MxBuild 11.18.0 once the bound is stored unquoted.
+		{"range rule with a non-date bound on a DateTime", x13Head + "create validation rule for X13.Item.When range from 'tomorrow' error message 'r';", "MDL142:"},
+		{"range rule with a dd-mm-yyyy bound on a DateTime", x13Head + "create validation rule for X13.Item.When range from '01-01-2020' error message 'r';", "MDL142:"},
+		{"range rule with single-digit date fields", x13Head + "create validation rule for X13.Item.When range from '2020-1-5' error message 'r';", "MDL142:"},
+		{"range rule with an ISO T separator", x13Head + "create validation rule for X13.Item.When range from '2020-01-01T12:00' error message 'r';", "MDL142:"},
+		{"range rule with an hour and no minutes", x13Head + "create validation rule for X13.Item.When range from '2020-01-01 12' error message 'r';", "MDL142:"},
+		{"range rule with a day the month lacks", x13Head + "create validation rule for X13.Item.When range from '2020-02-30' error message 'r';", "MDL142:"},
 		{"range rule with a Decimal bound on an Integer", x13Head + "create validation rule for X13.Item.Qty range from 1.5 to 10 error message 'r';", "MDL142:"},
 	}
 	for _, c := range reported {
@@ -67,6 +73,10 @@ func TestSweep13MicroflowGaps(t *testing.T) {
 		{"range rule with Integer bounds on an Integer", x13Head + "create validation rule for X13.Item.Qty range from 1 to 10 error message 'r';"},
 		{"range rule with Integer bounds on a Decimal", x13Head + "create validation rule for X13.Item.Amount range from 1 to 10 error message 'r';"},
 		{"range rule on a String", x13Head + "create validation rule for X13.Item.Name range from 1 to 10 error message 'r';"},
+		{"range rule with quoted date bounds on a DateTime", x13Head + "create validation rule for X13.Item.When range from '2020-01-01' to '2030-01-01' error message 'r';"},
+		{"range rule with a date and time bound", x13Head + "create validation rule for X13.Item.When range from '2020-01-01 12:30' error message 'r';"},
+		{"range rule with a date, time and seconds bound", x13Head + "create validation rule for X13.Item.When range to '2030-12-31 23:59:59' error message 'r';"},
+		{"range rule with quoted Integer bounds", x13Head + "create validation rule for X13.Item.Qty range from '5' to '10' error message 'r';"},
 	}
 	for _, c := range controls {
 		t.Run("control "+c.name, func(t *testing.T) {

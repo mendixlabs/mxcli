@@ -49,6 +49,10 @@ func TestCreateValidationRule_RangeBounds(t *testing.T) {
 		{name: "both bounds", constraint: "RANGE FROM 1 TO 100", wantMin: "1", wantMax: "100"},
 		{name: "minimum only", constraint: "RANGE FROM 1", wantMin: "1", wantNoMax: true},
 		{name: "maximum only", constraint: "RANGE TO 100", wantMax: "100", wantNoMin: true},
+		// ako/mxcli#3315: a string bound is stored without its quotes.
+		{name: "quoted dates", constraint: "RANGE FROM '2020-01-01' TO '2030-01-01 12:30'", wantMin: "2020-01-01", wantMax: "2030-01-01 12:30"},
+		{name: "quoted number", constraint: "RANGE FROM '5'", wantMin: "5", wantNoMax: true},
+		{name: "doubled quote", constraint: "RANGE TO 'it''s'", wantMax: "it's", wantNoMin: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
