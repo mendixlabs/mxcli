@@ -611,6 +611,13 @@ type BoxSize struct {
 type FlowCurve struct {
 	From *Position // control vector at the origin end
 	To   *Position // control vector at the destination end
+	// Orthogonal is a line drawn with right angles, @curve(orthogonal): a
+	// Microflows$OrthogonalPath instead of a bezier curve, so From and To do
+	// not apply. Segments are its stored segment offsets,
+	// @curve(orthogonal: (525, 281)); none is an auto-routed line
+	// (ako/mxcli#3310).
+	Orthogonal bool
+	Segments   []int
 }
 
 // ChangeItem represents a single assignment in CREATE/CHANGE: Attr = expr,

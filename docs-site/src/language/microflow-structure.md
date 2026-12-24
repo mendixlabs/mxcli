@@ -253,6 +253,13 @@ would not produce it on its own. A flow written without annotations describes
 without them. A statement placed by hand keeps its `@position`, and the
 statements the layout places after it follow from it without one.
 
+A line Studio Pro draws with right angles (an orthogonal line, Mendix 10.16 and
+later) describes as `@curve(orthogonal)`, or `@curve(orthogonal: (525, 281))`
+when segments of it were dragged, and `create` writes it back as an orthogonal
+line. The flows out of the start event and out of a merge have no statement to
+carry the annotation, so they are drawn orthogonally when the flows around them
+are.
+
 `DESCRIBE MICROFLOW … WITH LAYOUT` (and `DESCRIBE NANOFLOW … WITH LAYOUT`)
 states the whole layout instead: `@start`, every `@position`, and an `@anchor`
 with both sides on every connected activity and decision, also where they equal

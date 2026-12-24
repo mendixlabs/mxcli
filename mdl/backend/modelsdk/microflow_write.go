@@ -1734,7 +1734,9 @@ func sequenceFlowToGen(f *microflows.SequenceFlow, v flowVersion) element.Elemen
 
 	originCV := orDefault(f.OriginControlVector, "0;0")
 	destCV := orDefault(f.DestinationControlVector, "0;0")
-	if v.hasLine() {
+	if f.Orthogonal && v.hasLine() {
+		g.SetLine(orthogonalPathToGen(f.SegmentPositions))
+	} else if v.hasLine() {
 		line := genMf.NewBezierCurve()
 		line.SetOriginControlVector(originCV)
 		line.SetDestinationControlVector(destCV)
@@ -1747,6 +1749,35 @@ func sequenceFlowToGen(f *microflows.SequenceFlow, v flowVersion) element.Elemen
 		}
 	}
 	return g
+}
+
+// orthogonalPathToGen builds the Microflows$OrthogonalPath line of a flow
+// Studio Pro draws with right angles (ako/mxcli#3310). OrthogonalPath only
+// exists from 10.16, with Flow.line; before that the caller writes vectors.
+//
+// SegmentPositions is a typed array — the int32 list marker 1, then one int64
+// per bent segment, empty for an auto-routed line — but modelsdk/gen binds it as
+// a string, and a new gen element writes only what was set through it. So the
+// line is decoded from the document Studio Pro stores, and the encoder passes
+// its bytes through as they are.
+func orthogonalPathToGen(segments []int) element.Element {
+	arr := bson.A{int32(1)}
+	for _, s := range segments {
+		arr = append(arr, int64(s))
+	}
+	doc, err := bson.Marshal(bson.D{
+		{Key: "$ID", Value: mmpr.IDToBsonBinary(mmpr.GenerateID())},
+		{Key: "$Type", Value: "Microflows$OrthogonalPath"},
+		{Key: "SegmentPositions", Value: arr},
+	})
+	if err == nil {
+		if el, derr := codec.NewDecoder(codec.DefaultRegistry).Decode(bson.Raw(doc)); derr == nil {
+			return el
+		}
+	}
+	// Unreachable for a document built above; an auto-routed line is the
+	// nearest shape that still loads.
+	return genMf.NewOrthogonalPath()
 }
 
 // stringTemplateToGen builds a Microflows$StringTemplate (the message body of a

@@ -384,6 +384,12 @@ func flowsFromGen(items []element.Element) []*microflows.SequenceFlow {
 		if line, ok := g.Line().(*genMf.BezierCurve); ok && line != nil {
 			f.OriginControlVector = line.OriginControlVector()
 			f.DestinationControlVector = line.DestinationControlVector()
+		} else if line, ok := g.Line().(*genMf.OrthogonalPath); ok && line != nil {
+			// A line Studio Pro draws with right angles. Read as one, or
+			// describe prints nothing and a rebuild draws it as a curve
+			// (ako/mxcli#3310).
+			f.Orthogonal = true
+			f.SegmentPositions = orthogonalSegmentPositions(line.Raw())
 		} else {
 			// Before 10.16 the same two vectors are the flow's own
 			// Origin/DestinationBezierVector (mendixlabs/mxcli#1410).
@@ -394,6 +400,31 @@ func flowsFromGen(items []element.Element) []*microflows.SequenceFlow {
 		flows = append(flows, f)
 	}
 	return flows
+}
+
+// orthogonalSegmentPositions reads a Microflows$OrthogonalPath's
+// SegmentPositions from its stored bytes: a typed array, the int32 list marker
+// first and then one integer per bent segment. modelsdk/gen binds the property
+// as a string, so its getter reads nothing. Empty for an auto-routed line.
+func orthogonalSegmentPositions(raw bson.Raw) []int {
+	if raw == nil {
+		return nil
+	}
+	arr, ok := raw.Lookup("SegmentPositions").ArrayOK()
+	if !ok {
+		return nil
+	}
+	vals, err := arr.Values()
+	if err != nil || len(vals) < 2 {
+		return nil
+	}
+	out := make([]int, 0, len(vals)-1)
+	for _, v := range vals[1:] {
+		if n, ok := v.AsInt64OK(); ok {
+			out = append(out, int(n))
+		}
+	}
+	return out
 }
 
 // annotationFlowsFromGen reconstructs the annotation→activity connections. They
