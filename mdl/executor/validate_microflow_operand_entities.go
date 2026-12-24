@@ -159,6 +159,31 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 						strings.TrimPrefix(st.SecondVariable, "$"), b.entity, a.entity, strings.TrimPrefix(st.SecondVariable, "$"), b.entity),
 						"Combine lists of one entity, or put the list of the more general entity first.")
 				}
+			case *ast.MfSetStmt:
+				// check-gap sweep 13 f245, measured on 11.18.0: a list set to a
+				// list of an unrelated entity is CE0117; a list of a
+				// specialization builds.
+				ve, ok := st.Value.(*ast.VariableExpr)
+				if !ok {
+					break
+				}
+				t, ok1 := get(st.Target)
+				v, ok2 := get(ve.Name)
+				if !ok1 || !ok2 || !t.list || !v.list {
+					break
+				}
+				yes, judged := extends(v.entity, t.entity)
+				if yes || !judged {
+					break
+				}
+				if back, backJudged := extends(t.entity, v.entity); back || !backJudged {
+					break
+				}
+				report(fmt.Sprintf("`set $%s = $%s`: $%s is a list of %s, and $%s a list of %s — the value must hold %s or a "+
+					"specialization of it; mxbuild reports CE0117 \"Error(s) in expression.\"",
+					strings.TrimPrefix(st.Target, "$"), strings.TrimPrefix(ve.Name, "$"), strings.TrimPrefix(st.Target, "$"),
+					t.entity, strings.TrimPrefix(ve.Name, "$"), v.entity, t.entity),
+					"Set the variable to a list of its own entity, or declare a new list variable for the other one.")
 			case *ast.ReturnStmt:
 				// check-gap f133: the returned value must be the declared entity
 				// or a specialization of it, list or object alike (CE0117).
@@ -168,6 +193,20 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 				}
 				want := astDataTypeEntity(ret.Type)
 				v, known := get(ve.Name)
+				// check-gap sweep 13 f248, measured on 11.18.0: an object or a
+				// list returned from a flow whose return type is a primitive
+				// (Integer, String) is CE0117.
+				if known && want == "" && primitiveReturnKind(ret.Type.Kind) {
+					what := "an object (a " + v.entity + ")"
+					if v.list {
+						what = "a list (List of " + v.entity + ")"
+					}
+					report(fmt.Sprintf("`return $%s`: $%s is %s, but the %s returns %s — mxbuild reports CE0117 "+
+						"\"Error(s) in expression.\"", strings.TrimPrefix(ve.Name, "$"), strings.TrimPrefix(ve.Name, "$"),
+						what, kind, ret.Type.Kind.String()),
+						"Return a value of the declared type (an attribute, count(…), …), or change the return type.")
+					break
+				}
 				if want == "" || !known || v.list != (ret.Type.Kind == ast.TypeListOf) {
 					break
 				}
@@ -397,4 +436,14 @@ func (w *workflowContextLookup) of(qn string) string {
 		}
 	}
 	return w.stored[key]
+}
+
+// primitiveReturnKind is a return type that holds one primitive value, which an
+// object or a list cannot be returned as.
+func primitiveReturnKind(k ast.DataTypeKind) bool {
+	switch k {
+	case ast.TypeString, ast.TypeInteger, ast.TypeLong, ast.TypeDecimal, ast.TypeBoolean, ast.TypeDateTime:
+		return true
+	}
+	return false
 }
