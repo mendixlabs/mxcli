@@ -258,7 +258,10 @@ func walkWidgetsWithContext(widgets []*ast.WidgetV3, paramNames map[string]bool,
 			case "parameter":
 				// Strip leading $ if present
 				paramRef := strings.TrimPrefix(ds.Reference, "$")
-				if paramRef != "" && !paramNames[paramRef] {
+				// A data view inside a data container takes the container's
+				// object (ako/mxcli#3316).
+				enclosing := strings.EqualFold(paramRef, "currentObject") && hasEntityContext && strings.EqualFold(w.Type, "dataview")
+				if paramRef != "" && !paramNames[paramRef] && !enclosing {
 					*errors = append(*errors,
 						fmt.Sprintf("widget '%s': parameter DataSource references '$%s' but no such parameter is declared in Params", w.Name, paramRef))
 				}
