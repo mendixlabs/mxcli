@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($B: Boolean) returns Integer as $R begin if $B then declare $v Integer = 1; end if; return $v; end;
