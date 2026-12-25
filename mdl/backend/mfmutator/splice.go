@@ -1158,6 +1158,41 @@ func (m *Mutator) RemoveNotes(target model.ID) error {
 	return nil
 }
 
+// SetNoteText sets the text of the note attached to target that reads from
+// (line breaks compared as LF) to to, in place: the note keeps its $ID, its
+// place and every line drawn from it, so a note shared with other activities
+// reads the new text on all of them (ako/mxcli#3313).
+func (m *Mutator) SetNoteText(target model.ID, from, to string) error {
+	g := m.graph()
+	x, err := g.anyNode(target)
+	if err != nil {
+		return err
+	}
+	lf := func(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n") }
+	var match *node
+	for _, af := range g.annotationFlows(x.id) {
+		other := af.origin
+		if other == x.id {
+			other = af.dest
+		}
+		n := g.nodes[other]
+		if n == nil || n.typ != "Microflows$Annotation" || lf(dString(n.doc, "Caption")) != lf(from) {
+			continue
+		}
+		if match != nil && match.id != n.id {
+			return fmt.Errorf("two notes on %s read %q, so the one to reword is not known", describeNode(x), from)
+		}
+		match = n
+	}
+	if match == nil {
+		return fmt.Errorf("no note on %s reads %q", describeNode(x), from)
+	}
+	if !dSet(match.doc, "Caption", to) {
+		return fmt.Errorf("the note %q on %s stores no Caption", from, describeNode(x))
+	}
+	return nil
+}
+
 // AddNotes attaches the notes frag holds to target, in place: target, its
 // flows and every other element stay. frag is one stand-in object — what the
 // builder drew the notes against — and the notes and their lines to it; each

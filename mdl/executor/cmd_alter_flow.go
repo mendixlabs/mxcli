@@ -137,6 +137,21 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 				return fail(err)
 			}
 		}
+		if len(op.RewordNotes) > 0 {
+			// A shared note reworded keeps its $ID and every line drawn from
+			// it (ako/mxcli#3313).
+			rw, ok := mut.(interface {
+				SetNoteText(model.ID, string, string) error
+			})
+			if !ok {
+				return fail(fmt.Errorf("this backend cannot reword a note in place"))
+			}
+			for _, r := range op.RewordNotes {
+				if err := rw.SetNoteText(target.ID, r.From, r.To); err != nil {
+					return fail(err)
+				}
+			}
+		}
 		if op.Op == ast.AlterFlowDrop && op.UnwrapKeep != "" {
 			// A decision taken out with one of its paths kept
 			// (ako/mxcli#3173): the other path goes with it.

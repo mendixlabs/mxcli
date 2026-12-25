@@ -428,6 +428,11 @@ type ActivityAnnotations struct {
 	// Notes are the @annotation lines attached to this statement, in source
 	// order. A SLICE, not one string: see MicroflowAnnotation.
 	Notes []MicroflowAnnotation
+	// NotesAfter is how many notes the activity keeps from the stored flow
+	// ahead of Notes: an unplaced note of Notes is stacked after them rather
+	// than on top of the first. Never parsed; set by `create or modify` when
+	// it keeps a stored shared note and adds one beside it (ako/mxcli#3313).
+	NotesAfter int
 
 	// FreeNotes are @annotation lines that stand on their own — a note on the
 	// canvas wired to nothing.
