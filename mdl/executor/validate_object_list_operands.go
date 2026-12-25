@@ -97,6 +97,19 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 				}
 			}
 			return
+		case *ast.LoopStmt:
+			// check-gap f256, measured on MxBuild 11.18.0: a loop over an
+			// Integer, a Decimal or a String parameter is CE0100 "'N' is of type
+			// Integer/Long, but should be of type List."; over a list it builds.
+			n := strings.TrimPrefix(st.ListVariable, "$")
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`loop $%s in $%s`: $%s is %s, and a loop goes over a list — mxbuild rejects this "+
+						"with CE0100 \"'%s' is of type …, but should be of type List.\"",
+						st.LoopVariable, n, n, withAn(kindName(kind)), n),
+					"Loop over a list; to repeat a number of times, use a `while` with a counter.")
+			}
+			return
 		case *ast.ValidationFeedbackStmt:
 			// No CE number: exec would write the member unqualified and MxBuild
 			// cannot load the project (check-gap f142), so it is said in exec's words.
