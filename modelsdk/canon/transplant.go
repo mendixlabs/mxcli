@@ -405,29 +405,30 @@ func lcsPairsPlaced(a, b, pa, pb []string) [][2]int {
 		}
 		return 2
 	}
-	table := make([][]int, n+1)
-	for i := range table {
-		table[i] = make([]int, m+1)
-	}
+	// One flat table, in 32 bits: alignSlices only calls this for lists of up to
+	// 1024 entries, so a total never passes 12 * 1024.
+	w := m + 1
+	table := make([]int32, (n+1)*w)
 	for i := n - 1; i >= 0; i-- {
 		for j := m - 1; j >= 0; j-- {
-			best := table[i+1][j]
-			if table[i][j+1] > best {
-				best = table[i][j+1]
+			best := table[(i+1)*w+j]
+			if table[i*w+j+1] > best {
+				best = table[i*w+j+1]
 			}
-			if w := score(i, j); w > 0 && w+table[i+1][j+1] > best {
-				best = w + table[i+1][j+1]
+			if s := int32(score(i, j)); s > 0 && s+table[(i+1)*w+j+1] > best {
+				best = s + table[(i+1)*w+j+1]
 			}
-			table[i][j] = best
+			table[i*w+j] = best
 		}
 	}
 	var out [][2]int
 	for i, j := 0, 0; i < n && j < m; {
+		s := int32(score(i, j))
 		switch {
-		case score(i, j) > 0 && table[i][j] == score(i, j)+table[i+1][j+1]:
+		case s > 0 && table[i*w+j] == s+table[(i+1)*w+j+1]:
 			out = append(out, [2]int{i, j})
 			i, j = i+1, j+1
-		case table[i+1][j] >= table[i][j+1]:
+		case table[(i+1)*w+j] >= table[i*w+j+1]:
 			i++
 		default:
 			j++
