@@ -145,7 +145,12 @@ var funcTable = map[string]funcSig{
 	// hallucinated; each was built against mxbuild 11.13.0 at 0 errors before
 	// being added here (the table is the sole allow-list MDL044 consults, and
 	// MDL044 is now enforced on the exec path).
-	"isNew":     {args: []TypeKind{KindAny}, ret: KindBoolean},
+	// isNew takes an object: measured on MxBuild 11.18.0 (check-gap f262),
+	// isNew of a String, an Integer or a list is CE0117; of an object it builds.
+	// Only the primitive cases are refused: the flow scope does not type list
+	// variables, so a list argument stays unjudged. isSynced/isSyncing were not
+	// measured on a non-object and stay open.
+	"isNew":     {args: []TypeKind{KindObject}, ret: KindBoolean},
 	"isSynced":  {args: []TypeKind{KindAny}, ret: KindBoolean},
 	"isSyncing": {args: []TypeKind{KindAny}, ret: KindBoolean},
 
@@ -494,6 +499,9 @@ func argAccepted(want []TypeKind, got TypeKind) bool {
 		switch {
 		case w == KindAny || w == KindUnknown || w == got:
 			return true
+		case w == KindObject:
+			// An object parameter given a primitive value (isNew of a String
+			// or an Integer: CE0117, check-gap f262).
 		case w == KindDecimal && (got == KindInteger || got == KindLong):
 			return true
 		case (w == KindInteger || w == KindLong) && (got == KindInteger || got == KindLong):

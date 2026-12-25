@@ -219,6 +219,10 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	// by the build. See validate_microflow_ce_gaps.go for the measurements.
 	v.checkReturnInLoop(body)
 	v.checkDuplicateVariableNames(v.params, body)
+	// Check-gap sweep 14 f258/f259: system variable names. See
+	// validate_flow_system_variables.go.
+	v.checkReservedFlowVariableNames(v.params, body)
+	v.checkNanoflowSystemVariables(v.params, body)
 	// CE0023: a primitive where UNION/INTERSECT/SUBTRACT/EQUALS/CONTAINS need an object or list.
 	v.checkListOperandKinds(body)
 	v.checkObjectUsedAsList(v.params, body)
@@ -1719,47 +1723,100 @@ func isUnconditionalTrueWhile(s *ast.WhileStmt) bool {
 // referenced in subsequent statements at the same level.
 func (v *microflowValidator) checkBranchScoping(body []ast.MicroflowStatement) {
 	// Collect variables that are only declared inside branches
-	branchVars := make(map[string]string) // varName -> "IF branch" / "ELSE branch" / "ON ERROR body"
+	branchVars := make(map[string]branchVar)
+
+	// note records what each branch of a split declares. A name declared in a
+	// branch that reaches the end of the split is certainly out of scope after it
+	// when another branch reaches the end too: measured on MxBuild 11.18.0
+	// (check-gap f257), `if $B then declare $v …; end if; return $v` is CE0108
+	// "Variable 'v' is defined but not in scope at this location.", and so are
+	// the same in an else branch, a case branch, and an if nested in a branch.
+	// When every other branch leaves the flow (return, raise error, break,
+	// continue) the name IS in scope after the split, and it builds clean
+	// (measured: else returns, then returns and else declares, the other case
+	// branches return) — those are not reported. A name declared in two
+	// branches that both reach the end is CE0111, another rule's. A branch that
+	// leaves the flow itself keeps the old warning: that was not measured.
+	note := func(branches [][]ast.MicroflowStatement, labels []string, judge bool) {
+		through := make([]bool, len(branches))
+		for i, b := range branches {
+			through[i] = !bodyLeavesFlow(b)
+		}
+		declaredIn := make([]map[string]bool, len(branches))
+		for i, b := range branches {
+			declaredIn[i] = collectDeclaredVars(b)
+		}
+		for i := range branches {
+			for name := range declaredIn[i] {
+				if !judge || !through[i] {
+					branchVars[name] = branchVar{scope: labels[i]}
+					continue
+				}
+				otherThrough, otherDeclares := false, false
+				for j := range branches {
+					if j == i || !through[j] {
+						continue
+					}
+					otherThrough = true
+					if declaredIn[j][name] {
+						otherDeclares = true
+					}
+				}
+				switch {
+				case otherDeclares:
+					// CE0111 "Duplicate variable name": not this rule's.
+				case otherThrough:
+					branchVars[name] = branchVar{scope: labels[i], certain: true}
+				case len(branches) == 1:
+					// No other branch to judge by (a one-branch case split is
+					// MDL056's): the old warning.
+					branchVars[name] = branchVar{scope: labels[i]}
+				default:
+					// Every other branch leaves: in scope after the split.
+				}
+			}
+		}
+	}
 
 	for i, s := range body {
 		switch stmt := s.(type) {
 		case *ast.MergeStmt:
 			// See the break below: past a merge, branch-declared variables
 			// are the joins' business, not this linear check's.
-			branchVars = make(map[string]string)
+			branchVars = make(map[string]branchVar)
 		case *ast.IfStmt:
-			// Collect vars declared in THEN branch
-			for varName := range collectDeclaredVars(stmt.ThenBody) {
-				branchVars[varName] = "if branch"
-			}
-			// Collect vars declared in ELSE branch
-			for varName := range collectDeclaredVars(stmt.ElseBody) {
-				branchVars[varName] = "else branch"
-			}
+			// A missing else is an empty branch that reaches the end.
+			note([][]ast.MicroflowStatement{stmt.ThenBody, stmt.ElseBody},
+				[]string{"if branch", "else branch"}, true)
 			// Recurse into branches for nested scoping checks
 			v.checkBranchScoping(stmt.ThenBody)
 			v.checkBranchScoping(stmt.ElseBody)
 		case *ast.EnumSplitStmt:
+			var branches [][]ast.MicroflowStatement
+			var labels []string
 			for _, c := range stmt.Cases {
-				for varName := range collectDeclaredVars(c.Body) {
-					branchVars[varName] = "enum split branch"
-				}
+				branches = append(branches, c.Body)
+				labels = append(labels, "enum split branch")
 				v.checkBranchScoping(c.Body)
 			}
-			for varName := range collectDeclaredVars(stmt.ElseBody) {
-				branchVars[varName] = "enum split else branch"
+			if len(stmt.ElseBody) > 0 {
+				branches = append(branches, stmt.ElseBody)
+				labels = append(labels, "enum split else branch")
 			}
+			note(branches, labels, true)
 			v.checkBranchScoping(stmt.ElseBody)
 		case *ast.InheritanceSplitStmt:
+			// Not measured for split type: the old warning, unjudged.
+			var branches [][]ast.MicroflowStatement
+			var labels []string
 			for _, c := range stmt.Cases {
-				for varName := range collectDeclaredVars(c.Body) {
-					branchVars[varName] = "split type branch"
-				}
+				branches = append(branches, c.Body)
+				labels = append(labels, "split type branch")
 				v.checkBranchScoping(c.Body)
 			}
-			for varName := range collectDeclaredVars(stmt.ElseBody) {
-				branchVars[varName] = "split type else branch"
-			}
+			branches = append(branches, stmt.ElseBody)
+			labels = append(labels, "split type else branch")
+			note(branches, labels, false)
 			v.checkBranchScoping(stmt.ElseBody)
 		case *ast.LoopStmt:
 			v.checkBranchScoping(stmt.Body)
@@ -1768,7 +1825,7 @@ func (v *microflowValidator) checkBranchScoping(body []ast.MicroflowStatement) {
 		// Check ON ERROR bodies
 		if eh := stmtErrorHandling(s); eh != nil && len(eh.Body) > 0 {
 			for varName := range collectDeclaredVars(eh.Body) {
-				branchVars[varName] = "on error body"
+				branchVars[varName] = branchVar{scope: "on error body"}
 			}
 			v.checkBranchScoping(eh.Body)
 		}
@@ -1785,18 +1842,62 @@ func (v *microflowValidator) checkBranchScoping(body []ast.MicroflowStatement) {
 					break
 				}
 				for _, refVar := range referencedVars(subsequent) {
-					if scope, ok := branchVars[refVar]; ok {
+					bv, ok := branchVars[refVar]
+					if !ok {
+						continue
+					}
+					if bv.certain {
+						v.addViolation("MDL005", linter.SeverityError,
+							fmt.Sprintf("variable '$%s' is declared inside %s but used after it, where another "+
+								"branch reaches too — mxbuild rejects this with CE0108 \"Variable '%s' is "+
+								"defined but not in scope at this location.\"", refVar, bv.scope, refVar),
+							fmt.Sprintf("Declare '$%s' before the split and set it in the branch, or use it "+
+								"inside the branch", refVar))
+					} else {
 						v.addViolation("MDL005", linter.SeverityWarning,
 							fmt.Sprintf("variable '$%s' is declared inside %s but used outside",
-								refVar, scope),
+								refVar, bv.scope),
 							fmt.Sprintf("Declare '$%s' before the if/else block", refVar))
-						// Remove to avoid duplicate warnings
-						delete(branchVars, refVar)
 					}
+					// Remove to avoid duplicate warnings
+					delete(branchVars, refVar)
 				}
 			}
 		}
 	}
+}
+
+// branchVar is a name declared inside a branch: where, and whether using it
+// after the split is certainly CE0108 (see checkBranchScoping).
+type branchVar struct {
+	scope   string
+	certain bool
+}
+
+// bodyLeavesFlow reports whether every path through the body leaves the flow
+// before its end: a return, a raise error, or a break or continue of the
+// enclosing loop. An empty body does not.
+func bodyLeavesFlow(stmts []ast.MicroflowStatement) bool {
+	if len(stmts) == 0 {
+		return false
+	}
+	switch s := stmts[len(stmts)-1].(type) {
+	case *ast.ReturnStmt, *ast.RaiseErrorStmt, *ast.BreakStmt, *ast.ContinueStmt:
+		return true
+	case *ast.IfStmt:
+		return len(s.ElseBody) > 0 && bodyLeavesFlow(s.ThenBody) && bodyLeavesFlow(s.ElseBody)
+	case *ast.EnumSplitStmt:
+		if len(s.Cases) == 0 {
+			return false
+		}
+		for _, c := range s.Cases {
+			if !bodyLeavesFlow(c.Body) {
+				return false
+			}
+		}
+		return true
+	}
+	return bodyReturns(stmts)
 }
 
 // collectDeclaredVars returns the set of variable names declared in a body.

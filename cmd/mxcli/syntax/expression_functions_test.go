@@ -19,7 +19,7 @@ func TestExpressionReferenceNamesReportedFunctions(t *testing.T) {
 		text.WriteString(f.Syntax)
 	}
 	for _, want := range []string{
-		"isNew(Any) -> Boolean",
+		"isNew(Object) -> Boolean",
 		"addDays(DateTime, Integer) -> DateTime",
 		"addMonths(DateTime, Integer) -> DateTime",
 		"trimToDays(DateTime) -> DateTime",

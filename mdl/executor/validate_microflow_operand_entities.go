@@ -78,11 +78,18 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 				Location: loc, Message: kind + " " + name.String() + ": " + msg, Suggestion: suggestion})
 		}
 		vars := map[string]operandVar{}
+		// prims holds the parameters and declarations of a primitive type, by
+		// their type's name: the item `add` or `remove` must not be one.
+		prims := map[string]string{}
 		typed := func(n string, t ast.DataType) {
 			n = strings.TrimPrefix(n, "$")
+			delete(prims, n)
 			e := astDataTypeEntity(t)
 			if e == "" {
 				delete(vars, n)
+				if primitiveReturnKind(t.Kind) {
+					prims[n] = t.Kind.String()
+				}
 				return
 			}
 			vars[n] = operandVar{entity: qualifyIn(name.Module, e), list: t.Kind == ast.TypeListOf}
@@ -112,6 +119,16 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 				}
 				iv, ok1 := get(item)
 				lv, ok2 := get(list)
+				if pk, prim := prims[strings.TrimPrefix(strings.TrimSpace(item), "$")]; prim && ok2 && lv.list {
+					// check-gap sweep 14, measured on 11.18.0: a String added to a
+					// list of Sp.Item is CE0117.
+					report(fmt.Sprintf("`%s $%s` %s $%s: $%s is a %s, and $%s holds %s objects — mxbuild reports CE0117 "+
+						"\"Error(s) in expression.\"", verb, strings.TrimPrefix(item, "$"),
+						map[string]string{"add": "to", "remove": "from"}[verb], strings.TrimPrefix(list, "$"),
+						strings.TrimPrefix(item, "$"), pk, strings.TrimPrefix(list, "$"), lv.entity),
+						"Add an object of the list's entity; a value goes in an attribute of one.")
+					break
+				}
 				if !ok1 || !ok2 || !lv.list {
 					break
 				}
@@ -289,10 +306,18 @@ func ValidateMicroflowOperandEntities(prog *ast.Program, open func() backend.Ful
 			}
 			for _, p := range statementProducedVars(s) {
 				delete(vars, p.name)
+				delete(prims, p.name)
 			}
 			switch st := s.(type) {
 			case *ast.DeclareStmt:
 				typed(st.Variable, st.Type)
+			case *ast.CreateListStmt:
+				// check-gap sweep 14 f261, measured on 11.18.0: an object of another
+				// entity added to, or removed from, a `create list of` list is
+				// CE0117, as for a declared or retrieved list.
+				if st.Variable != "" && st.EntityType.Module != "" {
+					vars[st.Variable] = operandVar{entity: st.EntityType.String(), list: true}
+				}
 			case *ast.CreateObjectStmt:
 				if st.Variable != "" && st.EntityType.Module != "" {
 					vars[st.Variable] = operandVar{entity: st.EntityType.String()}

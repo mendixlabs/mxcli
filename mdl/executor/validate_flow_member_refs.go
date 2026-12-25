@@ -256,13 +256,28 @@ func (r *flowMemberRefs) associationSetValue(entityQN string, ch ast.ChangeItem,
 	if se, ok := val.(*ast.SourceExpr); ok {
 		val = se.Expression
 	}
+	// check-gap sweep 14 f263, measured on MxBuild 11.18.0: a String or an
+	// Integer literal set to a reference association, on create or change, is
+	// CE0117, and so is a String on a reference set; `empty` and an object
+	// build. The literal's kind is enough — no entity to compare.
+	lit, isLit := val.(*ast.LiteralExpr)
+	if isLit {
+		switch lit.Kind {
+		case ast.LiteralString, ast.LiteralInteger, ast.LiteralDecimal, ast.LiteralBoolean:
+		default:
+			return ""
+		}
+	}
 	v, ok := val.(*ast.VariableExpr)
-	if !ok {
+	if !ok && !isLit {
 		return ""
 	}
-	valueEntity := vars[strings.TrimPrefix(v.Name, "$")]
-	if valueEntity == "" {
-		return ""
+	valueEntity := ""
+	if !isLit {
+		valueEntity = vars[strings.TrimPrefix(v.Name, "$")]
+		if valueEntity == "" {
+			return ""
+		}
 	}
 	chain, complete := r.chain(entityQN)
 	assocQN := ""
@@ -293,6 +308,11 @@ func (r *flowMemberRefs) associationSetValue(entityQN string, ch ast.ChangeItem,
 	}
 	if !onFrom {
 		return ""
+	}
+	if isLit {
+		return fmt.Sprintf("%s: sets %s to %s, %s value — %s leads to %s, so the value must be a %s object (or "+
+			"empty); mxbuild reports CE0117 \"Error(s) in expression.\"",
+			entityQN, name, literalSource(lit), withAn(literalKindName(lit)), assocQN, shape.to, shape.to)
 	}
 	valueChain, valueComplete := r.chain(valueEntity)
 	for _, e := range valueChain {
@@ -863,4 +883,12 @@ func (r *flowMemberRefs) retrieveSortMembers(s *ast.RetrieveStmt) []string {
 			entityQN, name, r.nearMembers(entityQN)))
 	}
 	return out
+}
+
+// literalSource spells a literal as the author wrote it, for a message.
+func literalSource(l *ast.LiteralExpr) string {
+	if l.Kind == ast.LiteralString {
+		return "'" + strings.ReplaceAll(fmt.Sprint(l.Value), "'", "''") + "'"
+	}
+	return fmt.Sprint(l.Value)
 }
