@@ -1,0 +1,2 @@
+mdl 1;
+create nanoflow Sp.N1 () begin declare $s String = toString($currentSession); end;

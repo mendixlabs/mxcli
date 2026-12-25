@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($N: Integer) begin loop $x in $N begin log info 'x'; end loop; end;
