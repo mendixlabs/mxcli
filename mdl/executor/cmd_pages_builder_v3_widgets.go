@@ -98,9 +98,12 @@ func (pb *pageBuilder) buildDataViewV3(w *ast.WidgetV3) (*pages.DataView, error)
 				"dataview %q cannot use a database data source (from %s) — a data view shows one object; use a microflow/nanoflow source (or a page parameter), or a list widget (listview/datagrid/gallery) for a collection [MDL-WIDGET09]",
 				w.Name, databaseSourceFrom(ds))
 		}
-		dataSource, entityName, err := pb.buildDataSourceV3(ds)
-		if err != nil {
-			return nil, mdlerrors.NewBackend("build datasource", err)
+		dataSource, entityName, ok := pb.enclosingObjectSource(ds)
+		if !ok {
+			dataSource, entityName, err = pb.buildDataSourceV3(ds)
+			if err != nil {
+				return nil, mdlerrors.NewBackend("build datasource", err)
+			}
 		}
 		dv.DataSource = dataSource
 
@@ -173,6 +176,37 @@ func (pb *pageBuilder) buildDataViewV3(w *ast.WidgetV3) (*pages.DataView, error)
 	}
 
 	return dv, nil
+}
+
+// enclosingObjectSource builds `DataSource: $currentObject` on a data view
+// inside a data container: the container's object (ako/mxcli#3316). Studio
+// Pro stores it as a context source with the container's entity and no
+// variable — the zero-step form of `$currentObject/Module.Assoc`, whose steps
+// go in an IndirectEntityRef with the same null SourceVariable. A parameter of
+// the page or snippet named currentObject is that parameter, and outside any
+// data container there is no object to take (ok false: the parameter source
+// refuses it).
+func (pb *pageBuilder) enclosingObjectSource(ds *ast.DataSourceV3) (pages.DataSource, string, bool) {
+	if ds.Type != "parameter" || pb.entityContext == "" {
+		return nil, "", false
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(ds.Reference), "$")
+	if !strings.EqualFold(name, "currentObject") {
+		return nil, "", false
+	}
+	if _, ok := pb.paramScope[name]; ok {
+		return nil, "", false
+	}
+	if _, ok := pb.paramScope["$"+name]; ok {
+		return nil, "", false
+	}
+	return &pages.DataViewSource{
+		BaseElement: model.BaseElement{
+			ID:       model.ID(types.GenerateID()),
+			TypeName: "Forms$DataViewSource",
+		},
+		EntityName: pb.entityContext,
+	}, pb.entityContext, true
 }
 
 // buildClientTemplateParams converts AST template parameters (e.g. from

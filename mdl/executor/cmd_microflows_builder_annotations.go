@@ -56,6 +56,9 @@ func (fb *flowBuilder) mergeStatementAnnotations(stmt ast.MicroflowStatement) {
 	if len(ann.Notes) > 0 {
 		fb.pendingAnnotations.Notes = append(fb.pendingAnnotations.Notes, ann.Notes...)
 	}
+	if ann.NotesAfter > 0 {
+		fb.pendingAnnotations.NotesAfter = ann.NotesAfter
+	}
 	if len(ann.FreeNotes) > 0 {
 		fb.pendingAnnotations.FreeNotes = append(fb.pendingAnnotations.FreeNotes, ann.FreeNotes...)
 	}
@@ -191,7 +194,7 @@ func (fb *flowBuilder) applyAnnotations(activityID model.ID, ann *ast.ActivityAn
 	// A stored note (`existing:`) takes no place in the stack: it is drawn
 	// where it is, and its line is drawn after the fragment's own, so describe
 	// counts it after them too (ako/mxcli#1695).
-	i := 0
+	i := ann.NotesAfter
 	for _, note := range ann.Notes {
 		fb.attachAnnotation(note, activityID, i)
 		if note.Existing == "" {

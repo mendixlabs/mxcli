@@ -63,7 +63,7 @@ func TestMergeStatementAnnotationsCopiesEveryField(t *testing.T) {
 	doc := "d"
 	full := &ast.ActivityAnnotations{
 		Position: pos, Caption: "c", CaptionSet: true, Color: "Green", Documentation: &doc,
-		Notes:     []ast.MicroflowAnnotation{{Text: "n"}},
+		Notes: []ast.MicroflowAnnotation{{Text: "n"}}, NotesAfter: 1,
 		FreeNotes: []ast.MicroflowAnnotation{{Text: "f"}},
 		Excluded:  true, Anchor: anchors,
 		TrueBranchAnchor: anchors, FalseBranchAnchor: anchors,

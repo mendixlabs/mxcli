@@ -110,6 +110,7 @@ The `DataSource` property determines how a data widget obtains its data:
 | DataSource | Syntax | Description |
 |------------|--------|-------------|
 | Parameter | `DataSource: $ParamName` | Binds to a page parameter or enclosing data view |
+| Enclosing object | `DataSource: $currentObject` | On a data view inside a list view, data view or gallery: the row or object of that container (Studio Pro's context source) |
 | Database | `DataSource: DATABASE Module.Entity` | Retrieves from database |
 | Selection | `DataSource: SELECTION widgetName` | Listens to selection on another widget |
 | Microflow | `DataSource: MICROFLOW Module.MFName` | Calls a microflow for data. Takes `with (FormValidations: All\|Widget\|None)` like a microflow action (default `All`); no other setting |
