@@ -484,3 +484,54 @@ a parameter named `latestError` and a variable declared as `$currentUser` (CE011
 | f261 | adding an object of another entity to a list from `create list of` | CE0117 — now `check` |
 | f262 | `isNew` on a String | CE0117 — now `check` |
 | f263 | `change` setting an association to a String | CE0117 — now `check -p` |
+
+## Fifteenth sweep: f264–f271, MxBuild 11.18.0, 2026-12-26
+
+Fixtures for entity access rules, expression functions not yet tried, message templates, `cast` and
+`split type`, attribute and constant defaults, inherited attribute names, and buttons outside a data
+container. 54 candidates were measured; one more was dropped before measuring, because it held no
+mistake. 26 were already refused by `check -p`: Integer, Long, Boolean, DateTime and enumeration
+attribute defaults that do not fit, a String default longer than the attribute, a Decimal constant
+with a text default, an association from an entity to itself owned by both, a combo box on a Long,
+a dynamic text parameter naming an unknown attribute, `formatDecimal`, `toUpperCase`, `parseDecimal`,
+`urlEncode`, `abs`, `pow`, `dateTime`, `secondsBetween` and `toLowerCase` with the wrong argument
+types or counts, `div` by a String, a DateTime plus a Decimal, retrieve XPath comparing a String with
+an Integer and an enumeration with an unknown value, an `if` on a String literal, an inline `if` on an
+Integer, and `find` on an object. 8 more were refused by `check -p` and by `exec`: an attribute named
+like an inherited one (from `System.User` and from a module entity), granting a microflow and a page
+to another module's role, a delete button outside a data view, a log message and a message with a
+placeholder no parameter fills, and `set` of a parameter. 8 were clean in both: a String constant
+with an Integer default, granting an entity to another module's role, an empty page title, a save
+button outside a data view, radio buttons on a Boolean, a call naming an argument twice, a String
+plus an Integer, and `length` of a list.
+
+4 were refused by `check -p` and built clean. Three are access-rule XPath (a String compared with an
+Integer, an Integer with a string, an unknown function): the project has security off, and with
+security set to production MxBuild refuses all three as CE0161, so `check` is right. The fourth,
+`return 1` in a microflow without a return type, is MDL004 by design: the value has nowhere to go.
+
+Each gap below has a clean control measured beside it: a button passing `$currentObject/Qty` to the
+Integer parameter and `$currentObject` to an object parameter, `trim` of an attribute, a `cast` as
+the first statement of a `split type` branch, `split type` on an object, sorting by an attribute and
+by an association path, `count` of a list, two distinct module roles, and granting the association
+on its FROM entity.
+
+Measured beside the fixtures, and to be covered by the same fixes: the f264 button calling a
+microflow (CE0117), `trim` of a list (CE0117), `split type` on an Integer (CE0088) and `count` of an
+Integer (CE0013).
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f264 | a button passing `$currentObject` to a nanoflow's Integer parameter | CE0117 |
+| f265 | `trim` of an object | CE0117 |
+| f266 | `cast` that does not directly follow a `split type` | CE0030 |
+| f267 | `split type` on a String | CE0088 |
+| f268 | `retrieve … sort by` an association | CE1613 |
+| f269 | `count` of a String | CE0013 |
+
+Check and exec disagree on two, which `check -p` passes and `exec` refuses:
+
+| fixture | mistake | exec |
+|---|---|---|
+| f270 | two module roles whose names differ only in case | module role already exists |
+| f271 | a grant naming an association on the entity it points to | the entity has no such member |
