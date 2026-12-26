@@ -118,6 +118,9 @@ func parseDataSource(ds map[string]any) *rawDataSource {
 		if got := parseContextSource(ds); got != nil {
 			return got
 		}
+		if got := enclosingObjectSource(ds); dsType == dsTypeDataView && got != nil {
+			return got
+		}
 	case entityBackedSourceTypes[dsType]:
 		if got := parseEntitySource(ds); got != nil {
 			return got
@@ -349,6 +352,25 @@ func sourceParameterNames(ds map[string]any) (page, snippet string) {
 		return extractString(sv["PageParameter"]), extractString(sv["SnippetParameter"])
 	}
 	return extractString(ds["PageParameter"]), extractString(ds["SnippetParameter"])
+}
+
+// enclosingObjectSource reads a data view source that is the enclosing data
+// container's object itself (ako/mxcli#3316): an entity and no variable. It
+// is the zero-step form of the context source over an association, which
+// Studio Pro stores with the same null SourceVariable and the steps in an
+// IndirectEntityRef (Administration.Account_New's nested data view). A source
+// with no entity is a data view not yet bound, and yields nil.
+func enclosingObjectSource(ds map[string]any) *rawDataSource {
+	if sv, ok := ds["SourceVariable"].(map[string]any); ok && sv != nil {
+		return nil
+	}
+	if page, snippet := sourceParameterNames(ds); page != "" || snippet != "" {
+		return nil
+	}
+	if entity := parameterSourceEntity(ds); entity != "" {
+		return &rawDataSource{Type: "parameter", Reference: "currentObject", Destination: entity}
+	}
+	return nil
 }
 
 // parseContextSource reads the "data from context" forms: over an association,

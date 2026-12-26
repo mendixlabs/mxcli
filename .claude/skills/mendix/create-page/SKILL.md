@@ -12,15 +12,15 @@ description: "CREATE PAGE syntax reference — parameters, variables, layouts, a
 |---|---|
 | 28-43 | Reference files |
 | 44-46 | Overview |
-| 47-230 | Syntax |
-| 231-301 | Basic Examples |
-| 302-326 | Modifying Existing Pages |
-| 327-452 | Conditional Visibility and Editability |
-| 453-622 | Known Limitations |
-| 623-631 | Tips |
-| 632-658 | Related Commands |
-| 659-683 | PLUGGABLEWIDGET Escape Hatch |
-| 684-687 | See Also |
+| 47-231 | Syntax |
+| 232-302 | Basic Examples |
+| 303-327 | Modifying Existing Pages |
+| 328-453 | Conditional Visibility and Editability |
+| 454-623 | Known Limitations |
+| 624-632 | Tips |
+| 633-659 | Related Commands |
+| 660-684 | PLUGGABLEWIDGET Escape Hatch |
+| 685-688 | See Also |
 
 <!-- /skill-index -->
 # CREATE PAGE - MDL Syntax Guide
@@ -115,6 +115,7 @@ Both are optional and can be changed later with `alter page … { set (Class: '�
 | Layout grid width | `Width: FullWidth \| FixedWidth` on layoutgrid | `layoutgrid lg (Width: FixedWidth) { ... }` — default `FullWidth` |
 | Widget validation | `Validation: '<expr>'` + `ValidationMessage: '<text>'` | `Validation: 'length(toString($value)) > 0'` — quoted, not `[bracketed]` |
 | Variable binding | `datasource: $Var` | `dataview dv (datasource: $Product) { ... }` |
+| The enclosing row or object | `datasource: $currentObject` on a data view inside a list view, data view or gallery | `listview lv (datasource: database M.Thing) { dataview dv (datasource: $currentObject) { ... } }` — refused at page level (MDL-PAGE22) |
 | Action binding | `action: type` | `actionbutton btn (caption: 'Save', action: save changes)` |
 | Database source | `datasource: database entity` | `datagrid dg (datasource: database Module.Entity)` |
 | Database source over an association | `datasource: database from $Ctx/Assoc/Entity` — list view; on **Mendix 9** also a pluggable widget (repeater, gallery, grid), whose `where` must then be simple rows (`Attr op value` joined by `and`) | `repeater r (datasource: database from $Form/M.Item_Form/M.Item sort by Seq asc)` |

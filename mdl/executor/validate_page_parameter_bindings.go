@@ -18,7 +18,8 @@ import (
 //     a name that is no parameter at all (f254). exec refuses the page ("failed
 //     to build datasource: parameter not found: $S"), because only an object
 //     parameter can be a data source; check passed it, so the script failed only
-//     when run.
+//     when run. `$currentObject` on a data view inside a data container is the
+//     container's object, and clean (ako/mxcli#3316).
 //   - A text-template parameter (`ContentParams: ({1} = $currentObject)`, or
 //     `{1} = $I` naming an object parameter) that is an object rather than a
 //     value (f250). exec stores the variable as an attribute of the context
@@ -59,8 +60,8 @@ func ValidatePageParameterBindings(prog *ast.Program) []linter.Violation {
 				Location:   linter.Location{Module: doc.Module, DocumentType: kind, DocumentName: doc.Name},
 			})
 		}
-		var walk func(ws []*ast.WidgetV3)
-		walk = func(ws []*ast.WidgetV3) {
+		var walk func(ws []*ast.WidgetV3, inContainer bool)
+		walk = func(ws []*ast.WidgetV3, inContainer bool) {
 			for _, w := range ws {
 				if w == nil {
 					continue
@@ -68,15 +69,18 @@ func ValidatePageParameterBindings(prog *ast.Program) []linter.Violation {
 				if ds := w.GetDataSource(); ds != nil && ds.Type == "parameter" {
 					name := strings.TrimPrefix(strings.TrimSpace(ds.Reference), "$")
 					key := strings.ToLower(name)
-					if name != "" && !objects[key] {
+					// A data view inside a data container takes the
+					// container's object (ako/mxcli#3316).
+					enclosing := key == "currentobject" && inContainer && strings.EqualFold(w.Type, "dataview")
+					if name != "" && !objects[key] && !enclosing {
 						what := "no parameter of the " + kind
 						if d, ok := declared[key]; ok {
 							what = d + " parameter"
 						}
 						fix := "Use an object parameter of the entity the widget shows, or a database or microflow source."
 						if strings.EqualFold(name, "currentObject") {
-							fix = "MDL has no context source yet: pass the row to a microflow that returns it, " +
-								"`DataSource: microflow M.DS_Row(Item = $currentObject)`."
+							fix = "`DataSource: $currentObject` is the object of the data container around a data view " +
+								"(a list view, a data view, a gallery); there is none around this widget."
 						}
 						report(w, fmt.Sprintf("DataSource: $%s is %s, and only an object parameter can be a data source — "+
 							"exec refuses the %s (\"parameter not found: $%s\")", name, what, kind, name), fix)
@@ -113,10 +117,10 @@ func ValidatePageParameterBindings(prog *ast.Program) []linter.Violation {
 							fmt.Sprintf("Bind an attribute of the object: {%d} = %s/Name.", p.Index, v))
 					}
 				}
-				walk(w.Children)
+				walk(w.Children, inContainer || w.GetDataSource() != nil)
 			}
 		}
-		walk(widgets)
+		walk(widgets, false)
 	}
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {

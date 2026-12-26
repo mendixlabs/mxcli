@@ -480,7 +480,7 @@ a parameter named `latestError` and a variable declared as `$currentUser` (CE011
 | f257 | a variable declared in one `if` branch and returned after the `if` | CE0108 — now `check` |
 | f258 | `$currentSession` in a nanoflow | CE0109 — now `check` |
 | f259 | a parameter named `currentUser` | CE0110 — now `check` |
-| f260 | an attribute named `"1abc"` | CE7247 |
+| f260 | an attribute named `"1abc"` | CE7247 — now `check` |
 | f261 | adding an object of another entity to a list from `create list of` | CE0117 — now `check` |
 | f262 | `isNew` on a String | CE0117 — now `check` |
 | f263 | `change` setting an association to a String | CE0117 — now `check -p` |

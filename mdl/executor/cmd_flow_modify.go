@@ -1180,12 +1180,13 @@ func (pd *patchDiff) gap(ins []ast.MicroflowStatement, stored []ast.MicroflowSta
 	}
 	rest, restStmts := cands, del
 	if len(ins) > 0 {
-		body, replaceNotes, err := keepStoredNotes(del[0], ins)
+		body, replaceNotes, rewords, err := keepStoredNotesRewording(del[0], ins)
 		if err != nil {
 			return err
 		}
 		pd.add(ast.AlterFlowReplace, cands[0], body)
 		pd.ops[len(pd.ops)-1].ReplaceNotes = replaceNotes
+		pd.ops[len(pd.ops)-1].RewordNotes = rewords
 		rest, restStmts = cands[1:], del[1:]
 	}
 	for i, c := range rest {
@@ -1806,12 +1807,13 @@ func (pd *patchDiff) bodyGap(lc mfmutator.Candidate, at ast.MicroflowStatement, 
 	}
 	rest, restStmts := cands, del
 	if len(ins) > 0 {
-		body, replaceNotes, err := keepStoredNotes(del[0], ins)
+		body, replaceNotes, rewords, err := keepStoredNotesRewording(del[0], ins)
 		if err != nil {
 			return err
 		}
 		pd.add(ast.AlterFlowReplace, cands[0], body)
 		pd.ops[len(pd.ops)-1].ReplaceNotes = replaceNotes
+		pd.ops[len(pd.ops)-1].RewordNotes = rewords
 		// An activity replaced by one of its kind keeps its place in the body
 		// and is drawn where it was; one the script draws elsewhere is then
 		// moved there, and the box fitted (ako/mxcli#2564). Replaced by another
@@ -2019,6 +2021,97 @@ func describeAt(st ast.MicroflowStatement) string {
 // shares with another activity (describe gives it an id) is refused: changing
 // it here would change it there too.
 func keepStoredNotes(stored ast.MicroflowStatement, declared []ast.MicroflowStatement) (out []ast.MicroflowStatement, replaceNotes bool, err error) {
+	out, replaceNotes, rewords, err := keepStoredNotesRewording(stored, declared)
+	if err == nil && len(rewords) > 0 {
+		// A caller that cannot set a note's text in place refuses the change,
+		// as it did before ako/mxcli#3313.
+		return nil, false, cannotSplice("the annotations on the replaced %s change, and one of them is shared "+
+			"with another activity; the splice changes the notes of one activity only", statementKind(stored))
+	}
+	return out, replaceNotes, err
+}
+
+// keepStoredNotesRewording is keepStoredNotes for a caller that also sets a
+// note's text in place (ako/mxcli#3313). A note shared with another activity
+// stays as stored when the declared statement restates it — then only the
+// notes it adds are drawn — or restates it with another text, which is set on
+// the stored note (rewords) and so reads the same on every activity it is
+// attached to. Taking a shared note off, or changing anything else about it,
+// is still refused.
+func keepStoredNotesRewording(stored ast.MicroflowStatement, declared []ast.MicroflowStatement) (out []ast.MicroflowStatement, replaceNotes bool, rewords []ast.NoteReword, err error) {
+	if out, rewords, ok := keepSharedNotes(stored, declared); ok {
+		return out, false, rewords, nil
+	}
+	out, replaceNotes, err = keepStoredNotesOnly(stored, declared)
+	return out, replaceNotes, nil, err
+}
+
+// keepSharedNotes handles a stored activity with a shared note (one describe
+// gives an id) whose every note the declared statement restates — unchanged,
+// or a shared one with only its text changed — and to which it adds at most
+// notes of the activity's own. The restated notes are taken off the declared
+// statement, for the splice to keep the stored ones; ok is false for any other
+// change, which keepStoredNotesOnly judges.
+func keepSharedNotes(stored ast.MicroflowStatement, declared []ast.MicroflowStatement) (out []ast.MicroflowStatement, rewords []ast.NoteReword, ok bool) {
+	storedNotes, declaredNotes := statementNotes(stored), statementNotes(declared[0])
+	shared := false
+	for _, n := range storedNotes {
+		shared = shared || n.Label != ""
+	}
+	if !shared || declaredMatches(declaredNotes, storedNotes) {
+		return nil, nil, false
+	}
+	used := make([]bool, len(declaredNotes))
+	claim := func(match func(ast.MicroflowAnnotation) bool) int {
+		for i, d := range declaredNotes {
+			if !used[i] && match(d) {
+				used[i] = true
+				return i
+			}
+		}
+		return -1
+	}
+	for _, s := range storedNotes {
+		if claim(func(d ast.MicroflowAnnotation) bool { return declaredMatches(d, s) }) >= 0 {
+			continue
+		}
+		// The same shared note with another text: a pure reference
+		// (`@annotation(id: n1)`) has none, and so is no reword.
+		i := claim(func(d ast.MicroflowAnnotation) bool {
+			if s.Label == "" || s.Text == "" || d.Label != s.Label || d.Text == "" {
+				return false
+			}
+			dt := d
+			dt.Text = s.Text
+			return declaredMatches(dt, s)
+		})
+		if i < 0 {
+			return nil, nil, false
+		}
+		rewords = append(rewords, ast.NoteReword{From: s.Text, To: declaredNotes[i].Text})
+	}
+	var added []ast.MicroflowAnnotation
+	for i, d := range declaredNotes {
+		if used[i] {
+			continue
+		}
+		if d.Label != "" || d.Existing != "" {
+			// A new shared note, or a stored one attached: the fragment
+			// alone cannot draw either.
+			return nil, nil, false
+		}
+		added = append(added, d)
+	}
+	out = append([]ast.MicroflowStatement(nil), declared...)
+	out[0] = withAnnotations(declared[0], func(a *ast.ActivityAnnotations) {
+		a.Notes, a.NotesAfter = added, len(storedNotes)
+	})
+	return out, rewords, true
+}
+
+// keepStoredNotesOnly is keepStoredNotes for a change keepSharedNotes does
+// not take.
+func keepStoredNotesOnly(stored ast.MicroflowStatement, declared []ast.MicroflowStatement) (out []ast.MicroflowStatement, replaceNotes bool, err error) {
 	var storedNotes []ast.MicroflowAnnotation
 	if ann := statementAnnotations(stored); ann != nil {
 		storedNotes = ann.Notes

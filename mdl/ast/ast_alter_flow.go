@@ -62,6 +62,11 @@ type AlterFlowOperation struct {
 	// `create or modify`, whose declared statements state every activity's
 	// notes (ako/mxcli#859); an `alter` replace keeps them.
 	ReplaceNotes bool
+	// RewordNotes, on a replace, are notes of the target whose text changes
+	// in place, the note itself staying — its $ID, its place and the lines to
+	// every activity it is attached to (ako/mxcli#3313). Set only by
+	// `create or modify`, for a note it shares with another activity.
+	RewordNotes []NoteReword
 	// SetCondition, on a replace of a decision, says Body is a single `if`
 	// whose condition is the decision's new one, set in place: the decision,
 	// its flows and both of its paths stay (ako/mxcli#888). Set only by
@@ -108,4 +113,9 @@ type AlterFlowOperation struct {
 	// insert states no curves (ako/mxcli#2311).
 	StatesCurves      bool
 	InCurve, OutCurve *FlowCurve
+}
+
+// NoteReword is one note's text, From as stored and To as stated.
+type NoteReword struct {
+	From, To string
 }
