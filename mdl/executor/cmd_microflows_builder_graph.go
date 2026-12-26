@@ -272,6 +272,11 @@ func (fb *flowBuilder) buildFlowGraph(stmts []ast.MicroflowStatement, returns *a
 	// the test is "same position", which is only the declared one here.
 	fb.collapseCoincidentMerges()
 
+	// Once every merge exists: the flows out of the start event and out of a
+	// merge, which no @curve can address, follow the orthogonal lines around
+	// them (ako/mxcli#3310).
+	fb.orthogonalUnaddressedFlows()
+
 	// Rows last: every object exists and every container has its final size, so
 	// this is the first point where a row's real depth is known.
 	fb.separateRows()

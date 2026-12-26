@@ -530,13 +530,7 @@ func emitCurveAnnotation(
 	if flow == nil {
 		return
 	}
-	var parts []string
-	if p, ok := controlVectorPair(flow.OriginControlVector); ok {
-		parts = append(parts, "from: "+p)
-	}
-	if p, ok := controlVectorPair(flow.DestinationControlVector); ok {
-		parts = append(parts, "to: "+p)
-	}
+	parts := curveParts(flow)
 	if len(parts) == 0 {
 		return
 	}
@@ -544,8 +538,20 @@ func emitCurveAnnotation(
 }
 
 // curveParts is a flow's stored vectors as `from: (x, y), to: (x, y)`, either
-// left out when straight.
+// left out when straight — or, for a line Studio Pro draws with right angles,
+// `orthogonal` with its segment offsets, `orthogonal: (525, 281)`. Left out, a
+// rebuild drew every orthogonal line as a curve (ako/mxcli#3310).
 func curveParts(f *microflows.SequenceFlow) []string {
+	if f.Orthogonal {
+		if len(f.SegmentPositions) == 0 {
+			return []string{"orthogonal"}
+		}
+		segs := make([]string, len(f.SegmentPositions))
+		for i, s := range f.SegmentPositions {
+			segs[i] = strconv.Itoa(s)
+		}
+		return []string{"orthogonal: (" + strings.Join(segs, ", ") + ")"}
+	}
 	var parts []string
 	if p, ok := controlVectorPair(f.OriginControlVector); ok {
 		parts = append(parts, "from: "+p)

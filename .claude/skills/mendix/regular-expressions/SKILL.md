@@ -14,11 +14,11 @@ description: "Create and manage named regular-expression documents and bind them
 | 33-58 | What a Mendix regular expression is |
 | 59-68 | Writing the pattern |
 | 69-83 | Go cannot check every legal pattern |
-| 84-142 | Binding a regex to an attribute |
-| 143-155 | Finding out who uses one |
-| 156-167 | Common Mistakes |
-| 168-173 | Related |
-| 174-176 | Regular expressions (LIST/DESCRIBE/CREATE [OR MODIFY]/DROP REGULAR EXPRESSION) |
+| 84-150 | Binding a regex to an attribute |
+| 151-163 | Finding out who uses one |
+| 164-175 | Common Mistakes |
+| 176-181 | Related |
+| 182-184 | Regular expressions (LIST/DESCRIBE/CREATE [OR MODIFY]/DROP REGULAR EXPRESSION) |
 
 <!-- /skill-index -->
 # Regular Expressions
@@ -108,7 +108,15 @@ mdl 1;
 create validation rule for Val.Booking.Guests range from 1 to 100 error message '…';
 create validation rule for Val.Product.Price  range from 0        error message '…';
 create validation rule for Val.Order.Discount range to 100        error message '…';
+create validation rule for Val.Booking.Start  range from '2020-01-01' to '2030-12-31 23:59' error message '…';
 ```
+
+A DateTime bound is a quoted date in exactly the form `yyyy-mm-dd`,
+`yyyy-mm-dd hh:mm` or `yyyy-mm-dd hh:mm:ss`, with two-digit fields. Anything
+else is CE7247 "Value should be empty or a valid date (and time) in the format
+'yyyy-mm-dd [hh:mm[:ss]]'.", and `check` refuses it as MDL142: a number,
+`'01-01-2020'`, `'2020-1-5'`, `'2020-01-01T12:00'` and `'2020-02-30'` all fail.
+A bound on an Integer attribute must be a whole number (`1.5` is CE7247).
 
 Re-running a rule replaces the one of the **same type** on that attribute and
 leaves the others alone, so an attribute can carry a Required rule and a RegEx

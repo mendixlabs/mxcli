@@ -27,6 +27,14 @@ create or modify entity Lv631.Thing (
   Active: Boolean
 );
 
+-- The nested data view takes the row from a microflow: MDL has no spelling for
+-- a context source, and `datasource: $currentObject` names no page parameter,
+-- so exec refused the whole page (MDL-PAGE22).
+create or modify microflow Lv631.DS_Row ($Thing: Lv631.Thing) returns Lv631.Thing as $Row
+begin
+  return $Thing;
+end;
+
 create or modify page Lv631.P_Inputs
 ( title: 'List view inputs', layout: Atlas_Core.Atlas_Default )
 {
@@ -37,7 +45,7 @@ create or modify page Lv631.P_Inputs
 
   -- WARNS: a nested data view does not escape the list view's read-only context.
   listview lvNested (datasource: database Lv631.Thing) {
-    dataview dvNested (datasource: $currentObject) {
+    dataview dvNested (datasource: microflow Lv631.DS_Row(Thing = $currentObject)) {
       checkbox cbNested (label: 'Active', attribute: Active)
     }
   }

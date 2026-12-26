@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($currentUser: String) begin log info 'x'; end;

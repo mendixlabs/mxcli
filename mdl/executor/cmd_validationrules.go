@@ -13,6 +13,7 @@ package executor
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -242,17 +243,30 @@ func describeValidationConstraint(vr *domainmodel.ValidationRule) (string, bool)
 		}
 		switch {
 		case info.MinValue != nil && info.MaxValue != nil:
-			return fmt.Sprintf("range from %s to %s", *info.MinValue, *info.MaxValue), true
+			return fmt.Sprintf("range from %s to %s", rangeBoundLiteral(*info.MinValue), rangeBoundLiteral(*info.MaxValue)), true
 		case info.MinValue != nil:
-			return fmt.Sprintf("range from %s", *info.MinValue), true
+			return fmt.Sprintf("range from %s", rangeBoundLiteral(*info.MinValue)), true
 		case info.MaxValue != nil:
-			return fmt.Sprintf("range to %s", *info.MaxValue), true
+			return fmt.Sprintf("range to %s", rangeBoundLiteral(*info.MaxValue)), true
 		}
 		return "", false
 
 	default:
 		return "", false
 	}
+}
+
+// numericBound is a range bound MDL can write as a bare number.
+var numericBound = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
+
+// rangeBoundLiteral writes a stored range bound as an MDL literal: a number
+// bare, anything else (a date, say) quoted, which the visitor unquotes again
+// (ako/mxcli#3315). Printed bare, `range from 2020-01-01` would not parse.
+func rangeBoundLiteral(v string) string {
+	if numericBound.MatchString(v) {
+		return v
+	}
+	return "'" + escapeMDLString(v) + "'"
 }
 
 // escapeMDLString doubles single quotes, matching Mendix expression quoting.

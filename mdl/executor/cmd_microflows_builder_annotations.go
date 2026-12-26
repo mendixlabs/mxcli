@@ -307,11 +307,79 @@ func (fb *flowBuilder) applyFlowCurves() {
 		if c == nil {
 			continue
 		}
+		if c.Orthogonal {
+			f.Orthogonal = true
+			f.SegmentPositions = append([]int(nil), c.Segments...)
+			continue
+		}
 		if c.From != nil {
 			f.OriginControlVector = fmt.Sprintf("%d;%d", c.From.X, c.From.Y)
 		}
 		if c.To != nil {
 			f.DestinationControlVector = fmt.Sprintf("%d;%d", c.To.X, c.To.Y)
+		}
+	}
+}
+
+// orthogonalUnaddressedFlows draws the flows no statement can carry an @curve
+// for — out of the start event, and out of a merge — orthogonally when the
+// flows around them are. Studio Pro draws a microflow's lines in one style, and
+// these are the only flows whose style no annotation can state, so without this
+// a rebuilt orthogonal flow kept one curve out of the start event and one out
+// of every merge (ako/mxcli#3310). They are auto-routed: a bent segment has no
+// statement to be written on either.
+//
+// A start flow follows the flows leaving the statement it enters; a merge's
+// outgoing flow follows the flows into the merge, each of which a statement
+// does address. Runs after every merge exists. A flow mxcli draws as a curve
+// is left alone, so a flow with no @curve(orthogonal) is written as before.
+func (fb *flowBuilder) orthogonalUnaddressedFlows() {
+	kind := map[model.ID]string{}
+	var collect func([]microflows.MicroflowObject)
+	collect = func(objs []microflows.MicroflowObject) {
+		for _, o := range objs {
+			switch v := o.(type) {
+			case *microflows.StartEvent:
+				kind[v.ID] = "start"
+			case *microflows.ExclusiveMerge:
+				kind[v.ID] = "merge"
+			case *microflows.LoopedActivity:
+				if v.ObjectCollection != nil {
+					collect(v.ObjectCollection.Objects)
+				}
+			}
+		}
+	}
+	collect(fb.objects)
+	if len(kind) == 0 {
+		return
+	}
+	anyOrthogonal := func(match func(*microflows.SequenceFlow) bool) bool {
+		for _, f := range fb.flows {
+			if f.Orthogonal && match(f) {
+				return true
+			}
+		}
+		return false
+	}
+	// Merges can chain, so repeat until nothing changes.
+	for changed := true; changed; {
+		changed = false
+		for _, f := range fb.flows {
+			if f.Orthogonal || orZeroVector(f.OriginControlVector) != "0;0" || orZeroVector(f.DestinationControlVector) != "0;0" {
+				continue
+			}
+			var follow bool
+			switch kind[f.OriginID] {
+			case "start":
+				follow = anyOrthogonal(func(o *microflows.SequenceFlow) bool { return o.OriginID == f.DestinationID })
+			case "merge":
+				follow = anyOrthogonal(func(i *microflows.SequenceFlow) bool { return i.DestinationID == f.OriginID })
+			}
+			if follow {
+				f.Orthogonal = true
+				changed = true
+			}
 		}
 	}
 }

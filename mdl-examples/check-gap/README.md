@@ -436,10 +436,51 @@ data source, and a range rule on an Integer attribute.
 | f246 | `all` whose predicate is an Integer attribute | CE0117 — now `check -p` |
 | f247 | a `reduce` whose initial value is a String and whose type is Integer | CE0117 — now `check -p` |
 | f248 | returning a list from a microflow that returns an Integer | CE0117 — now `check` |
-| f249 | a page URL naming a parameter the page does not have | CE5603 CE5606 |
-| f250 | a dynamic-text parameter that is an object | CE1613 |
-| f251 | a button showing a page with an object of another entity | CE1571 |
+| f249 | a page URL naming a parameter the page does not have | CE5603 CE5606 — now `check` |
+| f250 | a dynamic-text parameter that is an object | CE1613 — now `check` |
+| f251 | a button showing a page with an object of another entity | CE1571 — now `check` |
 | f252 | a show-message text that is an Integer | CE0117 — now `check -p` |
 | f253 | a validation-feedback message that is an Integer attribute | CE0117 — now `check -p` |
-| f254 | a data view whose source is a String page parameter | — (`exec` refuses) |
+| f254 | a data view whose source is a String page parameter | — (`exec` refuses) — now `check` |
 | f255 | a range rule with Integer bounds on a DateTime attribute | CE7247 — now `check` |
+
+## Fourteenth sweep: f256–f263, MxBuild 11.18.0, 2026-12-25
+
+Fixtures for expression functions with the wrong argument types, variables used where they are not in
+scope, nanoflow-only restrictions, reserved variable names, invalid attribute names, and wrong-kind
+values in lists and changes. 48 candidates were measured. Two more were dropped before measuring,
+because MDL cannot write them: a `case` on an Integer, and sorting a list by an association. 30 were
+already refused by `check -p`: `addDays`, `formatDateTime`, `length`, `substring`, `round`,
+`parseInteger`, `daysBetween`, `contains` and `replaceAll` with the wrong argument types or counts,
+a DateTime compared with an Integer, `commit` and `delete` of a String, a loop variable used after
+its loop, returning a String from a Boolean flow, a `case` branch from another enumeration,
+`raise error` outside an error handler, Boolean and Integer constants with a default that does not
+fit, a text box on a Boolean, a check box on a String, radio buttons and a text area on an Integer,
+`find` comparing an Integer with a String, a list as a log message, a String concatenated with an
+object, `not` on an Integer, `and` with a String, a DateTime minus a String, a Decimal `mod` a
+String, and creating an object with an unknown attribute. 5 more were refused by `check -p` and by
+`exec`: `weekday` of a String, a generalization cycle, a persistent entity extending a
+non-persistent one, two entities whose names differ only in case, and an association named like an
+entity. 5 were clean in MxBuild: a log message and `[%BeginOfCurrentDay%]` in a nanoflow, a page
+title with a placeholder no parameter fills, an entity named after its module, and two parameters
+whose names differ only in case. Each gap below has a clean control measured beside it except f258:
+a loop over a list, a variable declared before the `if`, a variable declared and used in each
+branch, a parameter named `User`, an attribute named `_abc1`, adding an object of the list's entity,
+`isNew` on an object, and an association set to an object. The control tried for f258 used
+`$currentSession` in a microflow and failed for another reason (`toString` of an object), so f258 has
+none yet.
+
+Measured beside the fixtures, and covered by the same fixes: `$currentUser` in a nanoflow (CE0109),
+a parameter named `latestError` and a variable declared as `$currentUser` (CE0110), an attribute named
+`"a-b"` (CE7247), and `isNew` on a list (CE0117).
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f256 | `loop` over an Integer | CE0100 — now `check` |
+| f257 | a variable declared in one `if` branch and returned after the `if` | CE0108 — now `check` |
+| f258 | `$currentSession` in a nanoflow | CE0109 — now `check` |
+| f259 | a parameter named `currentUser` | CE0110 — now `check` |
+| f260 | an attribute named `"1abc"` | CE7247 |
+| f261 | adding an object of another entity to a list from `create list of` | CE0117 — now `check` |
+| f262 | `isNew` on a String | CE0117 — now `check` |
+| f263 | `change` setting an association to a String | CE0117 — now `check -p` |

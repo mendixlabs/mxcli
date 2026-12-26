@@ -177,15 +177,103 @@ func ValidateShowPageArgumentTypes(prog *ast.Program, open func() backend.FullBa
 			}
 		})
 	}
+	// A page or snippet button's `show page` (check-gap sweep 13 f251, measured on
+	// MxBuild 11.18.0): passing $currentObject of an unrelated entity, or of a
+	// generalization of the parameter's entity, stores no argument, and mxbuild
+	// reports CE1571 "No argument has been selected for parameter …"; passing a
+	// document parameter of an unrelated entity is CE0115 "The arguments that are
+	// passed to page … do not match". A specialization is clean. $currentObject
+	// is judged only where the enclosing data container's source states its
+	// entity (a parameter or a database source).
+	judgeDoc := func(kind string, doc ast.QualifiedName, docParams []ast.PageParameter, widgets []*ast.WidgetV3) {
+		paramEntity := map[string]string{}
+		for _, p := range docParams {
+			if e := pageParameterEntity(doc.Module, p); e != "" {
+				paramEntity[strings.ToLower(strings.TrimPrefix(p.Name, "$"))] = e
+			}
+		}
+		var walk func(ws []*ast.WidgetV3, ctxEntity string)
+		walk = func(ws []*ast.WidgetV3, ctxEntity string) {
+			for _, w := range ws {
+				if w == nil {
+					continue
+				}
+				if a := w.GetAction(); a != nil && a.Type == "showPage" && a.Target != "" {
+					page := qualifyIn(doc.Module, a.Target)
+					if ps, known := params(page); known {
+						for _, arg := range a.Args {
+							v, ok := arg.Value.(string)
+							target := ps[arg.Name]
+							if !ok || target == "" {
+								continue
+							}
+							name := strings.TrimPrefix(strings.TrimSpace(v), "$")
+							got, code := "", ""
+							if strings.EqualFold(name, "currentObject") {
+								got, code = ctxEntity, "CE1571 \"No argument has been selected for parameter '"+arg.Name+"' and no default is available.\""
+							} else if e, isParam := paramEntity[strings.ToLower(name)]; isParam {
+								got, code = e, "CE0115 \"The arguments that are passed to page '"+page+"' do not match the expected parameters\""
+							}
+							if got == "" {
+								continue
+							}
+							if ok, certain := specializes(got, target); ok || !certain {
+								continue
+							}
+							out = append(out, linter.Violation{
+								RuleID:   showPageArgTypeRule,
+								Severity: linter.SeverityError,
+								Message: fmt.Sprintf("%s %s: widget %s `show page %s (%s = $%s)` passes an object of %s, but the "+
+									"parameter takes an object of %s or a specialization — mxbuild reports %s",
+									kind, doc, w.Name, page, arg.Name, name, got, target, code),
+								Location:   linter.Location{Module: doc.Module, DocumentType: kind, DocumentName: doc.Name},
+								Suggestion: fmt.Sprintf("Pass an object of %s (or of an entity that extends it).", target),
+							})
+						}
+					}
+				}
+				next := ctxEntity
+				if ds := w.GetDataSource(); ds != nil {
+					next = ""
+					switch ds.Type {
+					case "parameter":
+						next = paramEntity[strings.ToLower(strings.TrimPrefix(ds.Reference, "$"))]
+					case "database":
+						if ds.AssociationPath == "" && strings.Count(ds.Reference, ".") == 1 {
+							next = qualifyIn(doc.Module, ds.Reference)
+						}
+					}
+				}
+				walk(w.Children, next)
+			}
+		}
+		walk(widgets, "")
+	}
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.CreateMicroflowStmt:
 			judge("microflow", s.Name, s.Parameters, s.Body)
 		case *ast.CreateNanoflowStmt:
 			judge("nanoflow", s.Name, s.Parameters, s.Body)
+		case *ast.CreatePageStmtV3:
+			judgeDoc("page", s.Name, s.Parameters, s.Widgets)
+		case *ast.CreateSnippetStmtV3:
+			judgeDoc("snippet", s.Name, s.Parameters, s.Widgets)
 		}
 	}
 	return out
+}
+
+// pageParameterEntity is the entity of an object page or snippet parameter,
+// qualified in module; "" for a list or a primitive.
+func pageParameterEntity(module string, p ast.PageParameter) string {
+	switch {
+	case p.Type.Kind == ast.TypeEntity && p.Type.EntityRef != nil:
+		return qualifyIn(module, p.Type.EntityRef.String())
+	case p.EntityType.Name != "" && p.Type.Kind != ast.TypeListOf:
+		return qualifyIn(module, p.EntityType.String())
+	}
+	return ""
 }
 
 // primitiveTypeName names a primitive parameter type for a message; "" otherwise.

@@ -5,6 +5,7 @@ package visitor
 import (
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/grammar/parser"
+	"strings"
 )
 
 // ExitCreateValidationRuleStatement builds a CreateValidationRuleStmt from
@@ -40,14 +41,28 @@ func (b *Builder) ExitCreateValidationRuleStatement(ctx *parser.CreateValidation
 		// cannot tell a lone `to Y` from a lone `from X`.
 		lits := rng.AllLiteral()
 		if rng.FROM() != nil && len(lits) > 0 {
-			v := lits[0].GetText()
+			v := rangeBoundText(lits[0])
 			stmt.Min = &v
 		}
 		if rng.TO() != nil && len(lits) > 0 {
-			v := lits[len(lits)-1].GetText()
+			v := rangeBoundText(lits[len(lits)-1])
 			stmt.Max = &v
 		}
 	}
 
 	b.statements = append(b.statements, stmt)
+}
+
+// rangeBoundText is a range bound as Mendix stores it. A number is kept as
+// written; a string literal is unquoted, because the bound is stored as plain
+// text and Mendix parses it by the attribute's type. Kept with its quotes,
+// `range from '2020-01-01'` on a DateTime was CE7247 "Value should be empty or
+// a valid date (and time) in the format 'yyyy-mm-dd [hh:mm[:ss]]'." on MxBuild
+// 11.18.0, so no DateTime range rule could be written (ako/mxcli#3315).
+func rangeBoundText(lit interface{ GetText() string }) string {
+	text := lit.GetText()
+	if strings.HasPrefix(text, "'") {
+		return unquoteStringLit(lit)
+	}
+	return text
 }

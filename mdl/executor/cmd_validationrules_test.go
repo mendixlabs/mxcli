@@ -247,6 +247,19 @@ func TestDescribeValidationConstraint(t *testing.T) {
 			want: "range to 100", ok: true,
 		},
 		{
+			// ako/mxcli#3315: a stored date is printed quoted, so it parses back.
+			name: "range of dates",
+			rule: &domainmodel.ValidationRule{Type: "Range",
+				Rule: &domainmodel.RangeValidationRuleInfo{MinValue: strPtr("2020-01-01"), MaxValue: strPtr("2030-12-31 23:59")}},
+			want: "range from '2020-01-01' to '2030-12-31 23:59'", ok: true,
+		},
+		{
+			name: "range with a decimal and a negative bound",
+			rule: &domainmodel.ValidationRule{Type: "Range",
+				Rule: &domainmodel.RangeValidationRuleInfo{MinValue: strPtr("-2.5"), MaxValue: strPtr("7.25")}},
+			want: "range from -2.5 to 7.25", ok: true,
+		},
+		{
 			name: "attribute-bounded range is not authorable",
 			rule: &domainmodel.ValidationRule{Type: "Range",
 				Rule: &domainmodel.RangeValidationRuleInfo{MinAttributeQualifiedName: "Shop.Booking.StartDate"}},
@@ -316,4 +329,40 @@ func TestCreateValidationRule_EndToEnd(t *testing.T) {
 	if len(product.ValidationRules) != 1 {
 		t.Fatalf("statement parsed but wrote nothing — got %d rules", len(product.ValidationRules))
 	}
+}
+
+// TestValidationRule_DateBoundRoundTrip (ako/mxcli#3315): a quoted date bound
+// is stored unquoted — kept with its quotes it was CE7247 on MxBuild 11.18.0 —
+// and DESCRIBE prints it quoted again, so the output parses back to the same
+// stored value.
+func TestValidationRule_DateBoundRoundTrip(t *testing.T) {
+	src := "create validation rule for Shop.Booking.Start range from '2020-01-01' to '2030-12-31 23:59:59' feedback 'r';"
+	prog, errs := visitor.Build(src)
+	if len(errs) > 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	stmt := prog.Statements[0].(*ast.CreateValidationRuleStmt)
+	if stmt.Min == nil || *stmt.Min != "2020-01-01" || stmt.Max == nil || *stmt.Max != "2030-12-31 23:59:59" {
+		t.Fatalf("bounds = %v / %v, want them stored without quotes", deref(stmt.Min), deref(stmt.Max))
+	}
+	got, ok := describeValidationConstraint(&domainmodel.ValidationRule{Type: "Range",
+		Rule: &domainmodel.RangeValidationRuleInfo{MinValue: stmt.Min, MaxValue: stmt.Max}})
+	if !ok {
+		t.Fatal("describe refused the rule")
+	}
+	again, errs := visitor.Build("create validation rule for Shop.Booking.Start " + got + " feedback 'r';")
+	if len(errs) > 0 {
+		t.Fatalf("DESCRIBE output %q does not parse: %v", got, errs)
+	}
+	s2 := again.Statements[0].(*ast.CreateValidationRuleStmt)
+	if deref(s2.Min) != *stmt.Min || deref(s2.Max) != *stmt.Max {
+		t.Errorf("round trip changed the bounds: %q -> %v / %v", got, deref(s2.Min), deref(s2.Max))
+	}
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return *p
 }

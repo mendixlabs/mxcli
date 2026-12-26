@@ -54,6 +54,10 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	// contains/find rewrite come from the parameters and the declares.
 	v.seedPrimitiveKinds(stmt.Parameters, stmt.Body)
 	v.checkDuplicateVariableNames(v.params, stmt.Body)
+	// Check-gap sweep 14 f258/f259: the names a nanoflow reserves, and the
+	// microflow-only system variables it does not have.
+	v.checkReservedFlowVariableNames(v.params, stmt.Body)
+	v.checkNanoflowSystemVariables(v.params, stmt.Body)
 	v.checkListOperandKinds(stmt.Body)
 	v.checkObjectUsedAsList(stmt.Parameters, stmt.Body)
 	v.checkRollbackOfList(stmt.Parameters, stmt.Body)

@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($S: String) begin if isNew($S) then log info 'x'; end if; end;
