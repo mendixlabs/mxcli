@@ -614,11 +614,10 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 		g.SetID(element.ID(a.ID))
 		g.SetRollbackVariableName(a.RollbackVariable)
 		g.SetRefreshInClient(a.RefreshInClient)
-		// Like delete: set only when the author wrote an `on error` clause, so a
-		// rollback without one is written exactly as it always was (#1252).
-		if a.ErrorHandlingType != "" {
-			g.SetErrorHandlingType(string(a.ErrorHandlingType))
-		}
+		// Studio Pro always writes the key, "Rollback" when no handler is set:
+		// mx convert -p adds exactly that on 10.24.0 and 11.18.0. Leaving it
+		// out made Mendix's merge abort on a base that has it (ako/mxcli#3320).
+		g.SetErrorHandlingType(orDefault(string(a.ErrorHandlingType), "Rollback"))
 		return g
 	case *microflows.RetrieveAction:
 		g := genMf.NewRetrieveAction()
@@ -913,17 +912,16 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 		g.SetOutputVariableName(a.OutputVariable)
 		return g
 	case *microflows.ChangeListAction:
-		// Storage $Type Microflows$ChangeListAction. Value is omitted by the
-		// legacy writer when empty (e.g. Clear); the gen Set only marks dirty
-		// when called, so guard it the same way.
+		// Storage $Type Microflows$ChangeListAction. Value is written even when
+		// empty (a Clear): Studio Pro stores "" there — mx convert -p adds it on
+		// 10.24.0 and 11.18.0 — and a missing key made Mendix's merge abort on a
+		// base that has it (ako/mxcli#3320).
 		g := genMf.NewChangeListAction()
 		g.SetID(element.ID(a.ID))
 		g.SetErrorHandlingType(orDefault(string(a.ErrorHandlingType), "Rollback"))
 		g.SetChangeVariableName(a.ChangeVariable)
 		g.SetType(string(a.Type))
-		if a.Value != "" {
-			g.SetValue(a.Value)
-		}
+		g.SetValue(a.Value)
 		return g
 	case *microflows.ValidationFeedbackAction:
 		// Storage $Type Microflows$ValidationFeedbackAction. Object bound to
