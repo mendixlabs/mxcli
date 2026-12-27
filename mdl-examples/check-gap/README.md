@@ -522,7 +522,7 @@ Integer (CE0013).
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f264 | a button passing `$currentObject` to a nanoflow's Integer parameter | CE0117 |
+| f264 | a button passing `$currentObject` to a nanoflow's Integer parameter | CE0117 — now `check -p` |
 | f265 | `trim` of an object | CE0117 — now `check -p` |
 | f266 | `cast` that does not directly follow a `split type` | CE0030 — now `check` |
 | f267 | `split type` on a String | CE0088 — now `check` |
@@ -533,5 +533,5 @@ Check and exec disagree on two, which `check -p` passes and `exec` refuses:
 
 | fixture | mistake | exec |
 |---|---|---|
-| f270 | two module roles whose names differ only in case | module role already exists |
-| f271 | a grant naming an association on the entity it points to | the entity has no such member |
+| f270 | two module roles whose names differ only in case | module role already exists — now `check` |
+| f271 | a grant naming an association on the entity it points to | the entity has no such member — now `check -p` |

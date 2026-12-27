@@ -750,7 +750,9 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 	// An association created above the grant is a member exec will find; one
 	// created below it is not yet (laterAssociationProblem).
 	for assoc := range g.sc.associations {
-		members[assoc] = true
+		if !g.scriptAssociationOnToEnd(name, assoc) {
+			members[assoc] = true
+		}
 	}
 	unknown := unmatchedGrantMembers(readMembers, writeMembers, members)
 	if len(unknown) == 0 {
@@ -770,6 +772,24 @@ func (g *grantResolver) memberProblem(qn ast.QualifiedName, rights []ast.EntityA
 	}
 	return fmt.Sprintf("entity %s has no member(s) %s; grant only names members of the entity or of an entity it inherits from%s%s",
 		name, strings.Join(unknown, ", "), withQualifiedMemberHint(unknown), grantUserEntityHint(g.ctx, g.sc, name, unknown))
+}
+
+// scriptAssociationOnToEnd reports whether bare names an association the script
+// creates that points TO entityQN from another entity. Its member access lives on
+// the FROM entity only (ParentPointer, see CLAUDE.md), so a grant on the TO
+// entity naming it is refused by exec: "entity Sp.Other has no member(s)
+// Item_Other" (check-gap f271). An association owned by both ends, or from an
+// entity to itself, is left alone — not measured.
+func (g *grantResolver) scriptAssociationOnToEnd(entityQN, bare string) bool {
+	qn := g.sc.associations[bare]
+	if qn == "" {
+		return false
+	}
+	shape, ok := g.sc.associationShapes[strings.ToLower(qn)]
+	if !ok || shape.view || shape.owner == "Both" || shape.from == "" {
+		return false
+	}
+	return strings.EqualFold(shape.to, entityQN) && !strings.EqualFold(shape.from, entityQN)
 }
 
 // declaredMemberProblem judges the members a grant names on an entity a
@@ -800,6 +820,9 @@ func (g *grantResolver) declaredMemberProblem(qn ast.QualifiedName, readMembers,
 			case "createdDate", "changedDate", "owner", "changedBy":
 				// An audit member: what the declaration stores is exec's to judge.
 				known[m] = true
+				continue
+			}
+			if g.scriptAssociationOnToEnd(name, m) {
 				continue
 			}
 			if stored[m] || g.sc.associations[m] != "" {

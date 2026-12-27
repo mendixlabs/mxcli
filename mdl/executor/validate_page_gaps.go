@@ -223,6 +223,16 @@ func (v *attributeScopeValidator) checkActionArgTypes(w *ast.WidgetV3, enclosing
 			if !ok {
 				continue
 			}
+			if obj := v.argObjectEntity(unwrapExpr(e), judgedIn); obj != "" {
+				// check-gap f264, measured on MxBuild 11.18.0: a button calling a
+				// nanoflow or a microflow with `N = $currentObject`, $N an
+				// Integer, is CE0117; `N = $currentObject/Qty` builds.
+				v.errs = append(v.errs, fmt.Sprintf(
+					"%s `%s`: %s %s passes %s, a %s object, to $%s, %s — mxbuild reports CE0117 \"Error(s) in "+
+						"expression.\" Pass one of its attributes, e.g. %s/<attribute>",
+					w.Type, w.Name, na.Property, na.Action.Target, text, obj, p.Name, withAn(p.Kind), text))
+				continue
+			}
 			got := v.argKind(unwrapExpr(e), judgedIn)
 			if got == "" || primitiveArgAccepted(p.Kind, got) {
 				continue
@@ -233,6 +243,24 @@ func (v *attributeScopeValidator) checkActionArgTypes(w *ast.WidgetV3, enclosing
 				w.Type, w.Name, na.Property, na.Action.Target, withAn(got), p.Name, withAn(p.Kind)))
 		}
 	}
+}
+
+// argObjectEntity is the entity of an argument that is a whole object:
+// `$currentObject` where the widget's context resolves, or an entity-typed page
+// or snippet parameter. "" for anything else.
+func (v *attributeScopeValidator) argObjectEntity(e ast.Expression, ctx dataContext) string {
+	x, ok := e.(*ast.VariableExpr)
+	if !ok {
+		return ""
+	}
+	name := strings.TrimPrefix(x.Name, "$")
+	if strings.EqualFold(name, "currentObject") {
+		if !ctx.unresolved && len(ctx.entities) > 0 {
+			return ctx.entities[len(ctx.entities)-1]
+		}
+		return ""
+	}
+	return v.paramEntity(name)
 }
 
 // argKind is a primitive argument's type: a literal's, or a single attribute's.

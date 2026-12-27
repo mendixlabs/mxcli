@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` agrees with MxBuild and `exec` on three more page and security mistakes** (ako/mxcli#1258):
+  - a page button that passes `$currentObject`, or an object page parameter, to a nanoflow's or microflow's String, Integer or other plain-value parameter. MxBuild 11.18.0 reported CE0117; `check -p` now refuses it. Passing an attribute (`$currentObject/Qty`) or passing to an object parameter still builds;
+  - two module roles whose names differ only in case (`Sp.User`, `Sp.user`). `exec` refused the second, because Mendix compares role names case-insensitively; `check` now refuses it too, within the script and against the project;
+  - a grant naming an association on the entity it points *to*. `exec` refused it ("has no member(s)"), because association access lives on the FROM entity; `check -p` now refuses it too.
 - **`check` refuses five more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - an object or a list given to a function that takes a plain value, such as `trim($Item)` or `toUpperCase($List)` (CE0117). `length` of a list still builds, so it is still accepted;
   - a `cast` that is not the first statement of a `split type` branch (CE0030, new rule MDL146);
