@@ -5,6 +5,8 @@ package executor
 import (
 	"fmt"
 	"strings"
+
+	"github.com/mendixlabs/mxcli/sdk/workflows"
 )
 
 // Settings a Studio Pro author can give a workflow that MDL has no words for, so
@@ -58,6 +60,52 @@ func rawBoundaryEventKind(bm map[string]any) string {
 	return kind + " " + strings.ToLower(t)
 }
 
+// modelledWorkflowActivities are the stored activity kinds the reader models, so
+// describe prints them, or leaves out a marker the rebuild writes again. The
+// event sub-process starts are matched by EventSubProcessStartFromStorageType.
+var modelledWorkflowActivities = map[string]bool{
+	"Workflows$StartWorkflowActivity":          true,
+	"Workflows$EndWorkflowActivity":            true,
+	"Workflows$EndOfParallelSplitPathActivity": true,
+	"Workflows$EndOfBoundaryEventPathActivity": true,
+	"Workflows$UserTask":                       true,
+	"Workflows$SingleUserTaskActivity":         true,
+	"Workflows$MultiUserTaskActivity":          true,
+	"Workflows$CallMicroflowTask":              true,
+	"Workflows$CallMicroflowActivity":          true,
+	"Workflows$AIAgentTaskActivity":            true,
+	"Workflows$CallWorkflowActivity":           true,
+	"Workflows$ExclusiveSplitActivity":         true,
+	"Workflows$ParallelSplitActivity":          true,
+	"Workflows$JumpToActivity":                 true,
+	"Workflows$WaitForTimerActivity":           true,
+	"Workflows$WaitForNotificationActivity":    true,
+	"Workflows$NotificationActivity":           true,
+}
+
+// rawUnknownActivities lists the activities in any flow below d whose kind mxcli
+// does not model, such as Mendix 11.18's ad-hoc sub-process. describe prints one
+// as a comment, so a rebuild deletes it with everything in it. It lists what is
+// known rather than what is not, so a kind a later Mendix adds is refused too.
+func rawUnknownActivities(d map[string]any) []string {
+	var out []string
+	walkRawDocs(d, func(flow map[string]any) {
+		for _, a := range rawList(flow["Activities"]) {
+			am, ok := a.(map[string]any)
+			if !ok {
+				continue
+			}
+			kind, _ := am["$Type"].(string)
+			if _, _, start := workflows.EventSubProcessStartFromStorageType(kind); start || modelledWorkflowActivities[kind] {
+				continue
+			}
+			name, _ := am["Name"].(string)
+			out = append(out, fmt.Sprintf("activity '%s' (%s), which mxcli does not support and would delete with everything in it", name, kind))
+		}
+	})
+	return out
+}
+
 // rawUnstatableWorkflowState lists, for CREATE OR MODIFY WORKFLOW, what the
 // stored workflow holds that rebuilding it resets. Boundary-event state counts
 // wherever it is, since a boundary event the statement does not restate is
@@ -70,11 +118,11 @@ func rawUnstatableWorkflowState(raw map[string]any) []string {
 			out = append(out, fmt.Sprintf("activity '%s': %s", name, r))
 		}
 	})
-	return out
+	return append(out, rawUnknownActivities(raw)...)
 }
 
 // rawUnstatableActivityState lists, for REPLACE ACTIVITY, what the stored
-// activity holds that rebuilding it from the replacement resets.
+// activity holds that rebuilding it from the replacement resets or deletes.
 func rawUnstatableActivityState(d map[string]any) []string {
-	return rawBoundaryEventLosses(d)
+	return append(rawBoundaryEventLosses(d), rawUnknownActivities(d)...)
 }
