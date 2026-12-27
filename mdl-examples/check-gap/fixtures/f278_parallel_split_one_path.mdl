@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Ctx ( N: String(10), B: Boolean, Q: Integer );
+create workflow Sp.WF parameter $WorkflowContext: Sp.Ctx display 'W' begin parallel split P1 path 1 { }; end workflow;

@@ -1,0 +1,3 @@
+mdl 1;
+create nanoflow Sp.NJ () begin end;
+create scheduled event Sp.SE ( Microflow: Sp.NJ, Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: false );
