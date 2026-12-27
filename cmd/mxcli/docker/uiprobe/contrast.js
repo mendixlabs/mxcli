@@ -32,7 +32,10 @@
 //   - A glyph of an icon font is non-text (WCAG 1.4.11) and needs 3:1.
 //   - Fixed and absolutely positioned text is measured over what is painted
 //     under it on screen (elementsFromPoint at the text's centre), not over the
-//     DOM ancestors it was written in (ako/mxcli#2836). Off screen, not decided.
+//     DOM ancestors it was written in (ako/mxcli#2836). Below the first
+//     screen it is scrolled into view for that, and back (ako/mxcli#3301:
+//     every chart under the fold was undecided); what no scrolling brings
+//     into view is not decided.
 (function contrastWalk(opts) {
   opts = opts || {};
   const T = { r: 0, g: 0, b: 0, a: 0 };
@@ -263,6 +266,18 @@
     return { layers: out, depth: (() => { let d = 0; for (let e = el; e && e !== root; e = e.parentElement) d++; return d; })() };
   }
 
+  // bringIntoView scrolls el to the middle of the window, first noting the
+  // scroll position of every box it may move; restoreScroll puts them back,
+  // so the walk leaves the page where it found it.
+  const scrolled = new Map();
+  function bringIntoView(el) {
+    for (let e = el.parentElement; e; e = e.parentElement) if (!scrolled.has(e)) scrolled.set(e, [e.scrollLeft, e.scrollTop]);
+    const se = document.scrollingElement;
+    if (se && !scrolled.has(se)) scrolled.set(se, [se.scrollLeft, se.scrollTop]);
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  const restoreScroll = () => { for (const [e, [l, t]] of scrolled) { e.scrollLeft = l; e.scrollTop = t; } };
+
   const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = tw.nextNode())) {
@@ -276,7 +291,7 @@
     if (el.closest('.mx-demouserswitcher')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
-    const rect = range.getBoundingClientRect();
+    let rect = range.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) { out.skipped.empty++; continue; }
     // Opacity 0 anywhere up the chain hides the text as surely as
     // visibility: hidden (ako/mxcli#3300: a closed Combo box menu laid out
@@ -300,7 +315,15 @@
     if (el.closest('[disabled], [aria-disabled="true"], .disabled')) { out.skipped.inactive++; continue; }
 
     const cs = getComputedStyle(el);
-    const layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    let layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    if (!layers) {
+      // Positioned text below the first screen — a chart's, whose svg is
+      // absolutely positioned (ako/mxcli#3301) — is brought into view to
+      // ask what is painted under it, and scrolled back when the walk ends.
+      bringIntoView(el);
+      rect = range.getBoundingClientRect();
+      layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    }
     if (!layers) {
       out.checked++;
       out.uncheckedCount++;
@@ -362,5 +385,6 @@
     out.uncheckedCount++;
     if (out.unchecked.length < maxFailures) out.unchecked.push(Object.assign(sample(el, txt), { why: d.why }));
   }
+  restoreScroll();
   return out;
 })
