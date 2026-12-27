@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($S: String) begin $h = head $S; end;

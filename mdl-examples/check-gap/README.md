@@ -535,3 +535,58 @@ Check and exec disagree on two, which `check -p` passes and `exec` refuses:
 |---|---|---|
 | f270 | two module roles whose names differ only in case | module role already exists — now `check` |
 | f271 | a grant naming an association on the entity it points to | the entity has no such member — now `check -p` |
+
+## Sixteenth sweep: f272–f281, MxBuild 11.18.0, 2026-12-27
+
+Fixtures for workflow activities, nanoflow restrictions, `show page` and `call microflow` arguments,
+list operations, enumeration and constant defaults, scheduled events, indexes and associations, and
+retrieve XPath. 53 candidates were measured; one more was dropped before measuring, because MDL cannot
+write it (an enumeration with no values). 18 were already refused by `check -p`: Integer, DateTime and
+Boolean constants with a default that does not fit, an attribute default from another enumeration, a
+`union` of two entities' lists, `filter` comparing a String with an Integer, an index on an unlimited
+String, a view entity selecting from an unknown entity, a nanoflow `show page` with an object of
+another entity, `$currentUser` in a nanoflow XPath, a `show page` with a missing, an extra and a
+primitive argument, a `call microflow` passing an object to an Integer and missing a required
+argument, a scheduled event whose microflow takes a parameter, and retrieve XPath through an
+association from the wrong end and comparing a Boolean with a string. 15 more were refused by
+`check -p` and by `exec`: sorting a list by an unknown attribute, `contains` and `find` in the
+ambiguous call form, `sum` of a String, `average` of a Boolean, associations linking a persistent and
+a non-persistent entity, a Java action and a REST call in a nanoflow, minute 60 in a scheduled event,
+and a workflow calling a microflow with an unknown parameter, jumping to an unknown activity, calling
+a workflow with another context entity, deciding on a String, and a user task page without a task
+parameter. 8 were clean in both: an empty enumeration caption, `range` with a negative offset, a log
+message, a `commit` of a list and a microflow call in a nanoflow, `count` of a retrieved list in a
+nanoflow, using an Integer result as a String operand, and retrieve XPath comparing a DateTime with a
+string.
+
+One candidate was refused by `check -p` and built clean: an index on an attribute the entity does not
+have. One more is discarded: a workflow whose called microflow was created before its parameter's
+entity, which `exec` refused for that reason and not for the mistake under test.
+
+f279 was first measured as `wait for timer T1 'abc'`, the deprecated string form, which
+`fmt --upgrade` rewrites to the bare expression `abc`. The fixture is the timer set to a number
+instead, measured beside the controls (CE0117). f272 is written in the canonical `sort $A by …` form
+and was re-measured that way (CE1613).
+
+Each gap below has a clean control measured beside it: a list sorted by an attribute, `head` of a
+list, a call passing an object to an object parameter and a list to a list parameter, a scheduled
+event naming a microflow, a workflow call passing `$WorkflowContext/Q` to the Integer and
+`$WorkflowContext` to an object parameter, a parallel split with two paths, a timer of
+`addHours([%CurrentDateTime%], 1)`, a persistent workflow context, and XPath with a declared variable
+and with a parameter.
+
+Measured beside the fixtures, and to be covered by the same fixes: a workflow call passing a String
+attribute to an Integer parameter (CE0117).
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f272 | `sort` of a list by an association | CE1613 |
+| f273 | `head` of a String | CE0097 |
+| f274 | `call microflow` passing a list to an object parameter | CE0117 |
+| f275 | `call microflow` passing an object to a list parameter | CE0117 |
+| f276 | a scheduled event naming a nanoflow | CE1613 |
+| f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 |
+| f278 | a parallel split with one path | CE1845 |
+| f279 | `wait for timer` set to a number | CE0117 |
+| f280 | a workflow context entity that is non-persistent | CE1860 |
+| f281 | retrieve XPath with an undefined variable | CE0109 |
