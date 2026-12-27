@@ -225,6 +225,12 @@ input, button { box-sizing: border-box; margin: 0; }
   <div class="tile" style="width: 150px"><div>Tile</div><div>1</div></div>
   <div class="tile" style="width: 200px"><div>Tile</div><div>2</div></div>
 </div>
+<div class="row mx-name-kpiPhone">
+  <div class="card" style="flex: none; width: 107px; height: 201px"><div>Open</div><div>4</div></div>
+  <div class="card" style="flex: none; width: 109px; height: 201px"><div>Late</div><div>1</div></div>
+  <div class="card" style="flex: none; width: 110px; height: 201px"><div>Done</div><div>12</div></div>
+  <div class="card" style="flex: none; width: 112px; height: 201px"><div>Blocked</div><div>0</div></div>
+</div>
 <div class="row mx-name-chips"><span class="chip">a</span><span class="chip">a much longer chip</span></div>
 <div class="row mx-name-spans"><div class="card" style="width: 300px; height: 40px"><div>8</div><div>wide</div></div><div class="card side" style="width: 100px; height: 90px"><div>4</div><div>narrow</div></div></div>
 <table class="mx-name-tbl"><tr><td style="border: 1px solid #888">short</td><td style="border: 1px solid #888">a much longer cell</td></tr></table>
@@ -260,7 +266,9 @@ func TestLayoutWalk_UnequalSiblingsAndMismatchedGroups(t *testing.T) {
 	// tiles of one height but 150 and 200 px wide. Not cards within 2 px of
 	// each other, cards stacked in a column (not one row), chips or cells
 	// whose width is their text's, nor an 8 and a 4 column of different
-	// classes: a deliberate split. The toolbar's 38 and 32 px buttons are
+	// classes: a deliberate split. Nor four cards of one height 107 to 112 px
+	// wide (ako/mxcli#3302: a 1fr grid at 390 px, its text wrapping): a width
+	// difference under a tenth of the widest is no finding. The toolbar's 38 and 32 px buttons are
 	// unequal siblings (not a mismatched group: it has no field), compared
 	// by height only, as a button is as wide as its caption.
 	var un []string

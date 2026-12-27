@@ -141,3 +141,37 @@ func TestRenderUI_AlignmentChecksAreWarningAndInformation(t *testing.T) {
 		t.Errorf("rows = %v", got)
 	}
 }
+
+// ako/mxcli#3302: unequal siblings advised on height when only their widths
+// differed. The advice is about the dimension that differs.
+func TestRenderUI_UnequalSiblingsAdviseOnTheDimensionThatDiffers(t *testing.T) {
+	tall := UIUnequalFix(true, false)
+	wide := UIUnequalFix(false, true)
+	both := UIUnequalFix(true, true)
+	if !strings.Contains(tall, "min-height") || strings.Contains(tall, "width") {
+		t.Errorf("height advice: %q", tall)
+	}
+	if !strings.Contains(wide, "width") || strings.Contains(wide, "min-height") {
+		t.Errorf("width advice: %q", wide)
+	}
+	if !strings.Contains(both, "min-height") || !strings.Contains(both, "width") {
+		t.Errorf("advice for both: %q", both)
+	}
+	d := UIData{Modes: []string{"light"}, Pages: []UIPage{{Name: "Shop.Dashboard", URL: "/p/dash", Status: UIPageChecked,
+		UIModeResult: UIModeResult{Checked: 1, Passed: 1},
+		Layout: &UILayout{Widths: []int{1280}, Findings: UILayoutMerge([]int{1280}, map[int][]UILayoutFinding{1280: {
+			{Check: UILayoutUnequal, Widget: "tiles", Detail: "2 × `div.tile` in one row, 150–200 px wide", Fix: wide},
+		}})}}}}
+	doc, _ := renderUIMarkdown(t, d, nil)
+	for _, s := range doc.Sections {
+		if s.ID != "layout" {
+			continue
+		}
+		tbl, _ := s.Blocks[0].(Table)
+		if len(tbl.Rows) != 1 || tbl.Rows[0][4] != wide {
+			t.Errorf("the row's advice is the finding's own: %+v", tbl.Rows)
+		}
+		return
+	}
+	t.Errorf("no layout section")
+}

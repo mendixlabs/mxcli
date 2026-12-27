@@ -39,7 +39,8 @@
 //     to one height while the cards in them do not, so a column holding one
 //     element and drawing nothing stands for that element. Widths count only
 //     between boxes of boxes (a tile, a card), never controls or leaves: a
-//     chip, a button or a cell is as wide as its text by design. Table rows
+//     chip, a button or a cell is as wide as its text by design; and only
+//     from a tenth of the widest (ako/mxcli#3302). Table rows
 //     are column balance's business.
 //   - A mismatched control group is an .input-group, or a flex row, whose
 //     parts — each one control, the field itself or a button nested in a
@@ -378,10 +379,15 @@
         const hs = row.map((x) => x.r.height);
         const wide = row.every((x) => kids(x.e).length >= 2 && !x.e.matches(ctrlSel));
         const ws = row.map((x) => x.r.width);
-        const dh = Math.max(...hs) - Math.min(...hs), dw = wide ? Math.max(...ws) - Math.min(...ws) : 0;
+        const dh = Math.max(...hs) - Math.min(...hs);
+        // A width difference counts from a tenth of the widest: a few px is
+        // text wrapping in a grid of equal columns, not a design choice
+        // (ako/mxcli#3302: KPI cards 107 to 112 px wide at 390 px).
+        let dw = wide ? Math.max(...ws) - Math.min(...ws) : 0;
+        if (dw < Math.max(...ws) / 10) dw = 0;
         if (dh > 2 || dw > 2) {
           push('unequal', { widget: label(par), kind: kind(row[0].e).replace(/\.$/, ''), n: row.length,
-            minH: px(Math.min(...hs)), maxH: px(Math.max(...hs)), ...(wide ? { minW: px(Math.min(...ws)), maxW: px(Math.max(...ws)) } : {}) });
+            minH: px(Math.min(...hs)), maxH: px(Math.max(...hs)), ...(dw ? { minW: px(Math.min(...ws)), maxW: px(Math.max(...ws)) } : {}) });
         }
       }
     }
