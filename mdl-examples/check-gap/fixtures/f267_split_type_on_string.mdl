@@ -1,0 +1,3 @@
+mdl 1;
+create persistent entity Sp.Sub extends Sp.Item ( Z: String(10) );
+create microflow Sp.M1 ($S: String) begin split type $S when Sp.Sub then log info 'a'; when (empty) then log info 'b'; end split; end;

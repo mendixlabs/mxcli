@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M1 ($I: Sp.Item) begin declare $x String = trim($I); end;
