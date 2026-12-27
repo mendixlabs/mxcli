@@ -128,6 +128,12 @@ func ValidatePageParameterBindings(prog *ast.Program) []linter.Violation {
 			judge("page", s.Name, s.Parameters, s.Widgets)
 		case *ast.CreateSnippetStmtV3:
 			judge("snippet", s.Name, s.Parameters, s.Widgets)
+		case *ast.CreateBuildingBlockStmt:
+			// No parameters: exec refuses any `DataSource: $Name` in one
+			// (ako/mxcli#3291).
+			judge("building block", s.Name, nil, s.Widgets)
+		case *ast.CreatePageTemplateStmt:
+			judge("page template", s.Name, nil, pageTemplateWidgets(s))
 		}
 	}
 	return out
