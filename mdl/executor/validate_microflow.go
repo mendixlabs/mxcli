@@ -230,6 +230,7 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	// Check-gap sweep 9 f201-f204: loop events, nanoflow calls, list retrieve starts.
 	v.checkFlowStructure(v.params, body, true)
 	v.checkPrimitiveObjectAction(body)
+	v.checkCastPlacement(body)
 	// CE0771: a value two branches of one enumeration split both name.
 	v.checkEnumSplitDuplicateValues(body)
 	// ako/mxcli#962: the other half of #953's void-call finding — the name is

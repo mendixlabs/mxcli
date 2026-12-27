@@ -523,11 +523,11 @@ Integer (CE0013).
 | fixture | mistake | mx check |
 |---|---|---|
 | f264 | a button passing `$currentObject` to a nanoflow's Integer parameter | CE0117 |
-| f265 | `trim` of an object | CE0117 |
-| f266 | `cast` that does not directly follow a `split type` | CE0030 |
-| f267 | `split type` on a String | CE0088 |
-| f268 | `retrieve … sort by` an association | CE1613 |
-| f269 | `count` of a String | CE0013 |
+| f265 | `trim` of an object | CE0117 — now `check -p` |
+| f266 | `cast` that does not directly follow a `split type` | CE0030 — now `check` |
+| f267 | `split type` on a String | CE0088 — now `check` |
+| f268 | `retrieve … sort by` an association | CE1613 — now `check -p` |
+| f269 | `count` of a String | CE0013 — now `check` |
 
 Check and exec disagree on two, which `check -p` passes and `exec` refuses:
 
