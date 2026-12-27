@@ -580,13 +580,13 @@ attribute to an Integer parameter (CE0117).
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f272 | `sort` of a list by an association | CE1613 |
-| f273 | `head` of a String | CE0097 |
-| f274 | `call microflow` passing a list to an object parameter | CE0117 |
-| f275 | `call microflow` passing an object to a list parameter | CE0117 |
-| f276 | a scheduled event naming a nanoflow | CE1613 |
+| f272 | `sort` of a list by an association | CE1613 — now `check -p` |
+| f273 | `head` of a String | CE0097 — now `check` |
+| f274 | `call microflow` passing a list to an object parameter | CE0117 — now `check -p` |
+| f275 | `call microflow` passing an object to a list parameter | CE0117 — now `check -p` |
+| f276 | a scheduled event naming a nanoflow | CE1613 — now `check` |
 | f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 |
 | f278 | a parallel split with one path | CE1845 |
 | f279 | `wait for timer` set to a number | CE0117 |
 | f280 | a workflow context entity that is non-persistent | CE1860 |
-| f281 | retrieve XPath with an undefined variable | CE0109 |
+| f281 | retrieve XPath with an undefined variable | CE0109 — now `check` |

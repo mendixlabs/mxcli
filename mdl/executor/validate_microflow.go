@@ -443,6 +443,14 @@ func (v *microflowValidator) walkBody(body []ast.MicroflowStatement) {
 				v.checkXPathOQLComparisons(stmt.Variable, stmt.Where)
 				v.checkXPathIdConstraint(stmt.Variable, xp)
 				v.checkXPathVariableTraversal(stmt.Variable, xp)
+				if !v.fragment {
+					// check-gap f281, measured on MxBuild 11.18.0: `[Name =
+					// $Nope]` with $Nope defined nowhere is CE0109 "Undefined
+					// variable 'Nope'."; a declared variable or a parameter builds.
+					for _, n := range xpathVariableOperands(stmt.Where) {
+						v.checkUndefinedVariables(fmt.Sprintf("retrieve $%s where […]", stmt.Variable), "$"+strings.TrimPrefix(n, "$"))
+					}
+				}
 			}
 		case *ast.SynchronizeStmt:
 			v.checkSynchronizeIsNanoflowOnly()
