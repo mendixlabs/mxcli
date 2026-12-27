@@ -24,7 +24,9 @@
 //   - Text entirely clipped away by an ancestor's overflow: hidden is hidden on
 //     purpose (Atlas's collapsed sidebar) and skipped; text merely scrolled out
 //     of an overflow: auto box (Atlas's body, below the fold) is measured.
-//     Inactive controls are skipped too: WCAG exempts them. Mendix disables a
+//     Text under opacity 0, or in a transparent colour, is not painted and
+//     is skipped (ako/mxcli#3300). Inactive controls are skipped too: WCAG
+//     exempts them. Mendix disables a
 //     link by class (.mx-link.disabled), with no disabled or aria-disabled
 //     attribute.
 //   - A glyph of an icon font is non-text (WCAG 1.4.11) and needs 3:1.
@@ -211,7 +213,10 @@
     if (layers.slice(p).some((l) => l.bg && l.bg.a === 1)) return layers;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
     const P = chain[p];
-    const under = document.elementsFromPoint(x, y).find((e) => e !== P && !P.contains(e));
+    // elementsFromPoint hits an element at opacity 0 too, which paints
+    // nothing: it is not what lies under the text.
+    const under = document.elementsFromPoint(x, y).find((e) => e !== P && !P.contains(e) &&
+      !(e.checkVisibility && !e.checkVisibility({ opacityProperty: true })));
     if (!under) return layers;
     const below = layersUnder(under, x, y, depth + 1);
     return below && below.concat(layers.slice(p));
@@ -273,7 +278,11 @@
     range.selectNodeContents(n);
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) { out.skipped.empty++; continue; }
-    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true })) { out.skipped.hidden++; continue; }
+    // Opacity 0 anywhere up the chain hides the text as surely as
+    // visibility: hidden (ako/mxcli#3300: a closed Combo box menu laid out
+    // at opacity 0 was measured as its page colour on itself, 1.00:1), but
+    // checkVisibility() looks at opacity only when asked.
+    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true, opacityProperty: true })) { out.skipped.hidden++; continue; }
     // Entirely outside an ancestor's clip box on an axis it does not scroll:
     // hidden on purpose, not cut off. An axis that scrolls (auto, scroll) only
     // has the text out of view — Atlas's body scrolls, not the window, so
@@ -309,6 +318,9 @@
       if (!sh) svgWhy = svgWhy || 'background image';
       else layers.splice(layers.length - sh.depth, 0, ...sh.layers);
     }
+    // Text painted in a fully transparent colour (a sizer, an input's
+    // mirror) shows nothing to measure.
+    if (!svgWhy && fg && fg.a === 0) { out.skipped.hidden++; continue; }
     const d = svgWhy ? { verdict: 'unchecked', why: [svgWhy] }
       : decide(layers, fg, parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
     if (cs.textShadow && cs.textShadow !== 'none' && d.verdict !== 'unchecked') {
