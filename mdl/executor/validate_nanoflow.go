@@ -66,6 +66,7 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	// measured on 11.17.0 (ako/mxcli#3115).
 	v.checkXPathListVariable(stmt.Parameters, stmt.Body)
 	v.checkPrimitiveObjectAction(stmt.Body)
+	v.checkCastPlacement(stmt.Body)
 	v.checkEnumSplitDuplicateValues(stmt.Body)
 	// A nanoflow's show message has the same ShowMessageType (mendixlabs/mxcli#1280).
 	v.checkShowMessageType(stmt.Body)

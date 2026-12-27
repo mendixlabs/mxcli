@@ -110,6 +110,32 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 					"Loop over a list; to repeat a number of times, use a `while` with a counter.")
 			}
 			return
+		case *ast.AggregateListStmt:
+			// check-gap f269, measured on MxBuild 11.18.0: `count` of a String
+			// or an Integer parameter is CE0013 "Input variable 'S' must be of
+			// type 'List'."; of a list it builds.
+			n := strings.TrimPrefix(st.InputVariable, "$")
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`%s $%s`: $%s is %s, and %s takes a list — mxbuild rejects this with CE0013 "+
+						"\"Input variable '%s' must be of type 'List'.\"", strings.ToLower(st.Operation.String()), n, n,
+						withAn(kindName(kind)), strings.ToLower(st.Operation.String()), n),
+					"Aggregate a list; a single value needs no aggregate.")
+			}
+			return
+		case *ast.InheritanceSplitStmt:
+			// check-gap f267, measured on MxBuild 11.18.0: `split type` on a
+			// String or an Integer parameter is CE0088 "'S' must be of type
+			// Object."; on an object it builds.
+			n := strings.TrimPrefix(st.Variable, "$")
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`split type $%s`: $%s is %s, and a split type decides on an object's "+
+						"specialization — mxbuild rejects this with CE0088 \"'%s' must be of type Object.\"",
+						n, n, withAn(kindName(kind)), n),
+					"Split on an object; to branch on a value, use `if` or `case`.")
+			}
+			return
 		case *ast.ValidationFeedbackStmt:
 			// No CE number: exec would write the member unqualified and MxBuild
 			// cannot load the project (check-gap f142), so it is said in exec's words.

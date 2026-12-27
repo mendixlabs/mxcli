@@ -405,6 +405,11 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 			})
 			continue
 		}
+		if k == KindList && c.Name == "length" {
+			// length of a list builds (measured clean on MxBuild 11.18.0,
+			// check-gap sweep 15), though the parameter is typed String.
+			continue
+		}
 		if argAccepted(want, k) {
 			continue
 		}
@@ -417,7 +422,7 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 				Microflow: ctx.Microflow,
 				Context:   fmt.Sprintf("argument %d of %s()", i+1, c.Name),
 			},
-			YouWrote: fmt.Sprintf("%s(...) with a %s as argument %d", c.Name, typeKindName(k), i+1),
+			YouWrote: fmt.Sprintf("%s(...) with %s as argument %d", c.Name, withArticle(typeKindName(k)), i+1),
 			Problem: fmt.Sprintf("%s() argument %d must be %s, but this expression is %s — "+
 				"the build fails CE0117 \"Error(s) in expression\".", c.Name, i+1, wantStr, withArticle(typeKindName(k))) + clientNote(c.Name, clientForm),
 			Fix: argFix(want, k),
@@ -487,12 +492,24 @@ func argKind(e RobustExpr, ctx Context) TypeKind {
 // to Decimal, but a Decimal where an Integer or Long is expected is CE0117 —
 // `addDays($dt, 1.5)`, `substring($s, $d)`, `round($d, $d)`.
 func argAccepted(want []TypeKind, got TypeKind) bool {
-	switch got {
-	case KindBoolean, KindString, KindInteger, KindLong, KindDecimal, KindDateTime:
-	default:
+	if len(want) == 0 {
 		return true
 	}
-	if len(want) == 0 {
+	switch got {
+	case KindBoolean, KindString, KindInteger, KindLong, KindDecimal, KindDateTime:
+	case KindObject, KindList:
+		// An object or a list where every accepted kind is a primitive value:
+		// CE0117 for trim, toUpperCase, parseInteger, substring, addDays, round,
+		// contains and length of an object, and the same of a list (check-gap
+		// f265, measured on MxBuild 11.18.0). length of a list builds and is
+		// let through by the caller.
+		for _, w := range want {
+			if !isPrimitiveKind(w) {
+				return true
+			}
+		}
+		return false
+	default:
 		return true
 	}
 	for _, w := range want {
@@ -512,6 +529,16 @@ func argAccepted(want []TypeKind, got TypeKind) bool {
 			// Object, …): nothing to compare against.
 			return true
 		}
+	}
+	return false
+}
+
+// isPrimitiveKind is a kind argAccepted compares: a plain value, not an
+// object, a list, an enumeration or a kind left open.
+func isPrimitiveKind(k TypeKind) bool {
+	switch k {
+	case KindBoolean, KindString, KindInteger, KindLong, KindDecimal, KindDateTime:
+		return true
 	}
 	return false
 }
