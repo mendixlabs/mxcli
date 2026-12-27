@@ -45,7 +45,8 @@ var extraUniversalWidgetProperties = map[string]bool{
 func ValidateWidgetProperties(prog *ast.Program, projectPath string) []linter.Violation {
 	// The registry is loaded only when the script has a document whose
 	// widgets these rules read. With a project a load reads the installed .mpk
-	// files, which a script without a page, snippet, layout or alter page must
+	// files, which a script without a widget document (page, snippet, layout,
+	// building block, page template, alter page) must
 	// not pay for (ako/mxcli#2984's class).
 	if prog == nil || !programHasWidgetDocument(prog) {
 		return nil
@@ -121,8 +122,7 @@ func LoadProjectWidgetDefinitions(registry *WidgetRegistry, projectPath string) 
 
 // ValidateWidgetPropertiesForStatement runs widget property validation on a
 // single statement using a pre-loaded registry. Returns no violations for
-// statements that don't carry pluggable widgets (everything except
-// CreatePageStmtV3, CreateSnippetStmtV3, AlterPageStmt).
+// statements that carry no widgets.
 func ValidateWidgetPropertiesForStatement(stmt ast.Statement, registry *WidgetRegistry) []linter.Violation {
 	if registry == nil {
 		return nil
@@ -141,6 +141,10 @@ func withDocumentLocation(vs []linter.Violation, stmt ast.Statement) []linter.Vi
 		loc = linter.Location{Module: s.Name.Module, DocumentType: "page", DocumentName: s.Name.Name}
 	case *ast.CreateSnippetStmtV3:
 		loc = linter.Location{Module: s.Name.Module, DocumentType: "snippet", DocumentName: s.Name.Name}
+	case *ast.CreateBuildingBlockStmt:
+		loc = linter.Location{Module: s.Name.Module, DocumentType: "building block", DocumentName: s.Name.Name}
+	case *ast.CreatePageTemplateStmt:
+		loc = linter.Location{Module: s.Name.Module, DocumentType: "page template", DocumentName: s.Name.Name}
 	case *ast.AlterPageStmt:
 		kind := "page"
 		if strings.EqualFold(s.ContainerType, "snippet") {
@@ -174,6 +178,13 @@ func validateWidgetPropertiesOf(stmt ast.Statement, registry *WidgetRegistry) []
 		return append(out, validatePageVariableBindings(widgets, documentVariables(stmt), documentPrimitiveParameters(stmt), label)...)
 	}
 	switch s := stmt.(type) {
+	case *ast.CreateBuildingBlockStmt:
+		// A building block and a page template have no parameters, so a
+		// `$name.Attr` binding can only read a data view that encloses the
+		// widget. Exec refuses any other; check passed it (ako/mxcli#3291).
+		return validateNamedObjectBindings(s.Widgets, nil, "building block "+s.Name.String())
+	case *ast.CreatePageTemplateStmt:
+		return validateNamedObjectBindings(pageTemplateWidgets(s), nil, "page template "+s.Name.String())
 	case *ast.CreateLayoutStmt:
 		// A layout's widgets were checked by no widget rule at all, so a
 		// property its scroll container does not take passed check and was
@@ -2630,9 +2641,22 @@ var widgetRegistryLoads atomic.Int64
 func programHasWidgetDocument(prog *ast.Program) bool {
 	for _, stmt := range prog.Statements {
 		switch stmt.(type) {
-		case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3, *ast.CreateLayoutStmt, *ast.AlterPageStmt:
+		case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3, *ast.CreateLayoutStmt, *ast.AlterPageStmt,
+			*ast.CreateBuildingBlockStmt, *ast.CreatePageTemplateStmt:
 			return true
 		}
 	}
 	return false
+}
+
+// pageTemplateWidgets is a page template's widgets, those in its placeholders
+// included.
+func pageTemplateWidgets(s *ast.CreatePageTemplateStmt) []*ast.WidgetV3 {
+	out := append([]*ast.WidgetV3{}, s.Widgets...)
+	for _, ph := range s.Placeholders {
+		if ph != nil {
+			out = append(out, ph.Widgets...)
+		}
+	}
+	return out
 }
