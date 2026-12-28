@@ -89,6 +89,7 @@ const (
 	AlterEntitySetAllowCreateChangeLocally                      // SET ALLOW_CREATE_CHANGE_LOCALLY = true/false
 	AlterEntityDropDefault                                      // DROP DEFAULT ON ATTRIBUTE — clear a default value
 	AlterEntitySetExportLevel                                   // SET EXPORT LEVEL API | HIDDEN
+	AlterEntitySetAttributeDocumentation                        // SET DOCUMENTATION '…' ON ATTRIBUTE Name
 )
 
 // EventHandlerDef represents an event handler in CREATE/ALTER ENTITY syntax.
@@ -125,7 +126,7 @@ type AlterEntityStmt struct {
 	// the stored level.
 	ModifyExportLevel *string
 	ExportLevel       string           // For SET EXPORT LEVEL: "API" or "Hidden"
-	Documentation     string           // For SET DOCUMENTATION
+	Documentation     string           // For SET DOCUMENTATION (on the entity, or on AttributeName)
 	Comment           string           // For SET COMMENT
 	Index             *Index           // For ADD INDEX, and DROP INDEX by column list
 	IndexName         string           // For DROP INDEX by ordinal name ("idx1", "idx2", ...)

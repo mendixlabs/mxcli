@@ -870,6 +870,18 @@ func (b *Builder) ExitAlterEntityAction(ctx *parser.AlterEntityActionContext) {
 				return
 			}
 
+			// SET DOCUMENTATION '…' ON ATTRIBUTE Name: one attribute's
+			// documentation (mendixlabs/mxcli#1691).
+			if ctx.SET() != nil && ctx.DOCUMENTATION() != nil && ctx.STRING_LITERAL() != nil && ctx.ON() != nil && len(attrNames) >= 1 {
+				b.statements = append(b.statements, &ast.AlterEntityStmt{
+					Name:          name,
+					Operation:     ast.AlterEntitySetAttributeDocumentation,
+					AttributeName: attributeNameText(attrNames[0]),
+					Documentation: unquoteStringLit(ctx.STRING_LITERAL()),
+				})
+				return
+			}
+
 			// SET DOCUMENTATION
 			if ctx.SET() != nil && ctx.DOCUMENTATION() != nil && ctx.STRING_LITERAL() != nil {
 				b.statements = append(b.statements, &ast.AlterEntityStmt{
