@@ -216,11 +216,32 @@ func (v *attributeScopeValidator) checkActionArgTypes(w *ast.WidgetV3, enclosing
 				}
 			}
 			text, ok := a.Value.(string)
-			if p == nil || p.Kind == "" || !ok {
+			if p == nil || !ok {
 				continue
 			}
 			e, ok := visitor.ParseExpressionText(text)
 			if !ok {
+				continue
+			}
+			if p.Object && !p.List && p.Entity != "" {
+				// check-gap f288, measured on MxBuild 11.18.0: a button passing
+				// $currentObject of Sp.Item to a microflow taking Sp.Other is
+				// CE0117; the page parameter $I of Sp.Item there is CE0115; the
+				// same entity builds.
+				obj := v.argObjectEntity(unwrapExpr(e), judgedIn)
+				if obj != "" && v.provablyNotA(obj, p.Entity) {
+					code := "CE0117 \"Error(s) in expression.\""
+					if !strings.EqualFold(strings.TrimSpace(text), "$currentObject") {
+						code = "CE0115 \"The arguments that are passed to microflow '" + na.Action.Target +
+							"' do not match the expected parameters and need to be refreshed.\""
+					}
+					v.errs = append(v.errs, fmt.Sprintf(
+						"%s `%s`: %s %s passes %s, a %s object, to $%s, which takes %s — mxbuild reports %s",
+						w.Type, w.Name, na.Property, na.Action.Target, text, obj, p.Name, p.Entity, code))
+				}
+				continue
+			}
+			if p.Kind == "" {
 				continue
 			}
 			if obj := v.argObjectEntity(unwrapExpr(e), judgedIn); obj != "" {
@@ -441,6 +462,11 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 			report(p, fmt.Sprintf("the URL '%s' starts with a slash — mxbuild reports CE0899 \"The URL not must start with a slash.\"", p.url),
 				fmt.Sprintf("Write `url: '%s'`: Mendix adds the /p/ prefix itself.", strings.TrimLeft(p.url, "/")))
 		}
+		if bad := pageURLInvalidChars(p.url); bad != "" {
+			report(p, fmt.Sprintf("the URL '%s' contains %s — mxbuild reports CE0563 \"The URL contains invalid characters. "+
+				"Only alpha-numeric characters, underscore, dash, and dot are allowed.\"", p.url, bad),
+				"Use letters, digits, _, - and . in each part, / between parts, and {Parameter} for a page parameter.")
+		}
 		if other, dup := owner[stored(p.url)]; dup {
 			report(p, fmt.Sprintf("the URL '%s' is also %s's — mxbuild reports CE5600 \"The URL '%s' … is conflicting with the URL '%s' of page …\"",
 				p.url, other, p.url, p.url), "Give each page its own URL.")
@@ -484,6 +510,7 @@ func ValidatePageURLs(prog *ast.Program, open func() backend.FullBackend) []lint
 //	home page P for Administrator (the same)     contains a required parameter
 //	                                             and can not be used as home page."
 //	login page P (the same page)                 clean
+//	not found page P (the same page)             CE0529 (check-gap f285, 11.18.0)
 //	home page P (P's only parameter is optional) clean (ako/mxcli#3194)
 //
 // Only a required parameter counts: an `optional` one (#1640, IsRequired
@@ -494,8 +521,20 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		return nil
 	}
 	var homes, flowHomes []ast.NavHomePageDef
+	notFound := map[int]bool{} // indexes into homes that are a not-found page
 	for _, stmt := range prog.Statements {
+		if v := menuAlterView(stmt); v != nil {
+			// `alter navigation … { set home page P; }` (check-gap f286) is
+			// judged as the create it states.
+			stmt = v
+		}
 		if s, ok := stmt.(*ast.CreateNavigationStmt); ok {
+			if s.NotFoundPage != nil && s.NotFoundPage.Name != "" {
+				// check-gap f285, measured on MxBuild 11.18.0: a not-found page
+				// with a parameter is the same CE0529; without one it builds.
+				notFound[len(homes)] = true
+				homes = append(homes, ast.NavHomePageDef{IsPage: true, Target: *s.NotFoundPage})
+			}
 			for _, h := range s.HomePages {
 				switch {
 				case h.Target.Name == "":
@@ -527,7 +566,7 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		}
 	}
 	loaded := false
-	for _, h := range homes {
+	for i, h := range homes {
 		key := strings.ToLower(h.Target.String())
 		ps, ok := params[key]
 		if !ok && !loaded && open != nil {
@@ -538,9 +577,12 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		if !ok || len(ps) == 0 {
 			continue
 		}
-		who := "the home page"
+		who, opened := "the home page", "a home page"
 		if h.ForRole != nil {
 			who = "the home page for " + h.ForRole.String()
+		}
+		if notFound[i] {
+			who, opened = "the not found page", "a not found page"
 		}
 		names := make([]string, 0, len(ps))
 		for n := range ps {
@@ -550,9 +592,9 @@ func ValidateHomePageParameters(prog *ast.Program, open func() backend.FullBacke
 		out = append(out, linter.Violation{
 			RuleID: homePageParameterRule, Severity: linter.SeverityError,
 			Location: linter.Location{Module: h.Target.Module, DocumentType: "page", DocumentName: h.Target.Name},
-			Message: fmt.Sprintf("%s is %s, which takes %s — a home page is opened with nothing to pass it; mxbuild reports "+
+			Message: fmt.Sprintf("%s is %s, which takes %s — %s is opened with nothing to pass it; mxbuild reports "+
 				"CE0529 \"The selected page '%s' contains a required parameter and can not be used as home page.\"",
-				who, h.Target, strings.Join(names, ", "), h.Target.Name),
+				who, h.Target, strings.Join(names, ", "), opened, h.Target.Name),
 			Suggestion: "Point the home page at a page without parameters, or at a microflow that opens this one with its object.",
 		})
 	}
@@ -609,4 +651,82 @@ func homeMicroflowParameters(prog *ast.Program, open func() backend.FullBackend,
 		})
 	}
 	return out
+}
+
+// provablyNotA reports whether an object of entity is known not to be param:
+// every entity on entity's generalization chain resolves, from the script or
+// the loaded domain models, and none of them is param. A specialization is a
+// param; a generalization is not, but it is left unjudged here (a chain that
+// stops at an unknown entity is never reported).
+func (v *attributeScopeValidator) provablyNotA(entity, param string) bool {
+	seen := map[string]bool{}
+	for e := entity; e != ""; {
+		key := strings.ToLower(e)
+		if seen[key] || strings.EqualFold(e, param) {
+			return false
+		}
+		seen[key] = true
+		if gen, ok := v.generalizations[key]; ok {
+			e = gen
+			continue
+		}
+		if v.pb == nil {
+			return false
+		}
+		gen, known := v.pb.entityGeneralization(e)
+		if !known {
+			return false
+		}
+		e = gen
+	}
+	// param could still be a specialization of entity (a generalization
+	// passed to a specialization parameter): unmeasured, so not judged.
+	seen = map[string]bool{}
+	for e := param; e != ""; {
+		key := strings.ToLower(e)
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+		if strings.EqualFold(e, entity) {
+			return false
+		}
+		if gen, ok := v.generalizations[key]; ok {
+			e = gen
+			continue
+		}
+		if v.pb == nil {
+			return false
+		}
+		gen, known := v.pb.entityGeneralization(e)
+		if !known {
+			return false
+		}
+		e = gen
+	}
+	return true
+}
+
+// pageURLInvalidChars describes the characters of a page URL that CE0563
+// refuses, "" when there are none. Measured on MxBuild 11.18.0 (check-gap
+// f284): 'a b' is CE0563; 'a-b_c.d', 'a/b' and 'p/{N}' build. mxbuild's
+// message names alphanumerics, underscore, dash and dot; the slash between
+// parts and a {Parameter} placeholder are the measured additions.
+func pageURLInvalidChars(url string) string {
+	var bad []string
+	seen := map[rune]bool{}
+	for _, r := range url {
+		ok := r == '_' || r == '-' || r == '.' || r == '/' || r == '{' || r == '}' ||
+			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+		if ok || seen[r] {
+			continue
+		}
+		seen[r] = true
+		if r == ' ' {
+			bad = append(bad, "a space")
+		} else {
+			bad = append(bad, fmt.Sprintf("%q", r))
+		}
+	}
+	return strings.Join(bad, ", ")
 }

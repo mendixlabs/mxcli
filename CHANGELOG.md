@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` refuses four more page and navigation mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
+  - a page URL with a character outside letters, digits, `_`, `-`, `.`, `/` and a `{Parameter}` placeholder, such as a space (CE0563, MDL122);
+  - a not found page with a required parameter, and a home page with one set by `alter navigation` (CE0529, MDL123);
+  - a button passing an object of another entity to a microflow's object parameter: `$currentObject` (CE0117) or a page parameter (CE0115).
 - **`check` refuses three more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
   - returning a list from a microflow that returns one object;
   - a Java action's result set into a variable of another type, when the script creates the action;
