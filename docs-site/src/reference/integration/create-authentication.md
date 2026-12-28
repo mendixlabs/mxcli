@@ -97,6 +97,28 @@ CE1613), and `on error continue` (CE6035); a custom handler works. Each
 such microflow is a `read` edge to the document, so
 `show references to Billing.InvoiceApi` names it.
 
+## Sending mail through a document
+
+Send Email authenticates with a document instead of inline credentials:
+
+```sql
+mdl 1;
+create microflow Billing.ACT_SendInvoiceMail ()
+begin
+  send email (
+    From: 'billing@example.com',
+    To: 'customer@example.com',
+    Subject: 'Your invoice',
+    Host: 'smtp.example.com',
+    Port: 587,
+    Authentication: Billing.InvoiceApi,
+  );
+end;
+```
+
+`check --references` reports a document that does not exist (mxbuild
+CE1613), and the flow is a `read` edge to the document.
+
 ## Examples
 
 ```sql

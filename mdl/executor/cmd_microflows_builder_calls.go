@@ -2777,6 +2777,9 @@ func (fb *flowBuilder) addSendEmailAction(s *ast.SendEmailStmt) model.ID {
 		action.Username = fb.optExprToString(s.Auth.Username)
 		action.Password = fb.optExprToString(s.Auth.Password)
 	}
+	if s.AuthDocument != nil {
+		action.AuthenticationDocument = s.AuthDocument.String()
+	}
 	if s.ErrorHandling != nil {
 		action.ErrorHandlingType = fb.ehType(s.ErrorHandling)
 	}

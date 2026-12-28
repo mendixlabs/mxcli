@@ -365,6 +365,11 @@ func microflowActionRef(action microflows.MicroflowAction) (targetType, targetNa
 		if a.Authentication != "" {
 			return RefObjectAuthentication, a.Authentication, RefKindRead, true
 		}
+	case *microflows.SendEmailAction:
+		// Authentication: Module.Doc (ako/mxcli#3230).
+		if a.AuthenticationDocument != "" {
+			return RefObjectAuthentication, a.AuthenticationDocument, RefKindRead, true
+		}
 	case *microflows.ShowPageAction:
 		if a.PageName != "" {
 			return RefObjectPage, a.PageName, RefKindShowPage, true

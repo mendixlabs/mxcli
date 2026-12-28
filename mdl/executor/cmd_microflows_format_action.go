@@ -2290,7 +2290,9 @@ func formatSendEmailAction(ctx *ExecContext, a *microflows.SendEmailAction) stri
 	if a.ConnectionTimeout != 0 && a.ConnectionTimeout != microflows.DefaultEmailConnectionTimeout {
 		set("ConnectionTimeout", fmt.Sprintf("%d", a.ConnectionTimeout))
 	}
-	if a.UseAuthentication {
+	if a.AuthenticationDocument != "" {
+		set("Authentication", a.AuthenticationDocument)
+	} else if a.UseAuthentication {
 		set("Authentication", "basic (Username: "+expr(a.Username)+", Password: "+expr(a.Password)+")")
 	}
 

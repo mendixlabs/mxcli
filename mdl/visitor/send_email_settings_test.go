@@ -97,7 +97,7 @@ func TestSendEmailSettingsListIsStrict(t *testing.T) {
 		"unknown security type": {sendEmailMinimum + ", SecurityType: starttls", "SecurityType takes none, ssl or tls"},
 		"identity not boolean":  {sendEmailMinimum + ", CheckServerIdentity: 'yes'", "takes true or false"},
 		"timeout not a number":  {sendEmailMinimum + ", ConnectionTimeout: @M.Timeout", "number of milliseconds"},
-		"auth not basic":        {sendEmailMinimum + ", Authentication: $Msg/User", "Authentication takes basic"},
+		"auth not basic":        {sendEmailMinimum + ", Authentication: $Msg/User", "Authentication takes an authentication document"},
 		"auth missing password": {sendEmailMinimum + ", Authentication: basic (Username: 'u')", "needs Password"},
 		"no From":               {"To: 'b@x.com', Host: 'h', Port: 25", "needs From"},
 		"no Host":               {"From: 'a@x.com', To: 'b@x.com', Port: 25", "needs Host"},
@@ -145,4 +145,26 @@ func sendEmailOf(t *testing.T, prog *ast.Program) *ast.SendEmailStmt {
 		t.Fatalf("first statement is %T, want *ast.SendEmailStmt", mf.Body[0])
 	}
 	return se
+}
+
+// ako/mxcli#3230: Authentication takes an authentication document by name, or
+// basic ( … ); anything else is still refused.
+func TestSendEmailAuthenticationDocument(t *testing.T) {
+	prog, errs := Build(`create microflow M.F () begin
+  send email (From: 'a@x.com', To: 'b@x.com', Host: 'h', Port: 25, Authentication: AuthDoc.AuthExample1);
+end;`)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	s := prog.Statements[0].(*ast.CreateMicroflowStmt).Body[0].(*ast.SendEmailStmt)
+	if s.AuthDocument == nil || s.AuthDocument.String() != "AuthDoc.AuthExample1" || s.Auth != nil {
+		t.Errorf("AuthDocument %v, Auth %v", s.AuthDocument, s.Auth)
+	}
+	for _, bad := range []string{"'AuthDoc.AuthExample1'", "$Doc", "AuthExample1"} {
+		if _, errs := Build(`create microflow M.F () begin
+  send email (From: 'a@x.com', To: 'b@x.com', Host: 'h', Port: 25, Authentication: ` + bad + `);
+end;`); len(errs) == 0 {
+			t.Errorf("Authentication: %s parsed", bad)
+		}
+	}
 }

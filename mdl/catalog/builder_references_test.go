@@ -201,6 +201,17 @@ func TestMicroflowActionRef(t *testing.T) {
 			targetType: "AUTHENTICATION", targetName: "AuthDoc.AuthExample2", refKind: RefKindRead,
 		},
 		{
+			name:       "SendEmailAction with an authentication document",
+			action:     &microflows.SendEmailAction{AuthenticationDocument: "AuthDoc.AuthExample1"},
+			wantOK:     true,
+			targetType: "AUTHENTICATION", targetName: "AuthDoc.AuthExample1", refKind: RefKindRead,
+		},
+		{
+			name:   "SendEmailAction with basic credentials",
+			action: &microflows.SendEmailAction{UseAuthentication: true, Username: "'u'", Password: "'p'"},
+			wantOK: false,
+		},
+		{
 			name:       "JavaActionCallAction",
 			action:     &microflows.JavaActionCallAction{JavaAction: "M.DoJava"},
 			wantOK:     true,
