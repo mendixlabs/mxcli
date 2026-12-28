@@ -302,6 +302,7 @@ func reportToolingSync(w, errw io.Writer, res toolingSyncResult) {
 	// when the kept files first miss an update — not on every session start.
 	if res.StampWritten {
 		printKeptSkills(w, res.Skills.Kept)
+		printEmptiedSkillDirs(errw, res.Skills.EmptiedDirs)
 		printKeptLintRules(w, "", res.LintRulesKept, res.LintRulesShadowed)
 	}
 	if len(res.Commands) > 0 {

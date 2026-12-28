@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -41,6 +42,9 @@ type skillSyncResult struct {
 	// skills mxcli wrote into it, so a deliberate removal cannot be told from
 	// a skill the project never had. Not written; --add-missing-skills does.
 	Withheld []string
+	// EmptiedDirs are skill folders mxcli wrote before that are now empty or
+	// gone — moved away by the project — and so were not refilled.
+	EmptiedDirs []string
 }
 
 // Stale reports whether anything on disk disagreed with the binary.
@@ -87,6 +91,8 @@ func syncAIContextSkills(projectDir string) (skillSyncResult, error) {
 func syncAIContextSkillsWith(projectDir string, addMissing bool) (skillSyncResult, error) {
 	var res skillSyncResult
 	policy := missingSkillPolicy(projectDir, addMissing)
+	wroteBefore := skillDirsWrittenBefore(projectDir)
+	res.Total = len(embeddedSkillNameList())
 	seen := map[string]bool{}
 	add := func(list *[]string, kind string, names []string) {
 		for _, n := range names {
@@ -96,19 +102,22 @@ func syncAIContextSkillsWith(projectDir string, addMissing bool) (skillSyncResul
 			}
 		}
 	}
-	for i, dest := range skillDests(projectDir) {
-		// A directory the project does not have yet (the .claude/skills/ copy
-		// after `add-tool claude`, a fresh init) is new: it gets every skill.
+	for _, dest := range skillDests(projectDir) {
+		// An empty or absent folder is new — the .claude/skills/ copy after
+		// `add-tool claude`, a fresh init — and gets every skill, unless mxcli
+		// wrote it before: then the project moved its skills away, and
+		// refilling it would put a second copy beside theirs.
 		addHere := policy
 		if isEmptyOrMissingDir(dest) {
+			if !addMissing && wroteBefore(dest) {
+				res.EmptiedDirs = append(res.EmptiedDirs, projectRel(projectDir, dest))
+				continue
+			}
 			addHere = skillPolicy{add: func(string) bool { return true }}
 		}
 		one, err := syncSkillTree(dest, addHere)
 		if err != nil {
 			return res, err
-		}
-		if i == 0 {
-			res.Total = one.Total
 		}
 		add(&res.Changed, "c:", one.Changed)
 		add(&res.Removed, "r:", one.Removed)
@@ -120,6 +129,31 @@ func syncAIContextSkillsWith(projectDir string, addMissing bool) (skillSyncResul
 	sort.Strings(res.Kept)
 	sort.Strings(res.Withheld)
 	return res, nil
+}
+
+// skillDirsWrittenBefore reports whether mxcli wrote skills into a folder
+// before. The stamp's folder list says so; a stamp from before that list
+// shows earlier tooling, so every folder counts; with no stamp, skills in
+// another folder are the sign.
+func skillDirsWrittenBefore(projectDir string) func(dest string) bool {
+	s := readToolingStamp(projectDir)
+	// Read before the sync writes anything, so filling one new folder does
+	// not make the next one look written-before.
+	var filled []string
+	for _, d := range skillDests(projectDir) {
+		if !isEmptyOrMissingDir(d) {
+			filled = append(filled, d)
+		}
+	}
+	return func(dest string) bool {
+		switch {
+		case s != nil && s.SkillDirs != nil:
+			return slices.Contains(s.SkillDirs, projectRel(projectDir, dest))
+		case s != nil:
+			return true
+		}
+		return slices.ContainsFunc(filled, func(d string) bool { return d != dest })
+	}
 }
 
 // missingSkillPolicy decides whether a skill absent from the project is new
@@ -347,6 +381,16 @@ func reportSkillSync(w io.Writer, res skillSyncResult) {
 		fmt.Fprintf(w, "Did not add %d skill(s) this project lacks: with no record of which skills mxcli wrote here, a removed one cannot be told from a new one: %s\n",
 			len(res.Withheld), abridge(res.Withheld))
 		fmt.Fprintln(w, "  To add them: mxcli init --sync-skills --add-missing-skills")
+	}
+}
+
+// printEmptiedSkillDirs names the skill folders a sync did not refill. Said
+// once per mxcli, like the kept files: the project chose to move them.
+func printEmptiedSkillDirs(w io.Writer, dirs []string) {
+	if len(dirs) > 0 {
+		fmt.Fprintf(w, "Did not refill %s: mxcli wrote skills there before, and the folder is now empty or gone (moved elsewhere?).\n",
+			strings.Join(dirs, ", "))
+		fmt.Fprintln(w, "  To restore it: mxcli init --sync-skills --add-missing-skills")
 	}
 }
 

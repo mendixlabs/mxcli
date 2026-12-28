@@ -37,8 +37,11 @@ that list is added. A stamp written before that list existed is read by its
 build day, against the day each skill first shipped. A project with **no**
 stamp has no record at all, so the sync lists the shipped skills it lacks
 instead of writing them; `mxcli init --sync-skills --add-missing-skills`
-writes them. A directory that does not exist yet (such as `.claude/skills/`
-after `mxcli add-tool claude`) gets every skill.
+writes them. A skills folder that does not exist yet, or is empty (such as
+`.claude/skills/` after `mxcli add-tool claude`), gets every skill, unless
+mxcli wrote skills there before: the stamp lists those folders, and one that
+is now empty or gone was moved away by the project, so the sync names it
+instead of refilling it. `--add-missing-skills` restores it.
 
 Prefer the options and overrides in `.claude/lint-config.yaml` where a rule has
 them (`severity`, `options`, or `enabled: false` to switch it off): those keep

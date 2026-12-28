@@ -53,6 +53,10 @@ type toolingStamp struct {
 	// moved by the project and is not written back; one not on it is new
 	// (ako/mxcli#3212).
 	Skills []string `json:"skills,omitempty"`
+	// SkillDirs are the skill folders mxcli has written, relative to the
+	// project. One on this list and empty or gone was moved away by the
+	// project and is not refilled; one not on it is new.
+	SkillDirs []string `json:"skillDirs,omitempty"`
 }
 
 // currentMxcliVersion is the running binary's version as the stamp records
@@ -85,13 +89,21 @@ func writeToolingStamp(projectDir string) (changed bool, err error) {
 	cur := currentMxcliVersion()
 	old := readToolingStamp(projectDir)
 	skills := embeddedSkillNameList()
+	var dirs []string
+	for _, dest := range skillDests(projectDir) {
+		if !isEmptyOrMissingDir(dest) {
+			dirs = append(dirs, projectRel(projectDir, dest))
+		}
+	}
+	dirs = mergeSorted(nil, dirs)
 	if old != nil {
 		skills = mergeSorted(old.Skills, skills)
-		if old.Version == cur && slices.Equal(old.Skills, skills) {
+		dirs = mergeSorted(old.SkillDirs, dirs)
+		if old.Version == cur && slices.Equal(old.Skills, skills) && slices.Equal(old.SkillDirs, dirs) {
 			return false, nil
 		}
 	}
-	s := toolingStamp{Version: cur, Built: BuildTime, Written: time.Now().UTC().Format("2006-01-02"), Skills: skills}
+	s := toolingStamp{Version: cur, Built: BuildTime, Written: time.Now().UTC().Format("2006-01-02"), Skills: skills, SkillDirs: dirs}
 	if old != nil && old.Version == cur {
 		s.Built, s.Written = old.Built, old.Written
 	}
@@ -266,4 +278,13 @@ func warnIfToolingNewer(w io.Writer, projectPath string) {
 		return
 	}
 	toolingWarnOnce.Do(func() { writeStaleBinaryWarning(w, *s) })
+}
+
+// projectRel is path relative to projectDir, slash-separated.
+func projectRel(projectDir, path string) string {
+	rel, err := filepath.Rel(projectDir, path)
+	if err != nil {
+		return filepath.ToSlash(path)
+	}
+	return filepath.ToSlash(rel)
 }

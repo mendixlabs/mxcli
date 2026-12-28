@@ -317,3 +317,79 @@ func putStamp(t *testing.T, dir string, s toolingStamp) {
 	}
 	writeFile(t, filepath.Join(dir, toolingStampRel), b)
 }
+
+// A skills folder mxcli wrote before and the project then moved away (or
+// emptied) is not refilled: the project's copy lives elsewhere now. The sync
+// says so instead, and --add-missing-skills restores it.
+func TestSkillSync_DoesNotRefillMovedSkillsFolder(t *testing.T) {
+	dir, skillsDir := initedProject(t)
+	if err := os.Rename(skillsDir, filepath.Join(dir, "team-skills")); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := syncAIContextSkills(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(skillsDir, skillPath(embeddedSkillNames(t)[0]))) {
+		t.Fatal("the sync refilled a skills folder the project moved away")
+	}
+	if !slices.Contains(res.EmptiedDirs, ".ai-context/skills") {
+		t.Errorf("EmptiedDirs = %v, want .ai-context/skills", res.EmptiedDirs)
+	}
+	var out bytes.Buffer
+	printEmptiedSkillDirs(&out, res.EmptiedDirs)
+	if !strings.Contains(out.String(), ".ai-context/skills") || !strings.Contains(out.String(), "--add-missing-skills") {
+		t.Errorf("the report should name the folder and the way back:\n%s", out.String())
+	}
+
+	if _, err := syncAIContextSkillsWith(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(filepath.Join(skillsDir, skillPath(embeddedSkillNames(t)[0]))) {
+		t.Error("--add-missing-skills did not restore the folder")
+	}
+}
+
+// An older stamp has no folder list; it still shows mxcli wrote
+// .ai-context/skills (init always does), so an empty one was moved.
+func TestSkillSync_OlderStampDoesNotRefillEmptiedFolder(t *testing.T) {
+	dir, skillsDir := initedProject(t)
+	putStamp(t, dir, toolingStamp{Version: "v0.30.0", Built: "2026-08-01T10:00:00Z", Written: "2026-08-02"})
+	if err := os.RemoveAll(skillsDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := syncAIContextSkills(dir); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(skillsDir, skillPath(embeddedSkillNames(t)[0]))) {
+		t.Fatal("the sync refilled an emptied skills folder of a stamped project")
+	}
+}
+
+// No stamp, but skills in another folder: earlier tooling, so an empty folder
+// is listed rather than filled.
+func TestSkillSync_NoStampWithSkillsElsewhereDoesNotFillEmptyFolder(t *testing.T) {
+	dir, skillsDir := initedProject(t)
+	if err := os.Remove(filepath.Join(dir, toolingStampRel)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".claude", "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = skillsDir
+	if _, err := syncAIContextSkills(dir); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(dir, ".claude", "skills", skillPath(embeddedSkillNames(t)[0]))) {
+		t.Fatal("an empty folder was filled in a project with earlier, unstamped tooling")
+	}
+}
+
+// The stamp records the folders, so the next sync knows which are new.
+func TestWriteToolingStamp_RecordsSkillFolders(t *testing.T) {
+	dir, _ := initedProject(t)
+	if got := readToolingStamp(dir).SkillDirs; !slices.Equal(got, []string{".ai-context/skills"}) {
+		t.Fatalf("SkillDirs = %v, want [.ai-context/skills]", got)
+	}
+}
