@@ -67,6 +67,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`rename microflow` and `rename nanoflow` update a string literal that names the flow** (follow-up to ako/mxcli#3259) — `call java action M.JA_Invoke(FlowName = 'M.SUB_Target')` kept the old name after a rename, so the dynamic call failed at runtime, though `refs` listed the literal as a `by_name` reference. A literal that is exactly the qualified name (the rule the catalog's edge uses) is now rewritten and reported as "Updated N string literal(s)"; assembled names, prose and documentation are left alone.
 - **`check` catches a snippet loop closed against a snippet already in the project** (ako/mxcli#3242) — MDL133 only followed the snippets a script created or altered, so adding one snippet call that closed a loop through stored snippets passed `check -p` and `exec`, and mx check then reported CE0534 on every snippet of the loop. With a project, `check` and `exec` now follow the stored snippets' calls too, minus the ones the script drops, replaces or re-points; a loop the project already had is not reported. Measured on PedApp: `alter snippet SnipB` closing `SnipA → SnipB → SnipA` went from "Check passed" to MDL133 on both snippets.
 - **The REPL reports input it cannot parse instead of ignoring it** (ako/mxcli#3258) — input the parser cannot begin reading (`select … from catalog.microflow`) ran as an empty program with nothing printed, so piped input read as an empty result. It now prints "produced no statements, but it is not empty" with the line, as `check`, `exec` and `-c` do, and keeps reading. A comment or a lone `mdl 1;` stays silent.
+- **`check` refuses page bindings that the build or exec refuses** (ako/mxcli#1258). Each of these passed `check`:
+  - A page URL segment that names no parameter of the page, such as `Url: 'items/{Nope}'`. MxBuild 11.18.0 reports CE5606 and CE5603 (MDL-PAGE21). `{Param}`, `{Param/Name}` and `{Param/Id}` stay clean.
+  - An object as a text-template parameter: `ContentParams: ({1} = $currentObject)`, or a page parameter that is an object. Exec stored the object as an attribute, and MxBuild reported CE1613 (MDL-PAGE22). An attribute such as `{1} = Name` or `$currentObject/Name` stays clean.
+  - A button's `show page` passing an object of an unrelated entity, or of a generalization of the parameter's entity. MxBuild reports CE1571 for `$currentObject` and CE0115 for a page parameter (MDL119, which already covered microflows). A specialization stays clean.
+  - A data view or list view whose `DataSource` names a String parameter, or no parameter at all. Exec refused the page ("parameter not found"), so the script failed only when run (MDL-PAGE22). This includes `DataSource: $currentObject` inside a list view: MDL has no context source yet, and the message suggests a microflow source that passes the row.
+- **`check -p` refuses more microflow values of the wrong type or shape** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
+  - `set` of a list to a list of an unrelated entity (CE0117; a list of a specialization stays clean, MDL130).
+  - `all` or `any` whose predicate is not a Boolean, such as an Integer attribute (CE0117).
+  - A `reduce` whose initial value does not have the reduce's type, such as a String for an Integer (CE0117; an Integer for a Decimal stays clean).
+  - `return` of an object or a list from a flow that returns an Integer or a String (CE0117, MDL130).
+  - A show-message text or a validation-feedback message that is an Integer or a Decimal (CE0117).
+  - A range validation rule whose bound the attribute cannot hold (CE7247, MDL142): a decimal bound on an Integer, or a DateTime bound that is not a date in the form `yyyy-mm-dd [hh:mm[:ss]]` (see ako/mxcli#3315 below).
+- **`check` refuses `$currentObject` where a flow does not define it** (ako/mxcli#1258). `$currentObject` passed check anywhere in a microflow, nanoflow or rule, and MxBuild 11.18.0 then failed with CE0109 "Undefined variable" outside the expressions Mendix evaluates once per list item. It is now accepted only in a find/filter predicate and in an aggregate's expression (`sum(…)`, `any … where`), including inside a loop. Elsewhere, including a loop body and a range bound, it is refused (MDL098).
+- **`check -p` types message arguments, bare predicate attributes and range bounds** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
+  - A show-message or validation-feedback template argument that is an Integer or a Decimal attribute.
+  - `find`/`filter` on a bare Integer attribute (`filter $L where Qty`). A bare attribute is now read as `$currentObject/<Attr>`, as exec writes it; a bare Boolean attribute stays clean.
+  - A `range` offset or amount that is a String or a Decimal.
+- **`check -p` type-checks testflow expressions** (ako/mxcli#1258). Testflow bodies were not expression-checked at all, so `assert 'x'` or `assert $Item/Qty` passed `check -p`, and MxBuild 11.18.0 then failed with CE0117. An assert now has to be a Boolean, and the other expression rules apply in testflows as they do in microflows.
+- **`check` rejects rule calls and expression references the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
+  - A decision's rule call that passes an object of another entity (CE0117), leaves out a parameter (CE0115), or names a parameter the rule does not have (CE1613). New rule MDL141.
+  - `@Module.Name` naming no constant, and `Module.Enum.Value` naming an enumeration that does not exist (CE1613). Both are judged only in a module the project or the script has, not in System.
+- **`check` types more of a microflow expression** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
+  - An if-expression whose condition is not a Boolean, or whose branches are of two different types. Numbers still mix, and an `empty` branch is still fine.
+  - A constant used as a different type: `@Module.Name` now has the type it was declared with, so an Integer constant assigned to a String is refused. It still widens into a Decimal and concatenates to a String.
+  - `toString` of an object.
+  - `empty` in arithmetic (`empty + 1`, `1 - empty`), and `+` on a Boolean (`true + 1`).
+- **`check` rejects page actions and bindings the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
+  - `open link` reading the address from an Integer, Decimal, Boolean or Enumeration attribute (CE7247).
+  - `create object … then show page` to a page that cannot take the new object (MDL140): one with no parameter (CE7410), one parameter of another type (CE7411), or two parameters of that entity (CE1620).
+  - A snippet argument that names a data container (`$dv`) rather than a variable (CE0115), whatever entity the container holds. Pass `$currentObject` or the page parameter instead.
+  - An unknown attribute bound inside a gallery, in its items or its filters (CE1613). A gallery's `DataSource:` had been read as a datasource named by key, so nothing inside a gallery was judged.
+- **`check -p` types page conditions and page variable defaults** (ako/mxcli#1258). They never reached the expression checker that flows use. Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
+  - A visibility or editability condition that is not a Boolean: a String expression, or an Integer or String variable or parameter.
+  - A condition that compares values of different kinds, such as an Integer attribute with a String.
+  - A page variable whose default is of another type. An Integer still widens into a Decimal, as MxBuild allows.
+- **`check` rejects domain-model indexes, AutoNumber start values and view entity sources the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild (11.16.1 and 11.18.0) then failed the build:
+  - An index on an entity that is not persistable, declared or added, including a specialization of a non-persistent entity (MDL138; CE0071).
+  - An index that lists the same attribute twice in the same direction (MDL139; CE0800).
+  - An AutoNumber start value that is not a whole number, or is below 1 (MDL137; CE7247).
+  - A view entity whose OQL reads from an entity that does not exist, in a module the script itself creates. That case was skipped before, so the common one-script case went unchecked (CE0174).
+- **`check -p` rejects XPath constraints and page sort orders the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
+  - A hashed string attribute in an XPath constraint, in a retrieve or a page data source (CE0161).
+  - `contains()`, `starts-with()` or `ends-with()` on an attribute that is not a String (CE0161).
+  - An entity step after an association that is neither the association's target nor a specialization of it, the target's generalization included (CE0161).
+  - A data grid or list view sorted by an attribute its entity does not have (CE1613).
+- **`check` rejects microflow structure the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
+  - `break` or `continue` outside any loop, in a microflow or a nanoflow (MDL134; CE0025 / CE0048).
+  - `call nanoflow` in a microflow (MDL135; CE0009).
+  - An association retrieve that starts from a list rather than an object (MDL136; CE0019).
+- **`check -p` rejects expression operands the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build with CE0117:
+  - `-`, `*`, `div`, `:` or `mod` with a String, Boolean or DateTime operand (`'a' - 1`, `$Obj/Name - $Obj/Qty`).
+  - Ordering Booleans or enumerations with `<`, `<=`, `>` or `>=`, even two values of the same enumeration.
+  - Comparing values of two different enumerations.
+  - A retrieve `limit` or `offset` that is a String or a Decimal.
 
 ## [0.39.0] - 2026-12-22
 
@@ -123,60 +177,6 @@ Headline: **Mendix 11.18 support: native testflows from MDL and the command line
 - **`marketplace install` names the modules and widgets an installed module needs and the project lacks** (ako/mxcli#1409, upstream mendixlabs/mxcli#1527) — installing a module whose dependencies were absent reported success, and the next build showed the missing modules as hundreds of CE1613 errors (260 for PgVector Knowledge Base on a blank app), one missing layer per build cycle. Neither the marketplace nor the package declares dependencies, so install now reads them from the module's own references and lists each missing module and pluggable widget with the `mxcli marketplace install <id>` command that adds it, or a `marketplace search` when the catalog has no single match. Measured on 11.18.0: following the commands through two layers took the PgVector install from 260 errors to 0. Install does not add them itself, since the catalog match is by name.
 - **Data grid 2 filters take an attribute over an association** (ako/mxcli#2234, upstream mendixlabs/mxcli#1847) — `textfilter`, `numberfilter`, `datefilter` and `dropdownfilter` with `Attributes: [Assoc/Attr]` (or `Attribute: Assoc/Attr`, one or more hops) passed `check` and `exec` and were stored as one flat attribute name, which mx check rejects with CE1613. They are now stored as Studio Pro stores a column over an association: the final attribute with one association step per hop, and `describe` prints the path back. `check` and `exec` refuse a path that does not resolve. Measured on 11.12.3: the issue's script went from 5× CE1613 to 0 errors, and describe → exec reports the page unchanged.
 - **A settings list after a name is no longer read as a function call** — `increment counter 'x' by $O/Count (Tags: ('k': 'v'))` and `set gauge 'x' to $O/Value (Tags: …)` parsed `$O/Count (Tags: …)` as a call, and the tags were dropped without a warning. A name followed by a space and `(Word:` now starts the settings list; `contains ($S, 'x')` is still a call.
-- **`check` refuses page bindings that the build or exec refuses** (ako/mxcli#1258). Each of these passed `check`:
-  - A page URL segment that names no parameter of the page, such as `Url: 'items/{Nope}'`. MxBuild 11.18.0 reports CE5606 and CE5603 (MDL-PAGE21). `{Param}`, `{Param/Name}` and `{Param/Id}` stay clean.
-  - An object as a text-template parameter: `ContentParams: ({1} = $currentObject)`, or a page parameter that is an object. Exec stored the object as an attribute, and MxBuild reported CE1613 (MDL-PAGE22). An attribute such as `{1} = Name` or `$currentObject/Name` stays clean.
-  - A button's `show page` passing an object of an unrelated entity, or of a generalization of the parameter's entity. MxBuild reports CE1571 for `$currentObject` and CE0115 for a page parameter (MDL119, which already covered microflows). A specialization stays clean.
-  - A data view or list view whose `DataSource` names a String parameter, or no parameter at all. Exec refused the page ("parameter not found"), so the script failed only when run (MDL-PAGE22). This includes `DataSource: $currentObject` inside a list view: MDL has no context source yet, and the message suggests a microflow source that passes the row.
-- **`check -p` refuses more microflow values of the wrong type or shape** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
-  - `set` of a list to a list of an unrelated entity (CE0117; a list of a specialization stays clean, MDL130).
-  - `all` or `any` whose predicate is not a Boolean, such as an Integer attribute (CE0117).
-  - A `reduce` whose initial value does not have the reduce's type, such as a String for an Integer (CE0117; an Integer for a Decimal stays clean).
-  - `return` of an object or a list from a flow that returns an Integer or a String (CE0117, MDL130).
-  - A show-message text or a validation-feedback message that is an Integer or a Decimal (CE0117).
-  - A range validation rule whose bound the attribute cannot hold (CE7247, MDL142): a decimal bound on an Integer, or a DateTime bound that is not a date in the form `yyyy-mm-dd [hh:mm[:ss]]` (see ako/mxcli#3315 below).
-- **`check` refuses `$currentObject` where a flow does not define it** (ako/mxcli#1258). `$currentObject` passed check anywhere in a microflow, nanoflow or rule, and MxBuild 11.18.0 then failed with CE0109 "Undefined variable" outside the expressions Mendix evaluates once per list item. It is now accepted only in a find/filter predicate and in an aggregate's expression (`sum(…)`, `any … where`), including inside a loop. Elsewhere, including a loop body and a range bound, it is refused (MDL098).
-- **`check -p` types message arguments, bare predicate attributes and range bounds** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
-  - A show-message or validation-feedback template argument that is an Integer or a Decimal attribute.
-  - `find`/`filter` on a bare Integer attribute (`filter $L where Qty`). A bare attribute is now read as `$currentObject/<Attr>`, as exec writes it; a bare Boolean attribute stays clean.
-  - A `range` offset or amount that is a String or a Decimal.
-- **`check -p` type-checks testflow expressions** (ako/mxcli#1258). Testflow bodies were not expression-checked at all, so `assert 'x'` or `assert $Item/Qty` passed `check -p`, and MxBuild 11.18.0 then failed with CE0117. An assert now has to be a Boolean, and the other expression rules apply in testflows as they do in microflows.
-- **`check` rejects rule calls and expression references the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
-  - A decision's rule call that passes an object of another entity (CE0117), leaves out a parameter (CE0115), or names a parameter the rule does not have (CE1613). New rule MDL141.
-  - `@Module.Name` naming no constant, and `Module.Enum.Value` naming an enumeration that does not exist (CE1613). Both are judged only in a module the project or the script has, not in System.
-- **`check` types more of a microflow expression** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
-  - An if-expression whose condition is not a Boolean, or whose branches are of two different types. Numbers still mix, and an `empty` branch is still fine.
-  - A constant used as a different type: `@Module.Name` now has the type it was declared with, so an Integer constant assigned to a String is refused. It still widens into a Decimal and concatenates to a String.
-  - `toString` of an object.
-  - `empty` in arithmetic (`empty + 1`, `1 - empty`), and `+` on a Boolean (`true + 1`).
-- **`check` rejects page actions and bindings the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
-  - `open link` reading the address from an Integer, Decimal, Boolean or Enumeration attribute (CE7247).
-  - `create object … then show page` to a page that cannot take the new object (MDL140): one with no parameter (CE7410), one parameter of another type (CE7411), or two parameters of that entity (CE1620).
-  - A snippet argument that names a data container (`$dv`) rather than a variable (CE0115), whatever entity the container holds. Pass `$currentObject` or the page parameter instead.
-  - An unknown attribute bound inside a gallery, in its items or its filters (CE1613). A gallery's `DataSource:` had been read as a datasource named by key, so nothing inside a gallery was judged.
-- **`check -p` types page conditions and page variable defaults** (ako/mxcli#1258). They never reached the expression checker that flows use. Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build with CE0117:
-  - A visibility or editability condition that is not a Boolean: a String expression, or an Integer or String variable or parameter.
-  - A condition that compares values of different kinds, such as an Integer attribute with a String.
-  - A page variable whose default is of another type. An Integer still widens into a Decimal, as MxBuild allows.
-- **`check` rejects domain-model indexes, AutoNumber start values and view entity sources the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild (11.16.1 and 11.18.0) then failed the build:
-  - An index on an entity that is not persistable, declared or added, including a specialization of a non-persistent entity (MDL138; CE0071).
-  - An index that lists the same attribute twice in the same direction (MDL139; CE0800).
-  - An AutoNumber start value that is not a whole number, or is below 1 (MDL137; CE7247).
-  - A view entity whose OQL reads from an entity that does not exist, in a module the script itself creates. That case was skipped before, so the common one-script case went unchecked (CE0174).
-- **`check -p` rejects XPath constraints and page sort orders the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
-  - A hashed string attribute in an XPath constraint, in a retrieve or a page data source (CE0161).
-  - `contains()`, `starts-with()` or `ends-with()` on an attribute that is not a String (CE0161).
-  - An entity step after an association that is neither the association's target nor a specialization of it, the target's generalization included (CE0161).
-  - A data grid or list view sorted by an attribute its entity does not have (CE1613).
-- **`check` rejects microflow structure the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
-  - `break` or `continue` outside any loop, in a microflow or a nanoflow (MDL134; CE0025 / CE0048).
-  - `call nanoflow` in a microflow (MDL135; CE0009).
-  - An association retrieve that starts from a list rather than an object (MDL136; CE0019).
-- **`check -p` rejects expression operands the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build with CE0117:
-  - `-`, `*`, `div`, `:` or `mod` with a String, Boolean or DateTime operand (`'a' - 1`, `$Obj/Name - $Obj/Qty`).
-  - Ordering Booleans or enumerations with `<`, `<=`, `>` or `>=`, even two values of the same enumeration.
-  - Comparing values of two different enumerations.
-  - A retrieve `limit` or `offset` that is a String or a Decimal.
 - **`check -p` rejects business event services the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.16.1 then failed the build:
   - A published business event service in a project without the Business Events Marketplace module (MDL-BE05, until now checked only for consumed services).
   - A message attribute its publishing or subscribing entity does not declare, an entity attribute the message does not have, or the same name in another letter case.
