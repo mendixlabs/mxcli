@@ -62,6 +62,7 @@ func (c *workflowTaskSignatureChecker) checkCallMicroflowSignature(label string,
 	mapped := map[string]bool{}
 	for _, pm := range n.ParameterMappings {
 		mapped[strings.ToLower(strings.TrimPrefix(strings.TrimSpace(pm.Parameter), "$"))] = true
+		errs = appendIfSet(errs, c.callMicroflowArgKind(label, mfQN, sig, pm, contextEntity))
 	}
 	for _, p := range sig.Params {
 		if mapped[strings.ToLower(p.Name)] || p.List {
@@ -198,4 +199,41 @@ func validateWorkflowDueDate(ctx *ExecContext, sc *scriptContext, label, expr, c
 	return []string{fmt.Sprintf("%s: the due date %s is %s, not a DateTime — the build fails CE0117 \"Error(s) in expression.\" "+
 		"(give it a DateTime attribute, or compute one, such as `addDays([%%CurrentDateTime%%], 3)`)",
 		label, strings.TrimSpace(expr), withAn(t.String()))}
+}
+
+// callMicroflowArgKind reports a call-microflow mapping whose value cannot be
+// the parameter's primitive type. Measured on MxBuild 11.18.0 (check-gap f277),
+// each CE0117 "Error(s) in expression.":
+//
+//	Integer parameter = $WorkflowContext      (the context object)
+//	Integer parameter = $WorkflowContext/N    (a String attribute)
+//
+// and clean: the Integer parameter = an Integer attribute, an object
+// parameter = $WorkflowContext. Only those two shapes are judged.
+func (c *workflowTaskSignatureChecker) callMicroflowArgKind(label, mfQN string, sig *flowSignature, pm ast.WorkflowParameterMappingNode, contextEntity string) string {
+	name := strings.TrimPrefix(strings.TrimSpace(pm.Parameter), "$")
+	var p *flowParam
+	for i := range sig.Params {
+		if strings.EqualFold(sig.Params[i].Name, name) {
+			p = &sig.Params[i]
+		}
+	}
+	if p == nil || p.Object || p.Kind == "" {
+		return ""
+	}
+	expr := strings.TrimSpace(pm.Expression)
+	got := ""
+	if strings.EqualFold(strings.TrimPrefix(expr, "$"), workflowContextVar) && strings.HasPrefix(expr, "$") {
+		got = "the context object"
+		if contextEntity != "" && contextEntity != "." {
+			got += ", a " + contextEntity
+		}
+	} else if t, ok := c.exprKind(expr, contextEntity); ok && t == ast.TypeString && !strings.EqualFold(p.Kind, "String") {
+		got = "a String"
+	}
+	if got == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s: microflow %s takes $%s as %s, and the mapping passes %s (%s) — the build fails CE0117 "+
+		"\"Error(s) in expression.\"", label, mfQN, p.Name, withAn(p.Kind), expr, got)
 }

@@ -201,6 +201,13 @@ func validateWorkflowStatementRefs(ctx *ExecContext, s *ast.CreateWorkflowStmt, 
 			}
 		}
 	}
+	if qn := s.ParameterEntity.String(); qn != "" && qn != "." && nonPersistentEntity(ctx, sc, qn) {
+		// check-gap f280, measured on MxBuild 11.18.0: a non-persistent
+		// context entity is CE1860; a persistent one builds.
+		errs = append(errs, fmt.Sprintf("workflow %s: its context entity %s is non-persistent — a workflow's context "+
+			"is stored with it, so the build fails CE1860 (make %s persistent, or use a persistent entity that refers to it)",
+			s.Name.String(), qn, qn))
+	}
 	// Event sub-process bodies reference microflows, pages and entities too.
 	activities := workflowStatementActivities(s)
 	errs = append(errs, bareTimerBoundaryEventErrors(ctx, activities, 0)...)

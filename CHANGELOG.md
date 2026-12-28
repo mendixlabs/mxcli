@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` refuses four more workflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
+  - a call microflow passing `$WorkflowContext`, or a String attribute, to an Integer parameter (CE0117);
+  - a parallel split with one path (CE1845, MDL-WF25);
+  - `wait for timer` with a number as its delay (CE0117);
+  - a non-persistent context entity (CE1860).
 - **`check` refuses six more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - `sort $List by` an association rather than an attribute (CE1613);
   - `head` or another list operation given a String or an Integer (CE0097, MDL118). `find` and `contains` of a String in a headerless script are still accepted, as the string functions;
