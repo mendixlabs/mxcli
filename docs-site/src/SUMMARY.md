@@ -281,6 +281,7 @@
   - [Refreshing a Changed OData Contract](reference/odata/refresh-odata-contract.md)
 - [Integration Statements](reference/integration/README.md)
   - [CREATE JSON STRUCTURE](reference/integration/create-json-structure.md)
+  - [CREATE XML SCHEMA](reference/integration/create-xml-schema.md)
   - [CREATE MESSAGE DEFINITION COLLECTION](reference/integration/create-message-definition-collection.md)
   - [CREATE MESSAGE DEFINITION](reference/integration/create-message-definition.md)
   - [CREATE IMPORT MAPPING](reference/integration/create-import-mapping.md)

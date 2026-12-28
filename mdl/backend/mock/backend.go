@@ -257,6 +257,9 @@ type MockBackend struct {
 	DeleteExportMappingFunc               func(id model.ID) error
 	MoveExportMappingFunc                 func(em *model.ExportMapping) error
 	ListXmlSchemasFunc                    func() ([]*types.XmlSchema, error)
+	CreateXmlSchemaFunc                   func(xs *types.XmlSchema) error
+	UpdateXmlSchemaFunc                   func(xs *types.XmlSchema) error
+	DeleteXmlSchemaFunc                   func(id string) error
 	ListJsonStructuresFunc                func() ([]*types.JsonStructure, error)
 	ListMessageDefinitionCollectionsFunc  func() ([]*model.MessageDefinitionCollection, error)
 	CreateMessageDefinitionCollectionFunc func(c *model.MessageDefinitionCollection) error

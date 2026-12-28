@@ -180,8 +180,6 @@ reservedDocumentStatement
 reservedDocumentName
     : CONSUMED WEB SERVICES?
     | PUBLISHED WEB SERVICES?
-    | XML SCHEMA
-    | XML IDENTIFIER   // `xml schemas`: SCHEMA has no plural token
     ;
 
 // =============================================================================
@@ -274,6 +272,7 @@ createStatement
       | createRegularExpressionStatement
       | createAuthenticationStatement
       | createJsonStructureStatement
+      | createXmlSchemaStatement
       | createMessageDefinitionCollectionStatement
       | createMessageDefinitionStatement
       | createImportMappingStatement
@@ -1021,6 +1020,7 @@ dropStatement
     | DROP ANNOTATION STRING_LITERAL IN identifierOrKeyword
     | DROP ANNOTATION AT_KW LPAREN NUMBER_LITERAL COMMA NUMBER_LITERAL RPAREN IN identifierOrKeyword
     | DROP JSON STRUCTURE ifExists? qualifiedName
+    | DROP XML SCHEMA ifExists? qualifiedName
     | DROP MESSAGE DEFINITION COLLECTION ifExists? qualifiedName
     | DROP MESSAGE DEFINITION ifExists? qualifiedName
     | DROP IMPORT MAPPING ifExists? qualifiedName

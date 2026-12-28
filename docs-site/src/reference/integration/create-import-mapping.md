@@ -96,9 +96,9 @@ If `OR MODIFY` is specified and the mapping already exists, it is updated in pla
     longer exists" at the end of a build.
 
     A project holding **no** XML schemas disables the check rather than refusing
-    every mapping — there is no `CREATE XML SCHEMA` in MDL, so an XML schema is
-    only ever something imported into the project by hand, and having none is the
-    ordinary case. The same resolution applies to `WITH JSON STRUCTURE`.
+    every mapping — XML schemas are rare, so having none is the ordinary case. A
+    schema the same script creates with
+    [`CREATE XML SCHEMA`](create-xml-schema.md) counts as existing. The same resolution applies to `WITH JSON STRUCTURE`.
 
     MDL cannot state the XML half of such a mapping — the schema element it is
     rooted at, or the schema path of each element — and mxcli does not read the

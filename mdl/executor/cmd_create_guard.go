@@ -201,6 +201,8 @@ func createGuardTargetOf(stmt ast.Statement) (createGuardTarget, bool) {
 		return doc("regular expression", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListRegularExpressions() })
 	case *ast.CreateAuthenticationStmt:
 		return doc("authentication", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListAuthentications() })
+	case *ast.CreateXmlSchemaStmt:
+		return doc("xml schema", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListXmlSchemas() })
 	case *ast.CreateJsonStructureStmt:
 		return doc("json structure", s.Name, func(ctx *ExecContext) (any, error) { return ctx.Backend.ListJsonStructures() })
 	case *ast.CreateMessageDefinitionCollectionStmt:

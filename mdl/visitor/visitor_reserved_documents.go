@@ -17,10 +17,6 @@ func (b *Builder) ExitReservedDocumentStatement(ctx *parser.ReservedDocumentStat
 		return
 	}
 	nc := name.(*parser.ReservedDocumentNameContext)
-	if nc.IDENTIFIER() != nil && !strings.EqualFold(nc.IDENTIFIER().GetText(), "schemas") {
-		b.addError(fmt.Errorf("line %d: unexpected %q after `xml`", ctx.GetStart().GetLine(), nc.IDENTIFIER().GetText()))
-		return
-	}
 	var words []string
 	for i := 0; i < nc.GetChildCount(); i++ {
 		words = append(words, strings.ToLower(nc.GetChild(i).(interface{ GetText() string }).GetText()))

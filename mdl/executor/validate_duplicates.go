@@ -216,6 +216,8 @@ func stmtCreateKind(stmt ast.Statement) (docType, name string, idempotent bool) 
 		return "scheduled-event", s.Name.String(), s.CreateOrModify
 	case *ast.CreateRegularExpressionStmt:
 		return "regular-expression", s.Name.String(), s.CreateOrModify
+	case *ast.CreateXmlSchemaStmt:
+		return "xml-schema", s.Name.String(), s.CreateOrModify
 	case *ast.CreateAuthenticationStmt:
 		return "authentication", s.Name.String(), s.CreateOrModify
 	case *ast.CreateMessageDefinitionCollectionStmt:
@@ -323,6 +325,8 @@ func stmtDropInfo(stmt ast.Statement) (docType, name string) {
 		return "scheduled-event", s.Name.String()
 	case *ast.DropRegularExpressionStmt:
 		return "regular-expression", s.Name.String()
+	case *ast.DropXmlSchemaStmt:
+		return "xml-schema", s.Name.String()
 	case *ast.DropAuthenticationStmt:
 		return "authentication", s.Name.String()
 	case *ast.DropMessageDefinitionCollectionStmt:
@@ -410,6 +414,8 @@ func friendlyDocType(docType string) string {
 		return "scheduled event"
 	case "regular-expression":
 		return "regular expression"
+	case "xml-schema":
+		return "xml schema"
 	case "message-definition-collection":
 		return "message definition collection"
 	case "message-definition":
@@ -660,6 +666,8 @@ func (ps *projectNameSets) setFor(docType string) map[string]bool {
 		set = listedQualifiedNames(h, ctx.Backend.ListScheduledEvents)
 	case "regular-expression":
 		set = listedQualifiedNames(h, ctx.Backend.ListRegularExpressions)
+	case "xml-schema":
+		set = listedQualifiedNames(h, ctx.Backend.ListXmlSchemas)
 	case "authentication":
 		set = listedQualifiedNames(h, ctx.Backend.ListAuthentications)
 	case "message-definition-collection":
@@ -698,6 +706,7 @@ var execFoldsExistingName = map[string]bool{
 	"queue":                  true,
 	"scheduled-event":        true,
 	"regular-expression":     true,
+	"xml-schema":             true,
 	"database-connection":    true,
 	"rest-client":            true,
 	"odata-client":           true,
