@@ -86,6 +86,18 @@ type Program struct {
 	// warns (MDL089) and names the next statement that could have taken it
 	// (ako/mxcli#877).
 	DetachedDocComments []DetachedDocComment
+	// LiteralEscapes are the string literals of a script under mdl 1 that hold
+	// `\n`, `\r` or `\t`. Under mdl 1 a backslash is an ordinary character,
+	// so the text stored is a backslash and a letter, not a line break or a
+	// tab; check warns (MDL147, mendixlabs/mxcli#1691).
+	LiteralEscapes []LiteralEscape
+}
+
+// LiteralEscape is one string literal holding a backslash sequence that reads
+// as an escape but is stored as written.
+type LiteralEscape struct {
+	Line    int    // 1-based source line of the literal
+	Literal string // the literal as written, quotes included
 }
 
 // DetachedDocComment is a doc comment on a statement that does not store it.
