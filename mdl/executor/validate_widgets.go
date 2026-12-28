@@ -2056,6 +2056,13 @@ func validatePluggableWidgetProperties(w *ast.WidgetV3, registry *WidgetRegistry
 		}
 		lower := strings.ToLower(key)
 
+		// An image-typed key takes an image, never a `glyph N`: exec refuses
+		// it (widget_engine.go, explicit pass), so check does too.
+		if v := imageKeyGlyphViolation(w, def, key, lower, locationPrefix); v != nil {
+			out = append(out, *v)
+			continue
+		}
+
 		// A datasource-typed property takes a DATASOURCE, which the engine reads
 		// under the property's own key — `optionsSourceAssociationDataSource:
 		// database from Module.Entity`. That is how a widget exposing several of
@@ -2665,4 +2672,35 @@ func pageTemplateWidgets(s *ast.CreatePageTemplateStmt) []*ast.WidgetV3 {
 		}
 	}
 	return out
+}
+
+// imageKeyGlyphRule refuses a `glyph N` on a pluggable widget's image-typed
+// key, which names no image and was written as nothing the widget reads.
+const imageKeyGlyphRule = "MDL-WIDGET60"
+
+// imageKeyGlyphViolation is imageKeyGlyphRule for one property, nil when the
+// key is not image-typed or its value is not a glyph.
+func imageKeyGlyphViolation(w *ast.WidgetV3, def *WidgetDefinition, key, lower, locationPrefix string) *linter.Violation {
+	raw, ok := lookupProperty(w.Properties, key)
+	if !ok {
+		return nil
+	}
+	icon, isIcon := raw.(*ast.WidgetIcon)
+	if !isIcon || icon == nil || icon.Kind != types.MenuIconGlyph {
+		return nil
+	}
+	t, declared := def.declaredTypes[lower]
+	if !declared {
+		t = widgetPropertyTypes(def.WidgetID)[lower]
+	}
+	if t != "image" {
+		return nil
+	}
+	return &linter.Violation{
+		RuleID:   imageKeyGlyphRule,
+		Severity: linter.SeverityError,
+		Message: fmt.Sprintf(
+			"%s: %s property `%s` is an image — a glyph names no image. Write `%s: image Mod.Images.Name`, `%s: 'Mod.Images.Name'` or `%s: $currentObject`",
+			locationPrefix, widgetLabel(w.Name, def.MDLName), key, key, key, key),
+	}
 }

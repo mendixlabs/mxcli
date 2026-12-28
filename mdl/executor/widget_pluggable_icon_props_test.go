@@ -193,3 +193,42 @@ func TestDescribeExplicitProperties_ImageBoundToTheObjectInContext(t *testing.T)
 		t.Errorf("describe = %q, want %q", got, "imageSource: $currentObject")
 	}
 }
+
+// A `glyph` value on an image-typed key names no image. It fell through to the
+// primitive fallback, which wrote nothing the widget reads, and exec reported
+// success; it is refused with the spellings an image key takes.
+func TestExplicitPass_ImageTypedKeyRefusesAGlyph(t *testing.T) {
+	e := imageObjectEngine(t, "Gallery.Photo")
+	_, err := e.Build(realImageDef(t), &ast.WidgetV3{
+		Name:       "image11",
+		Type:       "image",
+		Properties: map[string]any{"imageObject": &ast.WidgetIcon{Kind: types.MenuIconGlyph, Code: 57377}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "imageObject") || !strings.Contains(err.Error(), "image") {
+		t.Fatalf("want a refusal naming imageObject as an image key, got %v", err)
+	}
+}
+
+// check agrees with exec: the glyph on an image key is refused before anything
+// is written, and an image spelling on the same key passes.
+func TestCheck_ImageTypedKeyRefusesAGlyph(t *testing.T) {
+	page := func(value string) string {
+		return `create page M.P (Title: 'P', Layout: Atlas_Core.Atlas_Default) {
+  image img1 (imageObject: ` + value + `)
+};`
+	}
+	has := func(vs []string) bool {
+		for _, v := range vs {
+			if strings.HasPrefix(v, imageKeyGlyphRule+" ") {
+				return true
+			}
+		}
+		return false
+	}
+	if vs := issue1653Violations(t, page("glyph 57377")); !has(vs) {
+		t.Errorf("check passes a glyph on the image key imageObject: %v", vs)
+	}
+	if vs := issue1653Violations(t, page("image Mod.Images.logo")); has(vs) {
+		t.Errorf("check refuses an image on the image key imageObject: %v", vs)
+	}
+}

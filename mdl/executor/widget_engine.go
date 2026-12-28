@@ -798,6 +798,13 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 			case *ast.WidgetIcon:
 				if v != nil && v.Kind == types.MenuIconImage {
 					name, ok = v.Name, true
+				} else {
+					// A `glyph N` names no image: refused rather than left to
+					// the primitive fallback, which writes nothing the widget
+					// reads while exec reports success.
+					return nil, mdlerrors.NewValidationf(
+						"widget %q: `%s` is an image — write `%s: image Mod.Images.Name`, `%s: 'Mod.Images.Name'` or `%s: $currentObject`, not a glyph",
+						w.Name, propName, propName, propName, propName)
 				}
 			}
 			if ok {
