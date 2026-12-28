@@ -17,23 +17,26 @@ const tabControlType = "Forms$TabControl"
 // (Studio Pro's "no default set"), or the $ID of a tab page the written
 // container still has.
 //
-// MDL has no syntax for a tab container's default tab and DESCRIBE prints none,
-// so the writer points it at the first tab page. A describe → create or
+// A statement that gives no DefaultTab leaves the writer pointing it at the
+// first tab page (one that names another tab page is kept as written). A describe → create or
 // replace round trip therefore rewrote a page whose stored pointer was null —
 // the write elision saw a difference (ako/mxcli#1897) — and reset a stored
 // default other than the first on every pass. Run after TransplantIDs, which is
 // what makes the written container and its tab pages carry their stored $IDs.
 //
+// A container named in authored had its default chosen by the statement
+// (DefaultTab) and is left as written, the first tab page included.
+//
 // The patch is in place over a fixed-width 16-byte binary, like the $ID
 // transplant; nothing is re-marshalled. A document that cannot be read passes
 // through untouched.
-func CarryDefaultTabPages(contents, stored []byte) []byte {
+func CarryDefaultTabPages(contents, stored []byte, authored ...string) []byte {
 	want := storedDefaultTabs(bsoncore.Document(stored))
 	if len(want) == 0 {
 		return contents
 	}
 	out := append([]byte(nil), contents...)
-	if !carryDefaultTabs(bsoncore.Document(out), want) {
+	if !carryDefaultTabs(bsoncore.Document(out), want, authored) {
 		return contents
 	}
 	return out
@@ -60,12 +63,15 @@ func storedDefaultTabs(doc bsoncore.Document) map[string][]byte {
 
 // carryDefaultTabs patches each written tab container that has a stored
 // counterpart; false when the document cannot be read.
-func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte) bool {
+func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte, authored []string) bool {
 	if _, err := doc.Elements(); err != nil {
 		return false
 	}
 	walkDocs(doc, func(d bsoncore.Document) {
 		if docType(d) != tabControlType {
+			return
+		}
+		if isAuthoredTab(d, authored) {
 			return
 		}
 		id, found := binaryField(d, "$ID")
@@ -80,12 +86,41 @@ func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte) bool {
 		if !found || bytes.Equal(def, stored) {
 			return
 		}
+		// A default the statement chose — any tab page but the first, which is
+		// what the writer points at when none is given — is the author's
+		// (DefaultTab), not an unstated
+		// property to carry over.
+		if first, ok := firstTabPageID(d); !ok || !bytes.Equal(def, first) {
+			return
+		}
 		if !isNullID(stored) && !hasTabPage(d, stored) {
 			return // the stored default is gone; carrying it would dangle
 		}
 		copy(def, stored) // aliases the buffer: an in-place patch
 	})
 	return true
+}
+
+// isAuthoredTab reports whether the container is one whose default tab the
+// statement chose: its Name is in authored.
+func isAuthoredTab(ctl bsoncore.Document, authored []string) bool {
+	if len(authored) == 0 {
+		return false
+	}
+	v, err := ctl.LookupErr("Name")
+	if err != nil {
+		return false
+	}
+	name, ok := v.StringValueOK()
+	if !ok || name == "" {
+		return false
+	}
+	for _, a := range authored {
+		if a == name {
+			return true
+		}
+	}
+	return false
 }
 
 func isNullID(b []byte) bool {
@@ -95,6 +130,28 @@ func isNullID(b []byte) bool {
 		}
 	}
 	return true
+}
+
+// firstTabPageID is the $ID of the container's first tab page.
+func firstTabPageID(ctl bsoncore.Document) ([]byte, bool) {
+	v, err := ctl.LookupErr("TabPages")
+	if err != nil {
+		return nil, false
+	}
+	arr, ok := v.ArrayOK()
+	if !ok {
+		return nil, false
+	}
+	vals, err := arr.Values()
+	if err != nil {
+		return nil, false
+	}
+	for _, e := range vals {
+		if sub, ok := e.DocumentOK(); ok {
+			return binaryField(sub, "$ID")
+		}
+	}
+	return nil, false
 }
 
 // hasTabPage reports whether the container lists a tab page with this $ID.

@@ -145,6 +145,10 @@ type WidgetDefinition struct {
 	// package declares, system ones included; nil when unknown — no project,
 	// or no package for the widget. Validation-only (mendixlabs/mxcli#1618).
 	declaredKeys map[string]bool
+	// declaredTypes is each declared key's value type in the installed
+	// package, lower-cased ("icon", "image", "expression"), keyed like
+	// declaredKeys. Nil without a project package.
+	declaredTypes map[string]string
 	// enumKeys maps each enumeration property's key (lower-cased) to the keys
 	// the project's INSTALLED package declares for it; nil when unknown.
 	// Validation-only (ako/mxcli#854) — exec reads them from the Type it writes.
@@ -750,6 +754,65 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 		// value never stores. MDL-WIDGET06 names the block (ako/mxcli#1744).
 		if entry.ValueType == "Widgets" {
 			continue
+		}
+		// An icon-typed key holds an icon ELEMENT (Value.Icon), never a scalar:
+		// the primitive fallback below stored a collection name as a
+		// PrimitiveValue the widget never reads, and a `glyph`/`image` value had
+		// no shape here at all and was skipped — both with exec reporting success.
+		if entry.ValueType == "Icon" {
+			icon, err := pluggableIconValue(w, propName, propVal)
+			if err != nil {
+				return nil, err
+			}
+			if icon != nil {
+				builder.SetIcon(propName, icon)
+			}
+			continue
+		}
+		// An image-typed key holds an image-collection entry (Value.Image), which
+		// the primitive fallback below wrote as a PrimitiveValue instead — a
+		// Native Rating's `icon`, a Background Image's `image`. Only the static
+		// collection entry is written here; an image bound to the context object
+		// has its own mapping (SetImageEntity).
+		//
+		// Spelled `key: image Mod.Images.x` — the form DESCRIBE prints, and the
+		// only one a key named `icon` can take, since `icon:` is read as a widget
+		// icon — or as the quoted name alone.
+		if entry.ValueType == "Image" {
+			// `key: $currentObject` binds the object in context (#1476), for
+			// any image-typed key — a Web Signature's `imageSource` has no
+			// mapped spelling, and this pass fell through to the primitive
+			// fallback, which dropped the variable with exec reporting success.
+			if ref, isRef := imageObjectReference(w, propName, propVal); isRef {
+				entity, err := e.resolveImageObject(w, propName, propName, ref)
+				if err != nil {
+					return nil, err
+				}
+				builder.SetImageEntity(propName, entity)
+				continue
+			}
+			name, ok := "", false
+			switch v := propVal.(type) {
+			case string:
+				name, ok = strings.Trim(strings.TrimSpace(v), "'\""), true
+			case *ast.WidgetIcon:
+				if v != nil && v.Kind == types.MenuIconImage {
+					name, ok = v.Name, true
+				} else {
+					// A `glyph N` names no image: refused rather than left to
+					// the primitive fallback, which writes nothing the widget
+					// reads while exec reports success.
+					return nil, mdlerrors.NewValidationf(
+						"widget %q: `%s` is an image — write `%s: image Mod.Images.Name`, `%s: 'Mod.Images.Name'` or `%s: $currentObject`, not a glyph",
+						w.Name, propName, propName, propName, propName)
+				}
+			}
+			if ok {
+				if name != "" {
+					builder.SetImage(propName, name)
+				}
+				continue
+			}
 		}
 		// Convert non-string values (bool, int, float) to string for property setting
 		var strVal string

@@ -113,3 +113,31 @@ func parseButtonIcon(t *testing.T, iconProp string) *ast.WidgetIcon {
 	icon, _ := page.Widgets[0].Properties["Icon"].(*ast.WidgetIcon)
 	return icon
 }
+
+// A pluggable widget's OWN icon keys take the kind-led spellings too —
+// `expandIcon: glyph 57351`, `markerIcon: image Mod.Images.pin` — and reach the
+// AST as typed icons, so the executor can write the matching element. Before,
+// `glyph N` under any key but `Icon:` was a parse error.
+func TestWidgetTypedIconV3_OnAGenericKey(t *testing.T) {
+	src := "create page Mod.P (Title: 'T') {\n  pluggablewidget 'com.example.W' w1 (expandIcon: glyph 57351, markerIcon: image Mod.Images.pin, type: image 'Mod.Images.x', headerText: 'plain')\n}"
+	prog, errs := Build(src)
+	if len(errs) > 0 {
+		t.Fatalf("parse: %v", errs)
+	}
+	props := prog.Statements[0].(*ast.CreatePageStmtV3).Widgets[0].Properties
+	want := map[string]ast.WidgetIcon{
+		"expandIcon": {Kind: types.MenuIconGlyph, Code: 57351},
+		"markerIcon": {Kind: types.MenuIconImage, Name: "Mod.Images.pin"},
+		"type":       {Kind: types.MenuIconImage, Name: "Mod.Images.x"},
+	}
+	for key, w := range want {
+		got, ok := props[key].(*ast.WidgetIcon)
+		if !ok || got == nil || *got != w {
+			t.Errorf("%s = %#v, want %+v", key, props[key], w)
+		}
+	}
+	// CONTROL: a plain quoted value under a generic key stays a string.
+	if _, ok := props["headerText"].(string); !ok {
+		t.Errorf("headerText = %#v, want the plain string", props["headerText"])
+	}
+}

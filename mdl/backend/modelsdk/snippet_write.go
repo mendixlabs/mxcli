@@ -118,7 +118,7 @@ func (b *Backend) UpdateSnippet(snippet *pages.Snippet) error {
 			contents = carryStoredWidgetLabels(contents, stored)
 		}
 	}
-	if err := b.writer.UpdateRawUnit(string(snippet.ID), contents); err != nil {
+	if err := b.writer.UpdateRawUnitAuthoredDefaultTabs(string(snippet.ID), contents, snippet.AuthoredDefaultTabs); err != nil {
 		return fmt.Errorf("UpdateSnippet: update: %w", err)
 	}
 	return nil

@@ -207,6 +207,10 @@ func nonDefaultPropsByKey(ctx *ExecContext, objProps []any, schemas map[string]w
 				continue
 			}
 			props = append(props, rawExplicitProp{Key: sc.Key, Value: text, ValueType: sc.Type, Params: params})
+		case "Icon":
+			if p, ok := pluggableIconProp(ctx, sc.Key, value); ok {
+				props = append(props, p)
+			}
 		case "Attribute":
 			attrRef, ok := value["AttributeRef"].(map[string]any)
 			if !ok || attrRef == nil {
@@ -233,7 +237,7 @@ func nonDefaultPropsByKey(ctx *ExecContext, objProps []any, schemas map[string]w
 			}
 			props = append(props, rawExplicitProp{Key: sc.Key, Value: byKeyAttributeName(ctx, attr, scope), IsRef: true})
 		default:
-			// A kind this does not know (an association, an icon, an image, a
+			// A kind this does not know (an association, an image, a
 			// file): if it holds a value, say it was left out.
 			if valueHoldsSomething(value, "EntityRef", "Icon", "Image", "File", "AttributeRef", "Expression", "PrimitiveValue") {
 				omitted = append(omitted, sc.Key)

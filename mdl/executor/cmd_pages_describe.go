@@ -1064,6 +1064,13 @@ type rawWidget struct {
 	TabBadgeSet    bool
 	TabBadge       string
 	TabBadgeParams []string
+	// A tab container's stored behaviour, each empty when unset or default:
+	// the default tab's name (only when not the first tab page), the active-tab
+	// attribute and the MDL of the on-active-tab-change action. See
+	// tabcontainer_behavior.go.
+	TabDefault         string
+	TabActiveAttribute string
+	TabActiveChange    string
 	// Scroll-container region properties, set only on the synthetic wrappers
 	// the region walk emits (the slot name goes in Name). Same shape as
 	// TabCaption: a nameless container whose identity DESCRIBE has to put back.
@@ -1128,6 +1135,14 @@ type rawWidget struct {
 	// (MDL-WIDGET26), named in a comment so the author can see they are there
 	// (ako/mxcli#1563). See comboBoxHiddenContent.
 	HiddenContent []rawHiddenContent
+
+	// ReferenceSelector (no writer, MDL-WIDGET38; read only to make the binding
+	// visible): the association path, the display attribute, and the source of
+	// the selectable objects - an XPath constraint or a microflow.
+	SelectorAssociation string
+	SelectorDisplayAttr string
+	SelectorXPath       string
+	SelectorMicroflow   string
 
 	// OmittedProps names properties whose stored value differs from the default
 	// and that DESCRIBE has no spelling for (an attribute reached over

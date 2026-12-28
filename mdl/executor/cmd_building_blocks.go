@@ -323,6 +323,7 @@ func execCreateBuildingBlock(ctx *ExecContext, s *ast.CreateBuildingBlockStmt) e
 		return mdlerrors.NewBackend("build building block", err)
 	}
 	bb.Widgets = built.Widgets
+	bb.AuthoredDefaultTabs = built.AuthoredDefaultTabs
 	if existing == nil || s.Folder != "" {
 		bb.ContainerID = built.ContainerID
 	}

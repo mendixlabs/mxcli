@@ -125,6 +125,7 @@ func TestExplicitPropertyKey(t *testing.T) {
 		"placeholder": {ValueType: "TextTemplate"},
 		"adjustable":  {ValueType: "Boolean"},
 		"icon":        {ValueType: "Icon"},
+		"items":       {ValueType: "Object"},
 		"mode":        {ValueType: "Enumeration"},
 		"Mode":        {ValueType: "Enumeration"},
 	}
@@ -140,10 +141,14 @@ func TestExplicitPropertyKey(t *testing.T) {
 		{"mode", "mode", true},
 		// Ambiguous by case alone: not guessed.
 		{"MODE", "", false},
-		// A kind the pass would store as a meaningless PrimitiveValue; check
-		// warns it is dropped (MDL-WIDGET06), so it stays dropped.
-		{"Icon", "", false},
+		// A kind the pass has no route for; check warns it is dropped
+		// (MDL-WIDGET06), so a case-only match stays dropped.
+		{"Items", "", false},
 		// CONTROL: the exact spelling of that kind behaves as before.
+		{"items", "items", true},
+		// An icon is written as its icon element now, so a widget's `Icon:`
+		// reaches the widget's own `icon` key (a Native FAB's).
+		{"Icon", "icon", true},
 		{"icon", "icon", true},
 		{"nosuch", "", false},
 	}
