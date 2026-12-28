@@ -150,3 +150,44 @@ func sameBinary(a, b any) bool {
 	bb, bok := b.(bson.Binary)
 	return aok && bok && bytes.Equal(ab.Data, bb.Data)
 }
+
+// `DefaultTab: <first tab page>` on a container whose stored default is another
+// tab must move it back to the first. The writer also points the default at the
+// first tab page when none is given, and the stored-default carry used to read
+// every first-tab write as "none given", so the explicit choice was replaced by
+// the stored tab and there was no way to set the default back to the first.
+func TestTabContainerBehavior_ExplicitFirstTabReplacesAStoredOther(t *testing.T) {
+	exec, _, id := tabBehaviorExecutor(t)
+	seedTabBehavior(t, exec, id) // stored default: tpTwo
+
+	src := strings.Replace(tabBehaviorPage, "tabcontainer tcMain {", "tabcontainer tcMain (DefaultTab: tpOne) {", 1)
+	run(t, exec, src)
+
+	doc := storedUnitDoc(t, exec, id)
+	tc := namedDoc(t, doc, "tcMain")
+	tpOneID := bsonnav.DGet(namedDoc(t, doc, "tpOne"), "$ID")
+	if got := bsonnav.DGet(tc, "DefaultPagePointer"); !sameBinary(got, tpOneID) {
+		t.Errorf("DefaultTab: tpOne left DefaultPagePointer at %v, want tpOne's id %v", got, tpOneID)
+	}
+}
+
+// Control for the test above: a statement that gives no DefaultTab still keeps
+// the stored default (ako/mxcli#1897), so the fix does not reset Studio Pro's
+// choice on scripts written before DefaultTab existed.
+func TestTabContainerBehavior_NoDefaultTabKeepsTheStoredOne(t *testing.T) {
+	exec, _, id := tabBehaviorExecutor(t)
+	seedTabBehavior(t, exec, id) // stored default: tpTwo
+
+	src := strings.Replace(tabBehaviorPage, "Title: 'Tabs'", "Title: 'Tabs (changed)'", 1) // force the write
+	run(t, exec, src)
+	if !storedHas(t, exec, id, "Tabs (changed)") {
+		t.Fatal("the rewrite did not land")
+	}
+
+	doc := storedUnitDoc(t, exec, id)
+	tc := namedDoc(t, doc, "tcMain")
+	tpTwoID := bsonnav.DGet(namedDoc(t, doc, "tpTwo"), "$ID")
+	if got := bsonnav.DGet(tc, "DefaultPagePointer"); !sameBinary(got, tpTwoID) {
+		t.Errorf("a statement without DefaultTab moved DefaultPagePointer to %v, want the stored tpTwo %v", got, tpTwoID)
+	}
+}

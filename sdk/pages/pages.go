@@ -35,6 +35,12 @@ type Page struct {
 	DesignProperties []DesignPropertyValue `json:"designProperties,omitempty"`
 	MarkAsUsed       bool                  `json:"markAsUsed"`
 	Excluded         bool                  `json:"excluded"`
+	// AuthoredDefaultTabs names the tab containers whose default tab the
+	// statement chose (DefaultTab). The writer stores the first tab page when
+	// none is given, so a first-tab default is otherwise indistinguishable from
+	// an unstated one, which the write carries over from the stored document.
+	// Write-time only; never serialized.
+	AuthoredDefaultTabs []string `json:"-"`
 }
 
 // GetName returns the page's name.
@@ -164,6 +170,8 @@ type Snippet struct {
 	Parameters []*SnippetParameter `json:"parameters,omitempty"`
 	Variables  []*LocalVariable    `json:"variables,omitempty"`
 	Widgets    []Widget            `json:"widgets,omitempty"`
+	// AuthoredDefaultTabs: see Page.AuthoredDefaultTabs. Write-time only.
+	AuthoredDefaultTabs []string `json:"-"`
 }
 
 // GetName returns the snippet's name.
@@ -196,6 +204,8 @@ type BuildingBlock struct {
 	// writing (ako/mxcli#2579); the reader leaves it empty, describe reads the
 	// raw unit.
 	Widgets []Widget `json:"widgets,omitempty"`
+	// AuthoredDefaultTabs: see Page.AuthoredDefaultTabs. Write-time only.
+	AuthoredDefaultTabs []string `json:"-"`
 }
 
 // GetName returns the building block's name.
@@ -227,6 +237,8 @@ type PageTemplate struct {
 	Class            string                `json:"class,omitempty"`
 	Style            string                `json:"style,omitempty"`
 	DesignProperties []DesignPropertyValue `json:"designProperties,omitempty"`
+	// AuthoredDefaultTabs: see Page.AuthoredDefaultTabs. Write-time only.
+	AuthoredDefaultTabs []string `json:"-"`
 }
 
 // GetName returns the page template's name.

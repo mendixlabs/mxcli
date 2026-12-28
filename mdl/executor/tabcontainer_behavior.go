@@ -142,6 +142,9 @@ func (pb *pageBuilder) buildTabContainerBehavior(w *ast.WidgetV3, tc *pages.TabC
 		for i, stmt := range tabStmts {
 			if stmt == tab && i < len(tc.TabPages) {
 				tc.DefaultPageID = tc.TabPages[i].ID
+				// Said, so the write keeps it even when it is the first tab
+				// page, the value the writer also stores when none is given.
+				pb.authoredDefaultTabs = append(pb.authoredDefaultTabs, w.Name)
 				break
 			}
 		}

@@ -24,16 +24,19 @@ const tabControlType = "Forms$TabControl"
 // default other than the first on every pass. Run after TransplantIDs, which is
 // what makes the written container and its tab pages carry their stored $IDs.
 //
+// A container named in authored had its default chosen by the statement
+// (DefaultTab) and is left as written, the first tab page included.
+//
 // The patch is in place over a fixed-width 16-byte binary, like the $ID
 // transplant; nothing is re-marshalled. A document that cannot be read passes
 // through untouched.
-func CarryDefaultTabPages(contents, stored []byte) []byte {
+func CarryDefaultTabPages(contents, stored []byte, authored ...string) []byte {
 	want := storedDefaultTabs(bsoncore.Document(stored))
 	if len(want) == 0 {
 		return contents
 	}
 	out := append([]byte(nil), contents...)
-	if !carryDefaultTabs(bsoncore.Document(out), want) {
+	if !carryDefaultTabs(bsoncore.Document(out), want, authored) {
 		return contents
 	}
 	return out
@@ -60,12 +63,15 @@ func storedDefaultTabs(doc bsoncore.Document) map[string][]byte {
 
 // carryDefaultTabs patches each written tab container that has a stored
 // counterpart; false when the document cannot be read.
-func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte) bool {
+func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte, authored []string) bool {
 	if _, err := doc.Elements(); err != nil {
 		return false
 	}
 	walkDocs(doc, func(d bsoncore.Document) {
 		if docType(d) != tabControlType {
+			return
+		}
+		if isAuthoredTab(d, authored) {
 			return
 		}
 		id, found := binaryField(d, "$ID")
@@ -93,6 +99,28 @@ func carryDefaultTabs(doc bsoncore.Document, want map[string][]byte) bool {
 		copy(def, stored) // aliases the buffer: an in-place patch
 	})
 	return true
+}
+
+// isAuthoredTab reports whether the container is one whose default tab the
+// statement chose: its Name is in authored.
+func isAuthoredTab(ctl bsoncore.Document, authored []string) bool {
+	if len(authored) == 0 {
+		return false
+	}
+	v, err := ctl.LookupErr("Name")
+	if err != nil {
+		return false
+	}
+	name, ok := v.StringValueOK()
+	if !ok || name == "" {
+		return false
+	}
+	for _, a := range authored {
+		if a == name {
+			return true
+		}
+	}
+	return false
 }
 
 func isNullID(b []byte) bool {

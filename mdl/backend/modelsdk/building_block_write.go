@@ -166,7 +166,7 @@ func (b *Backend) UpdateBuildingBlock(bb *pages.BuildingBlock) error {
 	if storedRaw != nil {
 		contents = carryStoredWidgetLabels(contents, storedRaw)
 	}
-	if err := b.writer.UpdateRawUnit(string(bb.ID), contents); err != nil {
+	if err := b.writer.UpdateRawUnitAuthoredDefaultTabs(string(bb.ID), contents, bb.AuthoredDefaultTabs); err != nil {
 		return fmt.Errorf("UpdateBuildingBlock: update: %w", err)
 	}
 	return nil

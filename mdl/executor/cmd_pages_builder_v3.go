@@ -211,6 +211,7 @@ func (pb *pageBuilder) buildPageV3(s *ast.CreatePageStmtV3) (*pages.Page, error)
 		}
 		page.LayoutCall.Arguments = args
 	}
+	page.AuthoredDefaultTabs = pb.authoredDefaultTabs
 
 	return page, nil
 }
@@ -383,6 +384,7 @@ func (pb *pageBuilder) buildSnippetV3(s *ast.CreateSnippetStmtV3) (*pages.Snippe
 		}
 		snippet.Widgets = append(snippet.Widgets, w)
 	}
+	snippet.AuthoredDefaultTabs = pb.authoredDefaultTabs
 
 	return snippet, nil
 }

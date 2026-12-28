@@ -40,6 +40,20 @@ type reconcileOpts struct {
 	contentsOwnTranslations bool
 	contentsOwnStorageGUIDs bool
 	contentsOwnElementIDs   bool
+	authoredDefaultTabs     []string
+}
+
+// AuthoredDefaultTabs tells Reconcile that the statement chose the default tab
+// of the tab containers with these names, so their written DefaultPagePointer
+// is kept rather than replaced by the stored one.
+//
+// The carry exists because the writer points the default at the first tab page
+// when the statement gives none (ako/mxcli#1897). That makes an explicit
+// `DefaultTab: <first tab page>` look the same as an unstated one in the bytes,
+// and only the caller knows which it was: without this, a default could never
+// be moved back to the first tab page.
+func AuthoredDefaultTabs(names ...string) Option {
+	return func(o *reconcileOpts) { o.authoredDefaultTabs = append(o.authoredDefaultTabs, names...) }
 }
 
 // ContentsOwnElementIDs tells Reconcile that the write is a PATCH of the stored
@@ -168,7 +182,7 @@ func Reconcile(contents, stored []byte, opts ...Option) (out []byte, unchanged b
 	// points it at the first tab, so a round trip rewrote a page whose stored
 	// default was null and reset any other choice (ako/mxcli#1897). Needs the
 	// transplanted $IDs, so it runs after TransplantIDs.
-	contents = CarryDefaultTabPages(contents, stored)
+	contents = CarryDefaultTabPages(contents, stored, o.authoredDefaultTabs...)
 
 	// The rest of what MDL cannot state: an expression's surrounding whitespace
 	// and an empty screen-reader label Studio Pro stores as a ClientTemplate
@@ -237,7 +251,7 @@ func reconcileInPasses(contents, stored []byte, opts ...Option) (out []byte, unc
 	// points it at the first tab, so a round trip rewrote a page whose stored
 	// default was null and reset any other choice (ako/mxcli#1897). Needs the
 	// transplanted $IDs, so it runs after TransplantIDs.
-	contents = CarryDefaultTabPages(contents, stored)
+	contents = CarryDefaultTabPages(contents, stored, o.authoredDefaultTabs...)
 
 	// The rest of what MDL cannot state: an expression's surrounding whitespace
 	// and an empty screen-reader label Studio Pro stores as a ClientTemplate
