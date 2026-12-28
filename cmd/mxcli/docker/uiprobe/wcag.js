@@ -246,12 +246,15 @@
     if (!m) continue;
     // A bare field in a box that draws the boundary (an icon beside it, a
     // themed search bar): the box's boundary is the field's. The box hugs
-    // the field: at most 3 levels up, 48 px taller and 96 px wider.
+    // the field: at most 3 levels up, 48 px taller and 96 px wider. A field
+    // collapsed to no width (an empty Combo box: Atlas sets max-width: 0 on
+    // its placeholder-shown input, ako/mxcli#3300) is hugged by its box on
+    // height alone: no box is within 96 px of nothing.
     if (!m.drawn) {
       const r = el.getBoundingClientRect();
       for (let a = el.parentElement, i = 0; a && i < 3; a = a.parentElement, i++) {
         const ar = a.getBoundingClientRect();
-        if (ar.height > r.height + 48 || ar.width > r.width + 96) break;
+        if (ar.height > r.height + 48 || (r.width >= 1 && ar.width > r.width + 96)) break;
         const am = measure(a);
         if (!am) { m = null; break; } // the box is over an image: not decided
         if (am.drawn) { m = am; by = 'its box\'s'; break; }

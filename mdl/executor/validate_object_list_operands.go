@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
+	"github.com/mendixlabs/mxcli/mdl/exprcheck"
 	"github.com/mendixlabs/mxcli/mdl/linter"
 )
 
@@ -108,6 +109,51 @@ func (v *microflowValidator) checkPrimitiveObjectAction(body []ast.MicroflowStat
 						"with CE0100 \"'%s' is of type …, but should be of type List.\"",
 						st.LoopVariable, n, n, withAn(kindName(kind)), n),
 					"Loop over a list; to repeat a number of times, use a `while` with a counter.")
+			}
+			return
+		case *ast.AggregateListStmt:
+			// check-gap f269, measured on MxBuild 11.18.0: `count` of a String
+			// or an Integer parameter is CE0013 "Input variable 'S' must be of
+			// type 'List'."; of a list it builds.
+			n := strings.TrimPrefix(st.InputVariable, "$")
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`%s $%s`: $%s is %s, and %s takes a list — mxbuild rejects this with CE0013 "+
+						"\"Input variable '%s' must be of type 'List'.\"", strings.ToLower(st.Operation.String()), n, n,
+						withAn(kindName(kind)), strings.ToLower(st.Operation.String()), n),
+					"Aggregate a list; a single value needs no aggregate.")
+			}
+			return
+		case *ast.ListOperationStmt:
+			// check-gap f273, measured on MxBuild 11.18.0: `head` of a String
+			// parameter is CE0097 "The selected 'S' variable must be of type
+			// List."; of a list it builds.
+			n := strings.TrimPrefix(st.InputVariable, "$")
+			if (st.Operation == ast.ListOpFind || st.Operation == ast.ListOpContains) && v.varKinds[n] == exprcheck.KindString {
+				// find / contains of a String is the string function, which the
+				// flow builder writes in place of the list operation under mdl 0
+				// (ledger #53/#63) — not a list operation given a String.
+				return
+			}
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				op := strings.ToLower(st.Operation.String())
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`%s $%s`: $%s is %s, and %s takes a list — mxbuild rejects this with CE0097 "+
+						"\"The selected '%s' variable must be of type List.\"", op, n, n, withAn(kindName(kind)), op, n),
+					"Give the list operation a list.")
+			}
+			return
+		case *ast.InheritanceSplitStmt:
+			// check-gap f267, measured on MxBuild 11.18.0: `split type` on a
+			// String or an Integer parameter is CE0088 "'S' must be of type
+			// Object."; on an object it builds.
+			n := strings.TrimPrefix(st.Variable, "$")
+			if kind, known := v.varKinds[n]; known && isPrimitiveOperandKind(kind) {
+				v.addViolation(primitiveObjectActionRule, linter.SeverityError,
+					fmt.Sprintf("`split type $%s`: $%s is %s, and a split type decides on an object's "+
+						"specialization — mxbuild rejects this with CE0088 \"'%s' must be of type Object.\"",
+						n, n, withAn(kindName(kind)), n),
+					"Split on an object; to branch on a value, use `if` or `case`.")
 			}
 			return
 		case *ast.ValidationFeedbackStmt:

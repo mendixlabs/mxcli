@@ -33,6 +33,22 @@ func (r *nameRegistry) has(docType, name string) (int, bool) {
 	return idx, ok
 }
 
+// hasLike is has, matching the way exec finds an existing element of the kind:
+// case-insensitively where exec folds case (execFoldsExistingName). Two module
+// roles `Sp.User` and `Sp.user` in one script passed check while exec refused
+// the second, "module role already exists: Sp.user" (check-gap f270).
+func (r *nameRegistry) hasLike(docType, name string) (int, bool) {
+	if idx, ok := r.has(docType, name); ok || !execFoldsExistingName[docType] {
+		return idx, ok
+	}
+	for qn, idx := range r.alive[docType] {
+		if strings.EqualFold(qn, name) {
+			return idx, true
+		}
+	}
+	return 0, false
+}
+
 func (r *nameRegistry) isAlive(docType, name string) bool {
 	_, ok := r.has(docType, name)
 	return ok
@@ -499,7 +515,7 @@ func CheckScriptDuplicates(prog *ast.Program) []linter.Violation {
 			}
 			continue
 		}
-		if firstIdx, exists := reg.has(dt, name); exists {
+		if firstIdx, exists := reg.hasLike(dt, name); exists {
 			violations = append(violations, linter.Violation{
 				RuleID:   "MDL-DUPDEF",
 				Severity: linter.SeverityError,
@@ -686,6 +702,9 @@ var execFoldsExistingName = map[string]bool{
 	"rest-client":            true,
 	"odata-client":           true,
 	"odata-service":          true,
+	// execCreateModuleRole matches with strings.EqualFold — Mendix treats role
+	// names case-insensitively (CE0123) — check-gap f270.
+	"module-role": true,
 }
 
 // projectSetHas reports whether set holds name the way exec's handler for dt

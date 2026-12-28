@@ -1,0 +1,3 @@
+mdl 1;
+create microflow Sp.H ($I: Sp.Item) begin end;
+create microflow Sp.M1 ($L: List of Sp.Item) begin call microflow Sp.H(I = $L); end;

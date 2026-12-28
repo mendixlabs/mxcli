@@ -362,7 +362,7 @@ and 390 CSS px) and its element boxes read:
 | spills out of its box | a warning | text running past the box it sits in, still readable |
 | buttons touch | a warning | two buttons less than 4 px apart, outside a button group, pager or toolbar |
 | mismatched control group | a warning | the parts of one input group, joined edge to edge with a text field among them (a filter's operator button and its field, a date picker's calendar button), differ in height or top or bottom edge by more than 1 px |
-| unequal siblings | information | repeated siblings of one kind in one row (KPI tiles, cards, buttons), at least one drawing a box, whose heights differ by more than 2 px — or widths, for tiles and cards |
+| unequal siblings | information | repeated siblings of one kind in one row (KPI tiles, cards, buttons), at least one drawing a box, whose heights differ by more than 2 px — or widths, for tiles and cards, by a tenth of the widest or more; the advice is about the dimension that differs |
 
 A box that scrolls hides nothing, so text below its fold or past its edge is not
 cut off; an ellipsis is a choice, not a defect; text clipped away entirely is hidden

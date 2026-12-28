@@ -57,10 +57,12 @@ func buildFlowScope(body []ast.MicroflowStatement, params []ast.MicroflowParam, 
 			case *ast.CreateObjectStmt:
 				if n.Variable != "" {
 					s.entities[n.Variable] = n.EntityType.String()
+					s.kinds[n.Variable] = exprcheck.KindObject
 				}
 			case *ast.CreateListStmt:
 				if n.Variable != "" {
 					s.entities[n.Variable] = n.EntityType.String()
+					s.kinds[n.Variable] = exprcheck.KindList
 				}
 			case *ast.RetrieveStmt:
 				s.recordRetrieve(n, assoc)
@@ -112,6 +114,11 @@ func (s *flowScope) recordRetrieve(n *ast.RetrieveStmt, assoc associationResolve
 	}
 	if n.StartVariable == "" {
 		s.entities[n.Variable] = n.Source.String()
+		if !n.First && n.Limit == "" {
+			s.kinds[n.Variable] = exprcheck.KindList
+		} else if n.First {
+			s.kinds[n.Variable] = exprcheck.KindObject
+		}
 		return
 	}
 	if assoc == nil {
@@ -165,6 +172,9 @@ func (s *flowScope) recordDeclare(n *ast.DeclareStmt) {
 	switch {
 	case n.Type.EntityRef != nil:
 		s.entities[n.Variable] = n.Type.EntityRef.String()
+		if n.Type.Kind == ast.TypeListOf {
+			s.kinds[n.Variable] = exprcheck.KindList
+		}
 	case n.Type.Kind == ast.TypeEnumeration && n.Type.EnumRef != nil:
 		// A bare qualified name parses as TypeEnumeration with EnumRef set and
 		// cannot be told from an entity (see CLAUDE.md). The ENTITY guess is
@@ -370,6 +380,15 @@ func addParamTypes(s *flowScope, params []ast.MicroflowParam) {
 		switch {
 		case p.Type.EntityRef != nil:
 			s.entities[p.Name] = p.Type.EntityRef.String()
+			if p.Type.Kind == ast.TypeListOf {
+				// The kind says it is a list, not one object: `length($L)`
+				// builds where `length($Object)` is CE0117 (check-gap sweep 15).
+				s.kinds[p.Name] = exprcheck.KindList
+			} else if p.Type.Kind == ast.TypeEntity {
+				// One object, for certain (check-gap f275: an object passed to
+				// a list parameter is CE0117).
+				s.kinds[p.Name] = exprcheck.KindObject
+			}
 		case p.Type.Kind == ast.TypeEnumeration && p.Type.EnumRef != nil:
 			s.entities[p.Name] = p.Type.EnumRef.String()
 			if p.Type.ExplicitEnum {

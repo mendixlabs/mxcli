@@ -35,8 +35,8 @@ func TestActionFromGen_1252_ReadsErrorHandlingType(t *testing.T) {
 	}
 }
 
-// The write side: an authored clause reaches the BSON, and no clause leaves the
-// rollback without the key, as it has always been written.
+// The write side: an authored clause reaches the BSON, and no clause writes the
+// "Rollback" Studio Pro stores (ako/mxcli#3320: an absent key aborted merges).
 func TestMicroflowRoundTrip_1252_RollbackAndHomePageErrorHandling(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -45,7 +45,7 @@ func TestMicroflowRoundTrip_1252_RollbackAndHomePageErrorHandling(t *testing.T) 
 	}{
 		{"rollback custom", &microflows.RollbackObjectAction{RollbackVariable: "Car",
 			ErrorHandlingType: microflows.ErrorHandlingTypeCustom}, microflows.ErrorHandlingTypeCustom},
-		{"rollback no clause", &microflows.RollbackObjectAction{RollbackVariable: "Car"}, ""},
+		{"rollback no clause", &microflows.RollbackObjectAction{RollbackVariable: "Car"}, microflows.ErrorHandlingTypeRollback},
 		{"home page continue", &microflows.ShowHomePageAction{
 			ErrorHandlingType: microflows.ErrorHandlingTypeContinue}, microflows.ErrorHandlingTypeContinue},
 		// Show home page has always been written with a literal Rollback.

@@ -109,8 +109,8 @@ mxcli report all -p app.mpr -o docs/reports --ui --ui-role User   # with the oth
   38 px operator button beside its 32 px filter field; one size class on both, or
   `align-items: stretch` rather than a fixed height on one part). Information:
   *unequal siblings* (KPI tiles, cards or buttons in one row more than 2 px apart in
-  height, or tiles and cards in width — usually one has a subtitle; stretch them, or
-  a shared `min-height`). Tiles of a deliberately mixed size, or cards that grow with
+  height, or tiles and cards a tenth apart in width — for height usually a subtitle;
+  stretch them or share a `min-height`; for width, equal columns). Tiles of a deliberately mixed size, or cards that grow with
   their content by design, are accepted, not fixed.
   Most layout defects need longer data than the test database has; seed long names,
   or run with `--stretch-text`: every text 40% longer, no new break points, and what

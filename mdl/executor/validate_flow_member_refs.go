@@ -443,7 +443,16 @@ func (r *flowMemberRefs) listMember(verb, list, entityQN, name string) string {
 	if entityQN == "" || name == "" || strings.Contains(name, ".") {
 		return ""
 	}
-	if res, _ := r.member(entityQN, name, !isAggregateVerb(verb)); res != memberMissing {
+	res, kind := r.member(entityQN, name, !isAggregateVerb(verb))
+	if res == memberFound && kind == memberIsAssociation && verb == "sort" {
+		// check-gap f272, measured on MxBuild 11.18.0: `sort $A by
+		// Item_Other` is CE1613 "The selected attribute 'Sp.Item.Item_Other'
+		// no longer exists."; by an attribute it builds.
+		return fmt.Sprintf("sort $%s by %s: %s is an association, and a sort names an attribute — mxbuild "+
+			"rejects this with CE1613 \"The selected attribute '%s.%s' no longer exists.\"",
+			list, name, name, entityQN, name)
+	}
+	if res != memberMissing {
 		return ""
 	}
 	return listMemberRefusal(listMemberWhere(verb, list, name), entityQN, name, r.nearMembers(entityQN))
@@ -864,7 +873,8 @@ func statementAttributePaths(st ast.MicroflowStatement) []*ast.AttributePathExpr
 // `retrieve $L from Sp.Item sort by Nope`, and sort by an attribute only a
 // specialization of Sp.Item has, are CE1613 "The selected attribute
 // 'Sp.Item.Nope' no longer exists."; an own or inherited attribute builds. A
-// sort through an association is not judged here.
+// sort by an association itself is CE1613 too (f268); a sort through one is
+// not judged here.
 func (r *flowMemberRefs) retrieveSortMembers(s *ast.RetrieveStmt) []string {
 	if s.StartVariable != "" || s.Source.Module == "" {
 		return nil
@@ -876,7 +886,19 @@ func (r *flowMemberRefs) retrieveSortMembers(s *ast.RetrieveStmt) []string {
 		if len(c.Associations) > 0 || name == "" || strings.Contains(name, ".") {
 			continue
 		}
-		if res, _ := r.member(entityQN, name, true); res != memberMissing {
+		res, kind := r.member(entityQN, name, true)
+		if res == memberFound && kind == memberIsAssociation {
+			// check-gap f268, measured on MxBuild 11.18.0: sorting by an
+			// association is CE1613 "The selected attribute
+			// 'Sp.Item.Item_Other' no longer exists."; by an attribute over the
+			// association (`sort by Item_Other/L`) it builds.
+			out = append(out, fmt.Sprintf("retrieve $%s from %s sort by %s: %s is an association, and a sort "+
+				"names an attribute — mxbuild rejects this with CE1613 \"The selected attribute '%s.%s' no longer "+
+				"exists.\" Sort by an attribute of the associated entity: sort by %s/<attribute>",
+				s.Variable, entityQN, name, name, entityQN, name, name))
+			continue
+		}
+		if res != memberMissing {
 			continue
 		}
 		out = append(out, missingMemberRefusal(fmt.Sprintf("retrieve $%s from %s sort by %s", s.Variable, entityQN, name),

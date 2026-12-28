@@ -32,6 +32,18 @@ func TestUILayout_AlignmentFindings(t *testing.T) {
 			t.Errorf("%s %s: %q, want %q", f.Check, f.Widget, f.Detail, w)
 		}
 	}
+	for _, f := range got.Findings {
+		switch f.Widget {
+		case "kpiRow":
+			if f.Fix != projectreport.UIUnequalFix(true, false) {
+				t.Errorf("the KPI row differs in height and is advised on height: %q", f.Fix)
+			}
+		case "tiles":
+			if f.Fix != projectreport.UIUnequalFix(false, true) {
+				t.Errorf("the tiles differ in width and are advised on width: %q", f.Fix)
+			}
+		}
+	}
 	if got.Findings[0].Check != projectreport.UILayoutMismatched {
 		t.Errorf("the mismatched group lists first: %+v", got.Findings)
 	}

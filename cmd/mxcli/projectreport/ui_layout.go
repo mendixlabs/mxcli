@@ -68,6 +68,10 @@ type UILayoutFinding struct {
 	Detail string `json:"detail"`
 	Widths []int  `json:"widths"`
 	Count  int    `json:"count"`
+	// Fix is the advice for this finding where it depends on what was
+	// measured (unequal siblings: height, width or both); empty means the
+	// check's own advice.
+	Fix string `json:"fix,omitempty"`
 }
 
 // UILayoutMerge folds per-width findings into one per check and widget, with
@@ -149,7 +153,25 @@ var uiLayoutFix = map[string]string{
 	UILayoutSpill:      "Wrap the text in its box (`overflow-wrap: anywhere`), or give the box room for it.",
 	UILayoutTouching:   "Put a gap between the buttons (Atlas's `spacing-outer-right` classes), or group them on purpose in a `btn-group`.",
 	UILayoutMismatched: "Give the parts one height and let the group align them: the same size class on the button and the field, or `align-items: stretch` on the group rather than a fixed height on one part.",
-	UILayoutUnequal:    "Usually one has more content (a subtitle): stretch them to one height (`align-items: stretch`, `height: 100%` on the card in its column) or give them a shared `min-height`.",
+	UILayoutUnequal:    uiUnequalFixHeight,
+}
+
+const (
+	uiUnequalFixHeight = "Usually one has more content (a subtitle): stretch them to one height (`align-items: stretch`, `height: 100%` on the card in its column) or give them a shared `min-height`."
+	uiUnequalFixWidth  = "Give them one width: equal columns (`flex: 1 1 0` or a `1fr` grid track, rather than a width from their content), or one fixed or minimum width."
+)
+
+// UIUnequalFix is the advice for unequal siblings that differ in height,
+// in width, or in both (ako/mxcli#3302: height advice for cards that
+// differed only in width).
+func UIUnequalFix(height, width bool) string {
+	switch {
+	case height && width:
+		return uiUnequalFixHeight + " " + uiUnequalFixWidth
+	case width:
+		return uiUnequalFixWidth
+	}
+	return uiUnequalFixHeight
 }
 
 // uiLayoutSection lists the layout findings, page by page, and returns how
@@ -218,7 +240,7 @@ func uiLayoutRow(t *Table, ann *Annotations, p UIPage, f UILayoutFinding, key st
 		fw = append(fw, fmt.Sprint(w))
 	}
 	t.Rows = append(t.Rows, []string{uiLayoutNames[f.Check], "`" + nonEmpty(f.Widget, "?") + "`", what,
-		strings.Join(fw, ", "), uiLayoutFix[f.Check], status})
+		strings.Join(fw, ", "), nonEmpty(f.Fix, uiLayoutFix[f.Check]), status})
 	t.Classes = append(t.Classes, []string{"", "", "", "", "", cls})
 	t.Groups = append(t.Groups, uiGroupLabel(p))
 }

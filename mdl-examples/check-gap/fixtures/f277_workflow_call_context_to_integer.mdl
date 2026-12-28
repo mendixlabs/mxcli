@@ -1,0 +1,4 @@
+mdl 1;
+create microflow Sp.H ($N: Integer) begin end;
+create persistent entity Sp.Ctx ( N: String(10), B: Boolean, Q: Integer );
+create workflow Sp.WF parameter $WorkflowContext: Sp.Ctx display 'W' begin call microflow Sp.H(N = $WorkflowContext); end workflow;

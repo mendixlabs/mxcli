@@ -18,7 +18,8 @@ import (
 // constraint; sorting by an attribute the entity has is clean.
 //
 // Only an attribute of the source entity itself is judged: a sort over an
-// association, an implicit member (id, createdDate, changedDate) and anything
+// association, an implicit member (id, createdDate, changedDate, also when
+// written bare under its declared AutoCreatedDate spelling) and anything
 // the member resolver cannot establish are left alone.
 func validateWidgetSortMembers(ctx *ExecContext, prog *ast.Program) []error {
 	if prog == nil || !ctx.Connected() {
@@ -51,7 +52,18 @@ func validateWidgetSortMembers(ctx *ExecContext, prog *ast.Program) []error {
 					}
 					attr = attr[len(entityQN)+1:]
 				}
-				if attr == "" || strings.Contains(attr, ".") || xpathImplicitMembers[attr] {
+				if attr == "" || strings.Contains(attr, ".") {
+					continue
+				}
+				// The page writer stores a bare audit-member name under its
+				// system spelling (storedSystemMemberName), so `sort by
+				// CreatedDate` — the name an AutoCreatedDate member is declared
+				// under — is written as `createdDate` (ako/mxcli#3296). Judge the
+				// name that will be stored, not the one written.
+				if !strings.Contains(o.Attribute, ".") {
+					attr = storedSystemMemberName(attr)
+				}
+				if xpathImplicitMembers[attr] {
 					continue
 				}
 				if resolve(entityQN, attr) != memberMissing {
