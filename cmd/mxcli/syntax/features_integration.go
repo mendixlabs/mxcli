@@ -416,9 +416,10 @@ func init() {
 			"Password; client credentials needs ClientId, ClientSecret, TenantId\n" +
 			"and TokenEndPoint (mxbuild: CE0166).\n\n" +
 			"CREATE OR MODIFY keeps the document's identity, its Excluded flag and\n" +
-			"what the statement leaves out of its documentation. The OAuth 2.0\n" +
-			"authorization-code detail type is read but not written: DESCRIBE\n" +
-			"prints a comment for it. The catalog's authentications table lists\n" +
+			"what the statement leaves out of its documentation. Basic and client\n" +
+			"credentials are the two types Studio Pro 11.18 offers; the OAuth 2.0\n" +
+			"authorization-code type is in the metamodel only, so it is read but not\n" +
+			"written: DESCRIBE prints a comment for it. The catalog's authentications table lists\n" +
 			"the documents, and refs holds a `read` edge to each constant.",
 		Example: "mdl 1;\n" +
 			"create constant Billing.ApiUser ( Type: String, DefaultValue: 'svc' );\n" +

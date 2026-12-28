@@ -1,12 +1,12 @@
 ---
 title: Authentication documents (11.18)
-status: in-progress
+status: implemented
 date: 2026-12-23
 ---
 
 # Proposal: Authentication documents
 
-**Status:** In progress. Phase 1 (the document and the Get Authentication Data activity) and Send Email through a document are implemented; the authorization-code detail type waits for a sample. Measured from Studio Pro-authored samples in ako/TestApp
+**Status:** Implemented: the document, the Get Authentication Data activity, and Send Email through a document. Studio Pro 11.18 offers two detail types, Basic and OAuth 2.0 client credentials, and both are written; the authorization-code type is in the metamodel only. Measured from Studio Pro-authored samples in ako/TestApp
 (11.18.0): two documents, a Get Authentication Data activity, and Send Email
 activities through a document (`AuthDoc.SendMail`).
 **Date:** 2026-12-23
@@ -92,11 +92,13 @@ these names (CLAUDE.md, writes rule 4).
    is `ClientCredentials`. Whether Studio Pro ever stores another value there is not
    known. The proposal treats it as derived (R12: `describe` prints no derived
    names) and writes the value that matches the type.
-3. **A third detail type exists but is not measured.**
+3. **A third detail type exists in the metamodel only.**
    `Authentication$OAuth20AuthCodeDetails` (authorization-code grant) adds
    `ResponseType`, `ResponseMode`, `AuthorizationEndpoint` and `CallbackUrl`.
-   There is no sample of it, so it is read-only here: `describe` reports it as
-   unsupported, and `create` refuses it.
+   Studio Pro 11.18 does not offer it: a new document is Basic or OAuth 2.0
+   client credentials, and ako/TestApp holds one of each (confirmed with the
+   user, 2026-12-28). So it stays read-only: `describe` reports a stored one as
+   unsupported, and `create` has no spelling for it.
 4. **The type is older than 11.18.** The vendored version data puts `Audience` at
    11.5.0, so the document existed behind a beta flag before 11.18 made it visible.
    Only 11.18 is measured.
@@ -232,13 +234,14 @@ Phase 2 waits for a sample.
 | `sdk/versions/mendix-11.yaml` | `authentication_document` and `get_authentication_data`, both `min_version: "11.18.0"` |
 | `cmd/mxcli` syntax topic, `docs-site`, `MDL_QUICK_REFERENCE.md`, CHANGELOG | user docs |
 
-### Phase 2: consumers (blocked on samples)
+### Phase 2: consumers
 
 1. ~~Send Email with `Authentication: Module.Document`.~~ Done. Studio Pro 11.18
    writes an `AuthenticationDocumentConfig` with `OptForAuthDocument: true`
    (TestApp `AuthDoc.SendMail`). A document that does not exist is CE1613 at the
    Send Email activity, as at Get Authentication Data.
-2. The authorization-code detail type, once there is a sample.
+2. ~~The authorization-code detail type.~~ Not offered by Studio Pro 11.18 (gotcha 3),
+   so there is nothing to write. Revisit if a later version offers it.
 
 ## Version Compatibility
 
@@ -279,8 +282,8 @@ Phase 2 waits for a sample.
 2. **The result entity.** `System.AuthenticationData` is inferred from the
    modeler's strings. Its attributes and associations have to be measured from
    an 11.18 `model.mdp` before `$AuthenticationData/...` can be checked.
-3. **Authorization-code details.** A sample would let `create` support the third
-   detail type.
+3. ~~**Authorization-code details.**~~ Settled: Studio Pro 11.18 offers only Basic
+   and client credentials (gotcha 3).
 4. **Unset references.** What does Studio Pro store for an OAuth reference left
    empty? Assumed `""`. Partly settled in Phase 1: `TenantId` is **not** optional.
    An mxcli-written client-credentials document without it fails `mx check` 11.18

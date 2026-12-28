@@ -140,7 +140,7 @@ func TestParseStages(t *testing.T) {
 	if got, err := ParseStages([]string{"lint", " mxcheck", "lint"}); err != nil || len(got) != 2 {
 		t.Errorf("got %v, %v", got, err)
 	}
-	if _, err := ParseStages([]string{"smoke"}); err == nil {
+	if _, err := ParseStages([]string{"sarif"}); err == nil {
 		t.Error("an unknown stage must be refused")
 	}
 }
@@ -372,7 +372,7 @@ func TestThroughStopsWhereAsked(t *testing.T) {
 			t.Errorf("Through(%q) = %v, %v; want %s", last, got, err, want)
 		}
 	}
-	if _, err := Through("smoke"); err == nil {
+	if _, err := Through("sarif"); err == nil {
 		t.Error("a stage that does not exist yet must be refused")
 	}
 }

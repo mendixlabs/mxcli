@@ -129,7 +129,7 @@ func TestVerifyOutputContract(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"verify", "-p", mpr, "--stages", "smoke"},
+		{"verify", "-p", mpr, "--stages", "sarif"},
 		{"verify", "-p", mpr, "--format", "sarif"},
 		{"verify", "-p", mpr, "--fail-on", "info"},
 	} {
@@ -273,12 +273,12 @@ func TestVerifyStageSelection(t *testing.T) {
 		{"--apply needs scripts", nil, false, "", true, false, "ERR"},
 		{"exec never runs without --apply (through)", nil, false, "exec", false, true, "ERR"},
 		{"exec never runs without --apply (stages)", []string{"exec"}, true, "", false, true, "ERR"},
-		{"unknown stage", nil, false, "smoke", true, true, "ERR"},
+		{"unknown stage", nil, false, "sarif", true, true, "ERR"},
 		{"--through test without --apply leaves exec out", nil, false, "test", false, false, "check,lint,mxcheck,test"},
 		{"--through test with --apply", nil, false, "test", true, true, "check,exec,lint,mxcheck,test"},
 		{"test is never a default", nil, false, "", true, true, "check,exec,lint,mxcheck"},
 		{"--stages test alone", []string{"test"}, true, "", false, false, "test"},
-		{"--through report runs everything read-only", nil, false, "report", false, false, "check,lint,mxcheck,test,report"},
+		{"--through report runs everything read-only", nil, false, "report", false, false, "check,lint,mxcheck,test,build,smoke,report"},
 		{"--stages report alone", []string{"report"}, true, "", false, false, "report"},
 	}
 	for _, c := range cases {

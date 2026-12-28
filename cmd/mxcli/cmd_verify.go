@@ -32,14 +32,21 @@ pipeline order, and report only the findings that are new against a baseline.
   mxcheck   mx check on a copy of the project, against its baseline
   test      mxcli test --local on tests/ (or --tests), against its baseline:
             boots the app (~30s cold), so it runs only when asked for
+  build     a local app serving the model as it is now: the running
+            run --local --watch app applies it (run wait), or one is booted on
+            the built-in database for this run and stopped at the end (~40s).
+            No baseline: an app that does not build or boot fails
+  smoke     playwright check on --smoke-page pages (default the root) of that
+            app, signed in as --smoke-role's demo user, against its baseline;
+            skipped when build did not pass
   report    the quality report's scores as one line (mxcli report, ~3s); a
             summary, not a gate: it never changes the exit code
 
 You say how far it runs. --through <stage> runs every stage up to and including
 that one (--through exec is check and exec in one call); --stages names an explicit
 set. Without either it runs lint and mxcheck (check too, if scripts are given), and
-with --apply it runs through mxcheck. The test and report stages are never defaults:
-ask for them with --through test, --through report or --stages. --through without --apply leaves exec out.
+with --apply it runs through mxcheck. The test, build, smoke and report stages are
+never defaults: ask for them with --through or --stages (--through report runs them all). --through without --apply leaves exec out.
 
 Scripts are applied only with --apply. Without it they are checked and not
 applied, so lint and mxcheck describe the project WITHOUT them, and the result
@@ -62,8 +69,9 @@ already hold; --accept-errors records them on purpose.
 
 Baselines live in --baseline-dir (default verify-baseline/ next to the project):
 lint.json is a ` + "`mxcli lint --baseline`" + ` file, mxcheck.json records mx check's
-findings by their element IDs, and test.json the tests that fail, by file and
-@test name (a renamed test is another test). Without one a stage cannot tell what a change
+findings by their element IDs, test.json the tests that fail, by file and
+@test name (a renamed test is another test), and smoke.json the pages that fail,
+by path and --smoke-role. Without one a stage cannot tell what a change
 added from what the project already had, so verify refuses (exit 2) before any
 stage runs, and with --apply nothing is written. Record the current state with
 --update-baseline on the project before your change (commit the files); the run
@@ -86,8 +94,9 @@ Exit codes:
   1       usage error
   2       a stage could not run (no mx, ...), and nothing failed
   16+bits a stage failed; the bits say which: 1 check, 2 lint, 4 mxcheck, 8 exec,
-          32 test (18 = lint failed, 22 = lint and mxcheck failed, 24 = exec
-          refused, 48 = a test newly fails)
+          32 test, 64 smoke, 128 build (18 = lint failed, 22 = lint and mxcheck
+          failed, 24 = exec refused, 48 = a test newly fails, 80 = a page newly
+          fails, 144 = the app does not build or boot)
 
 --format json prints one document: a list of stages with status, duration and
 every new finding of each, and the exit code. The text output lists only the new
@@ -104,6 +113,8 @@ Examples:
   mxcli verify -p app.mpr --base main           # what this branch made worse than main
   mxcli verify -p app.mpr --through test        # lint, mx check and the tests
   mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
+  mxcli verify -p app.mpr --through smoke --smoke-page /p/orders   # up to the browser check
+  mxcli verify -p app.mpr --stages smoke --update-baseline  # record which pages fail
   mxcli verify -p app.mpr --apply script.mdl --through report  # everything, plus the score
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -112,13 +123,15 @@ Examples:
 }
 
 func init() {
-	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, report (default: lint and mxcheck, and with --apply check and exec first)")
-	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, report (without --apply, exec is left out)")
+	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, build, smoke, report (default: lint and mxcheck, and with --apply check and exec first)")
+	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, build, smoke, report (without --apply, exec is left out)")
 	verifyCmd.Flags().Bool("apply", false, "Apply the scripts: check them, and only if they pass, exec them, then run lint and mxcheck on the result. Writes the project")
 	verifyCmd.Flags().Bool("fail-fast", false, "Stop at the first stage that fails instead of running every stage")
 	verifyCmd.Flags().String("fail-on", "error", "Lowest severity of a new finding that fails the gate: error or warning")
 	verifyCmd.Flags().Bool("strict", false, "Also fail on unmasked mx check findings (errors an earlier baseline error was hiding)")
 	verifyCmd.Flags().String("baseline-dir", "", "Where the baselines live (default verify-baseline/ next to the project)")
+	verifyCmd.Flags().StringArray("smoke-page", nil, "A page the smoke stage loads, as a path relative to the app root (/p/customers) or a URL; repeatable (default the app's root)")
+	verifyCmd.Flags().String("smoke-role", "", "User role the smoke stage signs in as, as the project's demo user with it (default: a demo user, an administrator first)")
 	verifyCmd.Flags().String("base", "", "Compare with the project as it is at this git ref (branch, tag, commit) instead of verify-baseline/: its baselines are recorded in a temporary worktree and cached per commit")
 	verifyCmd.Flags().Bool("update-baseline", false, "Record the current lint and mx check findings as the baseline instead of comparing")
 	verifyCmd.Flags().Bool("accept-errors", false, "With --update-baseline, record errors the baseline does not already hold (without it, recording them is refused)")
@@ -143,6 +156,8 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	mxbuildPath, _ := cmd.Flags().GetString("mxbuild-path")
 	testsFlag, _ := cmd.Flags().GetStringSlice("tests")
 	base, _ := cmd.Flags().GetString("base")
+	smokePages, _ := cmd.Flags().GetStringArray("smoke-page")
+	smokeRole, _ := cmd.Flags().GetString("smoke-role")
 
 	usage := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
@@ -166,6 +181,9 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	}
 	if base != "" && update {
 		return usage("--base and --update-baseline cannot be combined: --base records the baselines itself, from the ref")
+	}
+	if base != "" && verifyHas(stages, verify.StageSmoke) {
+		return usage("--base cannot record a smoke baseline: it would boot a second app from the ref. Record smoke.json in verify-baseline/ with --stages smoke --update-baseline")
 	}
 	if base != "" && baselineDir != "" {
 		return usage("--base and --baseline-dir both say where the baselines come from; give one")
@@ -224,7 +242,8 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		baselineDir = dir
 	}
 	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
-	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths}
+	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths,
+		smokePages: smokePages, smokeRole: smokeRole}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
 		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
@@ -234,8 +253,11 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		verify.StageLint:    vr.lint,
 		verify.StageMxCheck: vr.mxcheck,
 		verify.StageTest:    vr.test,
+		verify.StageBuild:   vr.build,
+		verify.StageSmoke:   vr.smoke,
 		verify.StageReport:  vr.report,
 	})
+	vr.stopApp()
 	if base != "" {
 		res.Base = base
 		res.Notes = append(res.Notes, "compared with "+base+" (--base), not with "+defaultVerifyBaselineDir(projectPath))
@@ -289,6 +311,16 @@ func verifyPathExists(p string) bool {
 	return err == nil
 }
 
+// verifyHas says whether stages holds name.
+func verifyHas(stages []string, name string) bool {
+	for _, s := range stages {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
+
 // verifyWithout is stages without the one named.
 func verifyWithout(stages []string, drop string) []string {
 	var out []string
@@ -317,6 +349,8 @@ func verifyMissingBaselines(stages []string, baselineDir string, update bool) ma
 			name = "mxcheck.json"
 		case verify.StageTest:
 			name = "test.json"
+		case verify.StageSmoke:
+			name = "smoke.json"
 		default:
 			continue
 		}
@@ -372,12 +406,24 @@ type verifyRunner struct {
 	update, acceptErrors                    bool
 	scripts                                 []string
 	tests                                   []string // absolute test files or folders (test stage)
+	smokePages                              []string // pages the smoke stage loads; none is the app's root
+	smokeRole                               string   // user role the smoke stage signs in as ("" = the default demo user)
+
+	// Seams for the build and smoke stages, defaulted by sub, state and checkPages.
+	subFn     func(args ...string) (stdout, stderr []byte, err error)
+	runState  func(project string) (*docker.RunState, error)
+	alive     func(pid int) bool
+	pageCheck func(docker.PageCheckOptions) (docker.PageCheckResult, error)
+	booted    bool // the build stage started the app, so the run stops it
 }
 
 // sub runs this executable with args and returns its stdout. Its stderr is
 // returned too and echoed to ours, which is where progress belongs while stdout
 // carries the result.
 func (v *verifyRunner) sub(args ...string) (stdout, stderr []byte, err error) {
+	if v.subFn != nil {
+		return v.subFn(args...)
+	}
 	c := exec.Command(v.self, args...)
 	var o, e bytes.Buffer
 	c.Stdout, c.Stderr = &o, &e
