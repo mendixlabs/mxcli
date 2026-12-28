@@ -35,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - a parallel split with one path (CE1845, MDL-WF25);
   - `wait for timer` with a number as its delay (CE0117);
   - a non-persistent context entity (CE1860).
+- **A pluggable widget's own icon and image keys are written and described** — an icon-typed key (a Star rating's `icon` and `emptyIcon`, an Accordion's `expandIcon`, a native Floating action button's `icon`) and an image-typed key (a native Rating's `icon`) were not stored: `key: glyph N` and `key: image X` were parse errors under any key but `Icon:`, and a quoted name was written as a primitive value the widget never reads, while `exec` reported success and `describe` printed the bogus value back. `<key>: glyph 57377`, `<key>: image Mod.Images.x` and a quoted collection icon are now written as the icon element or image entry, and `describe` prints them in the spelling that rebuilds the same element. An image-typed key written `$currentObject` (a Signature's `imageSource`) binds the object in context, as the Image widget's `Image:` does. MDL-WIDGET06 judges Icon and Image keys by the installed package's declared types, so native widgets are judged correctly.
+
 - **`check` refuses six more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - `sort $List by` an association rather than an attribute (CE1613);
   - `head` or another list operation given a String or an Integer (CE0097, MDL118). `find` and `contains` of a String in a headerless script are still accepted, as the string functions;
