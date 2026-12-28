@@ -141,6 +141,10 @@ func sendEmailSettingsInto(stmt *ast.SendEmailStmt, settings *parser.SendEmailSe
 				}
 			}
 		case "Authentication":
+			if qn := sendEmailAuthDocument(vc); qn != nil {
+				stmt.AuthDocument = qn
+				continue
+			}
 			if vc.BASIC() == nil {
 				continue
 			}
@@ -232,7 +236,9 @@ func (b *Builder) checkSendEmailSettings(settings *parser.SendEmailSettingsConte
 		case "Headers":
 			b.checkSendEmailHeaders(vc)
 		case "Authentication":
-			b.checkRestCallCredentialsFor("send email: Authentication", kline, vc.AllRestCallMapEntry())
+			if sendEmailAuthDocument(vc) == nil {
+				b.checkRestCallCredentialsFor("send email: Authentication", kline, vc.AllRestCallMapEntry())
+			}
 		}
 	}
 	for _, k := range sendEmailRequiredKeys {
@@ -296,8 +302,8 @@ func sendEmailValueProblem(key string, vc *parser.SendEmailSettingValueContext) 
 			return "ConnectionTimeout takes a number of milliseconds"
 		}
 	case "Authentication":
-		if !isBasic {
-			return "Authentication takes basic ( Username: …, Password: … )"
+		if !isBasic && sendEmailAuthDocument(vc) == nil {
+			return "Authentication takes an authentication document, Authentication: Module.Document, or basic ( Username: …, Password: … )"
 		}
 	}
 	return ""
@@ -329,4 +335,20 @@ func (b *Builder) checkSendEmailHeaders(vc *parser.SendEmailSettingValueContext)
 		}
 		names[name] = true
 	}
+}
+
+// sendEmailAuthDocument returns the authentication document an
+// `Authentication: Module.Document` value names (Mendix 11.18; ako/mxcli#3230),
+// or nil when the value is anything else. A document is a qualified name: a
+// string, a variable or a bare name is not one.
+func sendEmailAuthDocument(vc *parser.SendEmailSettingValueContext) *ast.QualifiedName {
+	if vc.Expression() == nil || vc.TemplateParams() != nil {
+		return nil
+	}
+	qe, ok := buildExpression(vc.Expression()).(*ast.QualifiedNameExpr)
+	if !ok || qe.QualifiedName.Module == "" || qe.QualifiedName.Name == "" {
+		return nil
+	}
+	qn := qe.QualifiedName
+	return &qn
 }

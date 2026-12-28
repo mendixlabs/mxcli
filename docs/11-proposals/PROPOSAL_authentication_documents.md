@@ -6,9 +6,9 @@ date: 2026-12-23
 
 # Proposal: Authentication documents
 
-**Status:** In progress. Phase 1 (the document and the Get Authentication Data activity) is implemented. Measured from Studio Pro-authored samples in ako/TestApp
-(11.18.0): two documents and a Get Authentication Data activity. Send Email
-through a document is **not** measured yet (see [Open questions](#open-questions)).
+**Status:** In progress. Phase 1 (the document and the Get Authentication Data activity) and Send Email through a document are implemented; the authorization-code detail type waits for a sample. Measured from Studio Pro-authored samples in ako/TestApp
+(11.18.0): two documents, a Get Authentication Data activity, and Send Email
+activities through a document (`AuthDoc.SendMail`).
 **Date:** 2026-12-23
 **Issue:** ako/mxcli#3230
 
@@ -135,8 +135,8 @@ It sits in an ordinary `Microflows$ActionActivity`. Three things matter:
 | Referrer | Field | Measured? |
 |---|---|---|
 | `Authentication$GetAuthenticationDataAction` | `Authentication`, by-name | **Yes** (above) |
-| `Microflows$AuthenticationDocumentConfig` (Send Email's `EmailAuthenticationConfig`) | `AuthenticationDocument`, by-name | No |
-| `Microflows$BasicAuthConfig` with `OptForAuthDocument: true` | (unknown) | No: TestApp's EmailMF has `OptForAuthDocument: false` |
+| `Microflows$AuthenticationDocumentConfig` (Send Email's `EmailAuthenticationConfig`) | `AuthenticationDocument`, by-name | **Yes**: TestApp `AuthDoc.SendMail` (11.18.0), keys `$ID`, `$Type`, `AuthenticationDocument`, `OptForAuthDocument: true` |
+| `Microflows$BasicAuthConfig` with `OptForAuthDocument: true` | (unknown) | Not written by Studio Pro: `AuthDoc.SendMail`'s basic activity stores `false`, and a document becomes the config above |
 
 ## Proposed MDL Syntax
 
@@ -234,9 +234,10 @@ Phase 2 waits for a sample.
 
 ### Phase 2: consumers (blocked on samples)
 
-1. Send Email with `Authentication: Module.Document`. This needs a Studio
-   Pro-authored Send Email that uses a document, to settle which of the two shapes
-   Studio Pro writes. After that, `sendEmailActionFromRaw` stops returning nil for it.
+1. ~~Send Email with `Authentication: Module.Document`.~~ Done. Studio Pro 11.18
+   writes an `AuthenticationDocumentConfig` with `OptForAuthDocument: true`
+   (TestApp `AuthDoc.SendMail`). A document that does not exist is CE1613 at the
+   Send Email activity, as at Get Authentication Data.
 2. The authorization-code detail type, once there is a sample.
 
 ## Version Compatibility
@@ -273,10 +274,8 @@ Phase 2 waits for a sample.
 
 ## Open Questions
 
-1. **Send Email shape.** Studio Pro may store a document reference as an
-   `AuthenticationDocumentConfig` or as a `BasicAuthConfig` with
-   `OptForAuthDocument`. It needs a sample: a Send Email activity in TestApp that
-   uses `AuthDoc.AuthExample1`.
+1. ~~**Send Email shape.**~~ Settled by TestApp `AuthDoc.SendMail`: an
+   `AuthenticationDocumentConfig` naming the document, `OptForAuthDocument: true`.
 2. **The result entity.** `System.AuthenticationData` is inferred from the
    modeler's strings. Its attributes and associations have to be measured from
    an 11.18 `model.mdp` before `$AuthenticationData/...` can be checked.

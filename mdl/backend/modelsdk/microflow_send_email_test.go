@@ -160,11 +160,13 @@ func TestActionFromGen_SendEmail_UnrestatableShapesStayUnsupported(t *testing.T)
 	}
 
 	cases := map[string]bson.D{
-		"authentication document": set(studioProSendEmail(), []string{"EmailAuthenticationConfig"}, bson.D{
+		// Not measured: Studio Pro 11.18 stores a document with OptForAuthDocument
+		// true (studioProSendEmailWithDocument), never false.
+		"document config not opting for it": set(studioProSendEmail(), []string{"EmailAuthenticationConfig"}, bson.D{
 			{Key: "$ID", Value: "auth"},
 			{Key: "$Type", Value: "Microflows$AuthenticationDocumentConfig"},
 			{Key: "AuthenticationDocument", Value: "MyModule.SmtpAuth"},
-			{Key: "OptForAuthDocument", Value: true},
+			{Key: "OptForAuthDocument", Value: false},
 		}),
 		"basic auth opting for a document": set(studioProSendEmail(),
 			[]string{"EmailAuthenticationConfig", "OptForAuthDocument"}, true),
@@ -315,4 +317,52 @@ func bsonShape(doc bson.Raw, prefix string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// studioProSendEmailWithDocument is the Send Email action Studio Pro 11.18.0
+// saved in ako/TestApp (AuthDoc.SendMail, first activity), authenticating with
+// an authentication document: the config is a Microflows$AuthenticationDocumentConfig
+// naming the document, with OptForAuthDocument true (ako/mxcli#3230). The rest
+// is the 11.15 fixture's shape, which the 11.18 save matches key for key.
+func studioProSendEmailWithDocument() bson.D {
+	doc := studioProSendEmail()
+	for i, e := range doc {
+		if e.Key == "EmailAuthenticationConfig" {
+			doc[i].Value = bson.D{
+				{Key: "$ID", Value: "auth"},
+				{Key: "$Type", Value: "Microflows$AuthenticationDocumentConfig"},
+				{Key: "AuthenticationDocument", Value: "AuthDoc.AuthExample2"},
+				{Key: "OptForAuthDocument", Value: true},
+			}
+		}
+	}
+	return doc
+}
+
+func TestActionFromGen_SendEmailWithAuthenticationDocument(t *testing.T) {
+	got, ok := decodeAction(t, studioProSendEmailWithDocument()).(*microflows.SendEmailAction)
+	if !ok {
+		t.Fatalf("actionFromGen = %T, want *microflows.SendEmailAction", decodeAction(t, studioProSendEmailWithDocument()))
+	}
+	if got.AuthenticationDocument != "AuthDoc.AuthExample2" || got.UseAuthentication {
+		t.Errorf("read AuthenticationDocument %q, UseAuthentication %v", got.AuthenticationDocument, got.UseAuthentication)
+	}
+}
+
+func TestSendEmailActionToGen_AuthenticationDocumentMatchesStudioProShape(t *testing.T) {
+	act := decodeAction(t, studioProSendEmailWithDocument()).(*microflows.SendEmailAction)
+	out, err := (&codec.Encoder{}).Encode(sendEmailActionToGen(act))
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	got := bsonShape(bson.Raw(out), "")
+	want := bsonShape(mustMarshalFlow(studioProSendEmailWithDocument()), "")
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("written shape differs from Studio Pro's\n got:\n  %s\n want:\n  %s",
+			strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+	cfg, _ := bson.Raw(out).Lookup("EmailAuthenticationConfig").DocumentOK()
+	if v, _ := cfg.Lookup("AuthenticationDocument").StringValueOK(); v != "AuthDoc.AuthExample2" {
+		t.Errorf("AuthenticationDocument written %q", v)
+	}
 }

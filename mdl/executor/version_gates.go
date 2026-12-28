@@ -338,6 +338,15 @@ func microflowBodyGates(params []ast.MicroflowParam, body []ast.MicroflowStateme
 		gates = append(gates, versionGate{"microflows", "send_email", "send email",
 			"use the Email Connector module, or upgrade the project to 11.13+"})
 	}
+	// Authentication: Module.Doc names an authentication document, a Mendix
+	// 11.18 type (ako/mxcli#3230); basic credentials stay at the 11.13 floor.
+	if bodyContains(body, func(st ast.MicroflowStatement) bool {
+		s, ok := st.(*ast.SendEmailStmt)
+		return ok && s.AuthDocument != nil
+	}) {
+		gates = append(gates, versionGate{"integration", "authentication_document", "send email with an authentication document",
+			"authentication documents are Mendix 11.18+ (beta): use Authentication: basic ( … ), or upgrade the project"})
+	}
 	// ASSERT writes Microflows$AssertAction (11.18). The type floors come from
 	// mendixmodelsdk 4.117.0, which predates it, so the write path would not
 	// refuse it below 11.18: this gate is the only one.

@@ -765,8 +765,8 @@ type EmailCustomHeader struct {
 // module. The address, host, port and credential fields are microflow
 // expressions; Attachment is a bare variable name (no `$`).
 //
-// It models the 11.13+ shape only — subject and bodies as string templates and
-// basic authentication. The reader leaves any other stored shape as an
+// It models the 11.13+ shape only — subject and bodies as string templates, and
+// basic authentication or an authentication document. The reader leaves any other stored shape as an
 // UnsupportedAction, so it can be described but never rewritten smaller.
 type SendEmailAction struct {
 	model.BaseElement
@@ -785,6 +785,10 @@ type SendEmailAction struct {
 	UseAuthentication bool   `json:"useAuthentication,omitempty"`
 	Username          string `json:"username,omitempty"`
 	Password          string `json:"password,omitempty"`
+	// AuthenticationDocument names the authentication document the activity
+	// authenticates with (Microflows$AuthenticationDocumentConfig, Mendix
+	// 11.18; ako/mxcli#3230). Exclusive with UseAuthentication.
+	AuthenticationDocument string `json:"authenticationDocument,omitempty"`
 
 	// Message (Microflows$EmailMessage).
 	To            string              `json:"to,omitempty"`
