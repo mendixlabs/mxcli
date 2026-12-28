@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` refuses three more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
+  - returning a list from a microflow that returns one object;
+  - a Java action's result set into a variable of another type, when the script creates the action;
+  - `dateTime` with a month past 12 or a day past 31.
 - **`check` refuses four more workflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - a call microflow passing `$WorkflowContext`, or a String attribute, to an Integer parameter (CE0117);
   - a parallel split with one path (CE1845, MDL-WF25);

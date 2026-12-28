@@ -633,10 +633,10 @@ Measured beside the fixtures, and to be covered by the same fixes:
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f282 | returning a list from a microflow that returns an object | CE0117 |
-| f283 | a Java action's Boolean result set into a String variable | CE0117 |
+| f282 | returning a list from a microflow that returns an object | CE0117 — now `check` |
+| f283 | a Java action's Boolean result set into a String variable | CE0117 — now `check -p` |
 | f284 | a page URL with a space | CE0563 |
 | f285 | a not-found page with a parameter | CE0529 |
 | f286 | a home page with a parameter | CE0529 |
-| f287 | `dateTime` with month 13 | CE0117 |
+| f287 | `dateTime` with month 13 | CE0117 — now `check` |
 | f288 | a button passing `$currentObject` to a microflow on another entity | CE0117 |

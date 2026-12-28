@@ -4,6 +4,7 @@ package exprcheck
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/exprcheck/hints"
@@ -384,7 +385,7 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 	if sig.unverified {
 		return nil
 	}
-	var out []Hint
+	out := dateTimeLiteralRange(c, ctx)
 	for i, a := range c.Args {
 		k := argKind(a, ctx)
 		want := sig.accepts(i)
@@ -648,4 +649,46 @@ func FuncReturnKind(name string) (TypeKind, bool) {
 		return KindUnknown, false
 	}
 	return sig.ret, true
+}
+
+// dateTimeLiteralRange refuses a literal month or day no calendar has in
+// dateTime / dateTimeUTC. Measured on MxBuild 11.18.0 (check-gap f287): month
+// 13 and day 32 are each CE0117 "Error(s) in expression."; dateTime(2024, 12,
+// 1) builds. Only those two bounds are judged — a day past the end of a
+// shorter month, and zero or a negative number, are unmeasured.
+func dateTimeLiteralRange(c *CallExpr, ctx Context) []Hint {
+	if c.Name != "dateTime" && c.Name != "dateTimeUTC" {
+		return nil
+	}
+	var out []Hint
+	for i, part := range []struct {
+		what string
+		max  int
+	}{{"month", 12}, {"day", 31}} {
+		if len(c.Args) <= i+1 {
+			break
+		}
+		lit, ok := unwrapParens(c.Args[i+1]).(*NumberLit)
+		if !ok || lit.Kind != KindInteger {
+			continue
+		}
+		n, err := strconv.Atoi(lit.Value)
+		if err != nil || n <= part.max {
+			continue
+		}
+		out = append(out, Hint{
+			Code: "E005", Slug: "func-arg-type",
+			Severity: hints.SeverityError,
+			Where: hints.Location{
+				File: ctx.File, Line: lit.Pos().Line, Column: lit.Pos().Column,
+				Microflow: ctx.Microflow,
+				Context:   fmt.Sprintf("argument %d of %s()", i+2, c.Name),
+			},
+			YouWrote: fmt.Sprintf("%s(…) with %s %d", c.Name, part.what, n),
+			Problem: fmt.Sprintf("%s() takes the %s as argument %d, and %d is past %d — the build fails CE0117 "+
+				"\"Error(s) in expression\".", c.Name, part.what, i+2, n, part.max),
+			Fix: fmt.Sprintf("Give a %s from 1 to %d.", part.what, part.max),
+		})
+	}
+	return out
 }
