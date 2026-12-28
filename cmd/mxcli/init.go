@@ -23,6 +23,7 @@ var (
 	initListTools        bool
 	initContainerRuntime string
 	initSyncSkills       bool
+	initAddMissingSkills bool
 	initSync             bool
 )
 
@@ -148,7 +149,7 @@ Container Runtime:
 		// CLAUDE.md / AGENTS.md, and stamps the version that did it — and
 		// refuses when this binary is older than that stamp (ako/mxcli#952).
 		if initSyncSkills || initSync {
-			res, err := syncProjectTooling(absDir)
+			res, err := syncProjectToolingWith(absDir, initAddMissingSkills)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error syncing project tooling: %v\n", err)
 				os.Exit(1)
@@ -654,8 +655,9 @@ func init() {
 	initCmd.Flags().BoolVar(&initAllTools, "all-tools", false, "Initialize for all supported AI tools")
 	initCmd.Flags().BoolVar(&initListTools, "list-tools", false, "List supported AI tools and exit")
 	initCmd.Flags().StringVar(&initContainerRuntime, "container-runtime", "docker", "Container runtime for devcontainer (docker or podman)")
-	initCmd.Flags().BoolVar(&initSyncSkills, "sync-skills", false, "Refresh the project's mxcli tooling from this binary and exit: skills, bundled lint rules and commands (an edited one is kept), the mxcli section of CLAUDE.md/AGENTS.md, and the version stamp (quiet when already current; refuses when this binary is older than the stamp)")
+	initCmd.Flags().BoolVar(&initSyncSkills, "sync-skills", false, "Refresh the project's mxcli tooling from this binary and exit: skills, bundled lint rules and commands (an edited one is kept, a removed skill stays removed), the mxcli section of CLAUDE.md/AGENTS.md, and the version stamp (quiet when already current; refuses when this binary is older than the stamp)")
 	initCmd.Flags().BoolVar(&initSync, "sync", false, "Same as --sync-skills")
+	initCmd.Flags().BoolVar(&initAddMissingSkills, "add-missing-skills", false, "With --sync-skills: also write every shipped skill the project lacks, including ones it removed. Without it, a missing skill is added only when it is new to the project")
 }
 
 // findMprFilesInSubdirs returns the .mpr files one level below dir, sorted, so

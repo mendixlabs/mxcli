@@ -1,0 +1,101 @@
+# The day each skill first appeared on main, and its name (the directory, or
+# the stem of a pre-#906 flat file).
+#
+# A project whose stamp predates the skills list in .ai-context/mxcli-tooling.json
+# has no record of which skills mxcli wrote into it. A missing skill that first
+# shipped before the stamp's build day was removed or moved by the project and is
+# not written back; one that shipped on or after it is new, and is added.
+#
+# LINES ARE ONLY ADDED. TestSkillFirstShipped_CoversEmbeddedSkills prints the
+# line for a new skill.
+2026-03-13 README
+2026-04-20 agents
+2026-03-13 alter-page
+2026-07-27 analyze-runtime
+2026-03-13 assess-migration
+2026-03-13 assess-quality
+2026-07-24 atlas-design
+2026-08-11 bootstrap-app
+2026-03-29 browse-integrations
+2026-03-13 bulk-widget-updates
+2026-03-13 business-events
+2026-04-16 catalog-search
+2026-11-24 change-data-capture
+2026-03-13 cheatsheet-errors
+2026-03-13 cheatsheet-variables
+2026-03-13 check-syntax
+2026-09-26 choose-edit-mode
+2026-04-15 connect-rapidminer-graph
+2026-03-27 create-custom-widget
+2026-03-13 create-page
+2026-03-26 custom-widgets
+2026-03-13 database-connections
+2026-03-13 debug-bson
+2026-07-26 debug-microflows
+2026-03-13 demo-data
+2026-03-13 docker-workflow
+2026-06-05 download-marketplace-content
+2026-03-13 fragments
+2026-11-10 genai-runtime
+2026-03-13 generate-domain-model
+2026-06-19 graph-analysis
+2026-03-13 java-actions
+2026-05-10 java-dependencies
+2026-06-21 javascript-actions
+2026-04-04 json-structures-and-mappings
+2026-06-08 live-edit-with-studio-pro
+2026-03-13 manage-navigation
+2026-03-13 manage-security
+2026-03-13 master-detail-pages
+2026-11-08 mcp-server
+2026-03-13 mdl-entities
+2026-07-08 migrate-design-prototype
+2026-03-13 migrate-k2-nintex
+2026-03-13 migrate-oracle-forms
+2026-08-21 mock-rest-apis
+2026-03-13 odata-data-sharing
+2026-03-13 organize-project
+2026-03-13 overview-pages
+2026-03-13 patterns-crud
+2026-03-13 patterns-data-processing
+2026-09-03 project-brain
+2026-03-13 project-settings
+2026-08-28 record-narrated-demo
+2026-08-12 regular-expressions
+2026-11-13 report-architecture
+2026-11-19 report-configuration
+2026-11-19 report-dependencies
+2026-11-16 report-map
+2026-11-13 report-performance
+2026-11-19 report-quality
+2026-11-19 report-readiness
+2026-11-19 report-release
+2026-11-13 report-security
+2026-11-13 report-tests
+2026-11-13 report-traceability
+2026-12-07 report-translations
+2026-12-04 report-ui
+2026-05-05 resolve-forward-references
+2026-04-03 rest-call-from-json
+2026-03-13 rest-client
+2026-03-13 run-app
+2026-07-18 run-local
+2026-03-13 runtime-admin-api
+2026-08-12 scheduled-events-and-queues
+2026-03-13 system-module
+2026-10-08 teamserver-git
+2026-03-13 test-app
+2026-03-13 test-microflows
+2026-03-27 theme-styling
+2026-08-25 translations
+2026-08-31 upgrade-mendix-version
+2026-03-13 validation-microflows
+2026-03-13 verify-with-oql
+2026-08-26 write-layouts
+2026-03-13 write-lint-rules
+2026-03-13 write-microflows
+2026-04-29 write-nanoflows
+2026-03-13 write-oql-queries
+2026-08-21 write-rules
+2026-07-10 write-workflows
+2026-03-19 xpath-constraints
