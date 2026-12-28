@@ -35,6 +35,10 @@ mxcli verify -p app.mpr --stages test --update-baseline     # once: record which
 mxcli verify -p app.mpr --through test
 mxcli verify -p app.mpr --apply change.mdl --through test
 
+# Build and boot the app, and load pages in a browser
+mxcli verify -p app.mpr --stages smoke --update-baseline    # once: record which pages fail
+mxcli verify -p app.mpr --through smoke --smoke-page /p/orders --smoke-role User
+
 # Everything, plus the quality score as one line
 mxcli verify -p app.mpr --apply change.mdl --through report
 ```
@@ -53,9 +57,9 @@ changes nothing.
 ## How far it runs
 
 You say how far. `--through <stage>` runs every stage up to and including that one, in pipeline
-order `check`, `exec`, `lint`, `mxcheck`, `test`, `report`; `--stages` names an explicit set. Without either, `verify`
+order `check`, `exec`, `lint`, `mxcheck`, `test`, `build`, `smoke`, `report`; `--stages` names an explicit set. Without either, `verify`
 runs `lint` and `mxcheck` (and `check` when scripts are given), and with `--apply` it runs through
-`mxcheck`; `test` and `report` run only when asked for. Iterate with `--through exec`, finish a change with the default.
+`mxcheck`; `test`, `build`, `smoke` and `report` run only when asked for. Iterate with `--through exec`, finish a change with the default.
 
 Scripts are applied only with `--apply`. Without it they are checked and not applied, so `lint` and
 `mxcheck` describe the project **without** them, and the result says so. With `--apply`:
@@ -105,6 +109,26 @@ about the others: their baseline failures are reported as not checked, never res
 re-recording keeps them. A project with no `tests/` folder skips the stage and
 needs no `test.json`. A suite that cannot run at all (a build failure outside the tests, no JDK for
 the project's Java version) is an error (exit 2), not a pass.
+
+## The build and smoke stages
+
+`build` makes sure a local app serves the model as it is now. When an app is already running for the
+project with `--watch` (`mxcli run --local --watch --detach`), it waits for that app to apply the
+current model (`mxcli run wait`) and leaves it running: it is yours. When none is running, it boots one
+on the runtime's built-in database (`--db-type hsqldb`, so no PostgreSQL is needed) and stops it when the
+run ends; that takes about 40 seconds. An app running without `--watch` serves the model it booted with,
+so `build` refuses it (exit 2) rather than restart it. There is no build baseline: an app that does not
+build or boot, a Java action that does not compile included, fails the gate. This is what `mxcheck`
+cannot see: mx check does not compile Java or start the app.
+
+`smoke` loads pages of that app in a headless browser, as `mxcli playwright check` does: the app's root
+unless `--smoke-page` names pages, signed in as a demo user (`--smoke-role` picks the user role). A page
+fails as it does for `playwright check`: an error banner or dialog, a console error, a failed request,
+the sign-in form instead of the page, still loading, or a `/p/` URL that ends on another page. Failing
+pages are compared with `smoke.json`, keyed by path and role, so a page that already failed does not fail
+the gate again. `smoke` is skipped when `build` did not pass; selected alone (`--stages smoke`), it checks
+the app that is already running. `--base` cannot record a smoke baseline, since that would boot a second
+app from the ref.
 
 ## The report line
 
@@ -164,7 +188,7 @@ mxcli verify -p app.mpr --update-baseline --accept-errors
 | 0 | nothing new |
 | 1 | usage error |
 | 2 | a stage could not run (no `mx`, ...) and nothing failed |
-| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test` (18 = lint, 22 = lint and mxcheck, 24 = exec refused, 48 = a test newly fails) |
+| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test`, 64 `smoke`, 128 `build` (18 = lint, 22 = lint and mxcheck, 24 = exec refused, 48 = a test newly fails, 80 = a page newly fails, 144 = the app does not build or boot) |
 
 A stage that could not run is never reported as passed.
 
