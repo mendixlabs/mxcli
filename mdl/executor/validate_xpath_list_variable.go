@@ -4,6 +4,7 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/mdl/linter"
@@ -32,12 +33,7 @@ const xpathListVariableRule = "MDL-XPATH05"
 // an object or a primitive, an access rule takes no variable (MDL-XPATH04) and
 // a user task's targeting has only its workflow context object.
 func (v *microflowValidator) checkXPathListVariable(params []ast.MicroflowParam, body []ast.MicroflowStatement) {
-	list := map[string]bool{}
-	for _, p := range params {
-		if p.Type.Kind == ast.TypeListOf {
-			list[p.Name] = true
-		}
-	}
+	list := statedListParams(params)
 	severity := linter.SeverityError
 	if v.skipCEGapRules() {
 		// mxbuild does not check an @excluded document, so exec must not refuse it.
@@ -59,24 +55,72 @@ func (v *microflowValidator) checkXPathListVariable(params []ast.MicroflowParam,
 				fmt.Sprintf("Retrieve once per item: `loop $Item in $%s begin retrieve … where [… = $Item]; end loop;`. "+
 					"Or pass a single object or a primitive instead of the list (`$First = head($%s);`), or invert "+
 					"the retrieve: get the related objects over the association from each item of $%s.", name, name, name))
-		}, nil,
-		func(s ast.MicroflowStatement) {
-			for _, p := range statementProducedVars(s) {
-				delete(list, p.name)
-			}
-			switch st := s.(type) {
-			case *ast.DeclareStmt:
-				if st.Type.Kind == ast.TypeListOf {
-					list[st.Variable] = true
-				}
-			case *ast.CreateListStmt:
+		}, nil, rebindStatedLists(list))
+}
+
+// statedListParams are the flow's `list of` parameters.
+func statedListParams(params []ast.MicroflowParam) map[string]bool {
+	list := map[string]bool{}
+	for _, p := range params {
+		if p.Type.Kind == ast.TypeListOf {
+			list[p.Name] = true
+		}
+	}
+	return list
+}
+
+// rebindStatedLists keeps list up to date as a walk passes each statement: a
+// name a statement produces stops being a list unless the statement states it
+// is one — a `list of` declare, `create list`, or a list operation whose
+// result is a list.
+func rebindStatedLists(list map[string]bool) func(ast.MicroflowStatement) {
+	return func(s ast.MicroflowStatement) {
+		for _, p := range statementProducedVars(s) {
+			delete(list, p.name)
+		}
+		switch st := s.(type) {
+		case *ast.DeclareStmt:
+			if st.Type.Kind == ast.TypeListOf {
 				list[st.Variable] = true
-			case *ast.ListOperationStmt:
-				if listOperationYieldsList(st.Operation) && st.OutputVariable != "" {
-					list[st.OutputVariable] = true
-				}
 			}
-		})
+		case *ast.CreateListStmt:
+			list[st.Variable] = true
+		case *ast.ListOperationStmt:
+			if listOperationYieldsList(st.Operation) && st.OutputVariable != "" {
+				list[st.OutputVariable] = true
+			}
+		}
+	}
+}
+
+// checkReturnListAsObject reports `return $L` with $L a stated list in a flow
+// that returns one object. Measured on MxBuild 11.18.0 (check-gap f282): a
+// List parameter returned from a microflow that returns Sp.Item is CE0117
+// "Error(s) in expression."; the same list from a microflow that returns
+// List of Sp.Item builds.
+func (v *microflowValidator) checkReturnListAsObject(params []ast.MicroflowParam, body []ast.MicroflowStatement) {
+	if v.returnType == nil || v.returnType.Type.Kind != ast.TypeEntity || v.skipCEGapRules() {
+		return
+	}
+	list := statedListParams(params)
+	walkListObjectUses(body, func(string) bool { return false },
+		func(ast.MicroflowStatement, string, listObjectUse) {},
+		func(s ast.MicroflowStatement) {
+			r, ok := s.(*ast.ReturnStmt)
+			if !ok || r.Value == nil {
+				return
+			}
+			ve, ok := r.Value.(*ast.VariableExpr)
+			if !ok || !list[strings.TrimPrefix(ve.Name, "$")] {
+				return
+			}
+			name := strings.TrimPrefix(ve.Name, "$")
+			v.addViolation("MDL004", linter.SeverityError,
+				fmt.Sprintf("return $%s: $%s is a list, and this %s returns one object (%s) — mxbuild rejects this "+
+					"with CE0117 \"Error(s) in expression.\"", name, name, v.docType, returnTypeString(v.returnType)),
+				fmt.Sprintf("Return one object (`$First = head $%s; return $First;`), or declare the return type "+
+					"`List of %s`.", name, returnTypeString(v.returnType)))
+		}, rebindStatedLists(list))
 }
 
 // listOperationYieldsList reports whether a list operation's result is a list

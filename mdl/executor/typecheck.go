@@ -4,6 +4,7 @@ package executor
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
@@ -74,7 +75,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 	// adapter's own default reads SourceExpr only, and would silently skip
 	// whichever half of a flow happened not to carry one.
 	adapter := adapters.NewCheckAdapter(reader, adapters.WithSourceFunc(microflowExprSource),
-		adapters.WithCallResultKinds(callResultKind(ctx, reader)))
+		adapters.WithCallResultKinds(callResultKind(ctx, reader, scriptJavaActionReturns(prog))))
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
@@ -246,8 +247,16 @@ func scriptReturnKind(rt *ast.MicroflowReturnType) exprcheck.TypeKind {
 // (ako/mxcli#2464: `$Guid = call java action CommunityCommons.getGUID(…)` is an
 // Integer, and assigning it to a String attribute is CE0117). Unknown where
 // the callee cannot be read.
-func callResultKind(ctx *ExecContext, reader exprcheck.CatalogReader) func(ast.MicroflowStatement) exprcheck.TypeKind {
+func callResultKind(ctx *ExecContext, reader exprcheck.CatalogReader, scripted map[string]exprcheck.TypeKind) func(ast.MicroflowStatement) exprcheck.TypeKind {
 	return func(stmt ast.MicroflowStatement) exprcheck.TypeKind {
+		if s, ok := stmt.(*ast.CallJavaActionStmt); ok {
+			// The script's own action answers first (check-gap f283, measured
+			// on MxBuild 11.18.0: its Boolean result set into a String is
+			// CE0117, into a Boolean it builds).
+			if k, ok := scripted[strings.ToLower(s.ActionName.String())]; ok {
+				return k
+			}
+		}
 		switch s := stmt.(type) {
 		case *ast.CallMicroflowStmt:
 			if k, ok := reader.MicroflowReturn(s.MicroflowName.String()); ok {
@@ -282,6 +291,23 @@ func callResultKind(ctx *ExecContext, reader exprcheck.CatalogReader) func(ast.M
 		}
 		return exprcheck.KindUnknown
 	}
+}
+
+// scriptJavaActionReturns maps each Java action the script creates (lower-cased
+// qualified name) to its primitive return kind. An action returning an object,
+// a list, an enumeration or nothing is left out, so it stays unknown.
+func scriptJavaActionReturns(prog *ast.Program) map[string]exprcheck.TypeKind {
+	out := map[string]exprcheck.TypeKind{}
+	for _, stmt := range prog.Statements {
+		s, ok := stmt.(*ast.CreateJavaActionStmt)
+		if !ok || s.ReturnType.EntityRef != nil || s.ReturnType.EnumRef != nil {
+			continue
+		}
+		if k, ok := adapters.DataTypeKind(s.ReturnType.Kind); ok && javaPrimitiveKind(k) {
+			out[strings.ToLower(s.Name.String())] = k
+		}
+	}
+	return out
 }
 
 // declareJavaActionParams declares the primitive parameters of every Java action
