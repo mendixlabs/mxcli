@@ -1,0 +1,3 @@
+mdl 1;
+create page Sp.NF ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dynamictext t (content: 'x') };
+alter navigation Responsive { set not found page Sp.NF; };

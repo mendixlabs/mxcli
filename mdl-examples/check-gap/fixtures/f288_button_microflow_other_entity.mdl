@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Other ( X: String(10) );
+create microflow Sp.MO ($O: Sp.Other) begin end;
+create page Sp.P ( Title: 'P', Layout: Atlas_Core.Atlas_Default, Params: ( $I: Sp.Item ) ) { dataview dv (DataSource: $I) { actionbutton b (Caption: 'Go', Action: call microflow Sp.MO (O = $currentObject)) } };
