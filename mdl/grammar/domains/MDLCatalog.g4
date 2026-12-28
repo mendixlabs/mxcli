@@ -62,6 +62,7 @@ showStatement
     | showOrList CONSUMED MCP SERVICES (IN (qualifiedName | IDENTIFIER))?
     | showOrList PUBLISHED MCP SERVICES (IN (qualifiedName | IDENTIFIER))?
     | showOrList JSON STRUCTURES (IN (qualifiedName | IDENTIFIER))?
+    | showOrList XML SCHEMAS (IN (qualifiedName | IDENTIFIER))?
     | showOrList MESSAGE DEFINITION COLLECTION (IN (qualifiedName | IDENTIFIER))?
     | showOrList MESSAGE DEFINITIONS (IN (qualifiedName | IDENTIFIER))?
     | showOrList IMPORT MAPPINGS (IN (qualifiedName | IDENTIFIER))?
@@ -230,6 +231,7 @@ describeStatement
     | DESCRIBE KNOWLEDGE BASE qualifiedName             // DESCRIBE KNOWLEDGE BASE Module.Name
     | DESCRIBE CONSUMED MCP SERVICE qualifiedName       // DESCRIBE CONSUMED MCP SERVICE Module.Name
     | DESCRIBE PUBLISHED MCP SERVICE qualifiedName      // DESCRIBE PUBLISHED MCP SERVICE Module.Name
+    | DESCRIBE XML SCHEMA qualifiedName                 // DESCRIBE XML SCHEMA Module.Name
     | DESCRIBE JSON STRUCTURE qualifiedName              // DESCRIBE JSON STRUCTURE Module.Name
     | DESCRIBE MESSAGE DEFINITION COLLECTION qualifiedName
     | DESCRIBE MESSAGE DEFINITION qualifiedName

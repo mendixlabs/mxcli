@@ -104,6 +104,27 @@ func (m *MockBackend) ListXmlSchemas() ([]*types.XmlSchema, error) {
 	return nil, fmt.Errorf("MockBackend.ListXmlSchemas not configured")
 }
 
+func (m *MockBackend) CreateXmlSchema(xs *types.XmlSchema) error {
+	if m.CreateXmlSchemaFunc != nil {
+		return m.CreateXmlSchemaFunc(xs)
+	}
+	return fmt.Errorf("MockBackend.CreateXmlSchema not configured")
+}
+
+func (m *MockBackend) UpdateXmlSchema(xs *types.XmlSchema) error {
+	if m.UpdateXmlSchemaFunc != nil {
+		return m.UpdateXmlSchemaFunc(xs)
+	}
+	return fmt.Errorf("MockBackend.UpdateXmlSchema not configured")
+}
+
+func (m *MockBackend) DeleteXmlSchema(id string) error {
+	if m.DeleteXmlSchemaFunc != nil {
+		return m.DeleteXmlSchemaFunc(id)
+	}
+	return fmt.Errorf("MockBackend.DeleteXmlSchema not configured")
+}
+
 func (m *MockBackend) ListJsonStructures() ([]*types.JsonStructure, error) {
 	if m.ListJsonStructuresFunc != nil {
 		return m.ListJsonStructuresFunc()

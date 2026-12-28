@@ -657,6 +657,25 @@ customNameMapping
     ;
 
 // =============================================================================
+// XML SCHEMA CREATION
+// =============================================================================
+
+/**
+ * CREATE [OR MODIFY] XML SCHEMA Module.Name [FOLDER 'f'] FROM FILE 'order.xsd'
+ *   [CONTENT $$<xsd:schema …>…</xsd:schema>$$]
+ *
+ * The document holds an imported .xsd and nothing derived from it
+ * (mendixlabs/mxcli#1537). FROM FILE reads the file, relative to the working
+ * directory, and stores its path as Studio Pro does. With CONTENT the file is
+ * not read: the path is only recorded and the text is the schema — the form
+ * DESCRIBE writes, so describe → exec round-trips without the original file.
+ */
+createXmlSchemaStatement
+    : XML SCHEMA ifNotExists? qualifiedName (FOLDER STRING_LITERAL)?
+      FROM FILE_KW STRING_LITERAL (CONTENT (STRING_LITERAL | DOLLAR_STRING))?
+    ;
+
+// =============================================================================
 // MESSAGE DEFINITION COLLECTION
 // =============================================================================
 

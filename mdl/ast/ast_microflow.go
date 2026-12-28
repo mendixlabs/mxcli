@@ -1501,8 +1501,11 @@ type SendEmailStmt struct {
 	// (on from 11.18 for tls and ssl, ako/mxcli#3223).
 	CheckServerIdentitySet bool
 	// Timeout is the connection timeout in milliseconds; 0 when absent.
-	Timeout       int
-	Auth          *RestAuth // optional `auth basic … password …`
+	Timeout int
+	Auth    *RestAuth // optional `auth basic … password …`
+	// AuthDocument is `Authentication: Module.Doc`, an authentication document
+	// (Mendix 11.18; ako/mxcli#3230). Exclusive with Auth.
+	AuthDocument  *QualifiedName
 	ErrorHandling *ErrorHandlingClause
 	Annotations   *ActivityAnnotations
 }

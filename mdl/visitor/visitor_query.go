@@ -765,6 +765,17 @@ func (b *Builder) ExitShowStatement(ctx *parser.ShowStatementContext) {
 			}
 		}
 		b.statements = append(b.statements, stmt)
+	} else if ctx.XML() != nil && ctx.SCHEMAS() != nil {
+		// SHOW XML SCHEMAS [IN module] (mendixlabs/mxcli#1537)
+		stmt := &ast.ShowXmlSchemasStmt{}
+		if ctx.IN() != nil {
+			if qn := ctx.QualifiedName(); qn != nil {
+				stmt.Module = getQualifiedNameText(qn)
+			} else if id := ctx.IDENTIFIER(); id != nil {
+				stmt.Module = id.GetText()
+			}
+		}
+		b.statements = append(b.statements, stmt)
 	} else if ctx.JSON() != nil && ctx.STRUCTURES() != nil {
 		// SHOW JSON STRUCTURES [IN module]
 		stmt := &ast.ShowStmt{ObjectType: ast.ShowJsonStructures}
@@ -925,6 +936,14 @@ func (b *Builder) ExitDescribeStatement(ctx *parser.DescribeStatementContext) {
 	if ctx.SCHEDULED() != nil && ctx.EVENT() != nil {
 		if qn := ctx.QualifiedName(); qn != nil {
 			b.statements = append(b.statements, &ast.DescribeScheduledEventStmt{Name: buildQualifiedName(qn)})
+		}
+		return
+	}
+
+	// DESCRIBE XML SCHEMA Module.Name (mendixlabs/mxcli#1537)
+	if ctx.XML() != nil && ctx.SCHEMA() != nil {
+		if qn := ctx.QualifiedName(); qn != nil {
+			b.statements = append(b.statements, &ast.DescribeXmlSchemaStmt{Name: buildQualifiedName(qn)})
 		}
 		return
 	}

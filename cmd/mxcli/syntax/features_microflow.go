@@ -50,7 +50,8 @@ func init() {
 			"  SecurityType: none | ssl | tls,     -- default tls\n" +
 			"  CheckServerIdentity: true | false,  -- default true for tls/ssl from 11.18\n" +
 			"  ConnectionTimeout: <milliseconds>,  -- default 20000\n" +
-			"  Authentication: basic (Username: <expr>, Password: <expr>),\n" +
+			"  Authentication: basic (Username: <expr>, Password: <expr>)\n" +
+			"                | Module.AuthenticationDocument,  -- 11.18+\n" +
 			") [ON ERROR ...];\n\n" +
 			"Microflow only, Mendix 11.13+ (Microflows$SendEmailAction). Sends mail over\n" +
 			"SMTP without the Email Connector module. The dialog's settings are one\n" +
@@ -73,6 +74,9 @@ func init() {
 			"and ssl, as Studio Pro sets it; before 11.18 it is off and applies to SSL\n" +
 			"only. Unstated, the project's default is written and describe omits it.\n" +
 			"With SecurityType: none it has no effect (MDL-EMAIL02).\n\n" +
+			"Authentication names either inline basic credentials or, from Mendix 11.18,\n" +
+			"an authentication document (`mxcli syntax authentication`): mxbuild reports\n" +
+			"a document that does not exist as CE1613, and `check --references` first.\n\n" +
 			"Studio Pro's Test Email tab is an editor tool and is not part of MDL: a\n" +
 			"rewrite of the microflow stores it empty.",
 		Example: "mdl 1;\n" +

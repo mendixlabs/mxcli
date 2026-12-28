@@ -253,6 +253,10 @@ func (unimplemented) CreateWorkflow(_ *workflows.Workflow) error {
 	return errUnimplemented("CreateWorkflow")
 }
 
+func (unimplemented) CreateXmlSchema(_ *types.XmlSchema) error {
+	return errUnimplemented("CreateXmlSchema")
+}
+
 func (unimplemented) DeleteAgentEditorAgent(_ string) error {
 	return errUnimplemented("DeleteAgentEditorAgent")
 }
@@ -447,6 +451,10 @@ func (unimplemented) DeleteViewEntitySourceDocumentByName(_ string, _ string) er
 
 func (unimplemented) DeleteWorkflow(_ model.ID) error {
 	return errUnimplemented("DeleteWorkflow")
+}
+
+func (unimplemented) DeleteXmlSchema(_ string) error {
+	return errUnimplemented("DeleteXmlSchema")
 }
 
 func (unimplemented) Disconnect() error {
@@ -1419,6 +1427,10 @@ func (unimplemented) UpdateTestflow(_ *microflows.Testflow) error {
 
 func (unimplemented) UpdateWorkflow(_ *workflows.Workflow) error {
 	return errUnimplemented("UpdateWorkflow")
+}
+
+func (unimplemented) UpdateXmlSchema(_ *types.XmlSchema) error {
+	return errUnimplemented("UpdateXmlSchema")
 }
 
 func (unimplemented) Version() types.MPRVersion {

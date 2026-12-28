@@ -528,6 +528,9 @@ func (e *testEnv) assertRoundtrip(createMDL string, opts ...RoundtripOption) Rou
 	case *ast.CreateJsonStructureStmt:
 		qualifiedName = s.Name.String()
 		describeCmd = "describe json structure " + qualifiedName + ";"
+	case *ast.CreateXmlSchemaStmt:
+		qualifiedName = s.Name.String()
+		describeCmd = "describe xml schema " + qualifiedName + ";"
 	case *ast.CreateImportMappingStmt:
 		qualifiedName = s.Name.String()
 		describeCmd = "describe import mapping " + qualifiedName + ";"

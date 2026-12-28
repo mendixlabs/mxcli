@@ -71,3 +71,18 @@ begin
   log info node 'AuthDemo' 'Credentials from ' + $AuthenticationData/AuthenticationDocumentName;
   return $Header/Value;
 end;
+
+-- Send Email through an authentication document (11.18): the document holds the
+-- SMTP credentials instead of the activity.
+create microflow AuthDemo.ACT_SendInvoiceMail ()
+begin
+  send email (
+    From: 'billing@example.com',
+    To: 'customer@example.com',
+    Subject: 'Your invoice',
+    Body: template 'Your invoice is attached.',
+    Host: 'smtp.example.com',
+    Port: 587,
+    Authentication: AuthDemo.InvoiceApi,
+  );
+end;

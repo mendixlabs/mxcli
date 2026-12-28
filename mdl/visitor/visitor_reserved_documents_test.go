@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// R10 (ako/mxcli#755): Studio Pro's consumed and published web services and XML
-// schemas are not supported yet, and their names are reserved now: a statement
-// naming one is an error that says so, never a generic parse error or a
-// different statement that happens to parse.
+// R10 (ako/mxcli#755): Studio Pro's consumed and published web services are
+// not supported yet, and their names are reserved now: a statement naming one
+// is an error that says so, never a generic parse error or a different
+// statement that happens to parse. (XML schemas were reserved the same way
+// until mendixlabs/mxcli#1537 made them a statement.)
 func TestReservedDocumentTypesAreRefusedByName(t *testing.T) {
 	for _, src := range []string{
 		"create consumed web service M.Soap (Wsdl: 'https://x/?wsdl');",
@@ -19,9 +20,6 @@ func TestReservedDocumentTypesAreRefusedByName(t *testing.T) {
 		"describe published web service M.Soap;",
 		"list consumed web services;",
 		"list published web services in M;",
-		"create xml schema M.Order (File: 'order.xsd');",
-		"describe xml schema M.Order;",
-		"list xml schemas;",
 	} {
 		t.Run(src, func(t *testing.T) {
 			_, errs := Build(src)
