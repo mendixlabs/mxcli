@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` refuses six more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
+  - `sort $List by` an association rather than an attribute (CE1613);
+  - `head` or another list operation given a String or an Integer (CE0097, MDL118). `find` and `contains` of a String in a headerless script are still accepted, as the string functions;
+  - `call microflow` passing a list to an object parameter, or an object to a list parameter (CE0117);
+  - a scheduled event naming a nanoflow (CE1613, MDL124);
+  - retrieve XPath reading a variable nothing defines (CE0109, MDL098).
 - **`check` agrees with MxBuild and `exec` on three more page and security mistakes** (ako/mxcli#1258):
   - a page button that passes `$currentObject`, or an object page parameter, to a nanoflow's or microflow's String, Integer or other plain-value parameter. MxBuild 11.18.0 reported CE0117; `check -p` now refuses it. Passing an attribute (`$currentObject/Qty`) or passing to an object parameter still builds;
   - two module roles whose names differ only in case (`Sp.User`, `Sp.user`). `exec` refused the second, because Mendix compares role names case-insensitively; `check` now refuses it too, within the script and against the project;

@@ -443,7 +443,16 @@ func (r *flowMemberRefs) listMember(verb, list, entityQN, name string) string {
 	if entityQN == "" || name == "" || strings.Contains(name, ".") {
 		return ""
 	}
-	if res, _ := r.member(entityQN, name, !isAggregateVerb(verb)); res != memberMissing {
+	res, kind := r.member(entityQN, name, !isAggregateVerb(verb))
+	if res == memberFound && kind == memberIsAssociation && verb == "sort" {
+		// check-gap f272, measured on MxBuild 11.18.0: `sort $A by
+		// Item_Other` is CE1613 "The selected attribute 'Sp.Item.Item_Other'
+		// no longer exists."; by an attribute it builds.
+		return fmt.Sprintf("sort $%s by %s: %s is an association, and a sort names an attribute — mxbuild "+
+			"rejects this with CE1613 \"The selected attribute '%s.%s' no longer exists.\"",
+			list, name, name, entityQN, name)
+	}
+	if res != memberMissing {
 		return ""
 	}
 	return listMemberRefusal(listMemberWhere(verb, list, name), entityQN, name, r.nearMembers(entityQN))

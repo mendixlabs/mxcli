@@ -76,6 +76,31 @@ func checkCallArgumentKind(expr RobustExpr, ctx Context) []Hint {
 		wantRef, _ = rr.MicroflowParamRef(flowQN, param)
 	}
 	got := argKind(expr, ctx)
+	if (want == KindObject || want == KindList) && ctx.Scope != nil {
+		// An object where a list is wanted, or a list where an object is:
+		// CE0117 (check-gap f274, f275, measured on MxBuild 11.18.0). Only a
+		// variable the kind scope types for certain is judged — an
+		// association retrieve can be either, and stays unknown there.
+		if v, ok := unwrapParens(expr).(*VariableExpr); ok {
+			if k, known := ctx.Scope.Lookup(v.Name); known && (k == KindObject || k == KindList) && k != want {
+				where := hintsLocation(ctx, expr.Pos())
+				where.Context = "argument $" + param + " of the call to " + flowQN
+				wantName, gotName := "a list", "an object"
+				if want == KindObject {
+					wantName, gotName = "one object", "a list"
+				}
+				return []Hint{{
+					Code: "E009", Slug: "slot-type-mismatch", Severity: hints.SeverityError,
+					Where:    where,
+					YouWrote: "$" + param + " = $" + v.Name,
+					Problem: "Parameter $" + param + " of " + flowQN + " takes " + wantName + ", but $" + v.Name +
+						" is " + gotName + " — mxbuild reports CE0117 \"Error(s) in expression\" at the call activity.",
+					Fix: map[bool]string{true: "Pass one object: loop over the list, or use head $" + v.Name + ".",
+						false: "Pass a list: create one and add $" + v.Name + " to it."}[want == KindObject],
+				}}
+			}
+		}
+	}
 	gotEnum := exprEnumQN(expr, ctx)
 	if gotEnum != "" {
 		// Settles an enumeration variable the scope could only call Object.

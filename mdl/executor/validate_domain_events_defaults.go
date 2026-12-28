@@ -516,6 +516,7 @@ func ValidateScheduledEventMicroflows(prog *ast.Program, open func() backend.Ful
 	}
 	var events []*ast.CreateScheduledEventStmt
 	scriptSigs := map[string]*handlerSignature{}
+	scriptNanoflows := map[string]bool{}
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.CreateScheduledEventStmt:
@@ -524,6 +525,8 @@ func ValidateScheduledEventMicroflows(prog *ast.Program, open func() backend.Ful
 			}
 		case *ast.CreateMicroflowStmt:
 			scriptSigs[strings.ToLower(s.Name.String())] = astHandlerSignature(s.Parameters, s.ReturnType)
+		case *ast.CreateNanoflowStmt:
+			scriptNanoflows[strings.ToLower(s.Name.String())] = true
 		}
 	}
 	if len(events) == 0 {
@@ -533,6 +536,21 @@ func ValidateScheduledEventMicroflows(prog *ast.Program, open func() backend.Ful
 	var out []linter.Violation
 	for _, ev := range events {
 		mf := qualifyIn(ev.Name.Module, ev.Microflow)
+		if scriptNanoflows[strings.ToLower(mf)] && scriptSigs[strings.ToLower(mf)] == nil {
+			// check-gap f276, measured on MxBuild 11.18.0: a scheduled event
+			// naming a nanoflow is CE1613 "The selected microflow 'Sp.NJ' no
+			// longer exists."; naming a microflow it builds. A scheduled event
+			// runs on the server, and a nanoflow runs in the client.
+			out = append(out, linter.Violation{
+				RuleID: scheduledEventMicroflowRule, Severity: linter.SeverityError,
+				Location: linter.Location{Module: ev.Name.Module, DocumentType: "scheduled event", DocumentName: ev.Name.Name},
+				Message: fmt.Sprintf("scheduled event %s runs %s, which is a nanoflow — a scheduled event runs a "+
+					"microflow on the server; mxbuild reports CE1613 \"The selected microflow '%s' no longer exists.\"",
+					ev.Name, mf, mf),
+				Suggestion: fmt.Sprintf("Point the scheduled event at a microflow; to reuse %s's logic, move it into one.", mf),
+			})
+			continue
+		}
 		sig := scriptSigs[strings.ToLower(mf)]
 		if sig == nil && open != nil {
 			if projectSigs == nil {
