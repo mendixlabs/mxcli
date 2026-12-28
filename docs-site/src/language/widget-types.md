@@ -167,7 +167,7 @@ CREATE PAGE MyModule.Task_TabBehavior (
 | `ActiveTabAttribute` | The attribute of the enclosing data context that holds the active tab, written like a text box's `Attribute` | `ActiveTabAttribute: ActiveTab` |
 | `OnActiveTabChange` | The client action run when the active tab changes, written like `OnChange` | `OnActiveTabChange: CALL MICROFLOW MyModule.ACT_TabChanged` |
 
-A `DefaultTab` that names no tab page of the container, or a value of the wrong shape in any of the three, is refused (MDL-WIDGET57). The three keys are not stored on any other widget and draw MDL-WIDGET07 there. DESCRIBE prints them, so a describe and re-execute of a Studio Pro page keeps its default tab, active-tab attribute and tab-change action.
+A `DefaultTab` that names no tab page of the container, or a value of the wrong shape in any of the three, is refused (MDL-WIDGET59). The three keys are not stored on any other widget and draw MDL-WIDGET07 there. DESCRIBE prints them, so a describe and re-execute of a Studio Pro page keeps its default tab, active-tab attribute and tab-change action.
 
 ## Data Widgets
 

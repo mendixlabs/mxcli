@@ -44,7 +44,7 @@ var tabContainerBehaviorProps = []string{"DefaultTab", "ActiveTabAttribute", "On
 
 // tabContainerBehaviorRule refuses a behaviour key written in a shape, or
 // naming a tab page, the tab container cannot store.
-const tabContainerBehaviorRule = "MDL-WIDGET57"
+const tabContainerBehaviorRule = "MDL-WIDGET59"
 
 const tabContainerBehaviorExample = "DefaultTab: tpTwo, ActiveTabAttribute: ActiveTab, OnActiveTabChange: close page"
 
