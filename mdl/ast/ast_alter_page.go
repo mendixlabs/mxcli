@@ -152,6 +152,9 @@ type InsertWidgetOp struct {
 	Position string    // "AFTER", "BEFORE", or "INTO" (append as children of the container)
 	Target   WidgetRef // widget to insert relative to, or container to insert into
 	Widgets  []*WidgetV3
+	// IfNotExists (`insert if not exists …`) skips the insert when the
+	// fragment's widgets are already on the page (mendixlabs/mxcli#1691).
+	IfNotExists bool
 }
 
 func (s *InsertWidgetOp) isAlterPageOperation() {}

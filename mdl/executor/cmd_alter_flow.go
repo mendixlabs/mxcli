@@ -49,6 +49,14 @@ func execAlterFlow(ctx *ExecContext, s *ast.AlterFlowStmt) error {
 	if err != nil {
 		return err
 	}
+	for _, note := range a.skipped {
+		fmt.Fprintf(ctx.Output, "%s %s: %s\n", s.Kind(), s.Name, note)
+	}
+	// Every operation an `insert if not exists` already in place: nothing to
+	// write (mendixlabs/mxcli#1691).
+	if len(a.skipped) == len(s.Operations) {
+		return nil
+	}
 	if err := mut.Save(); err != nil {
 		return mdlerrors.NewBackend("save altered "+s.Kind(), err)
 	}
@@ -269,6 +277,16 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 		if err != nil {
 			return fail(err)
 		}
+		if op.IfNotExists && (op.Op == ast.AlterFlowInsertAfter || op.Op == ast.AlterFlowInsertBefore) {
+			present, err := a.fragmentAlreadyAt(ctx, op, target, frag)
+			if err != nil {
+				return fail(err)
+			}
+			if present {
+				a.skipped = append(a.skipped, fmt.Sprintf("%s %s: the statements are already there, skipped (if not exists)", op.Op, op.Target))
+				continue
+			}
+		}
 		// Lines from stored notes are drawn once the fragment is in place
 		// (ako/mxcli#1695).
 		noteLines := a.takeStoredNoteLines(frag)
@@ -385,7 +403,10 @@ func (a *alterFlowContext) applyTo(ctx *ExecContext, mut backend.MicroflowMutato
 // flow (a nanoflow wrapped as a microflow, the way describe renders one), its
 // addressable activities, and the name maps rendering needs.
 type alterFlowContext struct {
-	stmt           *ast.AlterFlowStmt
+	stmt *ast.AlterFlowStmt
+	// skipped are the notices of `insert if not exists` operations whose
+	// statements were already in place (mendixlabs/mxcli#1691).
+	skipped        []string
 	mf             *microflows.Microflow
 	cands          []mfmutator.Candidate
 	entityNames    map[model.ID]string

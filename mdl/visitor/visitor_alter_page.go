@@ -287,7 +287,7 @@ func (b *Builder) buildAlterPageAssignment(ctx *parser.AlterPageAssignmentContex
 
 // buildAlterInsert builds an InsertWidgetOp from the parse tree.
 func (b *Builder) buildAlterInsert(ctx *parser.AlterInsertContext) *ast.InsertWidgetOp {
-	op := &ast.InsertWidgetOp{}
+	op := &ast.InsertWidgetOp{IfNotExists: ctx.IfNotExists() != nil}
 
 	if ctx.AFTER() != nil {
 		op.Position = "AFTER"

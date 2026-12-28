@@ -1267,6 +1267,7 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 	ioks := ctx.AllIdentifierOrKeyword()
 	dryRun := ctx.DRY() != nil
+	ifExists := ctx.IfExists() != nil
 
 	if ctx.MODULE() != nil {
 		// RENAME MODULE oldName TO newName — both are identifierOrKeyword
@@ -1278,6 +1279,7 @@ func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 				Name:       ast.QualifiedName{Module: oldName, Name: oldName},
 				NewName:    newName,
 				DryRun:     dryRun,
+				IfExists:   ifExists,
 			})
 		}
 		return
@@ -1303,6 +1305,7 @@ func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 		Name:       qn,
 		NewName:    newName,
 		DryRun:     dryRun,
+		IfExists:   ifExists,
 	})
 }
 
