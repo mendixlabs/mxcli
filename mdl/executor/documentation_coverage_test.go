@@ -37,6 +37,7 @@ var docCarryDone = map[string]bool{
 	"CreateRuleStmt":                     true,
 	"CreateTestflowStmt":                 true,
 	"CreateJsonStructureStmt":            true,
+	"CreateXmlSchemaStmt":                true,
 	"CreateImageCollectionStmt":          true,
 	"CreateWorkflowStmt":                 true,
 	"CreateConstantStmt":                 true,

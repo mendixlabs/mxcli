@@ -133,6 +133,12 @@ func docPreserveCases() []docPreserveCase {
 			describe: "describe queue TestModule.DocQ",
 		},
 		{
+			name:     "xml schema",
+			create:   doc + "create xml schema TestModule.DocXsd from file 'a.xsd' content $$<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>$$;",
+			rewrite:  "create or modify xml schema TestModule.DocXsd from file 'b.xsd' content $$<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" targetNamespace=\"urn:b\"/>$$;",
+			describe: "describe xml schema TestModule.DocXsd",
+		},
+		{
 			name:     "regular expression",
 			create:   doc + "create regular expression TestModule.DocRe ( Expression: '[0-9]+' );",
 			rewrite:  "create or modify regular expression TestModule.DocRe ( Expression: '[0-9]{2}' );",

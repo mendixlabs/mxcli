@@ -91,9 +91,9 @@ func TestMappingSourceViolationsSkipMessageDefinitions(t *testing.T) {
 }
 
 // TestMappingSourceViolationsFailOpenOnEmptySet pins the direction that keeps
-// this from being a regression. An empty XML set is the ORDINARY case — MDL
-// cannot create an XML schema, and none of the nine demo apps in the corpus has
-// one — and an empty JSON set means the project could not be read.
+// this from being a regression. An empty XML set is the ORDINARY case — none
+// of the nine demo apps in the corpus has an XML schema — and an empty JSON set
+// means the project could not be read.
 func TestMappingSourceViolationsFailOpenOnEmptySet(t *testing.T) {
 	refs := []mappingSourceRef{
 		{"import mapping", "M.IMM_A", "JSON_STRUCTURE", "M.Anything"},
@@ -121,5 +121,36 @@ create import mapping M.IMM_New with json structure M.JSON_New
 	}
 	if got := mappingSourceViolations(mappingSourceRefs(prog), known, nil); len(got) != 0 {
 		t.Fatalf("got %v, want none", got)
+	}
+}
+
+// mendixlabs/mxcli#1537: a script can create an XML schema now, and a mapping
+// later in the same script may name it before it exists in the project. With
+// the project's schemas known, the script's join them; with none known the
+// half stays disabled, as before.
+func TestScriptXmlSchemasAreKnown(t *testing.T) {
+	prog, errs := visitor.Build(`create xml schema M.XSD_New from file 'new.xsd';
+create import mapping M.IMM_New with xml schema M.XSD_New { create M.E { X = a } };`)
+	if len(errs) > 0 {
+		t.Fatalf("parse error: %v", errs[0])
+	}
+	refs := mappingSourceRefs(prog)
+	if len(refs) != 1 {
+		t.Fatalf("refs = %v", refs)
+	}
+	known := knownXmlSchemas(names("M.XSD_Old"), prog)
+	if !known["M.XSD_New"] || !known["M.XSD_Old"] {
+		t.Fatalf("known = %v, want the project's and the script's", known)
+	}
+	if got := mappingSourceViolations(refs, nil, known); len(got) != 0 {
+		t.Fatalf("got %v, want none", got)
+	}
+	// Control: without the script's schema the same mapping is refused.
+	if got := mappingSourceViolations(refs, nil, names("M.XSD_Old")); len(got) != 1 {
+		t.Fatalf("control: got %v, want the unknown schema reported", got)
+	}
+	// An empty project list still disables the half.
+	if got := knownXmlSchemas(nil, prog); len(got) != 0 {
+		t.Errorf("knownXmlSchemas(nil) = %v, want empty", got)
 	}
 }

@@ -585,8 +585,58 @@ attribute to an Integer parameter (CE0117).
 | f274 | `call microflow` passing a list to an object parameter | CE0117 — now `check -p` |
 | f275 | `call microflow` passing an object to a list parameter | CE0117 — now `check -p` |
 | f276 | a scheduled event naming a nanoflow | CE1613 — now `check` |
-| f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 |
-| f278 | a parallel split with one path | CE1845 |
-| f279 | `wait for timer` set to a number | CE0117 |
-| f280 | a workflow context entity that is non-persistent | CE1860 |
+| f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 — now `check -p` |
+| f278 | a parallel split with one path | CE1845 — now `check` |
+| f279 | `wait for timer` set to a number | CE0117 — now `check -p` |
+| f280 | a workflow context entity that is non-persistent | CE1860 — now `check -p` |
 | f281 | retrieve XPath with an undefined variable | CE0109 — now `check` |
+
+## Seventeenth sweep: f282–f288, MxBuild 11.18.0, 2026-12-28
+
+Fixtures for microflow returns, Java action results, page URLs, navigation pages, `dateTime`
+arguments and button microflow arguments. 75 candidates were measured. 55 were already refused by
+`check -p`, among them:
+- `break` and `continue` outside a loop;
+- `while`, `if` and a page visibility on an Integer or a String;
+- `change`, `create`, `commit`, `delete` and `rollback` given the wrong kind of value;
+- an unknown attribute in `change` or in a widget, and check box, date picker, combo box, radio button
+  and text area widgets bound to the wrong type;
+- attribute defaults that do not fit, a default enumeration value that does not exist, an enumeration
+  compared with another, and an enumeration set from a String;
+- a rule returning a String, and calculated attributes and event handlers with the wrong return type
+  or entity;
+- `subtract` and `intersect` of two entities' lists, and `sum` of a Boolean;
+- Java action calls with a String, an object or an unknown parameter;
+- two pages with one URL, a snippet call missing its parameter, and a list view whose microflow
+  returns one object;
+- an association named like an attribute, an access rule on an unknown attribute, and a constant
+  in retrieve XPath.
+
+13 were clean in both:
+- `add` to a String and `remove` from an object;
+- a String constant with a number as its default;
+- layout grid columns wider than 12;
+- a URL parameter that is a String;
+- `close page` in a microflow, and `show page` from a scheduled event's microflow;
+- an empty log node and a String of length 0;
+- an over-precise Decimal, an Integer literal past 32 bits, and division by a zero literal.
+
+Each gap below has a clean control measured beside it: a microflow returning a list as a list, a
+Java action result into a Boolean, URLs `a-b_c.d` and `a/b`, a not-found page and a home page without
+parameters, `dateTime(2024, 12, 1)`, and a button passing `$currentObject` to a microflow on its own
+entity.
+
+Measured beside the fixtures, and to be covered by the same fixes:
+- `dateTime(2024, 1, 32)` (CE0117);
+- a button passing a page parameter of another entity to a microflow (CE0115 "The arguments that are
+  passed to microflow 'Sp.MO' do not match the expected parameters and need to be refreshed.").
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f282 | returning a list from a microflow that returns an object | CE0117 — now `check` |
+| f283 | a Java action's Boolean result set into a String variable | CE0117 — now `check -p` |
+| f284 | a page URL with a space | CE0563 |
+| f285 | a not-found page with a parameter | CE0529 |
+| f286 | a home page with a parameter | CE0529 |
+| f287 | `dateTime` with month 13 | CE0117 — now `check` |
+| f288 | a button passing `$currentObject` to a microflow on another entity | CE0117 |

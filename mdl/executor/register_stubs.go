@@ -300,6 +300,21 @@ func registerValidationRuleHandlers(r *Registry) {
 	})
 }
 
+func registerXmlSchemaHandlers(r *Registry) {
+	r.Register(&ast.CreateXmlSchemaStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execCreateXmlSchema(ctx, stmt.(*ast.CreateXmlSchemaStmt))
+	})
+	r.Register(&ast.DropXmlSchemaStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execDropXmlSchema(ctx, stmt.(*ast.DropXmlSchemaStmt))
+	})
+	r.Register(&ast.ShowXmlSchemasStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return execShowXmlSchemas(ctx, stmt.(*ast.ShowXmlSchemasStmt))
+	})
+	r.Register(&ast.DescribeXmlSchemaStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
+		return withDescribeHeader(ctx, func() error { return execDescribeXmlSchema(ctx, stmt.(*ast.DescribeXmlSchemaStmt)) })
+	})
+}
+
 func registerRegularExpressionHandlers(r *Registry) {
 	r.Register(&ast.CreateRegularExpressionStmt{}, func(ctx *ExecContext, stmt ast.Statement) error {
 		return execCreateRegularExpression(ctx, stmt.(*ast.CreateRegularExpressionStmt))

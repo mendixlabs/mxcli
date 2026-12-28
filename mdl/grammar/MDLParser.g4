@@ -180,8 +180,6 @@ reservedDocumentStatement
 reservedDocumentName
     : CONSUMED WEB SERVICES?
     | PUBLISHED WEB SERVICES?
-    | XML SCHEMA
-    | XML IDENTIFIER   // `xml schemas`: SCHEMA has no plural token
     ;
 
 // =============================================================================
@@ -274,6 +272,7 @@ createStatement
       | createRegularExpressionStatement
       | createAuthenticationStatement
       | createJsonStructureStatement
+      | createXmlSchemaStatement
       | createMessageDefinitionCollectionStatement
       | createMessageDefinitionStatement
       | createImportMappingStatement
@@ -468,7 +467,9 @@ alterLayoutMapping
     ;
 
 alterInsert
-    : INSERT (AFTER | BEFORE | INTO) alterTarget alterFragment   // INTO appends as children of a container
+    // IF NOT EXISTS skips the insert when the fragment's widgets are already on
+    // the page, so a script can run twice (mendixlabs/mxcli#1691).
+    : INSERT ifNotExists? (AFTER | BEFORE | INTO) alterTarget alterFragment   // INTO appends as children of a container
     ;
 
 alterReplace
@@ -565,7 +566,9 @@ alterTarget
  * that is why `drop` needs its semicolon.
  */
 alterFlowOperation
-    : INSERT (AFTER | BEFORE) alterFlowTarget alterFlowFragment SEMICOLON?
+    // IF NOT EXISTS skips the insert when the same statements already sit at
+    // that spot, so a script can run twice (mendixlabs/mxcli#1691).
+    : INSERT ifNotExists? (AFTER | BEFORE) alterFlowTarget alterFlowFragment SEMICOLON?
     | REPLACE BODY OF alterFlowTarget WITH alterFlowFragment SEMICOLON?
     | REPLACE alterFlowTarget WITH alterFlowFragment SEMICOLON?
     | DROP alterFlowTarget SEMICOLON
@@ -1021,6 +1024,7 @@ dropStatement
     | DROP ANNOTATION STRING_LITERAL IN identifierOrKeyword
     | DROP ANNOTATION AT_KW LPAREN NUMBER_LITERAL COMMA NUMBER_LITERAL RPAREN IN identifierOrKeyword
     | DROP JSON STRUCTURE ifExists? qualifiedName
+    | DROP XML SCHEMA ifExists? qualifiedName
     | DROP MESSAGE DEFINITION COLLECTION ifExists? qualifiedName
     | DROP MESSAGE DEFINITION ifExists? qualifiedName
     | DROP IMPORT MAPPING ifExists? qualifiedName
@@ -1038,8 +1042,10 @@ dropStatement
     ;
 
 renameStatement
-    : RENAME renameTarget qualifiedName TO identifierOrKeyword (DRY RUN)?
-    | RENAME MODULE identifierOrKeyword TO identifierOrKeyword (DRY RUN)?
+    // IF EXISTS makes a re-run a no-op: the rename is skipped when the source
+    // is absent or the new name is already taken (mendixlabs/mxcli#1691).
+    : RENAME renameTarget ifExists? qualifiedName TO identifierOrKeyword (DRY RUN)?
+    | RENAME MODULE ifExists? identifierOrKeyword TO identifierOrKeyword (DRY RUN)?
     ;
 
 renameTarget

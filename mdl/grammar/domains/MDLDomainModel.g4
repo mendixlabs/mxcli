@@ -289,6 +289,9 @@ alterEntityAction
     | DROP attributeKw ifExists? attributeName
     | DROP DEFAULT ON ATTRIBUTE attributeName   // clear an attribute's default value
     | SET DOCUMENTATION STRING_LITERAL
+    // One attribute's documentation, in the `set … on <target>` form the
+    // generic ALTER uses (mendixlabs/mxcli#1691).
+    | SET DOCUMENTATION STRING_LITERAL ON attributeKw attributeName
     | SET COMMENT /* @alias MDL-DEPR135 */ STRING_LITERAL   // R9: set documentation
     | SET POSITION LPAREN NUMBER_LITERAL COMMA NUMBER_LITERAL RPAREN
     | SET microflowExportLevelClause        // SET EXPORT LEVEL API | HIDDEN (#1498)
@@ -334,6 +337,9 @@ alterAssociationAction
     | SET STORAGE (COLUMN | TABLE)
     | SET microflowExportLevelClause        // SET EXPORT LEVEL API | HIDDEN (#1498)
     | SET DOCUMENTATION STRING_LITERAL
+    // One attribute's documentation, in the `set … on <target>` form the
+    // generic ALTER uses (mendixlabs/mxcli#1691).
+    | SET DOCUMENTATION STRING_LITERAL ON attributeKw attributeName
     | SET COMMENT /* @alias MDL-DEPR135 */ STRING_LITERAL   // R9: set documentation
     // Line anchors: where the connector attaches to each entity box, as a
     // PERCENTAGE of the box (0..100). Both ends together — the pair is one
@@ -361,6 +367,9 @@ alterEnumerationAction
     | DROP VALUE ifExists? enumValueName
     | SET microflowExportLevelClause        // SET EXPORT LEVEL API | HIDDEN (#1498)
     | SET DOCUMENTATION STRING_LITERAL
+    // One attribute's documentation, in the `set … on <target>` form the
+    // generic ALTER uses (mendixlabs/mxcli#1691).
+    | SET DOCUMENTATION STRING_LITERAL ON attributeKw attributeName
     | SET COMMENT /* @alias MDL-DEPR135 */ STRING_LITERAL   // R9: set documentation
     ;
 
@@ -645,6 +654,25 @@ jsonSampleKw
 customNameMapping
     : STRING_LITERAL AS STRING_LITERAL              // 'jsonKey' AS 'CustomName'
     | ITEM OF STRING_LITERAL AS STRING_LITERAL      // ITEM OF 'jsonKey' AS 'CustomName'
+    ;
+
+// =============================================================================
+// XML SCHEMA CREATION
+// =============================================================================
+
+/**
+ * CREATE [OR MODIFY] XML SCHEMA Module.Name [FOLDER 'f'] FROM FILE 'order.xsd'
+ *   [CONTENT $$<xsd:schema …>…</xsd:schema>$$]
+ *
+ * The document holds an imported .xsd and nothing derived from it
+ * (mendixlabs/mxcli#1537). FROM FILE reads the file, relative to the working
+ * directory, and stores its path as Studio Pro does. With CONTENT the file is
+ * not read: the path is only recorded and the text is the schema — the form
+ * DESCRIBE writes, so describe → exec round-trips without the original file.
+ */
+createXmlSchemaStatement
+    : XML SCHEMA ifNotExists? qualifiedName (FOLDER STRING_LITERAL)?
+      FROM FILE_KW STRING_LITERAL (CONTENT (STRING_LITERAL | DOLLAR_STRING))?
     ;
 
 // =============================================================================

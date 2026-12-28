@@ -870,6 +870,18 @@ func (b *Builder) ExitAlterEntityAction(ctx *parser.AlterEntityActionContext) {
 				return
 			}
 
+			// SET DOCUMENTATION '…' ON ATTRIBUTE Name: one attribute's
+			// documentation (mendixlabs/mxcli#1691).
+			if ctx.SET() != nil && ctx.DOCUMENTATION() != nil && ctx.STRING_LITERAL() != nil && ctx.ON() != nil && len(attrNames) >= 1 {
+				b.statements = append(b.statements, &ast.AlterEntityStmt{
+					Name:          name,
+					Operation:     ast.AlterEntitySetAttributeDocumentation,
+					AttributeName: attributeNameText(attrNames[0]),
+					Documentation: unquoteStringLit(ctx.STRING_LITERAL()),
+				})
+				return
+			}
+
 			// SET DOCUMENTATION
 			if ctx.SET() != nil && ctx.DOCUMENTATION() != nil && ctx.STRING_LITERAL() != nil {
 				b.statements = append(b.statements, &ast.AlterEntityStmt{
@@ -1227,6 +1239,10 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 		b.statements = append(b.statements, &ast.DropJsonStructureStmt{
 			Name: buildQualifiedName(names[0]),
 		})
+	} else if ctx.XML() != nil && ctx.SCHEMA() != nil {
+		b.statements = append(b.statements, &ast.DropXmlSchemaStmt{
+			Name: buildQualifiedName(names[0]),
+		})
 	} else if ctx.MESSAGE() != nil && ctx.DEFINITION() != nil && ctx.COLLECTION() != nil {
 		b.statements = append(b.statements, &ast.DropMessageDefinitionCollectionStmt{
 			Name: buildQualifiedName(names[0]),
@@ -1267,6 +1283,7 @@ func (b *Builder) ExitDropStatement(ctx *parser.DropStatementContext) {
 func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 	ioks := ctx.AllIdentifierOrKeyword()
 	dryRun := ctx.DRY() != nil
+	ifExists := ctx.IfExists() != nil
 
 	if ctx.MODULE() != nil {
 		// RENAME MODULE oldName TO newName — both are identifierOrKeyword
@@ -1278,6 +1295,7 @@ func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 				Name:       ast.QualifiedName{Module: oldName, Name: oldName},
 				NewName:    newName,
 				DryRun:     dryRun,
+				IfExists:   ifExists,
 			})
 		}
 		return
@@ -1303,6 +1321,7 @@ func (b *Builder) ExitRenameStatement(ctx *parser.RenameStatementContext) {
 		Name:       qn,
 		NewName:    newName,
 		DryRun:     dryRun,
+		IfExists:   ifExists,
 	})
 }
 

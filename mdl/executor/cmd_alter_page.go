@@ -831,6 +831,47 @@ func applyWrapWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op *a
 	return mutator.MoveWidget(op.Target.Name(), c.Name, backend.InsertPosition("INTO"))
 }
 
+// insertAlreadyPresent decides an `insert if not exists` (mendixlabs/mxcli#1691):
+// skip when every widget of the fragment is already on the page, insert when
+// none is. A fragment only partly there is refused, since inserting the rest
+// would put it somewhere other than where the script says, and a widget with no
+// name cannot be found again, so the guard needs every one named.
+func insertAlreadyPresent(op *ast.InsertWidgetOp, mutator backend.PageMutator) (bool, error) {
+	var present, absent []string
+	for _, w := range op.Widgets {
+		if w.Name == "" {
+			return false, mdlerrors.NewValidationf("insert if not exists: the fragment's %s has no name; "+
+				"name every widget of the fragment, so a second run can find it", w.Type)
+		}
+		if mutator.FindWidget(w.Name) {
+			present = append(present, w.Name)
+		} else {
+			absent = append(absent, w.Name)
+		}
+	}
+	if len(present) == 0 {
+		return false, nil
+	}
+	if len(absent) == 0 {
+		return true, nil
+	}
+	return false, mdlerrors.NewValidationf("insert if not exists: %s already on the page but %s not; "+
+		"the fragment is only partly there, so drop or move the widgets by hand, or split the insert",
+		strings.Join(present, ", "), strings.Join(absent, ", "))
+}
+
+// widgetNameList names a fragment's widgets for a message.
+func widgetNameList(ws []*ast.WidgetV3) string {
+	names := make([]string, 0, len(ws))
+	for _, w := range ws {
+		names = append(names, w.Name)
+	}
+	if len(names) == 1 {
+		return "widget " + names[0]
+	}
+	return "widgets " + strings.Join(names, ", ")
+}
+
 // wrapContainerTypes are the widgets `wrap` can put a widget into: the ones
 // whose children are a single list of widgets (containerAcceptsWidgets in the
 // page mutator).
@@ -851,6 +892,16 @@ func applyInsertWidgetMutator(ctx *ExecContext, mutator backend.PageMutator, op 
 	expanded := *op
 	expanded.Widgets = opWidgets
 	op = &expanded
+
+	if op.IfNotExists {
+		skip, err := insertAlreadyPresent(op, mutator)
+		if err != nil || skip {
+			if skip {
+				fmt.Fprintf(ctx.Output, "%s already on the page, skipped (if not exists)\n", widgetNameList(op.Widgets))
+			}
+			return err
+		}
+	}
 
 	// Check for duplicate widget names before building
 	for _, w := range op.Widgets {

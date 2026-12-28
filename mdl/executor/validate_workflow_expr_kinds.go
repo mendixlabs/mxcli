@@ -77,6 +77,16 @@ func validateWorkflowActivityExprKinds(ctx *ExecContext, activities []ast.Workfl
 					strings.TrimSpace(be.Delay), withAn(t.String())))
 			}
 		}
+		if wt, ok := a.(*ast.WorkflowWaitForTimerNode); ok {
+			// check-gap f279, measured on MxBuild 11.18.0: `wait for timer
+			// T1 5` is CE0117; `addHours([%CurrentDateTime%], 1)` builds.
+			if t, ok := c.exprKind(wt.DelayExpression, contextEntity); ok && t != ast.TypeDateTime && t != ast.TypeDate {
+				errs = append(errs, fmt.Sprintf("wait for timer %s: the delay %s is %s, not a DateTime — the build fails CE0117 "+
+					"\"Error(s) in expression.\" (give it a DateTime, such as `addHours([%%CurrentDateTime%%], 1)`)",
+					wt.Name, strings.TrimSpace(wt.DelayExpression), withAn(t.String())))
+			}
+			return
+		}
 		n, ok := a.(*ast.WorkflowUserTaskNode)
 		if !ok {
 			return

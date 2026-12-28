@@ -2270,8 +2270,9 @@ type flowRefCollector struct {
 	entities       []entityRef
 	retrieves      []retrieveConstraintRef
 	queues         []string
-	// authentications are the documents `get authentication data` names.
-	authentications []string
+	// authentications are the documents `get authentication data` and
+	// `send email ( Authentication: … )` name.
+	authentications []mappingRef
 }
 
 // flowCallRef is a `call microflow` / `call nanoflow` and the parameter names
@@ -2492,9 +2493,13 @@ func (c *flowRefCollector) collectFromStatements(stmts []ast.MicroflowStatement)
 			if s.Mapping.Module != "" {
 				c.mlMappings = append(c.mlMappings, s.Mapping.String())
 			}
+		case *ast.SendEmailStmt:
+			if s.AuthDocument != nil && s.AuthDocument.Module != "" {
+				c.authentications = append(c.authentications, mappingRef{name: s.AuthDocument.String(), site: "send email"})
+			}
 		case *ast.GetAuthenticationDataStmt:
 			if s.Authentication.Module != "" {
-				c.authentications = append(c.authentications, s.Authentication.String())
+				c.authentications = append(c.authentications, mappingRef{name: s.Authentication.String(), site: "get authentication data"})
 			}
 		case *ast.ImportFromMappingStmt:
 			if s.Mapping.Module != "" {

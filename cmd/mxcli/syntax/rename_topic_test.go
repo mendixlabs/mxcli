@@ -42,7 +42,7 @@ func renameTargets(t *testing.T) []string {
 			out = append(out, alt)
 		}
 	}
-	if !regexp.MustCompile(`RENAME MODULE identifierOrKeyword TO`).MatchString(src) {
+	if !regexp.MustCompile(`RENAME MODULE (ifExists\? )?identifierOrKeyword TO`).MatchString(src) {
 		t.Fatal("RENAME MODULE alternative not found in renameStatement — re-point this guard")
 	}
 	return append(out, "MODULE")

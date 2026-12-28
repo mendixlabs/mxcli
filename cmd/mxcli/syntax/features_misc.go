@@ -191,6 +191,7 @@ func init() {
 			"DROP CHANGE DATA CAPTURE SERVICE Module.Name;\n" +
 			"DROP DATABASE CONNECTION Module.Name;\n" +
 			"DROP JSON STRUCTURE Module.Name;\n" +
+			"DROP XML SCHEMA Module.Name;\n" +
 			"DROP MESSAGE DEFINITION COLLECTION Module.Name;\n" +
 			"DROP MESSAGE DEFINITION Module.Name;\n" +
 			"DROP IMPORT MAPPING Module.Name;\n" +
@@ -1387,13 +1388,17 @@ LIST FOLDERS IN MyModule;`,
 			"rename entity", "rename enumeration", "rename association",
 			"rename constant", "rename java action", "rename workflow",
 			"rename import mapping", "rename export mapping", "rename json structure",
-			"rename module", "dry run", "refactor", "update references",
+			"rename module", "dry run", "refactor", "update references", "if exists", "re-run",
 		},
-		Syntax: `RENAME <target> Module.OldName TO NewName [DRY RUN];
+		Syntax: `RENAME <target> [IF EXISTS] Module.OldName TO NewName [DRY RUN];
 -- target: ENTITY | MICROFLOW | NANOFLOW | PAGE | SNIPPET | ENUMERATION
 --         | ASSOCIATION | CONSTANT | JAVA ACTION | WORKFLOW
 --         | IMPORT MAPPING | EXPORT MAPPING | JSON STRUCTURE
-RENAME MODULE OldModule TO NewModule [DRY RUN];
+RENAME MODULE [IF EXISTS] OldModule TO NewModule [DRY RUN];
+
+-- IF EXISTS makes a re-run a no-op: the rename is skipped, with a notice, when
+-- Module.OldName is gone or an element of the same kind already has NewName (a
+-- thin wrapper the script created under the old name stays as it is).
 
 -- The new name is BARE: the element stays in its module (use MOVE to change
 -- module). An element of that name already in the module is an error.

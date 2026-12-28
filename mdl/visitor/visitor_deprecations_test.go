@@ -103,6 +103,7 @@ var createOrReplaceCases = map[string]string{
 	"regularexpression":           "regular expression M.Email (Expression: '.+@.+');",
 	"authentication":              "authentication M.Api basic (Username: @M.User, Password: @M.Pass);",
 	"jsonstructure":               "json structure M.JSON_Pet sample '{\"id\": 1}';",
+	"xmlschema":                   "xml schema M.XSD_Order from file 'order.xsd';",
 	"messagedefinitioncollection": "message definition collection M.MD_Order {definition OrderMessage for M.Order as 'Orders' {OrderId}};",
 	"messagedefinition":           "message definition M.OrderMessage for M.Order as 'Orders' {OrderId};",
 	"importmapping":               "import mapping M.IMM_Order with json structure M.JSON_Order { create M.Order { Id = id } };",

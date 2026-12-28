@@ -50,7 +50,8 @@ func init() {
 			"  SecurityType: none | ssl | tls,     -- default tls\n" +
 			"  CheckServerIdentity: true | false,  -- default true for tls/ssl from 11.18\n" +
 			"  ConnectionTimeout: <milliseconds>,  -- default 20000\n" +
-			"  Authentication: basic (Username: <expr>, Password: <expr>),\n" +
+			"  Authentication: basic (Username: <expr>, Password: <expr>)\n" +
+			"                | Module.AuthenticationDocument,  -- 11.18+\n" +
 			") [ON ERROR ...];\n\n" +
 			"Microflow only, Mendix 11.13+ (Microflows$SendEmailAction). Sends mail over\n" +
 			"SMTP without the Email Connector module. The dialog's settings are one\n" +
@@ -73,6 +74,9 @@ func init() {
 			"and ssl, as Studio Pro sets it; before 11.18 it is off and applies to SSL\n" +
 			"only. Unstated, the project's default is written and describe omits it.\n" +
 			"With SecurityType: none it has no effect (MDL-EMAIL02).\n\n" +
+			"Authentication names either inline basic credentials or, from Mendix 11.18,\n" +
+			"an authentication document (`mxcli syntax authentication`): mxbuild reports\n" +
+			"a document that does not exist as CE1613, and `check --references` first.\n\n" +
 			"Studio Pro's Test Email tab is an editor tool and is not part of MDL: a\n" +
 			"rewrite of the microflow stores it empty.",
 		Example: "mdl 1;\n" +
@@ -820,14 +824,18 @@ func init() {
 			"alter microflow", "alter nanoflow", "insert after", "insert before",
 			"replace", "drop activity", "patch microflow", "splice", "handle",
 			"replace body", "loop body", "replace body of",
+			"if not exists", "re-run", "idempotent",
 			"existing note", "attach stored note",
 		},
 		Syntax: "ALTER MICROFLOW|NANOFLOW Module.Name {\n" +
-			"  INSERT AFTER|BEFORE <target> BEGIN <statements> END;\n" +
+			"  INSERT [IF NOT EXISTS] AFTER|BEFORE <target> BEGIN <statements> END;\n" +
 			"  REPLACE <target> WITH BEGIN <statements> END;\n" +
 			"  REPLACE BODY OF <loop> WITH BEGIN <statements> END;\n" +
 			"  DROP <target>;\n" +
 			"};\n\n" +
+			"-- IF NOT EXISTS skips the insert when the same statements already sit right after\n" +
+			"-- (or right before) the target, so a script can run twice. It takes a straight run\n" +
+			"-- of activities; a fragment holding a decision or loop is refused.\n\n" +
 			"-- <target> addresses one activity by content, as `describe microflow ... with handles` prints it:\n" +
 			"--   $Var            the activity that outputs $Var\n" +
 			"--   'Caption'       a decision or an activity with a custom caption\n" +

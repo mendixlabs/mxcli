@@ -175,8 +175,8 @@ Two things the check deliberately does not do:
 - A structure the **same script** creates counts as existing. Create the
   structure, then map over it, is the normal shape.
 - A project with **no** XML schemas disables the XML half rather than refusing
-  every mapping. There is no `create xml schema` in MDL — an XML schema is only
-  ever imported into the project by hand — so having none is ordinary, not
-  evidence of a typo.
+  every mapping: XML schemas are rare, so having none is ordinary, not evidence
+  of a typo. `create xml schema M.Name from file 'x.xsd'` creates one, and a
+  schema the same script creates counts as existing.
 
 ---

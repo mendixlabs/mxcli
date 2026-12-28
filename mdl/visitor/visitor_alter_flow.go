@@ -18,7 +18,7 @@ func (b *Builder) exitAlterFlowStatement(ctx *parser.AlterStatementContext) {
 	}
 	for _, opCtx := range ctx.AllAlterFlowOperation() {
 		op := opCtx.(*parser.AlterFlowOperationContext)
-		o := &ast.AlterFlowOperation{Target: alterFlowTargetText(op.AlterFlowTarget())}
+		o := &ast.AlterFlowOperation{Target: alterFlowTargetText(op.AlterFlowTarget()), IfNotExists: op.IfNotExists() != nil}
 		switch {
 		case op.INSERT() != nil && op.BEFORE() != nil:
 			o.Op = ast.AlterFlowInsertBefore

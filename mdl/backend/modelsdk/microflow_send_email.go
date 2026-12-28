@@ -32,8 +32,10 @@ func init() {
 // activity stays an UnsupportedAction, describable but never rewritten — for any
 // stored shape the semantic model cannot restate:
 //
-//   - authentication by an Authentication document (AuthenticationDocumentConfig,
-//     or OptForAuthDocument set), which MDL has no spelling for;
+//   - authentication in a shape Studio Pro was not measured to write: a
+//     BasicAuthConfig opting for a document, or an AuthenticationDocumentConfig
+//     not opting for one (11.18 writes a document as the config naming it, with
+//     OptForAuthDocument true: ako/TestApp AuthDoc.SendMail);
 //   - a pre-11.13 message, whose subject and bodies are expressions in Subject /
 //     MessageBody* instead of the three templates, or which uses the
 //     pre-11.3 Attachments list;
@@ -68,7 +70,21 @@ func sendEmailActionFromRaw(raw bson.Raw) *microflows.SendEmailAction {
 
 	if v, err := raw.LookupErr("EmailAuthenticationConfig"); err == nil && v.Type != bson.TypeNull {
 		auth, ok := v.DocumentOK()
-		if !ok || rawStr(auth, "$Type") != "Microflows$BasicAuthConfig" || rawBool(auth, "OptForAuthDocument") {
+		if !ok {
+			return nil
+		}
+		switch rawStr(auth, "$Type") {
+		case "Microflows$AuthenticationDocumentConfig":
+			doc := rawStr(auth, "AuthenticationDocument")
+			if !rawBool(auth, "OptForAuthDocument") || doc == "" {
+				return nil
+			}
+			out.AuthenticationDocument = doc
+		case "Microflows$BasicAuthConfig":
+			if rawBool(auth, "OptForAuthDocument") {
+				return nil
+			}
+		default:
 			return nil
 		}
 		out.Username = rawStr(auth, "Username")
@@ -133,7 +149,12 @@ func emailTemplateFromRaw(msg bson.Raw, key string) (microflows.EmailTemplate, b
 func sendEmailActionToGen(a *microflows.SendEmailAction) element.Element {
 	g := newElem("Microflows$SendEmailAction", string(a.ID))
 
-	if a.UseAuthentication {
+	if a.AuthenticationDocument != "" {
+		auth := newElem("Microflows$AuthenticationDocumentConfig", "")
+		addStr(auth, "AuthenticationDocument", a.AuthenticationDocument)
+		addBool(auth, "OptForAuthDocument", true)
+		addPart(g, "EmailAuthenticationConfig", auth)
+	} else if a.UseAuthentication {
 		auth := newElem("Microflows$BasicAuthConfig", "")
 		addBool(auth, "OptForAuthDocument", false)
 		addStr(auth, "Password", a.Password)

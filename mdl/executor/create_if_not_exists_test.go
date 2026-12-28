@@ -59,6 +59,7 @@ var createGuardCases = map[string]createGuardCase{
 	"scheduledevent":              {src: "create scheduled event if not exists M.X (Microflow: M.SE, Repeat: Daily, HourOfDay: 4, MinuteOfHour: 0, TimeZone: Server, Enabled: true);", lister: "ListScheduledEventsFunc"},
 	"regularexpression":           {src: "create regular expression if not exists M.X (Expression: '.+');", lister: "ListRegularExpressionsFunc"},
 	"authentication":              {src: "create authentication if not exists M.X basic (Username: @M.U, Password: @M.P);", lister: "ListAuthenticationsFunc"},
+	"xmlschema":                   {src: "create xml schema if not exists M.X from file 'x.xsd' content '<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>';", lister: "ListXmlSchemasFunc"},
 	"jsonstructure":               {src: "create json structure if not exists M.X snippet '{\"id\": 1}';", lister: "ListJsonStructuresFunc"},
 	"messagedefinitioncollection": {src: "create message definition collection if not exists M.X {definition D for M.C as 'Cs' {Id}};", lister: "ListMessageDefinitionCollectionsFunc"},
 	"messagedefinition":           {src: "create message definition if not exists M.X for M.C as 'Cs' {Id};", lister: "ListMessageDefinitionDocumentsFunc"},
