@@ -34,18 +34,22 @@ func (pb *pageBuilder) danglingRefOK(err error) bool {
 
 // pageBuilder constructs pages from AST.
 type pageBuilder struct {
-	ctx              *ExecContext // execution context (for building-block expansion, etc.)
-	backend          backend.FullBackend
-	moduleID         model.ID
-	moduleName       string
-	widgetScope      map[string]model.ID                // widget name -> widget ID
-	paramScope       map[string]model.ID                // param name -> entity ID
-	paramEntityNames map[string]string                  // param name -> qualified entity name
-	execCache        *executorCache                     // Shared cache from executor
-	isSnippet        bool                               // True if building a snippet (affects parameter datasource)
-	fragments        map[string]*ast.DefineFragmentStmt // Fragment registry from executor
-	themeRegistry    *ThemeRegistry                     // Theme design property definitions (may be nil)
-	widgetBackend    backend.WidgetBuilderBackend       // Backend for pluggable widget construction
+	// authoredDefaultTabs names the tab containers built with a DefaultTab,
+	// handed to the write as the document's AuthoredDefaultTabs
+	// (tabcontainer_behavior.go).
+	authoredDefaultTabs []string
+	ctx                 *ExecContext // execution context (for building-block expansion, etc.)
+	backend             backend.FullBackend
+	moduleID            model.ID
+	moduleName          string
+	widgetScope         map[string]model.ID                // widget name -> widget ID
+	paramScope          map[string]model.ID                // param name -> entity ID
+	paramEntityNames    map[string]string                  // param name -> qualified entity name
+	execCache           *executorCache                     // Shared cache from executor
+	isSnippet           bool                               // True if building a snippet (affects parameter datasource)
+	fragments           map[string]*ast.DefineFragmentStmt // Fragment registry from executor
+	themeRegistry       *ThemeRegistry                     // Theme design property definitions (may be nil)
+	widgetBackend       backend.WidgetBuilderBackend       // Backend for pluggable widget construction
 
 	// enclosingVariable, set by an ALTER, answers which stored data container
 	// around the widget being built a `$name.Attr` binding reads through, and

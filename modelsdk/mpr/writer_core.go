@@ -964,6 +964,17 @@ func (w *Writer) UpdateRawUnit(unitID string, contents []byte) error {
 	return w.updateUnit(unitID, contents)
 }
 
+// UpdateRawUnitAuthoredDefaultTabs is UpdateRawUnit for a rebuilt page-like
+// document whose statement chose the default tab of the named tab containers
+// (DefaultTab). Their written default is kept as written instead of being
+// replaced by the stored one; see canon.AuthoredDefaultTabs.
+func (w *Writer) UpdateRawUnitAuthoredDefaultTabs(unitID string, contents []byte, names []string) error {
+	if len(names) == 0 {
+		return w.updateUnit(unitID, contents)
+	}
+	return w.updateUnit(unitID, contents, canon.AuthoredDefaultTabs(names...))
+}
+
 // UpdateRawUnitOwningTranslations is UpdateRawUnit for a write that started from
 // the stored bytes and is authoritative about every translation in them — so the
 // stored translations must NOT be carried back onto it.

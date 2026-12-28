@@ -1403,6 +1403,16 @@ func extractExplicitProperties(ctx *ExecContext, w map[string]any, enclosingEnti
 			}
 		}
 
+		// An icon property: its stored Icon element, in the spelling that
+		// rebuilds the same element. This path read PrimitiveValue only, so a
+		// Studio Pro-authored icon was described as absent and lost on replay.
+		if valueTypes[typePointerID] == "Icon" {
+			if p, ok := pluggableIconProp(ctx, propKey, value); ok {
+				result = append(result, p)
+			}
+			continue
+		}
+
 		// A text-template property: its text, plus the `{N}` bindings under the
 		// `<Key>Params` companion. An unset or widget-hidden template stores a
 		// null or an empty ClientTemplate and yields "", so it emits nothing.
@@ -1437,12 +1447,8 @@ func extractExplicitProperties(ctx *ExecContext, w map[string]any, enclosingEnti
 		// Image's `imageObject` — mx reads that as no image, so printing it
 		// described an image the page does not show (ako/mxcli#2921).
 		if valueTypes[typePointerID] == "Image" {
-			if img := extractString(value["Image"]); img != "" {
-				result = append(result, rawExplicitProp{
-					Key:       propKey,
-					Value:     img,
-					ValueType: "Image",
-				})
+			if p, ok := pluggableImageProp(ctx, propKey, value); ok {
+				result = append(result, p)
 			}
 			continue
 		}

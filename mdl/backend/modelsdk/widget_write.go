@@ -283,6 +283,11 @@ func init() {
 	codec.RegisterPropertyListMarker("Forms$NanoflowSource", "ParameterMappings", 2)
 	// TextBox: many null slots when unbound (attribute ref, screen-reader label,
 	// source variable, label template, visibility/editability/native settings).
+	// TabControl: the active-tab attribute and its source variable are null
+	// when unbound, written by Studio Pro on every tab container.
+	codec.RegisterTypeDefaults("Forms$TabControl", codec.TypeDefaults{
+		NullFields: []string{"ActivePageAttributeRef", "ActivePageSourceVariable"},
+	})
 	codec.RegisterTypeDefaults("Forms$TextBox", codec.TypeDefaults{
 		NullFields: []string{
 			"AttributeRef", "ScreenReaderLabel", "SourceVariable", "LabelTemplate",
@@ -461,7 +466,19 @@ func widgetToGen(w pages.Widget) (element.Element, error) {
 		// pages.TabContainer → Forms$TabControl (gen type genPg.TabContainer).
 		g := genPg.NewTabContainer()
 		applyWidgetBase(g, &x.BaseWidget)
-		g.SetActivePageOnChangeAction(noActionGen())
+		// The attribute that holds the active tab and the action run when it
+		// changes; null / NoAction when unset.
+		if ref := inputAttributeRefToGen(x.ActiveAttributePath, x.ActiveAttributeRefSteps); ref != nil {
+			g.SetActivePageAttributeRef(ref)
+		}
+		if sv := inputSourceVariableToGen(x.ActiveSourceVariable); sv != nil {
+			g.SetActivePageSourceVariable(sv)
+		}
+		activeOnChange, err := clientActionToGen(x.ActiveOnChangeAction)
+		if err != nil {
+			return nil, err
+		}
+		g.SetActivePageOnChangeAction(activeOnChange)
 		var defaultID element.ID
 		for i, tp := range x.TabPages {
 			tpg := genPg.NewTabPage()

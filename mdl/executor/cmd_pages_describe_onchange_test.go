@@ -12,16 +12,15 @@ import (
 // find it on `textbox` — every other input widget parsed its Label and Attribute
 // and ignored OnChangeAction, so a page that *did* carry the action still
 // described as if it did not. That makes DESCRIBE unable to confirm its own
-// round trip for these five widgets.
+// round trip for these six widgets.
 func TestParseRawWidget_OnChangeOnEveryInputWidget(t *testing.T) {
-	// `dropdown` is absent: DESCRIBE has no Forms$DropDown case at all, which is a
-	// separate gap from this one and is left alone here.
 	types := map[string]string{
 		"textbox":      "Forms$TextBox",
 		"textarea":     "Forms$TextArea",
 		"datepicker":   "Forms$DatePicker",
 		"checkbox":     "Forms$CheckBox",
 		"radiobuttons": "Forms$RadioButtonGroup",
+		"dropdown":     "Forms$DropDown",
 	}
 
 	for mdlName, bsonType := range types {

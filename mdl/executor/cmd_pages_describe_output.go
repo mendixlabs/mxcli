@@ -432,7 +432,8 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 
 	case "Forms$TabControl", "Pages$TabControl":
 		header := fmt.Sprintf("tabcontainer %s", mdlIdent(w.Name))
-		props := appendAppearanceProps(ctx, nil, w)
+		props := describeTabContainerBehavior(nil, w)
+		props = appendAppearanceProps(ctx, props, w)
 		if len(w.Children) > 0 {
 			formatWidgetProps(ctx.Output, prefix, header, props, " {\n")
 			for _, child := range w.Children {
@@ -816,6 +817,50 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 		props = appendFocusEventProps(props, w)
 		props = appendAppearanceProps(ctx, props, w)
 		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
+
+	case "Forms$DropDown", "Pages$DropDown":
+		header := fmt.Sprintf("dropdown %s", mdlIdent(w.Name))
+		props := []string{}
+		if w.Caption != "" {
+			props = append(props, fmt.Sprintf("Label: %s", mdlQuote(ctx, w.Caption)))
+		}
+		if w.Content != "" {
+			props = append(props, fmt.Sprintf("Attribute: %s", w.Content))
+		}
+		if w.OnChange != "" {
+			props = append(props, actionProp("OnChange", w.OnChange))
+		}
+		props = appendFocusEventProps(props, w)
+		props = appendAppearanceProps(ctx, props, w)
+		formatWidgetProps(ctx.Output, prefix, header, props, "\n")
+
+	case "Forms$ReferenceSelector", "Pages$ReferenceSelector":
+		// MDL cannot author a reference selector (MDL-WIDGET38), so it is a
+		// comment - but one that lists what it is bound to, not one hiding it.
+		describeDroppedWidget(ctx, w)
+		fmt.Fprintf(ctx.Output, "%s-- %s", prefix, w.Type)
+		if w.Name != "" {
+			fmt.Fprintf(ctx.Output, " (%s)", w.Name)
+		}
+		fmt.Fprint(ctx.Output, "  -- NOT re-executable: mxcli cannot author this widget, so re-running this script would drop it\n")
+		if w.Caption != "" {
+			writeCommentValue(ctx.Output, prefix, "Label", mdlQuote(ctx, w.Caption))
+		}
+		if w.SelectorAssociation != "" {
+			writeCommentValue(ctx.Output, prefix, "Association", w.SelectorAssociation)
+		}
+		if w.SelectorDisplayAttr != "" {
+			writeCommentValue(ctx.Output, prefix, "Attribute", w.SelectorDisplayAttr)
+		}
+		if w.SelectorXPath != "" {
+			writeCommentValue(ctx.Output, prefix, "Selectable objects (XPath)", w.SelectorXPath)
+		}
+		if w.SelectorMicroflow != "" {
+			writeCommentValue(ctx.Output, prefix, "Selectable objects (microflow)", w.SelectorMicroflow)
+		}
+		if w.OnChange != "" {
+			writeCommentValue(ctx.Output, prefix, "OnChange", w.OnChange)
+		}
 
 	case "CustomWidgets$CustomWidget":
 		widgetType := w.RenderMode // We stored widget type in RenderMode
@@ -1615,26 +1660,68 @@ func extractButtonIcon(w map[string]any) (name, iconType string, code int) {
 // merely parses. The bare form stays the collection icon, so existing output
 // still means what it did.
 func widgetIconMDL(ctx *ExecContext, w rawWidget) string {
-	switch types.MenuIconKindOf(w.IconType) {
+	if v := iconValueMDL(ctx, w.Icon, w.IconType, w.IconCode); v != "" {
+		return "Icon: " + v
+	}
+	return ""
+}
+
+// iconValueMDL renders an icon element as the value an icon property takes —
+// `glyph 57377`, `image 'Mod.Images.x'` or `'Mod.Collection.x'` — or "" when
+// there is nothing CREATE PAGE can reproduce.
+func iconValueMDL(ctx *ExecContext, name, iconType string, code int) string {
+	switch types.MenuIconKindOf(iconType) {
 	case types.MenuIconGlyph:
 		// The code is the whole identity of a glyph. Without it there is nothing
 		// to emit that would rebuild the same icon, so fall through to the note.
-		if w.IconCode == 0 {
+		if code == 0 {
 			return ""
 		}
-		return fmt.Sprintf("Icon: glyph %d", w.IconCode)
+		return fmt.Sprintf("glyph %d", code)
 	case types.MenuIconImage:
-		if w.Icon == "" {
+		if name == "" {
 			return ""
 		}
-		return fmt.Sprintf("Icon: image %s", mdlQuote(ctx, w.Icon))
+		return fmt.Sprintf("image %s", mdlQuote(ctx, name))
 	case types.MenuIconCollection:
-		if w.Icon == "" {
+		if name == "" {
 			return ""
 		}
-		return fmt.Sprintf("Icon: %s", mdlQuote(ctx, w.Icon))
+		return mdlQuote(ctx, name)
 	}
 	return ""
+}
+
+// pluggableImageProp is an image-typed pluggable property's stored
+// image-collection entry, as exec writes it back; ok is false when none is
+// stored (unset, or bound to an object). A key named `icon` is printed
+// `image 'Mod.Images.x'`, because `icon:` alone is read as the widget's own
+// icon; any other key keeps the bare name (ako/mxcli#2921).
+func pluggableImageProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
+	img := extractString(value["Image"])
+	if img == "" {
+		// Bound to the object in context: an EntityRef, no collection entry
+		// (#1476). Spelled the way exec writes it back.
+		if ref, ok := value["EntityRef"].(map[string]any); ok && ref != nil {
+			return rawExplicitProp{Key: key, Value: imageObjectVariable, IsRef: true, ValueType: "Image"}, true
+		}
+		return rawExplicitProp{}, false
+	}
+	if strings.EqualFold(key, "icon") {
+		return rawExplicitProp{Key: key, Value: "image " + mdlQuote(ctx, img), IsRef: true, ValueType: "Image"}, true
+	}
+	return rawExplicitProp{Key: key, Value: img, ValueType: "Image"}, true
+}
+
+// pluggableIconProp is an icon-typed pluggable property's stored Icon element,
+// as the `key: value` exec writes it back with; ok is false when none is stored.
+func pluggableIconProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
+	name, iconType, code := extractButtonIcon(value)
+	v := iconValueMDL(ctx, name, iconType, code)
+	if v == "" {
+		return rawExplicitProp{}, false
+	}
+	return rawExplicitProp{Key: key, Value: v, IsRef: true, ValueType: "Icon"}, true
 }
 
 // widgetIconNote flags an icon DESCRIBE still cannot round-trip, so re-running
@@ -2541,4 +2628,16 @@ func outputMappingsNote(w rawWidget) string {
 		return fmt.Sprintf("-- %s: 1 output mapping has no MDL form; re-running this statement drops it", w.Name)
 	}
 	return fmt.Sprintf("-- %s: %d output mappings have no MDL form; re-running this statement drops them", w.Name, w.UnsayableOutputMappings)
+}
+
+// writeCommentValue prints `-- label: value` as a describe comment, keeping
+// every line of a multi-line value (an XPath constraint Studio Pro stores with
+// its line breaks) inside the comment: a bare continuation line would be read
+// as MDL and stop the output from parsing.
+func writeCommentValue(out io.Writer, prefix, label, value string) {
+	lines := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
+	fmt.Fprintf(out, "%s--   %s: %s\n", prefix, label, strings.TrimRight(lines[0], "\r"))
+	for _, line := range lines[1:] {
+		fmt.Fprintf(out, "%s--     %s\n", prefix, strings.TrimRight(line, "\r"))
+	}
 }

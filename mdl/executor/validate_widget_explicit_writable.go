@@ -12,11 +12,12 @@ import (
 // explicitPassWritableTypes are the property value types the widget engine's
 // explicit-property pass (PluggableWidgetEngine.Build, step 4.6) writes by
 // storage key: Expression, TextTemplate, Attribute and Selection through their
-// own setters, and the scalar types as a primitive. A value of any other type
-// (objects, widgets, icons, images, actions, datasources…) has no correct
-// route there, so MDL-WIDGET06 stays true for it.
+// own setters, an Icon as its icon element, an Image as its collection
+// entry, and the scalar types as a primitive. A value of any other type
+// (objects, widgets, actions, datasources…) has no correct route there, so
+// MDL-WIDGET06 stays true for it.
 var explicitPassWritableTypes = map[string]bool{
-	"expression": true, "texttemplate": true, "attribute": true, "selection": true,
+	"expression": true, "texttemplate": true, "attribute": true, "selection": true, "icon": true, "image": true,
 	"string": true, "boolean": true, "integer": true, "decimal": true, "enumeration": true,
 }
 
@@ -52,6 +53,14 @@ func widgetPropertyTypes(widgetID string) map[string]string {
 //
 // An unknown type keeps the warning: saying "not persisted" for something that
 // is, is the lesser error than the reverse.
-func persistedByExplicitPass(widgetID, lowerKey string) bool {
-	return explicitPassWritableTypes[widgetPropertyTypes(widgetID)[lowerKey]]
+//
+// The type is the installed package's when the project has one — a Native
+// widget has no embedded template, so without it every one of its icon keys
+// was warned about after they became writable — and the embedded template's
+// otherwise.
+func persistedByExplicitPass(def *WidgetDefinition, lowerKey string) bool {
+	if t, ok := def.declaredTypes[lowerKey]; ok {
+		return explicitPassWritableTypes[t]
+	}
+	return explicitPassWritableTypes[widgetPropertyTypes(def.WidgetID)[lowerKey]]
 }

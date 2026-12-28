@@ -73,9 +73,11 @@ func enrichKnownPropertiesFromMPK(r *WidgetRegistry, projectPath string) {
 		}
 		var keys []string
 		def.declaredKeys = make(map[string]bool, len(props))
+		def.declaredTypes = make(map[string]string, len(props))
 		def.enumKeys = map[string][]string{}
 		for _, p := range props {
 			def.declaredKeys[strings.ToLower(p.Key)] = true
+			def.declaredTypes[strings.ToLower(p.Key)] = strings.ToLower(p.Type)
 			if !p.IsSystem {
 				keys = append(keys, p.Key)
 			}

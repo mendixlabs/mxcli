@@ -90,7 +90,7 @@ func (b *Backend) UpdatePage(page *pages.Page) error {
 			contents = carryStoredWidgetLabels(contents, stored)
 		}
 	}
-	if err := b.writer.UpdateRawUnit(string(page.ID), contents); err != nil {
+	if err := b.writer.UpdateRawUnitAuthoredDefaultTabs(string(page.ID), contents, page.AuthoredDefaultTabs); err != nil {
 		return fmt.Errorf("UpdatePage: update: %w", err)
 	}
 	return nil
