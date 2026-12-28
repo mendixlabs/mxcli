@@ -1,0 +1,3 @@
+mdl 1;
+create java action Sp.JA( N: integer not null ) returns boolean as $$ return true; $$;
+create microflow Sp.M () begin declare $S String = ''; $B = call java action Sp.JA(N = 1); set $S = $B; end;
