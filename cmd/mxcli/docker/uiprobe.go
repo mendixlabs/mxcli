@@ -294,7 +294,8 @@ type LayoutPair struct {
 
 // LayoutUnequal is N repeated siblings of one Kind in one row of the
 // container Widget, MinH–MaxH px tall and, when they are boxes of boxes whose
-// widths are compared, MinW–MaxW px wide (else both 0).
+// widths differ by a tenth of the widest or more, MinW–MaxW px wide (else
+// both 0).
 type LayoutUnequal struct {
 	Widget string `json:"widget"`
 	Kind   string `json:"kind"`

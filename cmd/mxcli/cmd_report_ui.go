@@ -604,6 +604,7 @@ func uiLayout(ls []docker.LayoutResult) *projectreport.UILayout {
 		}
 		for _, u := range l.Unequal {
 			add(projectreport.UILayoutUnequal, u.Widget, "", uiUnequalDetail(u))
+			fs[len(fs)-1].Fix = projectreport.UIUnequalFix(u.MaxH-u.MinH > 2, u.MaxW-u.MinW > 2)
 		}
 		per[l.Width] = fs
 	}

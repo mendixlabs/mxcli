@@ -24,13 +24,18 @@
 //   - Text entirely clipped away by an ancestor's overflow: hidden is hidden on
 //     purpose (Atlas's collapsed sidebar) and skipped; text merely scrolled out
 //     of an overflow: auto box (Atlas's body, below the fold) is measured.
-//     Inactive controls are skipped too: WCAG exempts them. Mendix disables a
+//     Text under opacity 0, or in a transparent colour, is not painted and
+//     is skipped (ako/mxcli#3300). Inactive controls are skipped too: WCAG
+//     exempts them. Mendix disables a
 //     link by class (.mx-link.disabled), with no disabled or aria-disabled
 //     attribute.
 //   - A glyph of an icon font is non-text (WCAG 1.4.11) and needs 3:1.
 //   - Fixed and absolutely positioned text is measured over what is painted
 //     under it on screen (elementsFromPoint at the text's centre), not over the
-//     DOM ancestors it was written in (ako/mxcli#2836). Off screen, not decided.
+//     DOM ancestors it was written in (ako/mxcli#2836). Below the first
+//     screen it is scrolled into view for that, and back (ako/mxcli#3301:
+//     every chart under the fold was undecided); what no scrolling brings
+//     into view is not decided.
 (function contrastWalk(opts) {
   opts = opts || {};
   const T = { r: 0, g: 0, b: 0, a: 0 };
@@ -211,7 +216,10 @@
     if (layers.slice(p).some((l) => l.bg && l.bg.a === 1)) return layers;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
     const P = chain[p];
-    const under = document.elementsFromPoint(x, y).find((e) => e !== P && !P.contains(e));
+    // elementsFromPoint hits an element at opacity 0 too, which paints
+    // nothing: it is not what lies under the text.
+    const under = document.elementsFromPoint(x, y).find((e) => e !== P && !P.contains(e) &&
+      !(e.checkVisibility && !e.checkVisibility({ opacityProperty: true })));
     if (!under) return layers;
     const below = layersUnder(under, x, y, depth + 1);
     return below && below.concat(layers.slice(p));
@@ -258,6 +266,18 @@
     return { layers: out, depth: (() => { let d = 0; for (let e = el; e && e !== root; e = e.parentElement) d++; return d; })() };
   }
 
+  // bringIntoView scrolls el to the middle of the window, first noting the
+  // scroll position of every box it may move; restoreScroll puts them back,
+  // so the walk leaves the page where it found it.
+  const scrolled = new Map();
+  function bringIntoView(el) {
+    for (let e = el.parentElement; e; e = e.parentElement) if (!scrolled.has(e)) scrolled.set(e, [e.scrollLeft, e.scrollTop]);
+    const se = document.scrollingElement;
+    if (se && !scrolled.has(se)) scrolled.set(se, [se.scrollLeft, se.scrollTop]);
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  const restoreScroll = () => { for (const [e, [l, t]] of scrolled) { e.scrollLeft = l; e.scrollTop = t; } };
+
   const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = tw.nextNode())) {
@@ -271,9 +291,13 @@
     if (el.closest('.mx-demouserswitcher')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
-    const rect = range.getBoundingClientRect();
+    let rect = range.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) { out.skipped.empty++; continue; }
-    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true })) { out.skipped.hidden++; continue; }
+    // Opacity 0 anywhere up the chain hides the text as surely as
+    // visibility: hidden (ako/mxcli#3300: a closed Combo box menu laid out
+    // at opacity 0 was measured as its page colour on itself, 1.00:1), but
+    // checkVisibility() looks at opacity only when asked.
+    if (el.checkVisibility && !el.checkVisibility({ checkVisibilityCSS: true, opacityProperty: true })) { out.skipped.hidden++; continue; }
     // Entirely outside an ancestor's clip box on an axis it does not scroll:
     // hidden on purpose, not cut off. An axis that scrolls (auto, scroll) only
     // has the text out of view — Atlas's body scrolls, not the window, so
@@ -291,7 +315,15 @@
     if (el.closest('[disabled], [aria-disabled="true"], .disabled')) { out.skipped.inactive++; continue; }
 
     const cs = getComputedStyle(el);
-    const layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    let layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    if (!layers) {
+      // Positioned text below the first screen — a chart's, whose svg is
+      // absolutely positioned (ako/mxcli#3301) — is brought into view to
+      // ask what is painted under it, and scrolled back when the walk ends.
+      bringIntoView(el);
+      rect = range.getBoundingClientRect();
+      layers = layersUnder(el, rect.left + rect.width / 2, rect.top + rect.height / 2, 0);
+    }
     if (!layers) {
       out.checked++;
       out.uncheckedCount++;
@@ -309,6 +341,9 @@
       if (!sh) svgWhy = svgWhy || 'background image';
       else layers.splice(layers.length - sh.depth, 0, ...sh.layers);
     }
+    // Text painted in a fully transparent colour (a sizer, an input's
+    // mirror) shows nothing to measure.
+    if (!svgWhy && fg && fg.a === 0) { out.skipped.hidden++; continue; }
     const d = svgWhy ? { verdict: 'unchecked', why: [svgWhy] }
       : decide(layers, fg, parseFloat(cs.fontSize), parseInt(cs.fontWeight, 10) || 400, icon);
     if (cs.textShadow && cs.textShadow !== 'none' && d.verdict !== 'unchecked') {
@@ -350,5 +385,6 @@
     out.uncheckedCount++;
     if (out.unchecked.length < maxFailures) out.unchecked.push(Object.assign(sample(el, txt), { why: d.why }));
   }
+  restoreScroll();
   return out;
 })
