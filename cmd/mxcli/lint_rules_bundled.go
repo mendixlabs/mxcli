@@ -95,6 +95,12 @@ type bundledLintRuleWrite struct {
 //     beside it would run the same rule a second time. To switch a bundled
 //     rule off, set `enabled: false` for its ID in lint-config.yaml.
 func writeBundledLintRules(dir string) (bundledLintRuleWrite, error) {
+	return writeBundledLintRulesTo(dir, false)
+}
+
+// writeBundledLintRulesTo is writeBundledLintRules; with dryRun it writes
+// nothing and reports what it would write.
+func writeBundledLintRulesTo(dir string, dryRun bool) (bundledLintRuleWrite, error) {
 	var res bundledLintRuleWrite
 	names, err := bundledLintRuleNames()
 	if err != nil {
@@ -133,6 +139,10 @@ func writeBundledLintRules(dir string) (bundledLintRuleWrite, error) {
 			}
 		default:
 			return res, readErr
+		}
+		if dryRun {
+			res.Written = append(res.Written, name)
+			continue
 		}
 		if err := os.WriteFile(target, want, 0o644); err != nil {
 			return res, fmt.Errorf("writing %s: %w", target, err)

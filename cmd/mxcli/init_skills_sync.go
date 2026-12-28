@@ -101,7 +101,7 @@ func syncAIContextSkillsWith(projectDir string, addMissing bool) (skillSyncResul
 		// after `add-tool claude`, a fresh init) is new: it gets every skill.
 		addHere := policy
 		if isEmptyOrMissingDir(dest) {
-			addHere = func(string) bool { return true }
+			addHere = skillPolicy{add: func(string) bool { return true }}
 		}
 		one, err := syncSkillTree(dest, addHere)
 		if err != nil {
@@ -130,28 +130,36 @@ func syncAIContextSkillsWith(projectDir string, addMissing bool) (skillSyncResul
 //   - A stamp from before that list: a skill that first shipped before the
 //     stamp's build day was offered then, so it was removed; a later one is new.
 //   - No stamp: nothing says which, so nothing is written (Withheld).
-func missingSkillPolicy(projectDir string, addMissing bool) func(name string) bool {
+func missingSkillPolicy(projectDir string, addMissing bool) skillPolicy {
 	if addMissing {
-		return func(string) bool { return true }
+		return skillPolicy{add: func(string) bool { return true }}
 	}
 	s := readToolingStamp(projectDir)
 	switch {
 	case s == nil:
-		return func(string) bool { return false }
+		return skillPolicy{add: func(string) bool { return false }, noRecord: true}
 	case s.Skills != nil:
 		offered := map[string]bool{}
 		for _, n := range s.Skills {
 			offered[n] = true
 		}
-		return func(name string) bool { return !offered[name] }
+		return skillPolicy{add: func(name string) bool { return !offered[name] }}
 	default:
 		day := stampBuildDay(*s)
 		first := skillFirstShipped()
-		return func(name string) bool {
+		return skillPolicy{add: func(name string) bool {
 			f := first[name]
 			return f == "" || day == "" || f >= day
-		}
+		}}
 	}
+}
+
+// skillPolicy says whether a skill missing from a directory is written.
+// noRecord marks the no-stamp case, where a skill left out is reported as
+// Withheld; elsewhere one left out was removed by the project, and is not.
+type skillPolicy struct {
+	add      func(name string) bool
+	noRecord bool
 }
 
 // stampBuildDay is the day (YYYY-MM-DD) the binary that wrote the stamp was
@@ -177,11 +185,19 @@ func isEmptyOrMissingDir(dir string) bool {
 
 // syncSkillTree brings one destination directory up to date; addMissing says
 // whether a skill absent from it is written.
-func syncSkillTree(skillsDir string, addMissing func(name string) bool) (skillSyncResult, error) {
+func syncSkillTree(skillsDir string, addMissing skillPolicy) (skillSyncResult, error) {
+	return syncSkillTreeTo(skillsDir, addMissing, false)
+}
+
+// syncSkillTreeTo is syncSkillTree; with dryRun it writes and deletes nothing
+// and reports what it would do.
+func syncSkillTreeTo(skillsDir string, addMissing skillPolicy, dryRun bool) (skillSyncResult, error) {
 	var res skillSyncResult
 
-	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
-		return res, fmt.Errorf("creating %s: %w", skillsDir, err)
+	if !dryRun {
+		if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+			return res, fmt.Errorf("creating %s: %w", skillsDir, err)
+		}
 	}
 	files, err := embeddedSkillFiles()
 	if err != nil {
@@ -238,15 +254,19 @@ func syncSkillTree(skillsDir string, addMissing func(name string) bool) (skillSy
 			if custom[name] {
 				continue
 			}
-		case !addMissing(name) && !isMissingButFlatStock(name):
-			withheld[name] = true
+		case !addMissing.add(name) && !isMissingButFlatStock(name):
+			if addMissing.noRecord {
+				withheld[name] = true
+			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return res, err
-		}
-		if err := os.WriteFile(target, want, 0o644); err != nil {
-			return res, fmt.Errorf("writing %s: %w", target, err)
+		if !dryRun {
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return res, err
+			}
+			if err := os.WriteFile(target, want, 0o644); err != nil {
+				return res, fmt.Errorf("writing %s: %w", target, err)
+			}
 		}
 		res.Changed = append(res.Changed, rel)
 		if name != "" && path.Base(rel) == "SKILL.md" {
@@ -257,7 +277,7 @@ func syncSkillTree(skillsDir string, addMissing func(name string) bool) (skillSy
 		res.Withheld = append(res.Withheld, n)
 	}
 
-	removed, kept := retireFlatSkills(skillsDir, present)
+	removed, kept := retireFlatSkills(skillsDir, present, dryRun)
 	res.Removed = removed
 	res.Kept = append(res.Kept, kept...)
 	sort.Strings(res.Changed)
@@ -278,7 +298,7 @@ func syncSkillTree(skillsDir string, addMissing func(name string) bool) (skillSy
 // only when the replacement directory is present. A flat file with any other
 // content is the project's — edited, or its own skill under an old name — and
 // is kept (ako/mxcli#3212: it used to be deleted for its name alone).
-func retireFlatSkills(skillsDir string, present map[string]bool) (removed, kept []string) {
+func retireFlatSkills(skillsDir string, present map[string]bool, dryRun bool) (removed, kept []string) {
 	entries, err := os.ReadDir(skillsDir)
 	if err != nil {
 		return nil, nil
@@ -300,7 +320,9 @@ func retireFlatSkills(skillsDir string, present map[string]bool) (removed, kept 
 			kept = append(kept, e.Name())
 			continue
 		}
-		if err := os.Remove(path); err == nil {
+		if dryRun {
+			removed = append(removed, e.Name())
+		} else if err := os.Remove(path); err == nil {
 			removed = append(removed, e.Name())
 		}
 	}

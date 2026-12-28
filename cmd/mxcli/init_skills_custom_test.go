@@ -55,11 +55,6 @@ func readFile(t *testing.T, path string) []byte {
 	return b
 }
 
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
 // initedProject is a project a current mxcli initialised: every skill
 // written and the stamp recording them.
 func initedProject(t *testing.T) (dir, skillsDir string) {
@@ -140,6 +135,11 @@ func TestSkillSync_DoesNotRecreateDeletedOrMovedSkill(t *testing.T) {
 	}
 	if len(res.Changed) != 0 {
 		t.Errorf("Changed = %v, want nothing", res.Changed)
+	}
+	// The stamp records them as offered, so this is a removal, not a gap to
+	// report: the "no record" notice would be false.
+	if len(res.Withheld) != 0 {
+		t.Errorf("Withheld = %v, want nothing", res.Withheld)
 	}
 }
 
