@@ -1787,6 +1787,27 @@ func execAlterEntity(ctx *ExecContext, s *ast.AlterEntityStmt) error {
 		invalidateDomainModelsCache(ctx)
 		fmt.Fprintf(ctx.Output, "Set documentation on entity %s\n", s.Name)
 
+	case ast.AlterEntitySetAttributeDocumentation:
+		// One attribute's documentation, the attribute otherwise as stored
+		// (mendixlabs/mxcli#1691).
+		var target *domainmodel.Attribute
+		for _, attr := range entity.Attributes {
+			if attr.Name == s.AttributeName {
+				target = attr
+				break
+			}
+		}
+		if target == nil {
+			return mdlerrors.NewNotFoundMsg("attribute", s.AttributeName,
+				fmt.Sprintf("attribute '%s' not found on entity %s", s.AttributeName, s.Name))
+		}
+		target.Documentation = s.Documentation
+		if err := ctx.Backend.UpdateEntity(dm.ID, entity); err != nil {
+			return mdlerrors.NewBackend("set attribute documentation", err)
+		}
+		invalidateDomainModelsCache(ctx)
+		fmt.Fprintf(ctx.Output, "Set documentation on attribute '%s' of entity %s\n", s.AttributeName, s.Name)
+
 	case ast.AlterEntitySetComment:
 		// Comments are stored as documentation in the Mendix model
 		entity.Documentation = s.Comment

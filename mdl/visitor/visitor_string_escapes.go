@@ -80,6 +80,7 @@ func lexedWithStrictEscapes(n any) bool {
 // as written under both, so it is not reported.
 func (b *Builder) noteBackslashEscapes(tokens []antlr.Token) {
 	if backslashIsLiteral.Applies(b.langVersion) {
+		b.noteLiteralEscapes(tokens)
 		return
 	}
 	added := false
@@ -98,6 +99,33 @@ func (b *Builder) noteBackslashEscapes(tokens []antlr.Token) {
 	if added {
 		sort.SliceStable(b.langNotes, func(i, j int) bool { return b.langNotes[i].Line < b.langNotes[j].Line })
 	}
+}
+
+// noteLiteralEscapes records, under mdl 1, every string literal holding `\n`,
+// `\r` or `\t`. The backslash is stored as written there, so a plain-text
+// mail built from `'Line 1\nLine 2'` shows the backslash and the n, and check,
+// exec and mx check all pass it (mendixlabs/mxcli#1691). Check warns.
+func (b *Builder) noteLiteralEscapes(tokens []antlr.Token) {
+	for _, t := range tokens {
+		if t.GetTokenType() != parser.MDLLexerSTRING_LITERAL || !hasLetterEscape(t.GetText()) {
+			continue
+		}
+		b.literalEscapes = append(b.literalEscapes, ast.LiteralEscape{Line: t.GetLine(), Literal: t.GetText()})
+	}
+}
+
+// hasLetterEscape reports whether a literal holds a backslash followed by n, r
+// or t: what reads as a line break or a tab in most languages.
+func hasLetterEscape(lit string) bool {
+	for i := 0; i+1 < len(lit); i++ {
+		if lit[i] == '\\' {
+			switch lit[i+1] {
+			case 'n', 'r', 't':
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasInterpretedEscape reports whether an mdl 0 string literal's text holds a

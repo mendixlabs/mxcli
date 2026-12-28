@@ -569,6 +569,9 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// (a drop, grant, set, …): it parses and is silently lost (MDL089,
 	// ako/mxcli#877).
 	violations = append(violations, ValidateDetachedDocComments(prog)...)
+	// A `\n` in a string under mdl 1 is a backslash and an n, not a line
+	// break (MDL147, mendixlabs/mxcli#1691).
+	violations = append(violations, ValidateLiteralEscapes(prog)...)
 
 	// Warn on every deprecated spelling (MDL-DEPRnnn): an alias left over from
 	// consolidating MDL onto one canonical form (ADR-0010/0011). The registry

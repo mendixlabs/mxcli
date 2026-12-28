@@ -707,6 +707,10 @@ func CheckProjectNameClashes(ctx *ExecContext, prog *ast.Program) []error {
 	for i, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.RenameStmt:
+			// A guarded rename exec will skip changes no name (mendixlabs/mxcli#1691).
+			if renameIfExistsSkip(ctx, s) != "" {
+				continue
+			}
 			if msg, ok := renameOrMoveClash(sets, s, false); ok {
 				errs = append(errs, fmt.Errorf("statement %d: %s — pick another name, or rename the other element first", i+1, msg))
 			}

@@ -731,6 +731,7 @@ type Builder struct {
 	langVersion    langver.Version
 	langHeaderLine int
 	langNotes      []ast.LanguageNote
+	literalEscapes []ast.LiteralEscape
 	// session is set for input typed at the REPL or given with -c
 	// (BuildSession): session commands are what it is for, so the R7 gate
 	// that refuses them in an mdl 1 script does not apply.
@@ -838,6 +839,7 @@ func build(input string, opts buildOptions, listen func(*Builder) antlr.ParseTre
 		LanguageNotes:       builder.langNotes,
 		FlowCommits:         builder.flowCommits,
 		DetachedDocComments: builder.detachedDocComments(),
+		LiteralEscapes:      builder.literalEscapes,
 	}, allErrors
 }
 

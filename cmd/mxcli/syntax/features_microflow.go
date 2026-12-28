@@ -824,14 +824,18 @@ func init() {
 			"alter microflow", "alter nanoflow", "insert after", "insert before",
 			"replace", "drop activity", "patch microflow", "splice", "handle",
 			"replace body", "loop body", "replace body of",
+			"if not exists", "re-run", "idempotent",
 			"existing note", "attach stored note",
 		},
 		Syntax: "ALTER MICROFLOW|NANOFLOW Module.Name {\n" +
-			"  INSERT AFTER|BEFORE <target> BEGIN <statements> END;\n" +
+			"  INSERT [IF NOT EXISTS] AFTER|BEFORE <target> BEGIN <statements> END;\n" +
 			"  REPLACE <target> WITH BEGIN <statements> END;\n" +
 			"  REPLACE BODY OF <loop> WITH BEGIN <statements> END;\n" +
 			"  DROP <target>;\n" +
 			"};\n\n" +
+			"-- IF NOT EXISTS skips the insert when the same statements already sit right after\n" +
+			"-- (or right before) the target, so a script can run twice. It takes a straight run\n" +
+			"-- of activities; a fragment holding a decision or loop is refused.\n\n" +
 			"-- <target> addresses one activity by content, as `describe microflow ... with handles` prints it:\n" +
 			"--   $Var            the activity that outputs $Var\n" +
 			"--   'Caption'       a decision or an activity with a custom caption\n" +

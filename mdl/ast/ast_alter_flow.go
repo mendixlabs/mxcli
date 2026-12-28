@@ -56,6 +56,10 @@ type AlterFlowOperation struct {
 	Target string
 	// Body is the fragment, for insert and replace.
 	Body []MicroflowStatement
+	// IfNotExists, on an insert (`insert if not exists …`), skips it when the
+	// same statements already sit at that spot, so a script can run twice
+	// (mendixlabs/mxcli#1691).
+	IfNotExists bool
 	// ReplaceNotes, on a replace or drop, says the notes attached to the
 	// target go with it instead of being kept on the replacement (or left
 	// behind): Body carries the notes the statement states. Set only by

@@ -94,6 +94,14 @@ func (r *Registry) Dispatch(ctx *ExecContext, stmt ast.Statement) error {
 	// CREATE … IF NOT EXISTS: an element that is already there is left
 	// untouched, and the handler — which would refuse or rewrite it — never
 	// runs (ako/mxcli#731).
+	// RENAME … IF EXISTS whose source is gone or whose new name is taken is a
+	// skip, decided before the name-clash refusal below (mendixlabs/mxcli#1691).
+	if r, ok := stmt.(*ast.RenameStmt); ok {
+		if note := renameIfExistsSkip(ctx, r); note != "" {
+			fmt.Fprintln(ctx.Output, note)
+			return nil
+		}
+	}
 	if skipped, err := skipExistingCreate(ctx, stmt); skipped || err != nil {
 		return err
 	}

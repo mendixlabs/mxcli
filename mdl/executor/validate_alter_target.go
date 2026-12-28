@@ -83,7 +83,9 @@ func validateAlterTarget(ctx *ExecContext, stmt ast.Statement, sc *scriptContext
 	case *ast.DropConstantStmt:
 		return checkTarget(ctx, sc, "drop", "constant", s.Name)
 	case *ast.RenameStmt:
-		if s.DryRun {
+		// A guarded rename whose source is gone is a skip at exec
+		// (mendixlabs/mxcli#1691).
+		if s.DryRun || renameIfExistsSkip(ctx, s) != "" {
 			return nil
 		}
 		return checkTarget(ctx, sc, "rename", s.ObjectType, s.Name)
