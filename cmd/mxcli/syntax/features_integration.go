@@ -952,6 +952,23 @@ DESCRIBE DATABASE CONNECTION Ops.Erp;`,
 		SeeAlso: []string{"import-mapping", "export-mapping"},
 	})
 
+	Register(SyntaxFeature{
+		Path:    "xml-schema",
+		Summary: "XML schemas — an imported .xsd that import/export mappings name",
+		Keywords: []string{
+			"xml schema", "create xml schema", "drop xml schema", "xsd", "import xsd",
+		},
+		Syntax: "LIST XML SCHEMAS [IN Module];\nDESCRIBE XML SCHEMA Module.Name;\n[/** documentation */]\nCREATE [OR MODIFY] XML SCHEMA [IF NOT EXISTS] Module.Name [FOLDER 'path']\n  FROM FILE 'schema.xsd'\n  [CONTENT $$<xsd:schema …>…</xsd:schema>$$];\nDROP XML SCHEMA Module.Name;\n\n" +
+			"FROM FILE reads the .xsd (relative to the script, then the working directory)\n" +
+			"and stores its text, target namespace and absolute path, as Studio Pro's import\n" +
+			"does. With CONTENT the file is not read: the path is only recorded. DESCRIBE\n" +
+			"writes that form, so a description re-creates the schema without the file.\n" +
+			"A schema that includes or imports another file by schemaLocation is refused;\n" +
+			"inline it into one file. Mappings name it with WITH XML SCHEMA Module.Name.",
+		Example: "mdl 1;\nCREATE XML SCHEMA Orders.XSD_Orders FOLDER 'Integration' FROM FILE 'schemas/orders.xsd';\n\nLIST XML SCHEMAS IN Orders;\nDESCRIBE XML SCHEMA Orders.XSD_Orders;",
+		SeeAlso: []string{"import-mapping", "export-mapping", "json-structure"},
+	})
+
 	// ── Image Collections ─────────────────────────────────────────────
 
 	Register(SyntaxFeature{

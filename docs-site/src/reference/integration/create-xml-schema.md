@@ -2,7 +2,7 @@
 
 ## Synopsis
 
-```sql
+```text
 [ /** description */ ]
 CREATE [ OR MODIFY ] XML SCHEMA [ IF NOT EXISTS ] module.Name
     [ FOLDER 'folder/path' ]
@@ -69,6 +69,7 @@ CREATE OR MODIFY XML SCHEMA Orders.XSD_Order
 ### List, describe and drop
 
 ```sql
+mdl 1;
 LIST XML SCHEMAS IN Orders;
 DESCRIBE XML SCHEMA Orders.XSD_Order;
 DROP XML SCHEMA IF EXISTS Orders.XSD_Order;

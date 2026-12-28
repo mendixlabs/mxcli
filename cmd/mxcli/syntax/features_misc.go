@@ -191,6 +191,7 @@ func init() {
 			"DROP CHANGE DATA CAPTURE SERVICE Module.Name;\n" +
 			"DROP DATABASE CONNECTION Module.Name;\n" +
 			"DROP JSON STRUCTURE Module.Name;\n" +
+			"DROP XML SCHEMA Module.Name;\n" +
 			"DROP MESSAGE DEFINITION COLLECTION Module.Name;\n" +
 			"DROP MESSAGE DEFINITION Module.Name;\n" +
 			"DROP IMPORT MAPPING Module.Name;\n" +
