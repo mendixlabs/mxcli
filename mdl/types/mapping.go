@@ -22,12 +22,14 @@ func (js *JsonStructure) GetName() string { return js.Name }
 // XmlSchema represents an XML schema document — the other thing a mapping's
 // `with` clause can name.
 //
-// Read-only, and deliberately shallow: mxcli cannot author an XML schema (there
-// is no `create xml schema`, because the document holds an imported .xsd), and
-// it does not read the element tree either, so a mapping over one has nothing to
-// validate its members against. What it IS used for is resolving the reference,
-// which mxbuild otherwise reports as CE1613 "The selected XML schema 'X' no
-// longer exists" at the far end of a build (ako/mxcli#259).
+// The document holds the imported .xsd text itself (one Entries item per file:
+// the schema, plus one per file it includes or imports) and nothing derived
+// from it, which is what makes it authorable: `create xml schema … from file`
+// (mendixlabs/mxcli#1537). mxcli does not read the element tree, so a mapping
+// over one still has nothing to validate its members against; what the list
+// is also used for is resolving a mapping's reference, which mxbuild otherwise
+// reports as CE1613 "The selected XML schema 'X' no longer exists" at the far
+// end of a build (ako/mxcli#259).
 type XmlSchema struct {
 	model.BaseElement
 	ContainerID model.ID `json:"containerId"`
@@ -38,11 +40,31 @@ type XmlSchema struct {
 	Module        string `json:"module,omitempty"`
 	Name          string `json:"name"`
 	Documentation string `json:"documentation,omitempty"`
-	// FilePath is the .xsd the document was imported from. Kept because it is
-	// the one field that tells a reader where the schema came from; an empty one
-	// is what mxbuild calls CE0292 "Please import an XSD file."
-	FilePath string `json:"filePath,omitempty"`
+	// FilePath is the .xsd the document was imported from: the one field that
+	// tells a reader where the schema came from. Informational — mx check 11.18
+	// accepts an empty one; CE0292 "Please import an XSD file." is an empty
+	// Entries list (measured).
+	FilePath    string `json:"filePath,omitempty"`
+	Excluded    bool   `json:"excluded,omitempty"`
+	ExportLevel string `json:"exportLevel,omitempty"`
+	// Entries are the stored XmlSchemas$XmlSchemaContents items, in order.
+	Entries []XmlSchemaEntry `json:"entries,omitempty"`
 }
+
+// XmlSchemaEntry is one file of an XML schema: its text and target namespace.
+// Location is empty for the imported file itself, and names the file for one
+// it includes or imports.
+type XmlSchemaEntry struct {
+	ID                      model.ID `json:"id,omitempty"`
+	Location                string   `json:"location,omitempty"`
+	Contents                string   `json:"contents"`
+	TargetNamespace         string   `json:"targetNamespace,omitempty"`
+	LocalizedLocationFormat string   `json:"localizedLocationFormat,omitempty"`
+	LocalizedContentsFormat string   `json:"localizedContentsFormat,omitempty"`
+}
+
+// GetContainerID returns the container ID.
+func (xs *XmlSchema) GetContainerID() model.ID { return xs.ContainerID }
 
 // GetName returns the XML schema's name.
 func (xs *XmlSchema) GetName() string { return xs.Name }

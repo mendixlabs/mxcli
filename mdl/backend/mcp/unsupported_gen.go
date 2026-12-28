@@ -304,6 +304,11 @@ func (unsupportedBackend) CreateWorkflow(_ *workflows.Workflow) (err0 error) {
 	return
 }
 
+func (unsupportedBackend) CreateXmlSchema(_ *types.XmlSchema) (err0 error) {
+	err0 = errUnsupported("CreateXmlSchema")
+	return
+}
+
 func (unsupportedBackend) DeleteAgentEditorAgent(_ string) (err0 error) {
 	err0 = errUnsupported("DeleteAgentEditorAgent")
 	return
@@ -546,6 +551,11 @@ func (unsupportedBackend) DeleteViewEntitySourceDocumentByName(_ string, _ strin
 
 func (unsupportedBackend) DeleteWorkflow(_ model.ID) (err0 error) {
 	err0 = errUnsupported("DeleteWorkflow")
+	return
+}
+
+func (unsupportedBackend) DeleteXmlSchema(_ string) (err0 error) {
+	err0 = errUnsupported("DeleteXmlSchema")
 	return
 }
 
@@ -1598,6 +1608,11 @@ func (unsupportedBackend) UpdateTestflow(_ *microflows.Testflow) (err0 error) {
 
 func (unsupportedBackend) UpdateWorkflow(_ *workflows.Workflow) (err0 error) {
 	err0 = errUnsupported("UpdateWorkflow")
+	return
+}
+
+func (unsupportedBackend) UpdateXmlSchema(_ *types.XmlSchema) (err0 error) {
+	err0 = errUnsupported("UpdateXmlSchema")
 	return
 }
 

@@ -567,6 +567,7 @@ var mdlGeneratedKeywords = []protocol.CompletionItem{
 	{Label: "STRUCTURE", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
 	{Label: "STRUCTURES", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
 	{Label: "SCHEMA", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
+	{Label: "SCHEMAS", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
 	{Label: "TYPE", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
 	{Label: "VALUE", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},
 	{Label: "VALUES", Kind: protocol.CompletionItemKindKeyword, Detail: "Utility keyword"},

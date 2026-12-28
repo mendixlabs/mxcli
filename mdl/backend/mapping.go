@@ -41,10 +41,14 @@ type MappingBackend interface {
 	UpdateMessageDefinitionDocument(d *model.MessageDefinitionDocument) error
 	DeleteMessageDefinitionDocument(id string) error
 
-	// ListXmlSchemas reads the project's XML schema documents. Read-only —
-	// there is no CREATE for one — and used to resolve a mapping's
-	// `with xml schema` reference before mxbuild reports it as CE1613.
+	// ListXmlSchemas reads the project's XML schema documents, the .xsd text
+	// included. Also used to resolve a mapping's `with xml schema` reference
+	// before mxbuild reports it as CE1613.
 	ListXmlSchemas() ([]*types.XmlSchema, error)
+	// CreateXmlSchema / Update / Delete author one (mendixlabs/mxcli#1537).
+	CreateXmlSchema(xs *types.XmlSchema) error
+	UpdateXmlSchema(xs *types.XmlSchema) error
+	DeleteXmlSchema(id string) error
 
 	ListJsonStructures() ([]*types.JsonStructure, error)
 	GetJsonStructureByQualifiedName(moduleName, name string) (*types.JsonStructure, error)

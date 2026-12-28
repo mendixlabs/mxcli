@@ -154,9 +154,9 @@ func xmlBackend(qualified ...string) *mock.MockBackend {
 // TestResolveXmlSchemaSourceRefusesUnknown pins the refusal.
 //
 // mxbuild reports the dangling reference as CE1613 "The selected XML schema 'X'
-// no longer exists", a whole build later. There is no `create xml schema` in
-// MDL, so the reference can only ever point at something a human put there —
-// which is exactly why a typo in it had nothing to catch it.
+// no longer exists", a whole build later. Until mendixlabs/mxcli#1537 there was
+// no `create xml schema` in MDL, so the reference could only point at something
+// a human put there — which is exactly why a typo in it had nothing to catch it.
 func TestResolveXmlSchemaSourceRefusesUnknown(t *testing.T) {
 	b := xmlBackend("Shop.Orders_Xsd", "Shop.Invoice_Xsd")
 
@@ -196,8 +196,7 @@ func TestResolveXmlSchemaSourceIsModuleAware(t *testing.T) {
 // TestResolveXmlSchemaSourceFailsOpenOnEmptyProject pins the direction that
 // keeps this rule from being a regression.
 //
-// MDL cannot create an XML schema, and they are rare: 3 documents in 1 of the 9
-// demo apps. A project with no XML schemas is therefore the ordinary case, not
+// XML schemas are rare: 3 documents in 1 of the 9 demo apps. A project with no XML schemas is therefore the ordinary case, not
 // evidence that the name is wrong; refusing on it would break every such mapping
 // in exchange for catching almost nothing.
 func TestResolveXmlSchemaSourceFailsOpenOnEmptyProject(t *testing.T) {

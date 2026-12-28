@@ -31,8 +31,7 @@ import (
 // It runs in the --references pass because the answer lives in the project. A
 // project whose list comes back empty disables the corresponding half rather
 // than reporting every mapping as broken — for XML schemas that is the ORDINARY
-// case, since MDL cannot create one and none of the nine demo apps in the corpus
-// contains any.
+// case: none of the nine demo apps in the corpus contains any.
 func validateMappingSources(ctx *ExecContext, prog *ast.Program) []error {
 	refs := mappingSourceRefs(prog)
 	if len(refs) == 0 {
@@ -43,8 +42,7 @@ func validateMappingSources(ctx *ExecContext, prog *ast.Program) []error {
 	for _, name := range projectJsonStructures(ctx) {
 		jsonNames[name] = true
 	}
-	// An XML schema cannot be created from MDL, so the script contributes none.
-	xmlNames := projectXmlSchemas(ctx)
+	xmlNames := knownXmlSchemas(projectXmlSchemas(ctx), prog)
 
 	return mappingSourceViolations(refs, jsonNames, xmlNames)
 }
@@ -53,8 +51,8 @@ func validateMappingSources(ctx *ExecContext, prog *ast.Program) []error {
 // it can be tested without one.
 //
 // A source family whose set is EMPTY disables itself. That is not defensiveness:
-// for XML schemas an empty set is the ordinary case (MDL cannot create one, and
-// only 1 of the 9 demo apps has any), and for JSON structures an empty set means
+// for XML schemas an empty set is the ordinary case (only 1 of the 9 demo apps
+// has any), and for JSON structures an empty set means
 // the project could not be read — in both, refusing would report every mapping
 // as broken on the strength of having learned nothing.
 func mappingSourceViolations(refs []mappingSourceRef, jsonNames, xmlNames map[string]bool) []error {
@@ -144,6 +142,23 @@ func projectJsonStructures(ctx *ExecContext) []string {
 		out = append(out, module+"."+js.Name)
 	}
 	return out
+}
+
+// knownXmlSchemas adds the XML schemas the script creates (mendixlabs/mxcli#1537)
+// to the project's. An empty project list is left empty: it disables the XML
+// half (see mappingSourceViolations), and a script's schema must not turn it
+// back on, or a project whose list could not be read would have every mapping
+// over its existing schemas reported.
+func knownXmlSchemas(project map[string]bool, prog *ast.Program) map[string]bool {
+	if len(project) == 0 {
+		return project
+	}
+	for _, stmt := range prog.Statements {
+		if s, ok := stmt.(*ast.CreateXmlSchemaStmt); ok && s.Name.Module != "" {
+			project[s.Name.String()] = true
+		}
+	}
+	return project
 }
 
 func projectXmlSchemas(ctx *ExecContext) map[string]bool {
