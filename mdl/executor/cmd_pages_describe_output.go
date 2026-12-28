@@ -844,22 +844,22 @@ func outputWidgetMDLV3(ctx *ExecContext, w rawWidget, indent int) {
 		}
 		fmt.Fprint(ctx.Output, "  -- NOT re-executable: mxcli cannot author this widget, so re-running this script would drop it\n")
 		if w.Caption != "" {
-			fmt.Fprintf(ctx.Output, "%s--   Label: %s\n", prefix, mdlQuote(ctx, w.Caption))
+			writeCommentValue(ctx.Output, prefix, "Label", mdlQuote(ctx, w.Caption))
 		}
 		if w.SelectorAssociation != "" {
-			fmt.Fprintf(ctx.Output, "%s--   Association: %s\n", prefix, w.SelectorAssociation)
+			writeCommentValue(ctx.Output, prefix, "Association", w.SelectorAssociation)
 		}
 		if w.SelectorDisplayAttr != "" {
-			fmt.Fprintf(ctx.Output, "%s--   Attribute: %s\n", prefix, w.SelectorDisplayAttr)
+			writeCommentValue(ctx.Output, prefix, "Attribute", w.SelectorDisplayAttr)
 		}
 		if w.SelectorXPath != "" {
-			fmt.Fprintf(ctx.Output, "%s--   Selectable objects (XPath): %s\n", prefix, w.SelectorXPath)
+			writeCommentValue(ctx.Output, prefix, "Selectable objects (XPath)", w.SelectorXPath)
 		}
 		if w.SelectorMicroflow != "" {
-			fmt.Fprintf(ctx.Output, "%s--   Selectable objects (microflow): %s\n", prefix, w.SelectorMicroflow)
+			writeCommentValue(ctx.Output, prefix, "Selectable objects (microflow)", w.SelectorMicroflow)
 		}
 		if w.OnChange != "" {
-			fmt.Fprintf(ctx.Output, "%s--   OnChange: %s\n", prefix, w.OnChange)
+			writeCommentValue(ctx.Output, prefix, "OnChange", w.OnChange)
 		}
 
 	case "CustomWidgets$CustomWidget":
@@ -2586,4 +2586,16 @@ func outputMappingsNote(w rawWidget) string {
 		return fmt.Sprintf("-- %s: 1 output mapping has no MDL form; re-running this statement drops it", w.Name)
 	}
 	return fmt.Sprintf("-- %s: %d output mappings have no MDL form; re-running this statement drops them", w.Name, w.UnsayableOutputMappings)
+}
+
+// writeCommentValue prints `-- label: value` as a describe comment, keeping
+// every line of a multi-line value (an XPath constraint Studio Pro stores with
+// its line breaks) inside the comment: a bare continuation line would be read
+// as MDL and stop the output from parsing.
+func writeCommentValue(out io.Writer, prefix, label, value string) {
+	lines := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
+	fmt.Fprintf(out, "%s--   %s: %s\n", prefix, label, strings.TrimRight(lines[0], "\r"))
+	for _, line := range lines[1:] {
+		fmt.Fprintf(out, "%s--     %s\n", prefix, strings.TrimRight(line, "\r"))
+	}
 }

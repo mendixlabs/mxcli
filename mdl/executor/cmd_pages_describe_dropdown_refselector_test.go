@@ -135,11 +135,14 @@ func TestDescribeDropDown_MinimalStaysQuiet(t *testing.T) {
 // stored model): the AttributeRef names the DISPLAY attribute and its
 // IndirectEntityRef carries the association; SelectorSource is a
 // Forms$SelectorXPathSource or a Forms$SelectorMicroflowSource.
-func storedReferenceSelector(source map[string]any) map[string]any {
+func storedReferenceSelector(source map[string]any, label string) map[string]any {
+	if label == "" {
+		label = "Owner"
+	}
 	return map[string]any{
 		"$Type":         "Forms$ReferenceSelector",
 		"Name":          "refOwner",
-		"LabelTemplate": clientTemplateText("Owner"),
+		"LabelTemplate": clientTemplateText(label),
 		"AttributeRef": map[string]any{
 			"$Type":     "DomainModels$AttributeRef",
 			"Attribute": "MyFirstModule.Person.FullName",
@@ -162,23 +165,36 @@ func TestDescribeReferenceSelector_PrintsBindingAsComment(t *testing.T) {
 		name   string
 		source map[string]any
 		want   []string
+		label  string
 	}{
 		{"xpath", map[string]any{
 			"$Type":           "Forms$SelectorXPathSource",
 			"XPathConstraint": "[Active = true()]",
-		}, []string{"Selectable objects (XPath): [Active = true()]"}},
+		}, []string{"Selectable objects (XPath): [Active = true()]"}, ""},
+		// Studio Pro keeps an XPath constraint's line breaks; each line must
+		// stay inside the comment, or the output stops parsing.
+		{"multi-line xpath", map[string]any{
+			"$Type":           "Forms$SelectorXPathSource",
+			"XPathConstraint": "[Active = true()\n  and Name != empty]\r\n[Archived = false()]",
+		}, []string{"Selectable objects (XPath): [Active = true()", "and Name != empty]", "[Archived = false()]"}, ""},
 		{"microflow", map[string]any{
 			"$Type": "Forms$SelectorMicroflowSource",
 			"DataSourceMicroflowSettings": map[string]any{
 				"$Type":     "Forms$MicroflowSettings",
 				"Microflow": "MyFirstModule.DS_Owners",
 			},
-		}, []string{"Selectable objects (microflow): MyFirstModule.DS_Owners"}},
+		}, []string{"Selectable objects (microflow): MyFirstModule.DS_Owners"}, ""},
+		// A label with a line break, written as it is under mdl 1, is a
+		// multi-line value too.
+		{"multi-line label", map[string]any{
+			"$Type":           "Forms$SelectorXPathSource",
+			"XPathConstraint": "[Active = true()]",
+		}, []string{"Label: 'Owner", "of the order'"}, "Owner\nof the order"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, out := newMockCtx(t)
-			parsed := parseRawWidget(ctx, storedReferenceSelector(tc.source))
+			parsed := parseRawWidget(ctx, storedReferenceSelector(tc.source, tc.label))
 			if len(parsed) != 1 {
 				t.Fatalf("expected 1 widget, got %d", len(parsed))
 			}
@@ -195,7 +211,7 @@ func TestDescribeReferenceSelector_PrintsBindingAsComment(t *testing.T) {
 
 			want := append([]string{
 				"-- Forms$ReferenceSelector (refOwner)", "NOT re-executable",
-				"Label: 'Owner'", "Association: MyFirstModule.Order_Owner",
+				"Label: 'Owner", "Association: MyFirstModule.Order_Owner",
 				"Attribute: MyFirstModule.Person.FullName", "OnChange: ", "ACT_OwnerChanged",
 			}, tc.want...)
 			for _, s := range want {
@@ -221,7 +237,7 @@ func TestDescribeReferenceSelector_PrintsBindingAsComment(t *testing.T) {
 func TestDescribeReferenceSelector_ReportedToRewriteGuard(t *testing.T) {
 	ctx, _ := newMockCtx(t)
 	ctx.describeBody = &describeBodyState{dropped: map[string]bool{}}
-	w := parseRawWidget(ctx, storedReferenceSelector(nil))[0]
+	w := parseRawWidget(ctx, storedReferenceSelector(nil, "Owner"))[0]
 	outputWidgetMDLV3(ctx, w, 0)
 	if len(ctx.describeBody.unauthorable) != 1 || ctx.describeBody.unauthorable[0] != (unauthorableWidget{Type: "Forms$ReferenceSelector", Name: "refOwner"}) {
 		t.Errorf("rewrite guard was told %v", ctx.describeBody.unauthorable)
