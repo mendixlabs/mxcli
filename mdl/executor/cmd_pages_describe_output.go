@@ -1648,12 +1648,12 @@ func iconValueMDL(ctx *ExecContext, name, iconType string, code int) string {
 }
 
 // pluggableImageProp is an image-typed pluggable property's stored
-// image-collection entry, as the `key: image 'Mod.Images.x'` exec writes it
-// back with; ok is false when none is stored (unset, or bound to an object).
-// The kind word is printed because a key named `icon` is otherwise read as an
-// icon-collection reference.
+// image-collection entry, as exec writes it back; ok is false when none is
+// stored (unset, or bound to an object). A key named `icon` is printed
+// `image 'Mod.Images.x'`, because `icon:` alone is read as the widget's own
+// icon; any other key keeps the bare name (ako/mxcli#2921).
 func pluggableImageProp(ctx *ExecContext, key string, value map[string]any) (rawExplicitProp, bool) {
-	img, _ := value["Image"].(string)
+	img := extractString(value["Image"])
 	if img == "" {
 		// Bound to the object in context: an EntityRef, no collection entry
 		// (#1476). Spelled the way exec writes it back.
@@ -1662,7 +1662,10 @@ func pluggableImageProp(ctx *ExecContext, key string, value map[string]any) (raw
 		}
 		return rawExplicitProp{}, false
 	}
-	return rawExplicitProp{Key: key, Value: "image " + mdlQuote(ctx, img), IsRef: true, ValueType: "Image"}, true
+	if strings.EqualFold(key, "icon") {
+		return rawExplicitProp{Key: key, Value: "image " + mdlQuote(ctx, img), IsRef: true, ValueType: "Image"}, true
+	}
+	return rawExplicitProp{Key: key, Value: img, ValueType: "Image"}, true
 }
 
 // pluggableIconProp is an icon-typed pluggable property's stored Icon element,
