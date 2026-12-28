@@ -57,6 +57,7 @@ var (
 //     loader rejects makes the project unopenable, not merely un-buildable
 //   - MDL-WF06: enumeration outcomes with no empty-valued branch (CE6686)
 //   - MDL-WF04: standalone `annotation` in a workflow body (unloadable model)
+//   - MDL-WF25: a parallel split with fewer than two paths (CE1845)
 //   - MDL-WF05: `jump to` a target that names no activity (see validate_workflow_jump.go)
 //   - MDL-WF08..11: where `end workflow` may go, and `return` (see validate_workflow_end.go)
 //   - MDL-WF18: a `call workflow` mapping keyed on anything but WorkflowContext (CE1613)
@@ -109,6 +110,24 @@ func ValidateWorkflow(stmt *ast.CreateWorkflowStmt) []linter.Violation {
 			out = append(out, checkWorkflowOutcomeNames(n.Outcomes, "call microflow", loc)...)
 			out = append(out, checkWorkflowEmptyEnumOutcome(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
 			out = append(out, checkWorkflowDuplicateOutcomes(n.Outcomes, "call microflow", workflowCallMicroflowLabel(n), loc)...)
+		case *ast.WorkflowParallelSplitNode:
+			// MDL-WF25 — check-gap f278, measured on MxBuild 11.18.0: a
+			// parallel split with one path is CE1845 (and CE1876); with two
+			// paths it builds.
+			if len(n.Paths) < 2 {
+				name := n.Name
+				if name == "" {
+					name = n.Caption
+				}
+				out = append(out, linter.Violation{
+					RuleID:   "MDL-WF25",
+					Severity: linter.SeverityError,
+					Location: loc,
+					Message: fmt.Sprintf("parallel split %s has %d path — a parallel split runs two or more paths "+
+						"side by side, so MxBuild rejects this (CE1845)", name, len(n.Paths)),
+					Suggestion: "Add a second `path 2 { … }`, or drop the split and write the activities in sequence.",
+				})
+			}
 		case *ast.WorkflowAnnotationActivityNode:
 			// MDL-WF04 — a standalone annotation is written into the workflow's
 			// activity flow, but Mendix constructs every child of that list with a

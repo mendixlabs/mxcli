@@ -585,8 +585,8 @@ attribute to an Integer parameter (CE0117).
 | f274 | `call microflow` passing a list to an object parameter | CE0117 — now `check -p` |
 | f275 | `call microflow` passing an object to a list parameter | CE0117 — now `check -p` |
 | f276 | a scheduled event naming a nanoflow | CE1613 — now `check` |
-| f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 |
-| f278 | a parallel split with one path | CE1845 |
-| f279 | `wait for timer` set to a number | CE0117 |
-| f280 | a workflow context entity that is non-persistent | CE1860 |
+| f277 | a workflow `call microflow` passing `$WorkflowContext` to an Integer parameter | CE0117 — now `check -p` |
+| f278 | a parallel split with one path | CE1845 — now `check` |
+| f279 | `wait for timer` set to a number | CE0117 — now `check -p` |
+| f280 | a workflow context entity that is non-persistent | CE1860 — now `check -p` |
 | f281 | retrieve XPath with an undefined variable | CE0109 — now `check` |
