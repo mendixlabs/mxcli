@@ -912,9 +912,10 @@ func (m *Mutator) InsertColumns(gridRef, afterColumnRef string, position backend
 	if columnObjectTypeID == "" {
 		return fmt.Errorf("could not extract column type schema from %q", gridRef)
 	}
+	sortingHidden := gridHidesColumnSorting(gridResult.widget)
 	var newBsonColumns []any
 	for _, col := range columns {
-		colBson, err := m.deps.BuildDataGrid2Column(col, columnObjectTypeID, columnPropertyIDs)
+		colBson, err := m.deps.BuildDataGrid2Column(withSortingHidden(col, sortingHidden), columnObjectTypeID, columnPropertyIDs)
 		if err != nil {
 			return err
 		}
@@ -954,9 +955,10 @@ func (m *Mutator) ReplaceColumn(gridRef, columnRef string, columns []*backend.Da
 	if columnObjectTypeID == "" {
 		return fmt.Errorf("could not extract column type schema from %q", gridRef)
 	}
+	sortingHidden := gridHidesColumnSorting(gridResult.widget)
 	var newBsonColumns []any
 	for _, col := range columns {
-		colBson, err := m.deps.BuildDataGrid2Column(col, columnObjectTypeID, columnPropertyIDs)
+		colBson, err := m.deps.BuildDataGrid2Column(withSortingHidden(col, sortingHidden), columnObjectTypeID, columnPropertyIDs)
 		if err != nil {
 			return err
 		}
@@ -968,6 +970,24 @@ func (m *Mutator) ReplaceColumn(gridRef, columnRef string, columns []*backend.Da
 	newArr = append(newArr, result.parentArr[result.index+1:]...)
 	bsonnav.DSetArray(result.parentDoc, result.parentKey, newArr)
 	return nil
+}
+
+// gridHidesColumnSorting reports whether a stored Data grid 2 has
+// columnsSortable false, which hides every column's sortable
+// (ako/mxcli#3337).
+func gridHidesColumnSorting(gridDoc bson.D) bool {
+	return primitiveValuesByKey(gridDoc, buildPropKeyMap(gridDoc))["columnsSortable"] == "false"
+}
+
+// withSortingHidden returns col with SortingHidden set, copying it rather than
+// changing the caller's spec.
+func withSortingHidden(col *backend.DataGridColumnSpec, hidden bool) *backend.DataGridColumnSpec {
+	if col == nil || col.SortingHidden == hidden {
+		return col
+	}
+	c := *col
+	c.SortingHidden = hidden
+	return &c
 }
 
 // findColumnsPropertyTypePointer locates the "columns" property's $ID in the

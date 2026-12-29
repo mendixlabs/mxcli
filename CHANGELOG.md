@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `call microflow` passing a list to an object parameter, or an object to a list parameter (CE0117);
   - a scheduled event naming a nanoflow (CE1613, MDL124);
   - retrieve XPath reading a variable nothing defines (CE0109, MDL098).
+- **A Data grid 2 column without an attribute keeps `sortable` on a grid with `columnsSortable: false`** (ako/mxcli#3337, upstream mendixlabs/mxcli#2259) — a dynamicText or custom-content column on such a grid was written with `sortable = false`, through `create page` and `alter page … insert/replace … column` alike. The grid hides that property then, so it must keep its default, and the build failed with CE0463. An explicit `Sortable:` is still the author's, and `check` already refuses a non-default one (MDL-WIDGET10).
 - **`check` agrees with MxBuild and `exec` on three more page and security mistakes** (ako/mxcli#1258):
   - a page button that passes `$currentObject`, or an object page parameter, to a nanoflow's or microflow's String, Integer or other plain-value parameter. MxBuild 11.18.0 reported CE0117; `check -p` now refuses it. Passing an attribute (`$currentObject/Qty`) or passing to an object parameter still builds;
   - two module roles whose names differ only in case (`Sp.User`, `Sp.user`). `exec` refused the second, because Mendix compares role names case-insensitively; `check` now refuses it too, within the script and against the project;
