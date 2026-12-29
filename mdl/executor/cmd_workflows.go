@@ -466,6 +466,15 @@ func formatFlowActivities(ctx *ExecContext, flow *workflows.Flow, indent string,
 			}
 			isComment = true
 			actLines = []string{annotationComment(a.Description, indent)}
+		case *workflows.AdHocSubProcessActivity:
+			// MDL cannot state an ad-hoc sub-process yet, so it stays the
+			// comment an unmodelled activity prints as.
+			isComment = true
+			caption := a.Caption
+			if caption == "" {
+				caption = a.Name
+			}
+			actLines = []string{fmt.Sprintf("%s-- [Workflows$AdHocSubProcessActivity] %s", indent, caption)}
 		case *workflows.GenericWorkflowActivity:
 			isComment = true
 			caption := a.Caption
