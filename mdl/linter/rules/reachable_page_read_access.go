@@ -48,7 +48,9 @@ import (
 // # What is left out
 //
 // Attributes of System entities (their access comes from the platform, see
-// SEC010), associations a widget binds, layouts' own menus, and pages in
+// SEC010), attributes read only in a text template parameter's expression
+// (mxbuild does not check those, measured on 11.18.0: ako/mxcli#3357),
+// associations a widget binds, layouts' own menus, and pages in
 // Marketplace modules. When a page lists several entities an attribute could
 // belong to, it is reported only if the role reads it on none of them.
 type ReachablePageReadAccessRule struct{}
@@ -478,8 +480,11 @@ func loadReachModel(ctx *linter.LintContext) *reachModel {
 			m.gen[c[0]] = c[1]
 		}
 	})
+	// A member read only in a text template parameter's expression is not
+	// checked by mxbuild (refs.Via, ako/mxcli#3357).
 	query(`SELECT SourceType, SourceName, RefKind, TargetType, TargetName FROM refs
-		WHERE RefKind IN ('show_page', 'snippet_call', 'action', 'call', 'member', 'datasource')`, func(c []string) {
+		WHERE RefKind IN ('show_page', 'snippet_call', 'action', 'call', 'member', 'datasource')
+		AND Via != 'template_expression'`, func(c []string) {
 		e := reachEdge{kind: c[2], targetType: c[3], target: c[4]}
 		for _, kind := range m.sourceKinds(c[0], c[1]) {
 			src := node(kind, c[1])

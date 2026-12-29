@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	71 (ako/mxcli#3357): refs gains Via, 'template_expression' for a member
+//	    edge found only in a text template parameter's expression, which
+//	    mxbuild does not check for read access (SEC012 skips it). An older
+//	    cache has no such column and the member walk's update would fail.
 //	70 (ako/mxcli#3356): refs gains `retrieve` and `member` edges from a view
 //	    entity to what its OQL selects from and names. Without the bump a
 //	    cached catalog answers "no references" for an association only a view
@@ -363,7 +367,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "70"
+const CatalogSchemaVersion = "71"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1864,7 +1868,8 @@ func (c *Catalog) createTables() error {
 			RefKind TEXT NOT NULL,
 			ModuleName TEXT,
 			ProjectId TEXT,
-			SnapshotId TEXT
+			SnapshotId TEXT,
+			Via TEXT NOT NULL DEFAULT ''
 		)`,
 
 		`CREATE TABLE IF NOT EXISTS permissions (
