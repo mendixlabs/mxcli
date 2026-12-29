@@ -26,6 +26,8 @@ const droppedMemberRefRule = "MDL108"
 //	drop entity used as a microflow parameter        CE1613
 //	drop association used by a retrieve or a page    CE1613
 //	drop entity that only an association points at   clean (the association goes with it)
+//	drop entity, association or attribute a view     CE0174 on the view entity
+//	  entity's OQL names (11.18.0, ako/mxcli#3356)
 //	drop the attribute, then add it again            clean
 //
 // Dropping a DOCUMENT is the same failure (ako/mxcli#2915), measured on MxBuild
@@ -245,8 +247,14 @@ func referencingDocuments(ctx *ExecContext, target string, prefix bool, sources 
 	if prefix {
 		where = fmt.Sprintf(`(%s or lower(TargetName) like lower('%s.%%') escape '\')`, where, escapeSQLString(escapeSQLLike(target)))
 	}
+	// A view entity's query (an ENTITY source with a `retrieve` or `member`
+	// edge, the only ones an entity makes) breaks the same way: measured on
+	// MxBuild 11.18.0, dropping the association, an attribute or the entity it
+	// names is CE0174 "Error(s) in OQL query" on the view entity
+	// (ako/mxcli#3356).
 	res, err := ctx.Catalog.Query(`select distinct SourceType, SourceName from refs where ` + where +
-		` and SourceType in (` + sources + `) order by SourceType, SourceName`)
+		` and (SourceType in (` + sources + `) or (SourceType = 'ENTITY' and RefKind in ('retrieve', 'member')))` +
+		` order by SourceType, SourceName`)
 	if err != nil || res == nil {
 		return nil
 	}

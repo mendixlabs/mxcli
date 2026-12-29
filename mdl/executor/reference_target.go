@@ -116,7 +116,7 @@ func noReferencesMessage(ctx *ExecContext, target string) string {
 	case catalogHas(ctx, fmt.Sprintf(`select 1 from attributes where EntityQualifiedName || '.' || Name = '%s' limit 1`, esc)):
 		return fmt.Sprintf("(no references found to attribute %s)\n"+
 			"Checked: attribute bindings and member changes in microflows, nanoflows, rules, pages,\n"+
-			"snippets, workflows and import/export mappings, and XPath constraints.\n"+
+			"snippets, workflows and import/export mappings, XPath constraints, and view entity OQL.\n"+
 			"Not checked: the attribute named through a variable in an expression ($Object/%s).\n"+
 			"Run `search '%s'` before treating it as unused.", target, member, member)
 	case catalogHas(ctx, fmt.Sprintf(`select 1 from enumeration_values where EnumerationQualifiedName || '.' || Name = '%s' limit 1`, esc)):

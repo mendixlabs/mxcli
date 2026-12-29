@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	70 (ako/mxcli#3356): refs gains `retrieve` and `member` edges from a view
+//	    entity to what its OQL selects from and names. Without the bump a
+//	    cached catalog answers "no references" for an association only a view
+//	    uses, and MDL108 lets a script drop it.
 //	69 (mendixlabs/mxcli#467): the activities inside an ad-hoc sub-process
 //	    (Mendix 11.18) land in refs and workflow_activities_data and count in
 //	    workflows_data. Without the bump a cached catalog answers "no callers"
@@ -359,7 +363,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "69"
+const CatalogSchemaVersion = "70"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.

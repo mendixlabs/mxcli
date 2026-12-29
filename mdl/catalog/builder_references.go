@@ -1166,6 +1166,8 @@ func (b *Builder) buildReferences() error {
 	idx := b.loadMemberRefIndex()
 	refCount += b.extractMemberRefs(stmt, idx, projectID, snapshotID)
 	refCount += b.extractXPathRefs(stmt, idx, projectID, snapshotID)
+	// What a view entity's OQL selects from and navigates (ako/mxcli#3356).
+	refCount += b.extractOQLRefs(stmt, idx, projectID, snapshotID)
 	refCount += b.extractEnumerationTypeRefs(projectID, snapshotID)
 
 	b.report("References", refCount)
