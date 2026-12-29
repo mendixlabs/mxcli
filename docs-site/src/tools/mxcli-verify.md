@@ -135,9 +135,17 @@ app from the ref.
 `report` prints the overall quality score and each category's on one line
 (`score 82.5/100 (Security 71, Quality 66, ...); 22 accepted`). It is a summary, not a gate: it never
 changes the exit code, not even when the report cannot be produced (the stage then says why). It runs
-`mxcli report` without its own mx check, since the `mxcheck` stage is the gate's. There is no score
-baseline yet, so it does not say whether the score fell: compare it with the one recorded at bootstrap,
-or run `mxcli report` for the findings behind it.
+`mxcli report` without its own mx check, since the `mxcheck` stage is the gate's.
+
+With a score baseline (`verify-baseline/report.json`, recorded by `--stages report --update-baseline`)
+the line says how the score moved and, for each category that moved, what it was:
+`score 83/100, down 2.2 from 85.2 (Security 68, was 71; Quality 64, was 65; ...)`, or "unchanged since the
+baseline". A change in the number of accepted findings is named too (`30 accepted, was 22`), because
+accepting a finding raises the score without changing the app. A score that fell still does not change
+the exit code: the lint stage already fails on the new findings behind it at `--fail-on`, and every exit
+bit is taken. Without a score baseline the line says so and the stage runs as before; it is never
+required. `--base` records the ref's scores with its other baselines, so the line then compares with the
+ref. Run `mxcli report` for the findings behind a score that fell.
 
 ## Comparing with a git ref
 
