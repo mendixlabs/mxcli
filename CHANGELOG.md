@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`describe workflow … --format mermaid` draws a workflow** (mendixlabs/mxcli#467) — activities with their outcomes, decisions, parallel splits and joins, boundary events, jumps, and event sub-processes, also from the tree's Show Diagram menu in VS Code. Mendix 11.18's beta ad-hoc sub-process is read and drawn as a group of its flows, and refs, callers and activity counts now see the calls inside it; `describe` still prints it as a comment.
 - **Send Email with an authentication document** (ako/mxcli#3230) — `send email ( …, Authentication: Module.AuthDoc )` reads and writes the `Microflows$AuthenticationDocumentConfig` Studio Pro 11.18 stores. Such an activity was described as `-- Unsupported action` and never rewritten; describing a Studio Pro-authored one and executing the output now writes nothing. `check --references` reports a missing document (mxbuild CE1613), the catalog gains a `read` edge from the flow to the document, and naming a document is refused on projects older than 11.18.
 - **A tab container's default tab, active-tab attribute and tab-change action are described and written** — `Forms$TabControl` stores `DefaultPagePointer`, `ActivePageAttributeRef` and `ActivePageOnChangeAction`, which DESCRIBE never printed and the builder never read, so a describe and re-execute of a Studio Pro page reset all three. They are now `tabcontainer tc (DefaultTab: tpTwo, ActiveTabAttribute: ActiveTab, OnActiveTabChange: close page)`, printed only when set (a default tab that is the first tab page is not printed, as it is what an unset one writes). A `DefaultTab` naming no tab page of the container is refused by `check` (MDL-WIDGET59). `DefaultTab` naming the first tab page moves a stored default back to it; a statement without `DefaultTab` keeps the stored one.
 - **`describe page` prints `dropdown` and `referenceselector` widgets** — both fell through to the generic "not re-executable" comment, so the widget's binding was invisible. `dropdown` now prints its `Label`, `Attribute`, `OnChange`, `OnEnter` and `OnLeave` and the shared appearance, visibility and editability keys, and re-executes through the existing writer. `referenceselector` has no writer (MDL-WIDGET38), so it stays a not-re-executable comment reported to the page-rewrite guard, but now lists its label, association path, display attribute, selectable-objects source (XPath or microflow) and `OnChange`.
@@ -32,6 +33,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - an entity extending itself (CE0082, MDL069);
   - an access rule with an XPath constraint on a non-persistent entity (CE0006);
   - a user task due date that is a bare name such as `tomorrow` (CE0117).
+- **`check` refuses six more expression and return mistakes MxBuild rejects, and accepts `toString` of an enumeration** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
+  - `toString` of a list, and `getCaption` of a String or an Integer (E005);
+  - a `dateTime` hour past 23 or minute past 59 (E005);
+  - an attribute path on a String, Integer or Boolean parameter, such as `$S/Name` (MDL-PATH01);
+  - an object parameter returned from a flow that returns a list, and a list returned from a nanoflow that returns an object (MDL004).
+
+  `toString($Color)` with `$Color` an enumeration parameter was refused by `check -p` as an object; it builds.
 - **`check` refuses four more page and navigation mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - a page URL with a character outside letters, digits, `_`, `-`, `.`, `/` and a `{Parameter}` placeholder, such as a space (CE0563, MDL122);
   - a not found page with a required parameter, and a home page with one set by `alter navigation` (CE0529, MDL123);
@@ -67,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `count` or another aggregate of a String or an Integer (CE0013, MDL118).
 
   Under `check -p`, list parameters, `create list` and database retrieves are now typed as lists rather than single objects, so a list passed to a function is judged as a list.
+- **`create or modify workflow` refuses to delete an activity mxcli does not support, such as Mendix 11.18's ad-hoc sub-process** (ako/mxcli#3346, upstream mendixlabs/mxcli#2268) — `describe workflow` prints such an activity as a comment, so running its output again deleted the activity with everything in it, while `check` passed and `exec` reported `Modified workflow`. The rewrite is now refused and names the activity; so is `alter workflow … replace activity` on an activity whose paths hold one. The guard lists the activities mxcli supports, so an activity a later Mendix adds is protected too.
 - **`check` refuses a name Mendix does not allow** (ako/mxcli#1258). A quoted name such as `"1abc"`, `"a-b"`, `"a b"` or `"café"` passed `check` and `exec`, because quoting gets a name past the MDL parser. MxBuild 11.18.0 then reported CE7247 "The name '1abc' is not valid. Names should start with a letter or underscore and can only contain letters, digits and underscores." It does so on every element kind measured: attributes, entities, associations, enumerations and their values, constants, modules, microflows, nanoflows, pages, snippets, workflows and Java actions, and on `rename` and `alter entity … add attribute` too. `check` now reports these as MDL145. A name starting with an underscore, and digits after the first character, stay valid.
 - **`check -p` refuses more microflow and nanoflow mistakes the build rejects** (ako/mxcli#1258). Each of these passed `check -p`, and MxBuild 11.18.0 then failed the build:
   - A `loop` over an Integer, a Decimal or a String (CE0100).

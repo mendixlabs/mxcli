@@ -94,12 +94,21 @@ func rebindStatedLists(list map[string]bool) func(ast.MicroflowStatement) {
 }
 
 // checkReturnListAsObject reports `return $L` with $L a stated list in a flow
-// that returns one object. Measured on MxBuild 11.18.0 (check-gap f282): a
-// List parameter returned from a microflow that returns Sp.Item is CE0117
-// "Error(s) in expression."; the same list from a microflow that returns
-// List of Sp.Item builds.
+// that returns one object, and `return $O` with $O an object parameter in a
+// flow that returns a list. Measured on MxBuild 11.18.0: a List parameter
+// returned from a microflow that returns Sp.Item (check-gap f282) or from a
+// nanoflow that does (f297), and a Sp.Item parameter returned from a
+// microflow that returns List of Sp.Item (f296), are each CE0117 "Error(s) in
+// expression."; a list returned as a list builds in either.
 func (v *microflowValidator) checkReturnListAsObject(params []ast.MicroflowParam, body []ast.MicroflowStatement) {
-	if v.returnType == nil || v.returnType.Type.Kind != ast.TypeEntity || v.skipCEGapRules() {
+	if v.returnType == nil || v.skipCEGapRules() {
+		return
+	}
+	if v.returnType.Type.Kind == ast.TypeListOf {
+		v.checkReturnObjectAsList(params, body)
+		return
+	}
+	if v.returnType.Type.Kind != ast.TypeEntity {
 		return
 	}
 	list := statedListParams(params)
@@ -121,6 +130,40 @@ func (v *microflowValidator) checkReturnListAsObject(params []ast.MicroflowParam
 				fmt.Sprintf("Return one object (`$First = head $%s; return $First;`), or declare the return type "+
 					"`List of %s`.", name, returnTypeString(v.returnType)))
 		}, rebindStatedLists(list))
+}
+
+// checkReturnObjectAsList is checkReturnListAsObject's other direction
+// (check-gap f296): an object parameter returned from a flow that returns a
+// list. Only a parameter is judged — a name no statement rebinds.
+func (v *microflowValidator) checkReturnObjectAsList(params []ast.MicroflowParam, body []ast.MicroflowStatement) {
+	objects := map[string]bool{}
+	for _, p := range params {
+		if p.Type.Kind == ast.TypeEntity && p.Type.EntityRef != nil {
+			objects[p.Name] = true
+		}
+	}
+	if len(objects) == 0 {
+		return
+	}
+	forEachMicroflowStatement(body, func(s ast.MicroflowStatement) {
+		for _, p := range statementProducedVars(s) {
+			delete(objects, p.name)
+		}
+		r, ok := s.(*ast.ReturnStmt)
+		if !ok || r.Value == nil {
+			return
+		}
+		ve, ok := r.Value.(*ast.VariableExpr)
+		if !ok || !objects[strings.TrimPrefix(ve.Name, "$")] {
+			return
+		}
+		name := strings.TrimPrefix(ve.Name, "$")
+		v.addViolation("MDL004", linter.SeverityError,
+			fmt.Sprintf("return $%s: $%s is one object, and this %s returns a list (%s) — mxbuild rejects this "+
+				"with CE0117 \"Error(s) in expression.\"", name, name, v.docType, returnTypeString(v.returnType)),
+			fmt.Sprintf("Return a list (`$L = create list of …; add $%s to $L; return $L;`), or declare the "+
+				"return type as the object's entity.", name))
+	})
 }
 
 // listOperationYieldsList reports whether a list operation's result is a list

@@ -5,8 +5,9 @@ package wfnames
 import "github.com/mendixlabs/mxcli/sdk/workflows"
 
 // WalkActivities visits every activity of a workflow, depth-first: the main
-// flow, every sub-flow an activity carries (outcome flows and boundary-event
-// flows, per SubFlows), and every event sub-process.
+// flow, every sub-flow an activity carries (outcome flows, boundary-event
+// flows and an ad-hoc sub-process's flows, per SubFlows), and every event
+// sub-process.
 //
 // It is the one traversal every reader of a stored workflow shares — the
 // catalog's refs and activity counts, `list workflows` and `show structure`.

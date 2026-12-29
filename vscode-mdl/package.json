@@ -157,12 +157,12 @@
         },
         {
           "command": "mendix.previewDiagram",
-          "when": "view == mendixProjectTree && viewItem =~ /^(domainmodel|entity|microflow|nanoflow|page|systemoverview)$/",
+          "when": "view == mendixProjectTree && viewItem =~ /^(domainmodel|entity|microflow|nanoflow|page|systemoverview|workflow)$/",
           "group": "mendix@7"
         },
         {
           "command": "mendix.previewDiagramWithSource",
-          "when": "view == mendixProjectTree && viewItem =~ /^(microflow|nanoflow|entity|domainmodel|externalentity|page)$/",
+          "when": "view == mendixProjectTree && viewItem =~ /^(microflow|nanoflow|entity|domainmodel|externalentity|page|workflow)$/",
           "group": "mendix@8"
         }
       ],

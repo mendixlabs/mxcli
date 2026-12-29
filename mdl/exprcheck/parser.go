@@ -1175,7 +1175,17 @@ func inferKind(e RobustExpr, ctx Context) TypeKind {
 		// an object handed to a slot that wants a String went unreported, which
 		// is the case mendixlabs/mxcli#1043 was actually filed about.
 		if ctx.Entities != nil {
-			if _, ok := ctx.Entities.VariableEntity(n.Name); ok {
+			if qn, ok := ctx.Entities.VariableEntity(n.Name); ok {
+				// The scope records an enumeration-typed parameter's
+				// enumeration in the same place as an object's entity
+				// (addParamTypes); one the catalog knows as an enumeration is
+				// not an object — toString($Color) builds (MxBuild 11.18.0,
+				// check-gap sweep 18), where an object is CE0117.
+				if ctx.Catalog != nil {
+					if _, isEnum := ctx.Catalog.EnumCases(qn); isEnum {
+						return KindEnumeration
+					}
+				}
 				return KindObject
 			}
 		}
