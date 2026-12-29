@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M ($I: Sp.Item) returns List of Sp.Item as $R begin return $I; end;

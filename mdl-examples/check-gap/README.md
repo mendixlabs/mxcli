@@ -640,3 +640,57 @@ Measured beside the fixtures, and to be covered by the same fixes:
 | f286 | a home page with a parameter | CE0529 — now `check` |
 | f287 | `dateTime` with month 13 | CE0117 — now `check` |
 | f288 | a button passing `$currentObject` to a microflow on another entity | CE0117 — now `check -p` |
+
+## Eighteenth sweep: f289–f298, MxBuild 11.18.0, 2026-12-29
+
+Fixtures for expression functions and paths, gallery columns, inheritance, access rules,
+microflow and nanoflow returns, and workflow due dates. 69 candidates were measured. 44 were already
+refused by `check -p`, among them:
+- `substring`, `formatDateTime`, `round`, `addDays`, `daysBetween`, `replaceAll`, `max`, `abs`,
+  `pow`, `urlEncode`, `isNew`, `formatDecimal` and `trimToDays` given the wrong type, and `random`
+  given an argument;
+- function results put where another type goes, `not` and `and` on an Integer, a String compared
+  with a number or subtracted, and an `if` whose branches differ;
+- a log template with an unused or a zero placeholder, and `commit … on error continue`;
+- an unknown data grid column or list view XPath attribute, a String editable condition, and a
+  snippet call passing an object of another entity;
+- an index on a calculated attribute, a calculated or autonumber attribute on a non-persistent
+  entity, and a self association owned by both;
+- a reserved constant name, an unknown module role in a user role, and a page shown from a
+  nanoflow without its parameter;
+- a list returned from a microflow that returns an object, and a String literal as a user task due
+  date.
+
+14 were clean in both:
+- a dynamic text with an Integer content, an empty page title and an empty button caption;
+- `continue` inside an `if` in a loop, and a show message with an unused parameter;
+- an enumeration value starting with `_`, an attribute named like its entity, and an invalid regular
+  expression;
+- a scheduled event with interval 0;
+- a nanoflow retrieve with `contains`, `change … refresh`, and `count` of a created list;
+- create and delete access on a non-persistent entity, and an empty workflow display.
+
+Each gap below has a clean control measured beside it: gallery columns 12, `toString` of an
+Integer, `dateTime(2024, 1, 1, 23)`, `$I/Name` on an object, `getCaption` of an enumeration, an
+entity extending another, an access rule on a non-persistent entity without XPath, a microflow and a
+nanoflow returning a list as a list, and a due date of `addDays([%CurrentDateTime%], 1)`.
+
+Measured beside the fixtures, and to be covered by the same fixes:
+- gallery columns 13 (mxbuild reports "Desktop items must be a number between 1 and 12");
+- `dateTime(2024, 1, 1, 1, 60)`, `$N/Name` on an Integer and `getCaption` of an Integer (CE0117).
+
+Left out: `getKey($S)` into a String fails CE0117, but so does `getKey($I)`, so the String
+argument is not shown to be the cause.
+
+| fixture | mistake | mx check |
+|---|---|---|
+| f289 | a gallery with `desktopcolumns: 0` | Error |
+| f290 | `toString` of a list | CE0117 |
+| f291 | `dateTime` with hour 25 | CE0117 |
+| f292 | an attribute path on a String variable | CE0117 |
+| f293 | `getCaption` of a String | CE0117 |
+| f294 | an entity extending itself | CE0082 |
+| f295 | an access rule XPath on a non-persistent entity | CE0006 |
+| f296 | returning an object from a microflow that returns a list | CE0117 |
+| f297 | returning a list from a nanoflow that returns an object | CE0117 |
+| f298 | a user task due date that is a bare unknown name (`tomorrow`) | CE0117 |
