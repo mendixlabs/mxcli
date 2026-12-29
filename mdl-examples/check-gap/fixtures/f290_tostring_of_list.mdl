@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M ($L: List of Sp.Item) returns String as $R begin return toString($L); end;
