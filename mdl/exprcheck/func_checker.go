@@ -389,9 +389,14 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 	for i, a := range c.Args {
 		k := argKind(a, ctx)
 		want := sig.accepts(i)
-		if c.Name == "toString" && k == KindObject {
-			// toString($Object) is CE0117 (check-gap sweep 11, MxBuild 11.18.0);
-			// its parameter is typed Any, which argAccepted never refuses.
+		if c.Name == "toString" && (k == KindObject || k == KindList) {
+			// toString($Object) is CE0117 (check-gap sweep 11, MxBuild 11.18.0),
+			// and so is toString($List) (f290); its parameter is typed Any,
+			// which argAccepted never refuses.
+			what, fix := "an object", "Pass one of the object's attributes, for example toString($Object/Name)."
+			if k == KindList {
+				what, fix = "a list", "Pass a value, such as the list's count: aggregate it first and convert that."
+			}
 			out = append(out, Hint{
 				Code: "E005", Slug: "func-arg-type",
 				Severity: hints.SeverityError,
@@ -400,9 +405,28 @@ func checkCallExpr(c *CallExpr, ctx Context) []Hint {
 					Microflow: ctx.Microflow,
 					Context:   "argument 1 of toString()",
 				},
-				YouWrote: "toString(...) with an object",
-				Problem:  "toString() converts a value, not an object — the build fails CE0117 \"Error(s) in expression\".",
-				Fix:      "Pass one of the object's attributes, for example toString($Object/Name).",
+				YouWrote: "toString(...) with " + what,
+				Problem:  "toString() converts a value, not " + what + " — the build fails CE0117 \"Error(s) in expression\".",
+				Fix:      fix,
+			})
+			continue
+		}
+		if c.Name == "getCaption" && primitiveKind(k) {
+			// getCaption of a String or an Integer is CE0117 (check-gap f293,
+			// MxBuild 11.18.0); of an enumeration it builds. Its parameter is
+			// typed Any, so only a value known to be primitive is refused.
+			out = append(out, Hint{
+				Code: "E005", Slug: "func-arg-type",
+				Severity: hints.SeverityError,
+				Where: hints.Location{
+					File: ctx.File, Line: a.Pos().Line, Column: a.Pos().Column,
+					Microflow: ctx.Microflow,
+					Context:   "argument 1 of getCaption()",
+				},
+				YouWrote: "getCaption(...) with " + withArticle(typeKindName(k)),
+				Problem: "getCaption() argument 1 must be an enumeration value, but this expression is " +
+					withArticle(typeKindName(k)) + " — the build fails CE0117 \"Error(s) in expression\".",
+				Fix: "Pass an enumeration attribute or variable, for example getCaption($Order/Status).",
 			})
 			continue
 		}
@@ -651,11 +675,13 @@ func FuncReturnKind(name string) (TypeKind, bool) {
 	return sig.ret, true
 }
 
-// dateTimeLiteralRange refuses a literal month or day no calendar has in
-// dateTime / dateTimeUTC. Measured on MxBuild 11.18.0 (check-gap f287): month
-// 13 and day 32 are each CE0117 "Error(s) in expression."; dateTime(2024, 12,
-// 1) builds. Only those two bounds are judged — a day past the end of a
-// shorter month, and zero or a negative number, are unmeasured.
+// dateTimeLiteralRange refuses a literal month, day, hour or minute no
+// calendar or clock has in dateTime / dateTimeUTC. Measured on MxBuild
+// 11.18.0: month 13 and day 32 (check-gap f287), hour 24 and 25 and minute 60
+// (f291) are each CE0117 "Error(s) in expression."; dateTime(2024, 12, 1) and
+// dateTime(2024, 1, 1, 23, 59) build. Only those bounds are judged — a day
+// past the end of a shorter month, the seconds, and zero or a negative number
+// are unmeasured.
 func dateTimeLiteralRange(c *CallExpr, ctx Context) []Hint {
 	if c.Name != "dateTime" && c.Name != "dateTimeUTC" {
 		return nil
@@ -664,7 +690,7 @@ func dateTimeLiteralRange(c *CallExpr, ctx Context) []Hint {
 	for i, part := range []struct {
 		what string
 		max  int
-	}{{"month", 12}, {"day", 31}} {
+	}{{"month", 12}, {"day", 31}, {"hour", 23}, {"minute", 59}} {
 		if len(c.Args) <= i+1 {
 			break
 		}
@@ -687,7 +713,7 @@ func dateTimeLiteralRange(c *CallExpr, ctx Context) []Hint {
 			YouWrote: fmt.Sprintf("%s(…) with %s %d", c.Name, part.what, n),
 			Problem: fmt.Sprintf("%s() takes the %s as argument %d, and %d is past %d — the build fails CE0117 "+
 				"\"Error(s) in expression\".", c.Name, part.what, i+2, n, part.max),
-			Fix: fmt.Sprintf("Give a %s from 1 to %d.", part.what, part.max),
+			Fix: fmt.Sprintf("Give a %s from %d to %d.", part.what, map[bool]int{true: 0, false: 1}[part.max >= 23], part.max),
 		})
 	}
 	return out
