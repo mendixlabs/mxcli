@@ -342,6 +342,7 @@ Mermaid diagram support (`mxcli describe --format mermaid` + VS Code "Show Diagr
 - **Microflows** — `flowchart TD` with activities, splits, merge points, case labels
 - **Nanoflows** — `flowchart TD` with activities, splits, merge points (same logic as microflows)
 - **Pages** — `block-beta` with widget tree structure
+- **Workflows** — `flowchart TD` with activities, outcomes, boundary events, parallel paths, sub-processes
 
 Not yet implemented:
 

@@ -16,7 +16,7 @@ import (
 )
 
 // describeMermaid generates a Mermaid diagram for the given object type and name.
-// Supported types: entity (renders full domain model), microflow, page.
+// Supported types: entity (renders full domain model), microflow, nanoflow, page, workflow.
 func describeMermaid(ctx *ExecContext, objectType, name string) error {
 	if !ctx.Connected() {
 		return mdlerrors.NewNotConnected()
@@ -39,6 +39,8 @@ func describeMermaid(ctx *ExecContext, objectType, name string) error {
 		return pageToMermaid(ctx, qn)
 	case "nanoflow":
 		return nanoflowToMermaid(ctx, qn)
+	case "workflow":
+		return workflowToMermaid(ctx, qn)
 	default:
 		return mdlerrors.NewUnsupported(fmt.Sprintf("mermaid format not supported for type: %s", objectType))
 	}

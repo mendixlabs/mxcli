@@ -154,7 +154,7 @@ func TestDescribeMermaid_UnsupportedType(t *testing.T) {
 	}
 
 	ctx, _ := newMockCtx(t, withBackend(mb))
-	err := describeMermaid(ctx, "workflow", "MyModule.Something")
+	err := describeMermaid(ctx, "enumeration", "MyModule.Something")
 	assertError(t, err)
 	assertContainsStr(t, fmt.Sprint(err), "not supported")
 }
