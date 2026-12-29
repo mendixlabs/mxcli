@@ -184,6 +184,14 @@ func sdkReturnKind(ret microflows.DataType) ast.DataTypeKind {
 // "Error(s) in expression."; a DateTime attribute or addDays(…) builds. Only a
 // single attribute is judged, as for a decision's condition.
 func validateWorkflowDueDate(ctx *ExecContext, sc *scriptContext, label, expr, contextEntity string) []string {
+	if bareExpressionName(expr) {
+		// check-gap f298, MxBuild 11.18.0: `due date tomorrow` is CE0117 —
+		// a Mendix expression has no bare names (variables start with $,
+		// enumeration values are qualified), where addDays(…) builds.
+		return []string{fmt.Sprintf("%s: the due date %s is a bare name, which a Mendix expression does not have — "+
+			"the build fails CE0117 \"Error(s) in expression.\" (a variable starts with $, an enumeration value is "+
+			"qualified; compute a DateTime, such as `addDays([%%CurrentDateTime%%], 3)`)", label, strings.TrimSpace(expr))}
+	}
 	c := newWorkflowTaskSignatureChecker(ctx, sc)
 	if c == nil || strings.TrimSpace(expr) == "" || contextEntity == "" || contextEntity == "." {
 		return nil
@@ -236,4 +244,26 @@ func (c *workflowTaskSignatureChecker) callMicroflowArgKind(label, mfQN string, 
 	}
 	return fmt.Sprintf("%s: microflow %s takes $%s as %s, and the mapping passes %s (%s) — the build fails CE0117 "+
 		"\"Error(s) in expression.\"", label, mfQN, p.Name, withAn(p.Kind), expr, got)
+}
+
+// bareExpressionName reports an expression that is one bare identifier other
+// than a literal keyword: `tomorrow`, not `$Var`, `true` or `Mod.Enum.Value`.
+func bareExpressionName(expr string) bool {
+	e := strings.TrimSpace(expr)
+	if e == "" {
+		return false
+	}
+	switch strings.ToLower(e) {
+	case "true", "false", "empty":
+		return false
+	}
+	for i, r := range e {
+		switch {
+		case r == '_' || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z'):
+		case i > 0 && r >= '0' && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }

@@ -684,13 +684,13 @@ argument is not shown to be the cause.
 
 | fixture | mistake | mx check |
 |---|---|---|
-| f289 | a gallery with `desktopcolumns: 0` | Error |
+| f289 | a gallery with `desktopcolumns: 0` | Error — now `check` |
 | f290 | `toString` of a list | CE0117 |
 | f291 | `dateTime` with hour 25 | CE0117 |
 | f292 | an attribute path on a String variable | CE0117 |
 | f293 | `getCaption` of a String | CE0117 |
-| f294 | an entity extending itself | CE0082 |
-| f295 | an access rule XPath on a non-persistent entity | CE0006 |
+| f294 | an entity extending itself | CE0082 — now `check` |
+| f295 | an access rule XPath on a non-persistent entity | CE0006 — now `check -p` |
 | f296 | returning an object from a microflow that returns a list | CE0117 |
 | f297 | returning a list from a nanoflow that returns an object | CE0117 |
-| f298 | a user task due date that is a bare unknown name (`tomorrow`) | CE0117 |
+| f298 | a user task due date that is a bare unknown name (`tomorrow`) | CE0117 — now `check -p` |

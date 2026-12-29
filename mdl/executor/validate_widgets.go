@@ -315,6 +315,8 @@ func validateWidgetTreeIn(widgets []*ast.WidgetV3, registry *WidgetRegistry, loc
 		out = append(out, validateWidgetActionSlot(w, locationPrefix)...)
 		// #842: a Gallery row click the widget itself calls ambiguous.
 		out = append(out, validateGalleryClickAmbiguity(w, locationPrefix)...)
+		// Check-gap f289: desktop columns outside 1–12.
+		out = append(out, validateGalleryDesktopColumns(w, locationPrefix)...)
 		// ako/mxcli#854: an enumeration value the installed widget declares no
 		// key for — stored as given, and ignored by the widget.
 		out = append(out, validatePluggableEnumValues(w, lookupWidgetDef(w, registry), locationPrefix)...)
