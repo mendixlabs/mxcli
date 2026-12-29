@@ -209,13 +209,19 @@ type toolingSyncResult struct {
 // old binary knows, silently, on the next session start. Updating the binary is
 // the fix; rolling the project back to match it is not.
 func syncProjectTooling(projectDir string) (toolingSyncResult, error) {
+	return syncProjectToolingWith(projectDir, false)
+}
+
+// syncProjectToolingWith is syncProjectTooling, writing every shipped skill
+// the project lacks when addMissingSkills is set (--add-missing-skills).
+func syncProjectToolingWith(projectDir string, addMissingSkills bool) (toolingSyncResult, error) {
 	var res toolingSyncResult
 	if s := staleBinaryStamp(projectDir); s != nil {
 		res.RefusedFor = s
 		return res, nil
 	}
 
-	skills, err := syncAIContextSkills(projectDir)
+	skills, err := syncAIContextSkillsWith(projectDir, addMissingSkills)
 	if err != nil {
 		return res, fmt.Errorf("syncing skills: %w", err)
 	}
@@ -295,6 +301,8 @@ func reportToolingSync(w, errw io.Writer, res toolingSyncResult) {
 	// said once per mxcli — on the sync that stamps a new version, which is
 	// when the kept files first miss an update — not on every session start.
 	if res.StampWritten {
+		printKeptSkills(w, res.Skills.Kept)
+		printEmptiedSkillDirs(errw, res.Skills.EmptiedDirs)
 		printKeptLintRules(w, "", res.LintRulesKept, res.LintRulesShadowed)
 	}
 	if len(res.Commands) > 0 {

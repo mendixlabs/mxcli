@@ -79,13 +79,21 @@ type bundledCommandWrite struct {
 // it: a shipped version is refreshed, an edited one kept, a missing one written.
 // A command the project added under a name of its own is never touched.
 func syncBundledCommands(dir string) (bundledCommandWrite, error) {
+	return syncBundledCommandsTo(dir, false)
+}
+
+// syncBundledCommandsTo is syncBundledCommands; with dryRun it writes nothing
+// and reports what it would write.
+func syncBundledCommandsTo(dir string, dryRun bool) (bundledCommandWrite, error) {
 	var res bundledCommandWrite
 	names, err := bundledCommandNames()
 	if err != nil {
 		return res, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return res, err
+	if !dryRun {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return res, err
+		}
 	}
 	shipped := shippedCommandHashes()
 	for _, name := range names {
@@ -108,6 +116,10 @@ func syncBundledCommands(dir string) (bundledCommandWrite, error) {
 		case os.IsNotExist(readErr):
 		default:
 			return res, readErr
+		}
+		if dryRun {
+			res.Written = append(res.Written, name)
+			continue
 		}
 		if err := os.WriteFile(target, want, 0o644); err != nil {
 			return res, fmt.Errorf("writing %s: %w", target, err)
