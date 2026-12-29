@@ -168,6 +168,7 @@ body on Mendix 10 too, and Studio Pro could not open the project.
 | Jumping a workflow to another activity (microflow) | `GENERATE JUMP TO OPTIONS ...`, `APPLY JUMP TO OPTION ...` | 9.14+ / 9.15+ | Yes |
 | Notifying a workflow (microflow) | `NOTIFY WORKFLOW ... TARGET ...` | No | Yes |
 | Getting an object's workflows, or a workflow's activity records (microflow) | `GET WORKFLOWS FOR ...`, `GET WORKFLOW ACTIVITY RECORDS ...` | No | 10.4+ |
+| Ad-hoc sub-processes, and activating one of their activities (microflow) | `ADHOC SUBPROCESS ... COMPLETES WHEN ...`, `ACTIVATE ADHOC ACTIVITY ... TARGET ...` | No | 11.18+ (beta) |
 
 Every write refuses an element whose type the project's Mendix version does not
 have yet, naming the type, the version that introduced it and the project's

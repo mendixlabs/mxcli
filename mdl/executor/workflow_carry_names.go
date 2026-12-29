@@ -4,6 +4,7 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/sdk/workflows"
 )
@@ -66,6 +67,7 @@ func carryWorkflowActivityNames(declared, stored []workflows.WorkflowActivity) {
 			continue
 		}
 		carryBoundaryEventNames(a, match)
+		carryAdHocCompletionCondition(a, match)
 		// Outcome flows and boundary-event flows are paired separately: a
 		// stored call microflow holds a void outcome the rebuild does not, and
 		// counting both in one list made every boundary path of such an
@@ -159,8 +161,24 @@ func workflowFlowSlots(act workflows.WorkflowActivity) []*workflows.Flow {
 			}
 			flows = append(flows, o.Flow)
 		}
+	case *workflows.AdHocSubProcessActivity:
+		flows = append(flows, a.Flows...)
 	}
 	return flows
+}
+
+// carryAdHocCompletionCondition keeps the stored completion condition of an
+// ad-hoc sub-process when the statement's differs from it only in surrounding
+// whitespace. Studio Pro 11.18.0 stored one with a trailing newline, which
+// describe does not print, so without this its own describe output rewrote the
+// workflow (ako/mxcli#3229).
+func carryAdHocCompletionCondition(declared, stored workflows.WorkflowActivity) {
+	d, ok1 := declared.(*workflows.AdHocSubProcessActivity)
+	s, ok2 := stored.(*workflows.AdHocSubProcessActivity)
+	if ok1 && ok2 && d.CompletionCondition != s.CompletionCondition &&
+		strings.TrimSpace(d.CompletionCondition) == strings.TrimSpace(s.CompletionCondition) {
+		d.CompletionCondition = s.CompletionCondition
+	}
 }
 
 // carryBoundaryEventNames gives each of declared's timer boundary events the

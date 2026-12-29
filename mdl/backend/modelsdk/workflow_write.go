@@ -40,6 +40,9 @@ func init() {
 		"Workflows$NonInterruptingNotificationEventSubProcessStartActivity",
 		"Workflows$InterruptingTimerEventSubProcessStartActivity",
 		"Workflows$NonInterruptingTimerEventSubProcessStartActivity",
+		// Mendix 11.18 (ako/mxcli#3229): an ad-hoc sub-process leads a flow
+		// like any other activity.
+		"Workflows$AdHocSubProcessActivity",
 	} {
 		codec.RegisterListMarker(t, 3)
 	}
@@ -51,6 +54,9 @@ func init() {
 		"Workflows$MicroflowCallParameterMapping", "Workflows$WorkflowCallParameterMapping",
 		"Workflows$WorkflowEventHandler",
 		"Workflows$EventSubProcess",
+		// An ad-hoc sub-process's FlowContainers is [2, …] (Studio Pro 11.18.0,
+		// ako/mxcli#3229).
+		"Workflows$FlowContainer",
 	} {
 		codec.RegisterListMarker(t, 2)
 	}
@@ -92,6 +98,14 @@ func init() {
 	})
 	codec.RegisterTypeDefaults("Workflows$ParallelSplitActivity", codec.TypeDefaults{
 		MandatoryListMarkers: map[string]int32{"Outcomes": 3},
+		NullFields:           []string{"Annotation"},
+	})
+	// The property set of mxbuild 11.18.0's metamodel (ide-client), and what
+	// Studio Pro 11.18.0 stores: BoundaryEventContainers [2] (raised from
+	// BoundaryEvents, see canon.RaiseBoundaryEventContainers), FlowContainers
+	// [2, …], CompletionCondition, Annotation null (ako/mxcli#3229).
+	codec.RegisterTypeDefaults("Workflows$AdHocSubProcessActivity", codec.TypeDefaults{
+		MandatoryListMarkers: map[string]int32{"BoundaryEvents": 2, "FlowContainers": 2},
 		NullFields:           []string{"Annotation"},
 	})
 	codec.RegisterTypeDefaults("Workflows$WaitForNotificationActivity", codec.TypeDefaults{
@@ -465,6 +479,8 @@ func activityToGen(act workflows.WorkflowActivity) element.Element {
 		return annotationActivityToGen(a)
 	case *workflows.NotificationActivity:
 		return simpleActivityToGen("Workflows$NotificationActivity", &a.BaseWorkflowActivity)
+	case *workflows.AdHocSubProcessActivity:
+		return adHocSubProcessToGen(a)
 	case *workflows.EventSubProcessStartActivity:
 		g := newElem(a.StorageType(), activityID(&a.BaseWorkflowActivity))
 		addActivityBaseFields(g, a.Annotation)
@@ -722,6 +738,35 @@ func parallelSplitToGen(a *workflows.ParallelSplitActivity) element.Element {
 	if len(outcomes) > 0 {
 		addPartList(g, "Outcomes", outcomes)
 	}
+	return g
+}
+
+// adHocSubProcessToGen builds a Workflows$AdHocSubProcessActivity (Mendix
+// 11.18, beta; ako/mxcli#3229) with the property set of mxbuild 11.18.0's
+// metamodel. Each flow sits in a Workflows$FlowContainer {Flow, PersistentId}.
+// An ad-hoc sub-process cannot hold boundary events (the docs), so the list is
+// always empty; the raise to BoundaryEventContainers happens on write.
+func adHocSubProcessToGen(a *workflows.AdHocSubProcessActivity) element.Element {
+	g := newElem("Workflows$AdHocSubProcessActivity", activityID(&a.BaseWorkflowActivity))
+	if a.Annotation != "" {
+		addPart(g, "Annotation", annotationElem(a.Annotation))
+	}
+	addStr(g, "Caption", a.Caption)
+	addStr(g, "CompletionCondition", a.CompletionCondition)
+	containers := make([]element.Element, 0, len(a.Flows))
+	for _, f := range a.Flows {
+		c := newElem("Workflows$FlowContainer", "")
+		addPart(c, "Flow", outcomeFlowToGen(f))
+		addFreshPersistentID(c)
+		containers = append(containers, c)
+	}
+	if len(containers) > 0 {
+		addPartList(g, "FlowContainers", containers)
+	}
+	addStr(g, "Name", a.Name)
+	addFreshPersistentID(g)
+	addStr(g, "RelativeMiddlePoint", workflowZeroPoint)
+	addStr(g, "Size", workflowZeroPoint)
 	return g
 }
 

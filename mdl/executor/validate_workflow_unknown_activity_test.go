@@ -13,7 +13,19 @@ import (
 // An activity kind mxcli does not model is printed by describe as a comment, so
 // `create or modify` from that output deleted it with everything in it, while
 // check passed and exec reported "Modified workflow". Measured on a workflow
-// Studio Pro 11.18.0 wrote with an ad-hoc sub-process.
+// Studio Pro 11.18.0 wrote with an ad-hoc sub-process, which MDL states since
+// ako/mxcli#3229; a kind a later Mendix adds stands in for it here.
+
+// futureActivity is an activity kind mxcli does not model, holding a flow.
+func futureActivity() map[string]any {
+	return map[string]any{
+		"$Type": "Workflows$SomeFutureActivity", "Name": "future1", "Caption": "Future",
+		"FlowContainers": []any{2, map[string]any{
+			"$Type": "Workflows$FlowContainer",
+			"Flow":  storedFlowOf(map[string]any{"$Type": "Workflows$CallMicroflowActivity", "Name": "callMicroflow1"}),
+		}},
+	}
+}
 
 // adHocSubProcess is the stored shape Studio Pro 11.18.0 writes, reduced to the
 // keys the guard reads.
@@ -38,17 +50,16 @@ func storedWorkflowOf(activities ...any) map[string]any {
 
 func TestWorkflowRewrite_RefusesDroppingAnUnknownActivity(t *testing.T) {
 	split := map[string]any{"$Type": "Workflows$ParallelSplitActivity", "Name": "split1", "Outcomes": []any{3,
-		map[string]any{"$Type": "Workflows$ParallelSplitOutcome", "Flow": storedFlowOf(adHocSubProcess())},
+		map[string]any{"$Type": "Workflows$ParallelSplitOutcome", "Flow": storedFlowOf(futureActivity())},
 	}}
 	cases := []struct {
 		name string
 		raw  map[string]any
 		want string
 	}{
-		{"ad-hoc sub-process", storedWorkflowOf(adHocSubProcess()), "'adHocSubProcess1' (Workflows$AdHocSubProcessActivity)"},
-		{"inside a parallel split path", storedWorkflowOf(split), "'adHocSubProcess1' (Workflows$AdHocSubProcessActivity)"},
-		{"a kind a later Mendix adds", storedWorkflowOf(map[string]any{"$Type": "Workflows$SomeFutureActivity", "Name": "future1"}),
-			"'future1' (Workflows$SomeFutureActivity)"},
+		{"a kind a later Mendix adds", storedWorkflowOf(futureActivity()), "'future1' (Workflows$SomeFutureActivity)"},
+		{"inside a parallel split path", storedWorkflowOf(split), "'future1' (Workflows$SomeFutureActivity)"},
+		{"inside an ad-hoc sub-process", storedWorkflowOf(adHocWith(futureActivity())), "'future1' (Workflows$SomeFutureActivity)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -78,6 +89,7 @@ func TestWorkflowRewrite_AllowsEveryKnownActivityKind(t *testing.T) {
 		"Workflows$JumpToActivity",
 		"Workflows$WaitForTimerActivity",
 		"Workflows$WaitForNotificationActivity",
+		"Workflows$AdHocSubProcessActivity", // stated since ako/mxcli#3229
 	} {
 		raw := storedWorkflowOf(map[string]any{"$Type": ty, "Name": "a1"}, map[string]any{"$Type": "Workflows$EndWorkflowActivity", "Name": "end1"})
 		if err := checkNoDroppedWorkflowConstructs(rawWorkflowCtx(t, raw), "wf1", "M.W", parseWorkflowStmt(t, wfNoBoundary)); err != nil {
@@ -102,9 +114,25 @@ func TestAlterWorkflow_ReplaceRefusesToDropANestedUnknownActivity(t *testing.T) 
 	if got := validateAlterReplaceKeepsStudioProState(storedReplaceCtx(t, wf), replace()); len(got) != 0 {
 		t.Fatalf("control: nothing to lose, got %v", got)
 	}
-	task["Outcomes"] = []any{3, map[string]any{"$Type": "Workflows$UserTaskOutcome", "Value": "Done", "Flow": storedFlowOf(adHocSubProcess())}}
+	task["Outcomes"] = []any{3, map[string]any{"$Type": "Workflows$UserTaskOutcome", "Value": "Done", "Flow": storedFlowOf(futureActivity())}}
 	got := validateAlterReplaceKeepsStudioProState(storedReplaceCtx(t, wf), replace())
-	if len(got) != 1 || !strings.Contains(got[0], "'adHocSubProcess1'") {
+	if len(got) != 1 || !strings.Contains(got[0], "'future1'") {
 		t.Errorf("must be refused naming the nested activity, got %v", got)
+	}
+}
+
+// adHocWith is a Studio Pro ad-hoc sub-process whose one flow holds act.
+func adHocWith(act map[string]any) map[string]any {
+	a := adHocSubProcess()
+	a["FlowContainers"] = []any{2, map[string]any{"$Type": "Workflows$FlowContainer", "Flow": storedFlowOf(act)}}
+	return a
+}
+
+// CONTROL for ako/mxcli#3229: MDL states an ad-hoc sub-process, so a rewrite of
+// a workflow holding one, with the call in its flow, is not refused.
+func TestWorkflowRewrite_AllowsAnAdHocSubProcess(t *testing.T) {
+	raw := storedWorkflowOf(adHocSubProcess(), map[string]any{"$Type": "Workflows$EndWorkflowActivity", "Name": "end1"})
+	if err := checkNoDroppedWorkflowConstructs(rawWorkflowCtx(t, raw), "wf1", "M.W", parseWorkflowStmt(t, wfNoBoundary)); err != nil {
+		t.Errorf("must be allowed, got %v", err)
 	}
 }

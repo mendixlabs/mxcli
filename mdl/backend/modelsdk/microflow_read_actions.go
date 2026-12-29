@@ -31,6 +31,9 @@ func actionFromGen(el element.Element) microflows.MicroflowAction {
 	if el != nil && el.TypeName() == getAuthenticationDataType {
 		return getAuthenticationDataFromRaw(el)
 	}
+	if el != nil && el.TypeName() == activateAdHocActivityType {
+		return activateAdHocActivityFromRaw(el)
+	}
 	switch a := el.(type) {
 	case *genMf.AssertAction:
 		out := &microflows.AssertAction{
@@ -1799,5 +1802,34 @@ func getAuthenticationDataFromRaw(el element.Element) microflows.MicroflowAction
 	out.Authentication = str("Authentication")
 	out.OutputVariable = str("OutputVariableName")
 	out.ErrorHandlingType = microflows.ErrorHandlingType(str("ErrorHandlingType"))
+	return out
+}
+
+// activateAdHocActivityType is the storage name of the Activate ad-hoc
+// sub-process activity action (Mendix 11.18, beta; ako/mxcli#3229), and
+// adHocActivityTargetType its target's. Neither has a generated type.
+const (
+	activateAdHocActivityType = "Microflows$ActivateAdHocSubProcessActivityAction"
+	adHocActivityTargetType   = "Workflows$AdHocSubProcessWorkflowActivityTarget"
+)
+
+// activateAdHocActivityFromRaw reads the action off its stored keys, measured
+// on a Studio Pro 11.18.0 microflow: ErrorHandlingType, OutputVariableName,
+// TargetActivity {Activity: Module.Workflow.Activity}, WorkflowVariable.
+func activateAdHocActivityFromRaw(el element.Element) microflows.MicroflowAction {
+	out := &microflows.ActivateAdHocSubProcessActivityAction{}
+	out.ID = model.ID(el.ID())
+	raw := el.Raw()
+	if raw == nil {
+		return out
+	}
+	out.ErrorHandlingType = microflows.ErrorHandlingType(genWf.RawFieldString(raw, "ErrorHandlingType"))
+	out.OutputVariableName = genWf.RawFieldString(raw, "OutputVariableName")
+	out.WorkflowVariable = genWf.RawFieldString(raw, "WorkflowVariable")
+	if v, err := raw.LookupErr("TargetActivity"); err == nil {
+		if doc, ok := v.DocumentOK(); ok {
+			out.TargetActivity = genWf.RawFieldString(doc, "Activity")
+		}
+	}
 	return out
 }

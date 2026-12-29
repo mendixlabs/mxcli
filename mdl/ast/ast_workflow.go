@@ -230,6 +230,20 @@ type WorkflowParallelPathNode struct {
 	Activities []WorkflowActivityNode
 }
 
+// WorkflowAdHocSubProcessNode is `adhoc subprocess [<name>] [caption '…']
+// [completes when <expression>] path 1 { … } …` (Mendix 11.18, beta;
+// ako/mxcli#3229). Its paths are Studio Pro's flows: each runs when its first
+// activity is activated, in any order, until the completion condition holds.
+type WorkflowAdHocSubProcessNode struct {
+	WorkflowActivityAnnotation
+	Name                string // explicit activity name; see ako/mxcli#408
+	Caption             string
+	CompletionCondition string
+	Paths               []WorkflowParallelPathNode
+}
+
+func (n *WorkflowAdHocSubProcessNode) workflowActivityNode() {}
+
 // WorkflowJumpToNode represents a JUMP TO activity.
 type WorkflowJumpToNode struct {
 	WorkflowActivityAnnotation

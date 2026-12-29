@@ -230,6 +230,19 @@ func (fb *flowBuilder) addNotifyWorkflowAction(s *ast.NotifyWorkflowStmt) model.
 	return fb.wrapAction(action, s.ErrorHandling)
 }
 
+func (fb *flowBuilder) addActivateAdHocActivityAction(s *ast.ActivateAdHocActivityStmt) model.ID {
+	action := &microflows.ActivateAdHocSubProcessActivityAction{
+		BaseElement:        model.BaseElement{ID: model.ID(types.GenerateID())},
+		ErrorHandlingType:  convertErrorHandlingType(s.ErrorHandling),
+		OutputVariableName: s.OutputVariable,
+		WorkflowVariable:   s.WorkflowVariable,
+	}
+	if s.Target != "" {
+		fb.setAdHocActivityTarget(action, s.Target)
+	}
+	return fb.wrapAction(action, s.ErrorHandling)
+}
+
 func (fb *flowBuilder) addOpenWorkflowAction(s *ast.OpenWorkflowStmt) model.ID {
 	action := &microflows.OpenWorkflowAction{
 		BaseElement:       model.BaseElement{ID: model.ID(types.GenerateID())},

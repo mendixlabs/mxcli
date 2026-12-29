@@ -192,6 +192,8 @@ func buildMicroflowStatement(ctx parser.IMicroflowStatementContext) ast.Microflo
 		stmt = buildOpenUserTaskStatement(openTask)
 	} else if notifyWf := mfCtx.NotifyWorkflowStatement(); notifyWf != nil {
 		stmt = buildNotifyWorkflowStatement(notifyWf)
+	} else if activate := mfCtx.ActivateAdHocActivityStatement(); activate != nil {
+		stmt = buildActivateAdHocActivityStatement(activate)
 	} else if openWf := mfCtx.OpenWorkflowStatement(); openWf != nil {
 		stmt = buildOpenWorkflowStatement(openWf)
 	} else if lockWf := mfCtx.LockWorkflowStatement(); lockWf != nil {

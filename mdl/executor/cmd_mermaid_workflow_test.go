@@ -390,7 +390,7 @@ func TestWorkflowMermaid_NotFound(t *testing.T) {
 	}
 }
 
-func TestDescribeWorkflow_AdHocSubProcessStaysAComment(t *testing.T) {
+func TestDescribeWorkflow_AdHocSubProcess(t *testing.T) {
 	wf := &workflows.Workflow{Name: "WF", Flow: wfFlow(wfStart(),
 		&workflows.AdHocSubProcessActivity{BaseWorkflowActivity: wfBase("adHoc", "Collect")},
 		&workflows.AdHocSubProcessActivity{BaseWorkflowActivity: wfBase("adHoc2", "")},
@@ -399,8 +399,10 @@ func TestDescribeWorkflow_AdHocSubProcessStaysAComment(t *testing.T) {
 	ctx, _ := newMockCtx(t, withBackend(mb), withHierarchy(h))
 	out, _, err := describeWorkflowToString(ctx, ast.QualifiedName{Module: "M", Name: "WF"})
 	assertNoError(t, err)
-	assertContainsStr(t, out, "  -- [Workflows$AdHocSubProcessActivity] Collect\n")
-	assertContainsStr(t, out, "  -- [Workflows$AdHocSubProcessActivity] adHoc2\n")
+	// Stated since ako/mxcli#3229, no longer a comment.
+	// `adHoc` is quoted: it spells the keyword ADHOC.
+	assertContainsStr(t, out, "  adhoc subprocess \"adHoc\" caption 'Collect';\n")
+	assertContainsStr(t, out, "  adhoc subprocess adHoc2; -- adHoc2\n")
 }
 
 // Studio Pro's default caption for an activity is its kind, which would

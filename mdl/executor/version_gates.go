@@ -214,6 +214,9 @@ func statementCaseGates(stmt ast.Statement) []versionGate {
 		if workflowUsesNotificationEvents(activities) {
 			gates = append(gates, notificationEventsGate)
 		}
+		if workflowUsesAdHocSubProcess(activities) {
+			gates = append(gates, adHocSubProcessGate)
+		}
 		gates = append(gates, workflowTypeGates(activities, nil)...)
 		gates = append(gates, userTaskGates(activities)...)
 		return append(gates, workflowShapeGatesOf(s)...)
@@ -225,6 +228,9 @@ func statementCaseGates(stmt ast.Statement) []versionGate {
 		}
 		if workflowUsesNotificationEvents(added) {
 			gates = append(gates, notificationEventsGate)
+		}
+		if workflowUsesAdHocSubProcess(added) {
+			gates = append(gates, adHocSubProcessGate)
 		}
 		var inserted []string
 		for _, op := range s.Operations {
@@ -358,6 +364,12 @@ func microflowBodyGates(params []ast.MicroflowParam, body []ast.MicroflowStateme
 	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.GetAuthenticationDataStmt); return ok }) {
 		gates = append(gates, getAuthenticationDataGate)
 	}
+	// ACTIVATE ADHOC ACTIVITY writes Microflows$ActivateAdHocSubProcessActivityAction
+	// (11.18), which no vendored metamodel has: this gate is the only one
+	// (ako/mxcli#3229).
+	if bodyContains(body, func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.ActivateAdHocActivityStmt); return ok }) {
+		gates = append(gates, activateAdHocActivityGate)
+	}
 	if bodyContains(body, selectsWorkflowDefinition) {
 		gates = append(gates, workflowDefinitionSelectionGate)
 	}
@@ -428,6 +440,7 @@ var workflowActionGates = []typeGate{
 		types: []string{"Microflows$NotifyWorkflowAction"},
 		match: func(st ast.MicroflowStatement) bool { _, ok := st.(*ast.NotifyWorkflowStmt); return ok },
 	},
+
 	{
 		versionGate: versionGate{"workflows", "apply_jump_to_option", "apply jump to option",
 			"this version has no Microflows$ApplyJumpToOptionAction: upgrade the project"},
@@ -699,6 +712,11 @@ var (
 // project older than 11.18 (ako/mxcli#3230).
 var getAuthenticationDataGate = versionGate{"integration", "get_authentication_data", "get authentication data",
 	"Get Authentication Data is Mendix 11.18+ (beta): upgrade the project"}
+
+// activateAdHocActivityGate refuses `activate adhoc activity` on a project
+// older than 11.18 (ako/mxcli#3229).
+var activateAdHocActivityGate = versionGate{"workflows", "activate_adhoc_activity", "activate adhoc activity",
+	"activating an ad-hoc sub-process activity is Mendix 11.18+ (beta): upgrade the project"}
 
 // authenticationDocumentGate refuses an authentication document on a project
 // older than 11.18, the one version it is measured on (ako/mxcli#3230).

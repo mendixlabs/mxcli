@@ -172,3 +172,76 @@ func notifyTargetCandidates(wf *workflows.Workflow) string {
 	sort.Strings(names)
 	return "one of: " + strings.Join(names, ", ") + "."
 }
+
+// setAdHocActivityTarget resolves `activate adhoc activity … target
+// Module.Workflow.Activity` (ako/mxcli#3229). The docs say only the first
+// activity of a flow of an ad-hoc sub-process can be activated, so the target
+// is looked up in the stored workflow and anything else is refused, naming
+// what can be.
+func (fb *flowBuilder) setAdHocActivityTarget(action *microflows.ActivateAdHocSubProcessActivityAction, target string) {
+	i := strings.LastIndex(target, ".")
+	if strings.Count(target, ".") < 2 || i == len(target)-1 {
+		fb.errors = append(fb.errors, fmt.Sprintf(
+			"activate adhoc activity target %q: name the activity as Module.Workflow.Activity", target))
+		return
+	}
+	wf := fb.findWorkflow(target[:i])
+	if wf == nil {
+		if fb.backend != nil {
+			fb.errors = append(fb.errors, fmt.Sprintf(
+				"workflow not found: %s (referenced by activate adhoc activity target %s)", target[:i], target))
+		}
+		// Without a project to look in, the target is written as stated.
+		if fb.backend == nil {
+			action.TargetActivity = target
+		}
+		return
+	}
+	name := target[i+1:]
+	firsts := adHocFirstActivities(wf)
+	for _, n := range firsts {
+		if n == name {
+			action.TargetActivity = target
+			return
+		}
+	}
+	can := "none: the workflow has no ad-hoc sub-process"
+	if len(firsts) > 0 {
+		sort.Strings(firsts)
+		can = strings.Join(firsts, ", ")
+	}
+	fb.errors = append(fb.errors, fmt.Sprintf(
+		"activate adhoc activity target %s is not the first activity of a path of an ad-hoc sub-process — only those can be activated. In %s they are: %s",
+		target, target[:i], can))
+}
+
+// adHocFirstActivities lists the names of the first activity of every flow of
+// every ad-hoc sub-process in wf.
+func adHocFirstActivities(wf *workflows.Workflow) []string {
+	var out []string
+	var walk func(f *workflows.Flow)
+	walk = func(f *workflows.Flow) {
+		if f == nil {
+			return
+		}
+		for _, act := range f.Activities {
+			if ah, ok := act.(*workflows.AdHocSubProcessActivity); ok {
+				for _, af := range ah.Flows {
+					if af != nil && len(af.Activities) > 0 && af.Activities[0] != nil {
+						out = append(out, af.Activities[0].GetName())
+					}
+				}
+			}
+			for _, nf := range nestedFlows(act) {
+				walk(nf)
+			}
+		}
+	}
+	walk(wf.Flow)
+	for _, esp := range wf.EventSubProcesses {
+		if esp != nil {
+			walk(esp.Flow)
+		}
+	}
+	return out
+}

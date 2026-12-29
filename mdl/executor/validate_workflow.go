@@ -58,6 +58,7 @@ var (
 //   - MDL-WF06: enumeration outcomes with no empty-valued branch (CE6686)
 //   - MDL-WF04: standalone `annotation` in a workflow body (unloadable model)
 //   - MDL-WF25: a parallel split with fewer than two paths (CE1845)
+//   - MDL-WF26..28: an ad-hoc sub-process (see validate_workflow_adhoc.go)
 //   - MDL-WF05: `jump to` a target that names no activity (see validate_workflow_jump.go)
 //   - MDL-WF08..11: where `end workflow` may go, and `return` (see validate_workflow_end.go)
 //   - MDL-WF18: a `call workflow` mapping keyed on anything but WorkflowContext (CE1613)
@@ -69,6 +70,7 @@ func ValidateWorkflow(stmt *ast.CreateWorkflowStmt) []linter.Violation {
 		DocumentType: "workflow",
 		DocumentName: stmt.Name.Name,
 	}
+	out = append(out, validateAdHocSubProcesses(workflowStatementActivities(stmt), loc)...)
 	walkWorkflowActivities(workflowStatementActivities(stmt), func(a ast.WorkflowActivityNode) {
 		switch n := a.(type) {
 		case *ast.WorkflowUserTaskNode:
@@ -338,7 +340,11 @@ func workflowUserTaskLabel(n *ast.WorkflowUserTaskNode) string {
 // walkWorkflowActivities visits every activity node in a workflow, recursing
 // into all nested activity flows (outcomes, parallel-split paths, boundary
 // events).
-func walkWorkflowActivities(acts []ast.WorkflowActivityNode, visit func(ast.WorkflowActivityNode)) {
+func walkWorkflowActivities(acts []ast.WorkflowActivityNode, visit func(ast.WorkflowActivityNode), opts ...walkOption) {
+	skipAdHoc := false
+	for _, o := range opts {
+		skipAdHoc = skipAdHoc || o == skipAdHocFlows
+	}
 	for _, a := range acts {
 		if a == nil {
 			continue
@@ -347,26 +353,40 @@ func walkWorkflowActivities(acts []ast.WorkflowActivityNode, visit func(ast.Work
 		switch n := a.(type) {
 		case *ast.WorkflowUserTaskNode:
 			for _, o := range n.Outcomes {
-				walkWorkflowActivities(o.Activities, visit)
+				walkWorkflowActivities(o.Activities, visit, opts...)
 			}
 		case *ast.WorkflowDecisionNode:
 			for _, o := range n.Outcomes {
-				walkWorkflowActivities(o.Activities, visit)
+				walkWorkflowActivities(o.Activities, visit, opts...)
 			}
 		case *ast.WorkflowCallMicroflowNode:
 			for _, o := range n.Outcomes {
-				walkWorkflowActivities(o.Activities, visit)
+				walkWorkflowActivities(o.Activities, visit, opts...)
 			}
 		case *ast.WorkflowParallelSplitNode:
 			for _, p := range n.Paths {
-				walkWorkflowActivities(p.Activities, visit)
+				walkWorkflowActivities(p.Activities, visit, opts...)
+			}
+		case *ast.WorkflowAdHocSubProcessNode:
+			if skipAdHoc {
+				break
+			}
+			for _, p := range n.Paths {
+				walkWorkflowActivities(p.Activities, visit, opts...)
 			}
 		}
 		for _, b := range workflowActivityBoundaryEvents(a) {
-			walkWorkflowActivities(b.Activities, visit)
+			walkWorkflowActivities(b.Activities, visit, opts...)
 		}
 	}
 }
+
+// walkOption changes what walkWorkflowActivities enters.
+type walkOption int
+
+// skipAdHocFlows leaves the flows of an ad-hoc sub-process unvisited: a walk
+// over one jump scope (ako/mxcli#3229).
+const skipAdHocFlows walkOption = 1
 
 // workflowActivityBoundaryEvents returns the boundary events an authored
 // activity owns: user tasks, call microflow, call workflow and wait for
