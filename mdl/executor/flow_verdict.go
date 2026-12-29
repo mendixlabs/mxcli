@@ -86,6 +86,9 @@ func flowRefusal(d *flowDecl, why error) error {
 		return mdlerrors.NewValidation(fmt.Sprintf("%s %s %s: this change cannot be spliced into the stored flow: %v. Nothing was written.", d.verb(), d.kind(), d.name, why))
 	}
 	route := "`alter` runs the same splice, so it cannot make this change either. " + explicitRebuildAdvice(d)
+	if errors.As(why, &ns) && ns.sharedNoteDrop {
+		route = sharedNoteDropAdvice(d.kind(), d.name.String(), ns.sharedNote) + ". Or: " + explicitRebuildAdvice(d)
+	}
 	if errors.As(why, &ns) && ns.loopHandle != "" {
 		// alter splices inside a loop body only what create or modify does,
 		// so "change activities with alter" would only lead to alter's own

@@ -141,6 +141,13 @@ type notSpliceable struct {
 	// the loop's body with alter, the one statement that can make the change
 	// (ako/mxcli#1693).
 	loopHandle string
+	// sharedNoteDrop is a drop refused for a shared note on the dropped
+	// activity that no declared statement keeps, sharedNote its text when
+	// the activity carries it: `alter … drop` takes the activity out and
+	// leaves the note on the others, so the refusal names that route instead
+	// of saying alter cannot make the change (ako/mxcli#3358).
+	sharedNoteDrop bool
+	sharedNote     string
 	// scriptFault is a reason that is the statement's own error — a variable
 	// read where it is not declared — rather than something the splice
 	// cannot place: a rebuild would write it as it stands, so it is never
@@ -960,6 +967,10 @@ type patchDiff struct {
 	// bodyPins are the points the declared loop bodies state their nodes at
 	// (pinBody).
 	bodyPins []bodyPin
+	// keptShared are the labels of shared notes a dropped activity carries
+	// that stay on another activity the declared flow states them on
+	// (ako/mxcli#3358): the drop leaves them in place.
+	keptShared map[string]bool
 }
 
 func (pd *patchDiff) add(op ast.AlterFlowOpKind, c mfmutator.Candidate, body []ast.MicroflowStatement) {
@@ -1056,6 +1067,26 @@ func (pd *patchDiff) gap(ins []ast.MicroflowStatement, stored []ast.MicroflowSta
 		pd.add(op, c, ins)
 		pd.statedCurves(pd.ops[len(pd.ops)-1], ins)
 		return nil
+	}
+	// Fewer statements declared than stored, one of the stored carrying a
+	// shared note: pair each declared statement with the stored one it
+	// restates before the rest are dropped, or the first stored statement is
+	// "replaced" by whatever comes first and the one that stays is dropped
+	// with the note it keeps (ako/mxcli#3358).
+	if i, j, ok := sharedNotePair(ins, del); ok {
+		kept := append([]ast.MicroflowStatement(nil), stored...)
+		kept[si+j] = pd.keepSharedNotesOfDropped(ins[i], del, j)
+		if err := pd.gap(ins[:i], stored, si, si+j); err != nil {
+			return err
+		}
+		// The one that stays may be restated as it is now stored: nothing to
+		// change on it then, the drops around it are the change.
+		if !declaredMatches(ins[i], kept[si+j]) {
+			if err := pd.gap(ins[i:i+1], kept, si+j, si+j+1); err != nil {
+				return err
+			}
+		}
+		return pd.gap(ins[i+1:], stored, si+j+1, sEnd)
 	}
 	if len(ins) == 1 && len(del) == 1 {
 		if d, s, ok := ifConditionChanged(ins[0], del[0]); ok {
@@ -1197,15 +1228,11 @@ func (pd *patchDiff) gap(ins []ast.MicroflowStatement, stored []ast.MicroflowSta
 		if ann := statementAnnotations(restStmts[i]); ann != nil {
 			notes = ann.Notes
 		}
-		for _, n := range notes {
-			if n.Label != "" {
-				return cannotSplice("the %s dropped at (%d, %d) carries an annotation shared with another activity (id: %s), "+
-					"which dropping it would take from that activity too",
-					statementKind(restStmts[i]), c.Object.GetPosition().X, c.Object.GetPosition().Y, n.Label)
-			}
+		if err := pd.droppedSharedNotes(restStmts[i], c, notes); err != nil {
+			return err
 		}
 		pd.add(ast.AlterFlowDrop, c, nil)
-		pd.ops[len(pd.ops)-1].ReplaceNotes = len(notes) > 0
+		pd.ops[len(pd.ops)-1].ReplaceNotes = len(notes) > 0 && !pd.allKept(notes)
 	}
 	return nil
 }
@@ -1847,15 +1874,11 @@ func (pd *patchDiff) bodyGap(lc mfmutator.Candidate, at ast.MicroflowStatement, 
 		if ann := statementAnnotations(restStmts[i]); ann != nil {
 			notes = ann.Notes
 		}
-		for _, n := range notes {
-			if n.Label != "" {
-				return cannotSplice("the %s dropped at (%d, %d) carries an annotation shared with another activity (id: %s), "+
-					"which dropping it would take from that activity too",
-					statementKind(restStmts[i]), c.Object.GetPosition().X, c.Object.GetPosition().Y, n.Label)
-			}
+		if err := pd.droppedSharedNotes(restStmts[i], c, notes); err != nil {
+			return err
 		}
 		pd.add(ast.AlterFlowDrop, c, nil)
-		pd.ops[len(pd.ops)-1].ReplaceNotes = len(notes) > 0
+		pd.ops[len(pd.ops)-1].ReplaceNotes = len(notes) > 0 && !pd.allKept(notes)
 	}
 	return nil
 }

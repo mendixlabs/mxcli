@@ -288,7 +288,9 @@ CREATE TABLE REFS (
     RefKind     TEXT NOT NULL,  -- see the vocabulary below
     ModuleName  TEXT,
     ProjectId   TEXT,
-    SnapshotId  TEXT
+    SnapshotId  TEXT,
+    Via         TEXT NOT NULL DEFAULT ''  -- 'template_expression': a member edge found only in a
+                                          -- text template parameter's expression; '' otherwise
 );
 
 CREATE INDEX idx_refs_source ON refs(SourceType, SourceName);

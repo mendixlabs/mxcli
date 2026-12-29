@@ -242,23 +242,45 @@ func (idx *memberRefIndex) missingEnumValue(name string) string {
 // refEdge is one outbound edge found in a document.
 type refEdge struct {
 	TargetType, TargetName, RefKind string
+	// Via is refs.Via: viaTemplateExpression when the document names the
+	// target only inside a text template parameter's expression, "" else.
+	Via string
 }
 
-// edgeSet collects edges once each, in a deterministic order.
+// viaTemplateExpression marks a member edge found only in a text template
+// parameter's expression (Forms$ClientTemplateParameter.Expression).
+// Measured on MxBuild 11.18.0: read access is not checked there — an
+// attribute the user role may not read is 0 errors in such an expression,
+// directly or through an association, and CE2729 when the parameter binds it
+// or a visibility expression reads it — so SEC012 must not report it
+// (ako/mxcli#3357).
+const viaTemplateExpression = "template_expression"
+
+// edgeSet collects edges once each, in a deterministic order. An edge found
+// both with and without a Via keeps none: a binding anywhere is a binding.
 type edgeSet struct {
-	seen  map[refEdge]bool
+	seen  map[refEdge]int
 	edges []refEdge
 }
 
 func (s *edgeSet) add(targetType, targetName, kind string) {
-	e := refEdge{targetType, targetName, kind}
+	s.addVia(targetType, targetName, kind, "")
+}
+
+func (s *edgeSet) addVia(targetType, targetName, kind, via string) {
+	e := refEdge{TargetType: targetType, TargetName: targetName, RefKind: kind}
 	if s.seen == nil {
-		s.seen = map[refEdge]bool{}
+		s.seen = map[refEdge]int{}
 	}
-	if !s.seen[e] {
-		s.seen[e] = true
-		s.edges = append(s.edges, e)
+	if i, ok := s.seen[e]; ok {
+		if s.edges[i].Via != via {
+			s.edges[i].Via = ""
+		}
+		return
 	}
+	s.seen[e] = len(s.edges)
+	e.Via = via
+	s.edges = append(s.edges, e)
 }
 
 func (s *edgeSet) sorted() []refEdge {
@@ -352,12 +374,16 @@ func memberRefsInUnit(contents []byte, sourceType string, idx *memberRefIndex) [
 		// Otherwise it may be an expression: enumeration values are always
 		// written qualified, and an association path names its members.
 		if strings.ContainsAny(v, "./") {
+			via := ""
+			if owner == "Forms$ClientTemplateParameter" && key == "Expression" {
+				via = viaTemplateExpression
+			}
 			scanPaths(v, "", idx, func(targetType, name string) {
 				kind := RefKindMember
 				if targetType == RefObjectEnumerationValue || targetType == RefObjectEnumeration {
 					kind = RefKindValue
 				}
-				set.add(targetType, name, kind)
+				set.addVia(targetType, name, kind, via)
 			})
 		}
 	})
@@ -637,10 +663,17 @@ func (b *Builder) extractMemberRefs(stmt *Stmt, idx *memberRefIndex, projectID, 
 			moduleName := b.hierarchy.getModuleName(b.hierarchy.findModuleID(u.ContainerID))
 			sourceQN := moduleName + "." + named.Name
 			for _, e := range memberRefsInUnit(u.Contents, sourceType, idx) {
-				if _, err := stmt.Exec(sourceType, string(u.ID), sourceQN,
+				res, err := stmt.Exec(sourceType, string(u.ID), sourceQN,
 					e.TargetType, "", e.TargetName,
-					e.RefKind, moduleName, projectID, snapshotID); err == nil {
-					count++
+					e.RefKind, moduleName, projectID, snapshotID)
+				if err != nil {
+					continue
+				}
+				count++
+				if e.Via != "" {
+					if id, err := res.LastInsertId(); err == nil {
+						_, _ = b.tx.Exec(`UPDATE refs SET Via = ? WHERE Id = ?`, e.Via, id)
+					}
 				}
 			}
 		}
