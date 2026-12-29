@@ -362,6 +362,7 @@ microflowStatement
     | annotation* setTaskOutcomeStatement SEMICOLON
     | annotation* openUserTaskStatement SEMICOLON
     | annotation* notifyWorkflowStatement SEMICOLON
+    | annotation* activateAdHocActivityStatement SEMICOLON
     | annotation* openWorkflowStatement SEMICOLON
     | annotation* lockWorkflowStatement SEMICOLON
     | annotation* unlockWorkflowStatement SEMICOLON
@@ -802,6 +803,15 @@ openUserTaskStatement
 // and required by check (MDL-WF16): Mendix refuses a notify with none (CE0166).
 notifyWorkflowStatement
     : (VARIABLE EQUALS)? NOTIFY WORKFLOW VARIABLE (TARGET qualifiedName)? onErrorClause?
+    ;
+
+// [$Activated =] ACTIVATE ADHOC ACTIVITY $Wf TARGET Module.Workflow.Activity;
+// Microflows$ActivateAdHocSubProcessActivityAction (Mendix 11.18, beta;
+// ako/mxcli#3229): starts the flow of an ad-hoc sub-process whose first
+// activity the target names. The target is optional here and required by check
+// (MDL-WF29), as a notify's is.
+activateAdHocActivityStatement
+    : (VARIABLE EQUALS)? ACTIVATE ADHOC ACTIVITY VARIABLE (TARGET qualifiedName)? onErrorClause?
     ;
 
 // OPEN WORKFLOW $Wf;

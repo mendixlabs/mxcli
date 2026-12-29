@@ -771,6 +771,7 @@ mandatory and a misplaced clause failed with a token error
 - `call workflow Mod.WF[(WorkflowContext = <expr>)] [as <name>] [caption '<text>'];` — the key is always `WorkflowContext`, the one parameter a workflow has, whatever its header names it; any other key is CE1613 (MDL-WF18). Omitted, the caller's `$WorkflowContext` is passed.
 - `decision [<name>] [<expression>] [caption '<caption>'] outcomes <true|false|'Module.Enum.Value'> -> { } ...;` — the expression is bare; a decision's condition, a timer and a due date written in a string (`decision '<expr>'`) warn MDL-DEPR080
 - `parallel split [<name>] path 1 { } path 2 { };`
+- `adhoc subprocess [<name>] [caption '<text>'] completes when <expr> path 1 { } path 2 { } …;` — an **ad-hoc sub-process** (Mendix 11.18, beta): each path runs when a microflow's `activate adhoc activity` starts its first activity, until the condition holds. Rules (MDL-WF26..28) in `mxcli syntax workflow.adhoc-subprocess`.
 - `jump to <activity-name>;`
 - `wait for timer [<name>] [<expr>] [comment '<caption>'];`
 - `wait for notification [<name>];`
@@ -781,6 +782,8 @@ mandatory and a misplaced clause failed with a token error
 - **Variables in a workflow expression**: `$WorkflowContext` (or the header's declared name) and `$WorkflowInstance`, the running `System.Workflow` — `call microflow M.ACT(Workflow = $WorkflowInstance)`. Anything else (`$Workflow`, `$currentUser`, `$WorkflowUserTask`, …) is CE0117 (MDL-WF19); the workflow's own `due date` sees only the context.
 
 **Notifying a workflow** (a microflow statement): `[$Notified =] notify workflow $Workflow target Module.Workflow.ElementName;` — the element is a notification-started event sub-process's start, a notification activity, a notification boundary event or a wait for notification, and mxcli resolves which. The target is required (CE0166, MDL-WF16).
+
+**Activating an ad-hoc sub-process activity** (a microflow statement, Mendix 11.18): `[$Activated =] activate adhoc activity $Workflow target Module.Workflow.Activity;` — the target is the first activity of a path of an ad-hoc sub-process; it is required (CE3157, MDL-WF29).
 
 **Jumping a workflow to another activity** (microflow statements, Studio Pro's "Generate jump-to options" / "Apply jump-to option"): `$Details = generate jump to options $Workflow;` returns a `System.WorkflowJumpToDetails`; set the chosen target on it, then `[$Wf =] apply jump to option $Details;` (output: the `System.Workflow`). Neither accepts `on error continue` (CE6035, MDL076). Mendix 9.14+ / 9.15+ (ako/mxcli#2703).
 

@@ -267,6 +267,30 @@ func buildNotifyWorkflowStatement(ctx parser.INotifyWorkflowStatementContext) *a
 	return stmt
 }
 
+// buildActivateAdHocActivityStatement builds `[$Activated =] activate adhoc
+// activity $Workflow target Module.Workflow.Activity` (ako/mxcli#3229).
+func buildActivateAdHocActivityStatement(ctx parser.IActivateAdHocActivityStatementContext) *ast.ActivateAdHocActivityStmt {
+	if ctx == nil {
+		return nil
+	}
+	c := ctx.(*parser.ActivateAdHocActivityStatementContext)
+	stmt := &ast.ActivateAdHocActivityStmt{}
+	vars := c.AllVARIABLE()
+	if c.EQUALS() != nil && len(vars) >= 2 {
+		stmt.OutputVariable = strings.TrimPrefix(vars[0].GetText(), "$")
+		stmt.WorkflowVariable = strings.TrimPrefix(vars[1].GetText(), "$")
+	} else if len(vars) >= 1 {
+		stmt.WorkflowVariable = strings.TrimPrefix(vars[0].GetText(), "$")
+	}
+	if qn := c.QualifiedName(); qn != nil {
+		stmt.Target = getQualifiedNameText(qn)
+	}
+	if errClause := c.OnErrorClause(); errClause != nil {
+		stmt.ErrorHandling = buildOnErrorClause(errClause)
+	}
+	return stmt
+}
+
 func buildOpenWorkflowStatement(ctx parser.IOpenWorkflowStatementContext) *ast.OpenWorkflowStmt {
 	if ctx == nil {
 		return nil

@@ -57,6 +57,43 @@ BEGIN
 END WORKFLOW;
 ```
 
+## Ad-hoc Sub-Processes
+
+An ad-hoc sub-process (Mendix 11.18, a beta feature switched on in Studio Pro's
+preferences) groups flows that run in any order, each when a microflow
+activates its first activity, until the completion condition is true. Each
+flow is written `PATH n { … }`, as a parallel split's path is; their order
+means nothing to Mendix.
+
+```sql
+CREATE WORKFLOW Claims.WF_ResolveClaim
+  PARAMETER $WorkflowContext: Claims.Claim
+BEGIN
+  ADHOC SUBPROCESS resolve CAPTION 'Resolve claim'
+    COMPLETES WHEN $WorkflowContext/IsResolved
+    PATH 1 { CALL MICROFLOW Claims.ACT_RequestPhotos(Claim = $WorkflowContext) AS requestPhotos; }
+    PATH 2 {
+      CALL MICROFLOW Claims.ACT_CheckPolicy(Claim = $WorkflowContext) AS checkPolicy;
+      CALL MICROFLOW Claims.ACT_CloseClaim(Claim = $WorkflowContext) AS closeClaim;
+    };
+END WORKFLOW;
+```
+
+A microflow starts a flow by naming its first activity:
+
+```sql
+$Activated = ACTIVATE ADHOC ACTIVITY $Workflow TARGET Claims.WF_ResolveClaim.requestPhotos;
+```
+
+`check` holds an ad-hoc sub-process to the rules `mx check` 11.18 reports: the
+completion condition is required (CE0126); a flow holds at least one activity
+(CE4318), does not start or end with a jump (CE4322, CE4330) and does not end
+with an activity of several outcomes (CE4325); no `END WORKFLOW`, boundary event
+or nested ad-hoc sub-process inside (CE1844); and a jump stays in its flow
+(CE4324, CE6682). A call to a microflow that returns a Boolean has two
+outcomes, so it cannot end a flow: return nothing, or add an activity after it.
+`ALTER WORKFLOW` cannot yet reach the activities inside an ad-hoc sub-process.
+
 ## Workflow Event Handlers
 
 A handler runs a microflow whenever one of the listed events happens — a task

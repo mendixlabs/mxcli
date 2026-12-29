@@ -3,8 +3,6 @@
 package modelsdkbackend
 
 import (
-	"strings"
-
 	"github.com/mendixlabs/mxcli/model"
 	"github.com/mendixlabs/mxcli/modelsdk/codec"
 	"github.com/mendixlabs/mxcli/modelsdk/element"
@@ -376,8 +374,10 @@ func workflowSimpleActivityFromGen(el element.Element) workflows.WorkflowActivit
 		if note, err := codec.DecodeChild(raw, "Annotation"); err == nil {
 			a.Annotation = annotationText(note)
 		}
-		// Studio Pro stores the expression with a trailing newline.
-		a.CompletionCondition = strings.TrimSpace(genWf.RawFieldString(raw, "CompletionCondition"))
+		// Kept as stored: Studio Pro 11.18.0 stored one with a trailing
+		// newline, which describe trims and a rewrite carries back
+		// (carryAdHocCompletionCondition), so the rewrite writes nothing.
+		a.CompletionCondition = genWf.RawFieldString(raw, "CompletionCondition")
 		a.Flows = adHocFlowsFromRaw(raw)
 		return a
 	default:

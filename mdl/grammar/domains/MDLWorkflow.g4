@@ -146,6 +146,7 @@ workflowActivityStmt
     | annotation* workflowWaitForTimerStmt SEMICOLON
     | annotation* workflowWaitForNotificationStmt SEMICOLON
     | annotation* workflowNotificationStmt SEMICOLON
+    | annotation* workflowAdHocSubProcessStmt SEMICOLON
     | workflowAnnotationStmt SEMICOLON
     ;
 
@@ -376,6 +377,21 @@ workflowNotificationStmt
 
 workflowAnnotationStmt
     : ANNOTATION STRING_LITERAL
+    ;
+
+/**
+ * An ad-hoc sub-process (Workflows$AdHocSubProcessActivity, Mendix 11.18,
+ * beta): flows that each run when a microflow's `activate adhoc activity`
+ * starts their first activity, in any order, until the completion condition is
+ * true. The flows are written `path n { … }` as a parallel split's are; their
+ * order means nothing to Mendix. The condition is optional here and required by
+ * check (MDL-WF26): a platform rule reported as a parse error reads as
+ * "not implemented". See ako/mxcli#3229.
+ */
+workflowAdHocSubProcessStmt
+    : ADHOC SUBPROCESS workflowActivityName? workflowCaption?
+      (COMPLETES WHEN workflowExpression)?
+      workflowParallelPath*
     ;
 
 // =============================================================================

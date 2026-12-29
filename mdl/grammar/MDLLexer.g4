@@ -957,6 +957,12 @@ BOUNDARY: B O U N D A R Y;
 INTERRUPTING: I N T E R R U P T I N G;
 NON: N O N;
 SUBPROCESS: S U B P R O C E S S;
+// `adhoc subprocess … completes when …` (Mendix 11.18 ad-hoc sub-process) and
+// the microflow action `activate adhoc activity` (ako/mxcli#3229). All three
+// stay names: they are in the `keyword` rule.
+ADHOC: A D H O C;
+COMPLETES: C O M P L E T E S;
+ACTIVATE: A C T I V A T E;
 MULTI: M U L T I;
 BY: B Y;
 READ: R E A D;

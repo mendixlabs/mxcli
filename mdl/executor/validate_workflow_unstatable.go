@@ -81,10 +81,12 @@ var modelledWorkflowActivities = map[string]bool{
 	"Workflows$WaitForTimerActivity":           true,
 	"Workflows$WaitForNotificationActivity":    true,
 	"Workflows$NotificationActivity":           true,
+	// Mendix 11.18's ad-hoc sub-process, stated since ako/mxcli#3229.
+	"Workflows$AdHocSubProcessActivity": true,
 }
 
 // rawUnknownActivities lists the activities in any flow below d whose kind mxcli
-// does not model, such as Mendix 11.18's ad-hoc sub-process. describe prints one
+// does not model. describe prints one
 // as a comment, so a rebuild deletes it with everything in it. It lists what is
 // known rather than what is not, so a kind a later Mendix adds is refused too.
 func rawUnknownActivities(d map[string]any) []string {

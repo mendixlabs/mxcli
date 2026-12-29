@@ -1164,6 +1164,16 @@ func formatAction(
 		}
 		return fmt.Sprintf("notify workflow $%s%s;", a.WorkflowVariable, target)
 
+	case *microflows.ActivateAdHocSubProcessActivityAction:
+		target := ""
+		if a.TargetActivity != "" {
+			target = " target " + a.TargetActivity
+		}
+		if a.OutputVariableName != "" {
+			return fmt.Sprintf("$%s = activate adhoc activity $%s%s;", a.OutputVariableName, a.WorkflowVariable, target)
+		}
+		return fmt.Sprintf("activate adhoc activity $%s%s;", a.WorkflowVariable, target)
+
 	case *microflows.OpenWorkflowAction:
 		return fmt.Sprintf("open workflow $%s;", a.WorkflowVariable)
 

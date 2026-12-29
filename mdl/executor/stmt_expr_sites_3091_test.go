@@ -103,7 +103,7 @@ var exprSiteStatements = []mdlast.MicroflowStatement{
 	&mdlast.AssertStmt{}, &mdlast.IncrementCounterStmt{}, &mdlast.InheritanceSplitStmt{}, &mdlast.JoinStmt{},
 	&mdlast.ListOperationStmt{}, &mdlast.LockWorkflowStmt{}, &mdlast.LogStmt{},
 	&mdlast.LoopStmt{}, &mdlast.MergeStmt{}, &mdlast.MfCommitStmt{},
-	&mdlast.MfSetStmt{}, &mdlast.NotifyWorkflowStmt{}, &mdlast.OpenUserTaskStmt{},
+	&mdlast.MfSetStmt{}, &mdlast.NotifyWorkflowStmt{}, &mdlast.ActivateAdHocActivityStmt{}, &mdlast.OpenUserTaskStmt{},
 	&mdlast.OpenWorkflowStmt{}, &mdlast.RaiseErrorStmt{}, &mdlast.RemoveFromListStmt{},
 	&mdlast.RestCallStmt{}, &mdlast.RetrieveStmt{}, &mdlast.ReturnStmt{},
 	&mdlast.RollbackStmt{}, &mdlast.SendEmailStmt{}, &mdlast.SendRestRequestStmt{},
