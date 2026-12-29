@@ -39,8 +39,9 @@ pipeline order, and report only the findings that are new against a baseline.
   smoke     playwright check on --smoke-page pages (default the root) of that
             app, signed in as --smoke-role's demo user, against its baseline;
             skipped when build did not pass
-  report    the quality report's scores as one line (mxcli report, ~3s); a
-            summary, not a gate: it never changes the exit code
+  report    the quality report's scores as one line (mxcli report, ~3s), with
+            how each moved since report.json when there is one; a summary,
+            not a gate: it never changes the exit code, not even when a score fell
 
 You say how far it runs. --through <stage> runs every stage up to and including
 that one (--through exec is check and exec in one call); --stages names an explicit
@@ -70,8 +71,9 @@ already hold; --accept-errors records them on purpose.
 Baselines live in --baseline-dir (default verify-baseline/ next to the project):
 lint.json is a ` + "`mxcli lint --baseline`" + ` file, mxcheck.json records mx check's
 findings by their element IDs, test.json the tests that fail, by file and
-@test name (a renamed test is another test), and smoke.json the pages that fail,
-by path and --smoke-role. Without one a stage cannot tell what a change
+@test name (a renamed test is another test), smoke.json the pages that fail,
+by path and --smoke-role, and report.json the scores (optional: without it the
+report line cannot say a score fell). Without one a stage cannot tell what a change
 added from what the project already had, so verify refuses (exit 2) before any
 stage runs, and with --apply nothing is written. Record the current state with
 --update-baseline on the project before your change (commit the files); the run
@@ -115,6 +117,7 @@ Examples:
   mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
   mxcli verify -p app.mpr --through smoke --smoke-page /p/orders   # up to the browser check
   mxcli verify -p app.mpr --stages smoke --update-baseline  # record which pages fail
+  mxcli verify -p app.mpr --stages report --update-baseline # record the scores
   mxcli verify -p app.mpr --apply script.mdl --through report  # everything, plus the score
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -675,44 +678,35 @@ func (v *verifyRunner) test() (verify.Outcome, error) {
 // does not depend on it. The stage never changes the exit code.
 func (v *verifyRunner) report() (verify.Outcome, error) {
 	stdout, stderr, err := v.sub("report", "-p", v.project, "--format", "json", "--no-mx-check")
-	line, perr := verifyReportSummary(stdout)
+	scores, perr := parseReportScores(stdout)
 	if perr != nil {
 		return verify.Outcome{}, fmt.Errorf("mxcli report produced no readable report: %v%s", perr, verifyTail(stderr, err))
+	}
+	path := filepath.Join(v.baselineDir, "report.json")
+	if v.update {
+		if err := writeReportBaseline(path, scores); err != nil {
+			return verify.Outcome{}, err
+		}
+		return verify.Outcome{Note: scores.line(nil) + "; score baseline recorded at " + path, Recorded: true}, nil
+	}
+	base, err := loadReportBaseline(path)
+	if err != nil {
+		return verify.Outcome{}, err
+	}
+	line := scores.line(base)
+	if base == nil {
+		line += "; no score baseline (" + path + "), so a score that fell cannot be told: record one with --stages report --update-baseline"
 	}
 	return verify.Outcome{Note: line}, nil
 }
 
-// verifyReportSummary is the one line the report stage prints: the overall
-// score, each category's in the report's order, and how many findings the
-// project has accepted as intended.
+// verifyReportSummary is the report line without a baseline.
 func verifyReportSummary(data []byte) (string, error) {
-	var r struct {
-		OverallScore *float64 `json:"overallScore"`
-		Accepted     int      `json:"accepted"`
-		Categories   []struct {
-			Name  string  `json:"name"`
-			Score float64 `json:"score"`
-		} `json:"categories"`
-	}
-	if err := json.Unmarshal(data, &r); err != nil {
+	s, err := parseReportScores(data)
+	if err != nil {
 		return "", err
 	}
-	if r.OverallScore == nil {
-		return "", fmt.Errorf("the report has no overall score")
-	}
-	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
-	line := "score " + num(*r.OverallScore) + "/100"
-	var cats []string
-	for _, c := range r.Categories {
-		cats = append(cats, c.Name+" "+num(c.Score))
-	}
-	if len(cats) > 0 {
-		line += " (" + strings.Join(cats, ", ") + ")"
-	}
-	if r.Accepted > 0 {
-		line += fmt.Sprintf("; %d accepted", r.Accepted)
-	}
-	return line, nil
+	return s.line(nil), nil
 }
 
 // joinVerifyNote joins two notes with "; ", either of which may be empty.

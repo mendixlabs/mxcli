@@ -1,0 +1,5 @@
+mdl 1;
+alter app security ( SecurityLevel: PRODUCTION );
+create non-persistent entity Sp.NP ( N: String(10) );
+create module role Sp.User;
+grant read * on entity Sp.NP to Sp.User where [N = 'a'];

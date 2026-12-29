@@ -175,7 +175,7 @@ func TestBuiltinCallHints_UnknownKindsAreTolerated(t *testing.T) {
 		"formatDateTime([%BeginOfCurrentDay%], 'yyyy')",
 		"length(empty)",
 		"contains($e, 'x')",
-		"getCaption($s)",
+		"getCaption($e)",
 	} {
 		hs := BuiltinCallHints(expr, map[string]TypeKind{"s": KindString, "e": KindEnumeration})
 		if expr == "formatDecimal($Unknown, 2.0)" {
@@ -187,6 +187,16 @@ func TestBuiltinCallHints_UnknownKindsAreTolerated(t *testing.T) {
 		if len(hs) != 0 {
 			t.Errorf("%s: want no hint, got %+v", expr, hs)
 		}
+	}
+}
+
+// TestBuiltinCallHints_GetCaptionOfPrimitive: getCaption of a String is
+// CE0117 (check-gap f293, MxBuild 11.18.0); of an enumeration it builds, and
+// stays tolerated above.
+func TestBuiltinCallHints_GetCaptionOfPrimitive(t *testing.T) {
+	hs := BuiltinCallHints("getCaption($s)", map[string]TypeKind{"s": KindString})
+	if len(hs) != 1 || hs[0].Code != "E005" {
+		t.Errorf("getCaption($s): want one E005, got %+v", hs)
 	}
 }
 

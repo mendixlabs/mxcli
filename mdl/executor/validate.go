@@ -2642,6 +2642,9 @@ var execEnforcedMicroflowRules = map[string]bool{
 	// MDL-WF16: a notify workflow with no target is CE0166 at build time,
 	// measured on the 11.6, 11.10 and 11.13 mxbuilds.
 	"MDL-WF16": true,
+	// MDL-WF29: an activate adhoc activity with no target is CE3157 at build
+	// time, measured on 11.18.0 (ako/mxcli#3229).
+	"MDL-WF29": true,
 	// MDL-WF17: `lock workflow all` / `unlock workflow all` is CE1825, measured
 	// on 11.13.0 and 11.14.0 (mendixlabs/mxcli#870).
 	"MDL-WF17": true,

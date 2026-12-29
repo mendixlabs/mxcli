@@ -1,0 +1,4 @@
+mdl 1;
+create persistent entity Sp.Ctx ( B: Boolean );
+create page Sp.TP ( Title: 'T', Layout: Atlas_Core.Atlas_Default, Params: ( $UserTask: System.WorkflowUserTask ) ) { dynamictext t (content: 'x') };
+create workflow Sp.WF parameter $WorkflowContext: Sp.Ctx display 'W' begin user task T1 'Do' page Sp.TP due date tomorrow outcomes 'Done' { }; end workflow;

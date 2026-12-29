@@ -423,7 +423,8 @@ export function getMermaidWebviewContent(mermaidSource: string, title: string, t
 					const line = lines[i];
 					for (const [nodeId, details] of Object.entries(nodeInfo)) {
 						// Match node definition: "    nodeId[" or "    nodeId[/"
-						if (!line.trimStart().startsWith(nodeId)) continue;
+						// The ID must end there: n2 is not the node n20.
+						if (!new RegExp('^' + nodeId + '(?![A-Za-z0-9_])').test(line.trimStart())) continue;
 						const after = line.substring(line.indexOf(nodeId) + nodeId.length);
 						// Only expand box nodes ["..."] and trapezoid [/"..."/]
 						if (after.startsWith('["') || after.startsWith('[/"')) {
@@ -495,7 +496,8 @@ export function getMermaidWebviewContent(mermaidSource: string, title: string, t
 			// Find all node groups and attach click handlers
 			for (const [nodeId, details] of Object.entries(nodeInfo)) {
 				// Mermaid generates nodes with id like "flowchart-nodeId-N" or just contains nodeId
-				const nodeEls = svg.querySelectorAll('[id*="' + nodeId + '"]');
+				const wholeId = new RegExp('(^|[^A-Za-z0-9_])' + nodeId + '($|[^A-Za-z0-9_])');
+				const nodeEls = Array.from(svg.querySelectorAll('[id*="' + nodeId + '"]')).filter((el) => wholeId.test(el.id));
 				nodeEls.forEach((el) => {
 					el.style.cursor = 'pointer';
 					el.addEventListener('click', (e) => {

@@ -127,8 +127,12 @@ func BuildDataGrid2Column(childSer ChildSerializer, col *backend.DataGridColumnS
 			properties = append(properties, buildColumnExpressionProperty(entry, classExpr))
 
 		case "sortable":
+			// An attribute-less column is not sortable ("An attribute is
+			// required when column sorting is enabled") — unless the grid's
+			// columnsSortable is false: that hides sortable, and a hidden
+			// property keeps its default true (ako/mxcli#3337).
 			defaultSortable := "false"
-			if attrPath != "" {
+			if attrPath != "" || col.SortingHidden {
 				defaultSortable = "true"
 			}
 			sortVal := colPropBool(col.Properties, "Sortable", defaultSortable)

@@ -5,6 +5,7 @@ package executor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
@@ -92,6 +93,18 @@ func checkGeneralizationQualified(entity, gen ast.QualifiedName) error {
 // A bare EXTENDS target is a static property of the statement, so `mxcli check`
 // reports it with no project to resolve against.
 func validateBareGeneralization(stmt *ast.CreateEntityStmt) []linter.Violation {
+	if g := stmt.Generalization; g != nil && g.Module != "" && strings.EqualFold(g.String(), stmt.Name.String()) {
+		// check-gap f294, MxBuild 11.18.0: an entity extending itself is
+		// CE0082 "Cyclic inheritance: 'Sp.Loop'."; extending another builds.
+		return []linter.Violation{{
+			RuleID:   "MDL069",
+			Severity: linter.SeverityError,
+			Message: fmt.Sprintf("entity %s extends itself — mxbuild reports CE0082 \"Cyclic inheritance: '%s'.\"",
+				stmt.Name.String(), stmt.Name.String()),
+			Suggestion: "Extend another entity, or drop `extends`.",
+			Location:   linter.Location{DocumentType: "entity", DocumentName: stmt.Name.String()},
+		}}
+	}
 	if !generalizationIsBare(stmt.Generalization) {
 		return nil
 	}

@@ -652,6 +652,10 @@ type DataGridColumnSpec struct {
 	ChildWidgets      []pages.Widget                   // Pre-built child widgets (for custom-content columns)
 	FilterWidget      pages.Widget                     // Pre-built filter widget for the column's filter slot (optional)
 	Properties        map[string]any                   // Column properties (Sortable, Resizable, Visible, etc.)
+	// SortingHidden says the grid's columnsSortable is false, which hides the
+	// column's sortable: it then keeps its declared default true, whatever the
+	// column's attribute, or mx check reports CE0463 (ako/mxcli#3337).
+	SortingHidden bool
 }
 
 // FilterWidgetSpec carries inputs for building a filter widget.

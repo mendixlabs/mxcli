@@ -163,6 +163,7 @@ func (v *microflowValidator) validate(body []ast.MicroflowStatement) {
 	// a retrieve's XPath is CE0161 (ako/mxcli#3115).
 	v.checkXPathListVariable(v.params, body)
 	v.checkReturnListAsObject(v.params, body)
+	v.checkPathOnPrimitive(v.params, body)
 	v.checkShowMessageType(body)
 	// MDL-TEMPLATE01: a message written as an expression with `with (…)`
 	// (ako/mxcli#1683). Same function exec calls.
@@ -337,6 +338,20 @@ func (v *microflowValidator) walkBody(body []ast.MicroflowStatement) {
 				v.addViolation("MDL-WF16", linter.SeverityError,
 					fmt.Sprintf("notify workflow target %q must name the element inside its workflow", stmt.Target),
 					"Write the target as Module.Workflow.Name.")
+			}
+		case *ast.ActivateAdHocActivityStmt:
+			// MDL-WF29 (ako/mxcli#3229): the action starts one named activity.
+			// With none, mx check 11.18.0 reports CE3157 "A target activity must
+			// be selected".
+			switch {
+			case stmt.Target == "":
+				v.addViolation("MDL-WF29", linter.SeverityError,
+					fmt.Sprintf("activate adhoc activity $%s names no target — Mendix needs the activity it activates; the build fails CE3157", stmt.WorkflowVariable),
+					"Add `target Module.Workflow.Activity`, naming the first activity of a path of an ad-hoc sub-process.")
+			case strings.Count(stmt.Target, ".") < 2:
+				v.addViolation("MDL-WF29", linter.SeverityError,
+					fmt.Sprintf("activate adhoc activity target %q must name the activity inside its workflow", stmt.Target),
+					"Write the target as Module.Workflow.Activity.")
 			}
 		case *ast.ValidationFeedbackStmt:
 			if isEmptyMessage(stmt.Message) {

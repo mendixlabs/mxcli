@@ -809,6 +809,19 @@ func microflowActionToGen(action microflows.MicroflowAction) element.Element {
 		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))
 		addStr(g, "OutputVariableName", a.OutputVariable)
 		return g
+	case *microflows.ActivateAdHocSubProcessActivityAction:
+		// No generated type (Mendix 11.18; ako/mxcli#3229): the property set of
+		// mxbuild 11.18.0's metamodel, as Studio Pro 11.18.0 stores it.
+		g := newElem(activateAdHocActivityType, string(a.ID))
+		addStr(g, "ErrorHandlingType", orDefault(string(a.ErrorHandlingType), "Rollback"))
+		addStr(g, "OutputVariableName", a.OutputVariableName)
+		if a.TargetActivity != "" {
+			target := newElem(adHocActivityTargetType, "")
+			addStr(target, "Activity", a.TargetActivity)
+			addPart(g, "TargetActivity", target)
+		}
+		addStr(g, "WorkflowVariable", a.WorkflowVariable)
+		return g
 	case *microflows.AssertAction:
 		g := genMf.NewAssertAction()
 		g.SetID(element.ID(a.ID))

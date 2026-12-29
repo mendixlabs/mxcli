@@ -285,6 +285,33 @@ func init() {
 	})
 
 	Register(SyntaxFeature{
+		Path:     "workflow.adhoc-subprocess",
+		Features: []string{"workflows/adhoc_subprocess"},
+		Summary:  "Ad-hoc sub-process — flows a microflow starts one by one, in any order, until a condition holds (Mendix 11.18, beta)",
+		Keywords: []string{
+			"adhoc", "ad-hoc", "ad hoc", "adhoc subprocess", "ad-hoc sub-process",
+			"case management", "AdHocSubProcessActivity", "completion condition",
+		},
+		// Measured with mx check 11.18.0 (ako/mxcli#3229).
+		Syntax: "ADHOC SUBPROCESS [<name>] [CAPTION '<text>'] COMPLETES WHEN <boolean-expression>\n" +
+			"  PATH 1 { <activities> }\n  PATH 2 { <activities> } ...;\n\n" +
+			"-- Each PATH is one of Studio Pro's flows; their order means nothing. A flow\n" +
+			"-- runs when a microflow's ACTIVATE ADHOC ACTIVITY starts its first activity,\n" +
+			"-- and the sub-process ends once COMPLETES WHEN is true (required: CE0126).\n" +
+			"-- A flow holds at least one activity (CE4318), starts and ends with neither\n" +
+			"-- a jump (CE4322, CE4330) nor END WORKFLOW (CE1844), and does not end with an\n" +
+			"-- activity of several outcomes (CE4325) — a call to a Boolean microflow has\n" +
+			"-- two. No boundary event and no nested ad-hoc sub-process inside (CE1844).\n" +
+			"-- A jump stays in its flow (CE4324 between flows, CE6682 in or out).\n" +
+			"-- ALTER WORKFLOW cannot yet reach the activities inside one.",
+		Example: "ADHOC SUBPROCESS resolve CAPTION 'Resolve claim'\n  COMPLETES WHEN $WorkflowContext/IsResolved\n" +
+			"  PATH 1 { CALL MICROFLOW Claims.ACT_RequestPhotos(Claim = $WorkflowContext) AS requestPhotos; }\n" +
+			"  PATH 2 {\n    CALL MICROFLOW Claims.ACT_CheckPolicy(Claim = $WorkflowContext) AS checkPolicy;\n" +
+			"    CALL MICROFLOW Claims.ACT_CloseClaim(Claim = $WorkflowContext) AS closeClaim;\n  };",
+		SeeAlso: []string{"workflow.parallel-split", "workflow.create", "workflow.activate-adhoc-activity"},
+	})
+
+	Register(SyntaxFeature{
 		Path:    "workflow.call-microflow",
 		Summary: "Call a microflow as a workflow activity",
 		Keywords: []string{
@@ -529,6 +556,22 @@ func init() {
 		Example:  "$Cancelled = notify workflow $Workflow target HR.Leave.espCancelStart;",
 		Features: []string{"workflows/notify_workflow", "workflows/notify_target"},
 		SeeAlso:  []string{"workflow.event-subprocess", "workflow.notification", "workflow.boundary-event"},
+	})
+
+	Register(SyntaxFeature{
+		Path:    "workflow.activate-adhoc-activity",
+		Summary: "Activate an ad-hoc sub-process activity — start one flow of a running ad-hoc sub-process (Mendix 11.18, beta)",
+		Keywords: []string{
+			"activate adhoc activity", "activate", "ad-hoc", "adhoc", "ActivateAdHocSubProcessActivityAction",
+		},
+		Syntax: "[$Activated =] ACTIVATE ADHOC ACTIVITY $Workflow TARGET Module.Workflow.Activity [ON ERROR …];\n\n" +
+			"-- A microflow statement. The target is the first activity of a path of an\n" +
+			"-- ad-hoc sub-process — only those can be activated, and mxcli refuses any\n" +
+			"-- other, listing the ones that can. The target is required: without one the\n" +
+			"-- build fails CE3157 (MDL-WF29). $Activated is a Boolean.",
+		Example:  "$Activated = activate adhoc activity $Workflow target Claims.WF_ResolveClaim.requestPhotos;",
+		Features: []string{"workflows/activate_adhoc_activity"},
+		SeeAlso:  []string{"workflow.adhoc-subprocess", "workflow.notify"},
 	})
 
 	Register(SyntaxFeature{

@@ -1679,6 +1679,22 @@ type NotifyWorkflowAction struct {
 
 func (NotifyWorkflowAction) isMicroflowAction() {}
 
+// ActivateAdHocSubProcessActivityAction starts the flow of an ad-hoc
+// sub-process whose first activity it names (Mendix 11.18, beta;
+// ako/mxcli#3229). Studio Pro stores the target as a
+// Workflows$AdHocSubProcessWorkflowActivityTarget holding the activity's
+// qualified name, Module.Workflow.Activity.
+type ActivateAdHocSubProcessActivityAction struct {
+	model.BaseElement
+	ErrorHandlingType  ErrorHandlingType `json:"errorHandlingType,omitempty"`
+	OutputVariableName string            `json:"outputVariableName,omitempty"`
+	WorkflowVariable   string            `json:"workflowVariable,omitempty"`
+	// TargetActivity is the activity's qualified name; "" when none is stored.
+	TargetActivity string `json:"targetActivity,omitempty"`
+}
+
+func (ActivateAdHocSubProcessActivityAction) isMicroflowAction() {}
+
 // NotifyTarget is a notify action's NotifyTarget: the workflow element it reaches.
 type NotifyTarget struct {
 	// TypeName is the stored $Type, e.g. "Workflows$NotifyNotificationActivityTarget".

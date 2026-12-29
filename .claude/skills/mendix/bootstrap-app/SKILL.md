@@ -15,7 +15,7 @@ description: "Provision a Mendix project in a repo that has none — interview, 
 | 135-273 | Provision |
 | 274-344 | If this is a solution (several apps in one repo) |
 | 345-434 | Then propose the model — do not build it yet |
-| 435-502 | After bootstrap — the inner loop |
+| 435-504 | After bootstrap — the inner loop |
 
 <!-- /skill-index -->
 # Bootstrap a Mendix App in an Empty Repo
@@ -222,11 +222,11 @@ drop the `./` if it came pre-installed on `PATH`.
    in it, record what the template ships with and score it:
 
    ```bash
-   ./mxcli verify -p <AppName>.mpr --update-baseline   # lint + mx check baselines
+   ./mxcli verify -p <AppName>.mpr --stages lint,mxcheck,report --update-baseline   # lint, mx check and score baselines
    ./mxcli report -p <AppName>.mpr --format markdown
    ```
 
-   `verify --update-baseline` writes `verify-baseline/` next to the `.mpr`. **Commit
+   That writes `verify-baseline/` next to the `.mpr`. **Commit
    it** — it is what every later `verify` compares against, and a fresh clone or a
    reaped session without it makes `verify` refuse until it is recorded again. The project's `CLAUDE.md`
    lists `verify` as a gate only once `verify-baseline/` exists (until then it lists
@@ -466,9 +466,11 @@ fails, and a script already applied while iterating re-applies as a no-op.
 
 Two of them are easy to mistake for optional and are not:
 
-- **`report` is the quality report**, and its six category scores are what the
-  baseline in step 9 exists to be compared against. A score that fell is a finding,
-  not a detail. `report-quality` covers how to read it.
+- **`report` is the quality report**, and its category scores are what the
+  baseline in step 9 exists to be compared against: `verify --through report` (or
+  `--stages report`) prints them with how each moved since `verify-baseline/report.json`.
+  A score that fell is a finding, not a detail, even though it does not change
+  verify's exit code. `report-quality` covers how to read it.
 - **`test` needs a suite to run.** Write the first one with the **first microflow you
   build** — not "later", because later is after the code is written and the expected
   values have stopped being obvious. One `tests/<Slice>.test.mdl` per slice is the

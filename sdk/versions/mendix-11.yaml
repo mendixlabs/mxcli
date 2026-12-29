@@ -538,6 +538,14 @@ features:
       min_version: "9.18.0"
       mdl: "CALL WORKFLOW Module.WF (WorkflowContext = $Expr);  (an activity of a workflow)"
       notes: "Workflows$WorkflowCallParameterMapping and CallWorkflowActivity.ParameterMappings introduced in 9.18.0 (mendixmodelsdk 4.117.0; ako/mxcli#1811)."
+    activate_adhoc_activity:
+      min_version: "11.18.0"
+      mdl: "$Activated = ACTIVATE ADHOC ACTIVITY $Workflow TARGET Module.WF.requestPhotos;"
+      notes: "Microflows$ActivateAdHocSubProcessActivityAction with a Workflows$AdHocSubProcessWorkflowActivityTarget {Activity}, Mendix 11.18 (beta). Measured on a Studio Pro 11.18.0 microflow (ako/mxcli#3229)."
+    adhoc_subprocess:
+      min_version: "11.18.0"
+      mdl: "ADHOC SUBPROCESS Resolve COMPLETES WHEN $WorkflowContext/IsResolved PATH 1 { … } PATH 2 { … };"
+      notes: "Workflows$AdHocSubProcessActivity and Workflows$FlowContainer, Mendix 11.18 (beta, switched on in Studio Pro's preferences). Property set from mxbuild 11.18.0's metamodel; stored shape measured on a Studio Pro 11.18.0 workflow (ako/mxcli#3229)."
     interrupting_notification_event_subprocess:
       min_version: "11.10.0"
       mdl: "EVENT SUBPROCESS Name ON INTERRUPTING NOTIFICATION { … };"

@@ -835,6 +835,8 @@ func (fb *flowBuilder) addStatement(stmt ast.MicroflowStatement) model.ID {
 		return fb.addOpenUserTaskAction(s)
 	case *ast.NotifyWorkflowStmt:
 		return fb.addNotifyWorkflowAction(s)
+	case *ast.ActivateAdHocActivityStmt:
+		return fb.addActivateAdHocActivityAction(s)
 	case *ast.OpenWorkflowStmt:
 		return fb.addOpenWorkflowAction(s)
 	case *ast.LockWorkflowStmt:

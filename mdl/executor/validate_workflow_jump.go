@@ -48,6 +48,7 @@ func ValidateWorkflowJumpTargets(stmt *ast.CreateWorkflowStmt) []linter.Violatio
 		label      string
 		activities []ast.WorkflowActivityNode
 		targets    map[string]bool
+		adhoc      *ast.WorkflowAdHocSubProcessNode // the ad-hoc sub-process whose flow this is
 	}
 	mainTargets := map[string]bool{}
 	collectJumpableNames(buildWorkflowActivities(stmt.Activities), mainTargets)
@@ -62,6 +63,32 @@ func ValidateWorkflowJumpTargets(stmt *ast.CreateWorkflowStmt) []linter.Violatio
 		})
 	}
 
+	// Each flow of an ad-hoc sub-process is a jump scope of its own too
+	// (ako/mxcli#3229): a jump inside a flow stays in that flow, and a jump
+	// from outside cannot enter one.
+	for i := 0; i < len(scopes); i++ {
+		walkJumpScope(scopes[i].activities, func(a ast.WorkflowActivityNode) {
+			ah, ok := a.(*ast.WorkflowAdHocSubProcessNode)
+			if !ok {
+				return
+			}
+			label := ah.Name
+			if label == "" {
+				label = ah.Caption
+			}
+			for j, p := range ah.Paths {
+				targets := map[string]bool{}
+				collectJumpableNames(buildWorkflowActivities(p.Activities), targets)
+				scopes = append(scopes, jumpScope{
+					label:      fmt.Sprintf("path %d of ad-hoc sub-process %s", j+1, label),
+					activities: p.Activities,
+					targets:    targets,
+					adhoc:      ah,
+				})
+			}
+		})
+	}
+
 	loc := linter.Location{
 		Module:       stmt.Name.Module,
 		DocumentType: "workflow",
@@ -70,20 +97,32 @@ func ValidateWorkflowJumpTargets(stmt *ast.CreateWorkflowStmt) []linter.Violatio
 
 	var out []linter.Violation
 	for _, sc := range scopes {
-		walkWorkflowActivities(sc.activities, func(a ast.WorkflowActivityNode) {
+		walkJumpScope(sc.activities, func(a ast.WorkflowActivityNode) {
 			n, ok := a.(*ast.WorkflowJumpToNode)
 			if !ok || n.Target == "" || sc.targets[n.Target] {
 				return
 			}
 			for _, other := range scopes {
+				if other.targets[n.Target] && other.adhoc != nil && other.adhoc == sc.adhoc {
+					// Measured on 11.18.0 (ako/mxcli#3229).
+					out = append(out, linter.Violation{
+						RuleID:   jumpTargetRule,
+						Severity: linter.SeverityError,
+						Location: loc,
+						Message: fmt.Sprintf("jump target %q is in %s, but the jump is in %s — Mendix refuses a jump between "+
+							"the flows of an ad-hoc sub-process; the build fails CE4324", n.Target, other.label, sc.label),
+						Suggestion: "Jump only within the same path. Each flow of an ad-hoc sub-process is started on its own, by `activate adhoc activity`.",
+					})
+					return
+				}
 				if other.targets[n.Target] {
 					out = append(out, linter.Violation{
 						RuleID:   jumpTargetRule,
 						Severity: linter.SeverityError,
 						Location: loc,
 						Message: fmt.Sprintf("jump target %q is in %s, but the jump is in %s — Mendix refuses a jump into or "+
-							"out of an event sub-process; the build fails CE6682", n.Target, other.label, sc.label),
-						Suggestion: "Jump only within the same flow. An event sub-process ends with `end workflow;`, and is started by notifying its start event.",
+							"out of an event sub-process or a flow of an ad-hoc sub-process; the build fails CE6682", n.Target, other.label, sc.label),
+						Suggestion: "Jump only within the same flow. An event sub-process ends with `end workflow;`, and is started by notifying its start event; a flow of an ad-hoc sub-process is started by `activate adhoc activity`.",
 					})
 					return
 				}
@@ -174,8 +213,17 @@ func collectJumpableNames(acts []workflows.WorkflowActivity, out map[string]bool
 		case *workflows.WaitForNotificationActivity:
 			add(a.Name)
 			collectBoundaryEventNames(a.BoundaryEvents, out)
+		case *workflows.AdHocSubProcessActivity:
+			// Its flows are jump scopes of their own.
+			add(a.Name)
 		}
 	}
+}
+
+// walkJumpScope is walkWorkflowActivities without entering the flows of an
+// ad-hoc sub-process, which are jump scopes of their own.
+func walkJumpScope(acts []ast.WorkflowActivityNode, visit func(ast.WorkflowActivityNode)) {
+	walkWorkflowActivities(acts, visit, skipAdHocFlows)
 }
 
 func collectConditionOutcomeNames(outcomes []workflows.ConditionOutcome, out map[string]bool) {

@@ -30,6 +30,7 @@ var verifyBaseFiles = map[string]string{
 	verify.StageLint:    "lint.json",
 	verify.StageMxCheck: "mxcheck.json",
 	verify.StageTest:    "test.json",
+	verify.StageReport:  "report.json", // the scores: never required, but --base compares them too
 }
 
 // verifyRecordBase returns a directory holding the baselines of the selected

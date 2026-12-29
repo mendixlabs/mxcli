@@ -1,0 +1,2 @@
+mdl 1;
+create microflow Sp.M ($S: String) returns String as $R begin return $S/Name; end;

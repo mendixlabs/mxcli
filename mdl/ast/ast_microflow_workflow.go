@@ -125,6 +125,18 @@ type NotifyWorkflowStmt struct {
 
 func (*NotifyWorkflowStmt) isMicroflowStatement() {}
 
+// ActivateAdHocActivityStmt represents: [$Result =] ACTIVATE ADHOC ACTIVITY
+// $WorkflowVar [TARGET Module.Workflow.Activity] (Mendix 11.18; ako/mxcli#3229).
+type ActivateAdHocActivityStmt struct {
+	OutputVariable   string
+	WorkflowVariable string
+	Target           string // Module.Workflow.ActivityName; "" when the clause is absent
+	ErrorHandling    *ErrorHandlingClause
+	Annotations      *ActivityAnnotations
+}
+
+func (*ActivateAdHocActivityStmt) isMicroflowStatement() {}
+
 // OpenWorkflowStmt represents: OPEN WORKFLOW $WorkflowVar
 type OpenWorkflowStmt struct {
 	WorkflowVariable string

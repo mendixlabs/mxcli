@@ -9,6 +9,7 @@ import (
 	genMf "github.com/mendixlabs/mxcli/modelsdk/gen/microflows"
 	genWf "github.com/mendixlabs/mxcli/modelsdk/gen/workflows"
 	"github.com/mendixlabs/mxcli/sdk/workflows"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // ListWorkflows reads every Workflows$Workflow unit and converts it to the
@@ -367,6 +368,18 @@ func workflowSimpleActivityFromGen(el element.Element) workflows.WorkflowActivit
 		a := &workflows.NotificationActivity{}
 		setBase(&a.BaseWorkflowActivity)
 		return a
+	case "Workflows$AdHocSubProcessActivity":
+		a := &workflows.AdHocSubProcessActivity{}
+		setBase(&a.BaseWorkflowActivity)
+		if note, err := codec.DecodeChild(raw, "Annotation"); err == nil {
+			a.Annotation = annotationText(note)
+		}
+		// Kept as stored: Studio Pro 11.18.0 stored one with a trailing
+		// newline, which describe trims and a rewrite carries back
+		// (carryAdHocCompletionCondition), so the rewrite writes nothing.
+		a.CompletionCondition = genWf.RawFieldString(raw, "CompletionCondition")
+		a.Flows = adHocFlowsFromRaw(raw)
+		return a
 	default:
 		if interrupting, timer, ok := workflows.EventSubProcessStartFromStorageType(typeName); ok {
 			a := &workflows.EventSubProcessStartActivity{Interrupting: interrupting, Timer: timer}
@@ -384,6 +397,26 @@ func workflowSimpleActivityFromGen(el element.Element) workflows.WorkflowActivit
 		t.TypeName = typeName
 		return t
 	}
+}
+
+// adHocFlowsFromRaw reads the flows of an ad-hoc sub-process, each held by a
+// Workflows$FlowContainer. gen has no type for either.
+func adHocFlowsFromRaw(raw bson.Raw) []*workflows.Flow {
+	containers, err := codec.DecodeChildren(raw, "FlowContainers")
+	if err != nil {
+		return nil
+	}
+	var out []*workflows.Flow
+	for _, c := range containers {
+		child, err := codec.DecodeChild(c.Raw(), "Flow")
+		if err != nil {
+			continue
+		}
+		if f, ok := child.(*genWf.Flow); ok && f != nil {
+			out = append(out, workflowFlowFromGen(f))
+		}
+	}
+	return out
 }
 
 // userTaskOutcomesFromGen converts gen user-task outcomes to semantic ones.

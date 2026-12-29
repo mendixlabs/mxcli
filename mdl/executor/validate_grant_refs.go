@@ -196,7 +196,13 @@ func (g *grantResolver) check(stmt ast.Statement) []string {
 		roles(s.Roles, true)
 		if entityOK {
 			add(g.memberProblem(s.Entity, s.Rights))
-			if p := g.xpathProblem(s.Entity, s.XPathConstraint); p != "" {
+			if strings.TrimSpace(s.XPathConstraint) != "" && nonPersistentEntity(g.ctx, g.whole, s.Entity.String()) {
+				// check-gap f295, MxBuild 11.18.0: CE0006 for any constraint
+				// on a non-persistent entity's rule; the rule without one builds.
+				add(fmt.Sprintf("entity %s is non-persistent, so its access rule cannot have an XPath constraint — "+
+					"mxbuild reports CE0006 \"An XPath constraint on an access rule on entity '%s' is not allowed, "+
+					"because it is not persistable.\" (drop the `where`)", s.Entity, s.Entity))
+			} else if p := g.xpathProblem(s.Entity, s.XPathConstraint); p != "" {
 				add(p)
 			} else {
 				// The form rules (ako/mxcli#2099), once the members resolve:

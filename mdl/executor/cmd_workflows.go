@@ -466,6 +466,8 @@ func formatFlowActivities(ctx *ExecContext, flow *workflows.Flow, indent string,
 			}
 			isComment = true
 			actLines = []string{annotationComment(a.Description, indent)}
+		case *workflows.AdHocSubProcessActivity:
+			actLines = formatAdHocSubProcess(ctx, a, indent)
 		case *workflows.GenericWorkflowActivity:
 			isComment = true
 			caption := a.Caption
@@ -918,6 +920,37 @@ func formatParallelSplit(ctx *ExecContext, a *workflows.ParallelSplitActivity, i
 		lines = append(lines, fmt.Sprintf("%s  }", indent))
 	}
 
+	return lines
+}
+
+// formatAdHocSubProcess formats an ad-hoc sub-process (Mendix 11.18, beta;
+// ako/mxcli#3229): its flows are written `path n { … }`, numbered in stored
+// order, as a parallel split's are. A caption equal to the default is a
+// trailing comment, so it goes after the completion condition it would
+// otherwise comment out.
+func formatAdHocSubProcess(ctx *ExecContext, a *workflows.AdHocSubProcessActivity, indent string) []string {
+	var lines []string
+	if a.Annotation != "" {
+		lines = append(lines, formatAnnotation(a.Annotation, indent))
+	}
+	nameClause, captionClause := workflowCaptionClauses(a.Name, a.Caption, "Ad-hoc sub-process")
+	completes := ""
+	if c := strings.TrimSpace(a.CompletionCondition); c != "" {
+		// Trimmed: Studio Pro stored one with a trailing newline.
+		completes = " completes when " + workflowExpressionMDL(c)
+	}
+	if strings.HasPrefix(captionClause, " --") {
+		lines = append(lines, fmt.Sprintf("%sadhoc subprocess%s%s%s", indent, nameClause, completes, captionClause))
+	} else {
+		lines = append(lines, fmt.Sprintf("%sadhoc subprocess%s%s%s", indent, nameClause, captionClause, completes))
+	}
+	for i, flow := range a.Flows {
+		lines = append(lines, fmt.Sprintf("%s  path %d {", indent, i+1))
+		if flow != nil && len(flow.Activities) > 0 {
+			lines = append(lines, formatWorkflowActivities(ctx, flow, indent+"    ")...)
+		}
+		lines = append(lines, fmt.Sprintf("%s  }", indent))
+	}
 	return lines
 }
 

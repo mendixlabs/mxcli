@@ -2381,6 +2381,14 @@ func (e *PluggableWidgetEngine) applyObjectLists(builder backend.WidgetObjectBui
 		if err != nil {
 			return err
 		}
+		// DataGrid column sortable convention: attribute-less columns (typical
+		// "Actions" custom-content columns) default to sortable=false, since
+		// Studio Pro errors on sortable=true without an Attribute — unless the
+		// grid hides sortable (columnsSortable: false), where it keeps its
+		// default (ako/mxcli#3337). The ALTER column path applies the same rule
+		// (widgetobj.BuildDataGrid2Column).
+		_, sortableExplicit := lookupProperty(child.Properties, "Sortable")
+		applyColumnSortableFallback(&spec, sortableExplicit, gridHidesColumnSorting(w))
 		itemsByPropKey[mapping.PropertyKey] = append(itemsByPropKey[mapping.PropertyKey], spec)
 	}
 
@@ -2493,9 +2501,8 @@ func seriesDataSourceMatchesMode(propertyKey, dataSetMode string) bool {
 
 func (e *PluggableWidgetEngine) buildObjectListItem(mapping *ObjectListMapping, child *ast.WidgetV3) (backend.ObjectListItemSpec, error) {
 	spec := backend.ObjectListItemSpec{}
-	// Track whether the user explicitly set Sortable / ShowContentAs in MDL —
-	// drives the attribute-less and custom-content fallbacks below.
-	_, sortableExplicit := lookupProperty(child.Properties, "Sortable")
+	// Track whether the user explicitly set ShowContentAs in MDL — drives the
+	// custom-content fallback below.
 	_, showContentAsExplicit := lookupProperty(child.Properties, "ShowContentAs")
 
 	// Save/restore the page builder's entity context: an object-list item may
@@ -2754,12 +2761,6 @@ func (e *PluggableWidgetEngine) buildObjectListItem(mapping *ObjectListMapping, 
 	}
 	applyColumnHeaderFallback(&spec, hasHeaderSlot)
 
-	// DataGrid column sortable convention: attribute-less columns (typical
-	// "Actions" custom-content columns) default to sortable=false, since
-	// Studio Pro errors on sortable=true without an Attribute. The keyword
-	// path applies the same fallback (see datagrid_builder.go line 545+).
-	applyColumnSortableFallback(&spec, sortableExplicit)
-
 	// Widgets-typed slots: ItemSlots gives us per-slot keyword conventions.
 	// For object-list items the most common shape today is direct child
 	// widgets (no inner container). Match nested AST children in three
@@ -2955,8 +2956,27 @@ func applyColumnShowContentAsFallback(spec *backend.ObjectListItemSpec, showCont
 // Conservative: only fires when the user didn't explicitly set Sortable in
 // MDL — an explicit `Sortable: true` on an attribute-less column is left
 // alone (the user's mistake, surfaced by mx check).
-func applyColumnSortableFallback(spec *backend.ObjectListItemSpec, sortableExplicit bool) {
+//
+// sortingHidden (the grid's columnsSortable is false) turns it around: the
+// widget hides sortable then, and a hidden property holding anything but its
+// declared default true is CE0463 (ako/mxcli#3337), so the column is written
+// sortable whatever its attribute.
+func applyColumnSortableFallback(spec *backend.ObjectListItemSpec, sortableExplicit, sortingHidden bool) {
 	if sortableExplicit {
+		return
+	}
+	if sortingHidden {
+		for i, p := range spec.Properties {
+			if p.PropertyKey == "sortable" {
+				spec.Properties[i].PrimitiveVal = "true"
+				return
+			}
+		}
+		spec.Properties = append(spec.Properties, backend.ObjectListItemProperty{
+			PropertyKey:  "sortable",
+			Operation:    "primitive",
+			PrimitiveVal: "true",
+		})
 		return
 	}
 	var hasAttribute bool
@@ -2983,6 +3003,16 @@ func applyColumnSortableFallback(spec *backend.ObjectListItemSpec, sortableExpli
 		Operation:    "primitive",
 		PrimitiveVal: "false",
 	})
+}
+
+// gridHidesColumnSorting reports whether a Data grid 2 statement sets
+// columnsSortable false, which hides every column's sortable (ako/mxcli#3337).
+func gridHidesColumnSorting(w *ast.WidgetV3) bool {
+	if w == nil {
+		return false
+	}
+	v, ok := lookupProperty(w.Properties, "columnsSortable")
+	return ok && strings.EqualFold(stringifyAny(v), "false")
 }
 
 func defaultItemSlotKey(mapping *ObjectListMapping) string {

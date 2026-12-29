@@ -582,6 +582,9 @@ func buildWorkflowActivityCore(actCtx *parser.WorkflowActivityStmtContext) ast.W
 	if n := actCtx.WorkflowNotificationStmt(); n != nil {
 		return buildWorkflowNotification(n)
 	}
+	if ah := actCtx.WorkflowAdHocSubProcessStmt(); ah != nil {
+		return buildWorkflowAdHocSubProcess(ah)
+	}
 	if ann := actCtx.WorkflowAnnotationStmt(); ann != nil {
 		return buildWorkflowAnnotation(ann)
 	}
@@ -894,6 +897,23 @@ func buildWorkflowParallelSplit(ctx parser.IWorkflowParallelSplitStmtContext) *a
 		node.Paths = append(node.Paths, path)
 	}
 
+	return node
+}
+
+// buildWorkflowAdHocSubProcess builds a WorkflowAdHocSubProcessNode
+// (ako/mxcli#3229). Its flows reuse the parallel split's `path n { … }`.
+func buildWorkflowAdHocSubProcess(ctx parser.IWorkflowAdHocSubProcessStmtContext) *ast.WorkflowAdHocSubProcessNode {
+	c := ctx.(*parser.WorkflowAdHocSubProcessStmtContext)
+	node := &ast.WorkflowAdHocSubProcessNode{
+		Name:    workflowActivityNameText(c.WorkflowActivityName()),
+		Caption: workflowCaptionText(c.WorkflowCaption()),
+	}
+	if c.COMPLETES() != nil {
+		node.CompletionCondition = workflowExpressionText(c.WorkflowExpression())
+	}
+	for _, pathCtx := range c.AllWorkflowParallelPath() {
+		node.Paths = append(node.Paths, buildWorkflowParallelPath(pathCtx))
+	}
 	return node
 }
 

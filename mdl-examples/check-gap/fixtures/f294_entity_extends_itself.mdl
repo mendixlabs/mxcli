@@ -1,0 +1,2 @@
+mdl 1;
+create persistent entity Sp.Loop extends Sp.Loop ( X: String(10) );

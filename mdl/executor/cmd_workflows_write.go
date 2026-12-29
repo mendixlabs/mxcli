@@ -238,6 +238,9 @@ func execCreateWorkflow(ctx *ExecContext, s *ast.CreateWorkflowStmt) error {
 
 	// Auto-bind microflow/workflow parameters and sanitize names
 	autoBindWorkflowParameters(ctx, userActivities, s.ParameterVar)
+	if err := adHocFlowEndsBranchingError(userActivities); err != nil {
+		return mdlerrors.NewValidation(err.Error())
+	}
 
 	// Event sub-processes. Their activities share the workflow's one namespace —
 	// a start event named like a main-flow activity is CE0495 — so they are
@@ -415,6 +418,8 @@ func buildWorkflowActivityCore(node ast.WorkflowActivityNode) workflows.Workflow
 		return buildExclusiveSplit(n)
 	case *ast.WorkflowParallelSplitNode:
 		return buildParallelSplit(n)
+	case *ast.WorkflowAdHocSubProcessNode:
+		return buildAdHocSubProcess(n)
 	case *ast.WorkflowJumpToNode:
 		return buildJumpTo(n)
 	case *ast.WorkflowWaitForTimerNode:
@@ -796,6 +801,29 @@ func buildParallelSplit(n *ast.WorkflowParallelSplitNode) *workflows.ParallelSpl
 	return act
 }
 
+// buildAdHocSubProcess builds an ad-hoc sub-process (Mendix 11.18, beta;
+// ako/mxcli#3229). Unlike a parallel split's path, a flow gets no end marker:
+// Studio Pro stores a flow's activities and nothing after them.
+func buildAdHocSubProcess(n *ast.WorkflowAdHocSubProcessNode) *workflows.AdHocSubProcessActivity {
+	act := &workflows.AdHocSubProcessActivity{}
+	act.ID = model.ID(generateWorkflowUUID())
+	act.Caption = n.Caption
+	if act.Caption == "" {
+		act.Caption = "Ad-hoc sub-process"
+	}
+	act.Name = act.Caption
+	if n.Name != "" {
+		act.Name = n.Name
+	}
+	act.CompletionCondition = n.CompletionCondition
+	for _, pathNode := range n.Paths {
+		flow := &workflows.Flow{Activities: buildWorkflowActivities(pathNode.Activities)}
+		flow.ID = model.ID(generateWorkflowUUID())
+		act.Flows = append(act.Flows, flow)
+	}
+	return act
+}
+
 // jumpActivityName is the base name every jump activity gets; deduplication
 // appends a counter, giving JumpTo, JumpTo2, ...
 //
@@ -971,6 +999,7 @@ func deduplicateActivityNamesInFlow(activities []workflows.WorkflowActivity, nam
 		switch act.(type) {
 		case *workflows.UserTask, *workflows.CallMicroflowTask, *workflows.CallWorkflowActivity,
 			*workflows.ExclusiveSplitActivity, *workflows.ParallelSplitActivity,
+			*workflows.AdHocSubProcessActivity,
 			*workflows.WaitForTimerActivity, *workflows.WaitForNotificationActivity,
 			*workflows.EndWorkflowActivity,
 			*workflows.NotificationActivity, *workflows.EventSubProcessStartActivity,
@@ -1132,6 +1161,10 @@ func nestedFlows(act workflows.WorkflowActivity) []*workflows.Flow {
 		addBoundary(a.BoundaryEvents)
 	case *workflows.WaitForNotificationActivity:
 		addBoundary(a.BoundaryEvents)
+	case *workflows.AdHocSubProcessActivity:
+		for _, f := range a.Flows {
+			add(f)
+		}
 	}
 	return flows
 }
@@ -1168,6 +1201,9 @@ func autoBindActivitiesInFlow(ctx *ExecContext, activities []workflows.WorkflowA
 		case *workflows.ParallelSplitActivity:
 			// Sanitize name (spaces not allowed)
 			a.Name = sanitizeActivityName(a.Name)
+		case *workflows.AdHocSubProcessActivity:
+			a.Name = sanitizeActivityName(a.Name)
+			a.CompletionCondition = norm.rewrite(a.CompletionCondition)
 		case *workflows.ExclusiveSplitActivity:
 			a.Name = sanitizeActivityName(a.Name)
 			// A decision's condition is an expression over the workflow context

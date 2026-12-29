@@ -451,7 +451,7 @@ type Stage interface {
    `mxcli report --format json --no-mx-check` (the `mxcheck` stage is the gate's mx
    check; the report takes about 3 s without its own), labelled `INFO` in the text
    output, with no exit bit and no effect on the exit code even when the report
-   cannot be produced. It has no score baseline (question 15 stays open).
+   cannot be produced. Its score baseline settled question 15 later.
 6. **`--base <git ref>`** via scratch export. **Done:** the ref's commit is checked
    out into a temporary `git worktree`, the selected `lint`, `mxcheck` and `test`
    baselines are recorded there with `verify --update-baseline --accept-errors`
@@ -543,9 +543,15 @@ type Stage interface {
     fails midway, or report it and leave the state to the caller?
 14. **`--dry-run`.** A scratch-copy pre-flight that writes nothing, next to
     `--apply`, or only one of them?
-15. **`report` in the gate.** Informational line only, or should the scores get a
-    machine baseline (recorded by `--update-baseline`) so a score that fell is a
-    finding, as the bootstrap skill says it should be?
+15. ~~**`report` in the gate.**~~ **Settled:** the scores get a machine baseline,
+    `verify-baseline/report.json`, recorded by `--stages report --update-baseline`
+    and by `--base` at the ref, and the line names the overall change, each category
+    that moved (`Security 68, was 71`) and a change in accepted findings. The stage
+    stays informational: a fall does not change the exit code, because the lint
+    stage already gates the new findings behind it, and every exit bit is taken
+    (build took 128). The baseline is optional; without it the line says so.
+    Checked on FieldService: a 25-attribute entity with no access rules read as
+    `score 83/100, down 2.2 from 85.2 (Security 68, was 71; ...)`.
 16. ~~**The generated gate list.** Once `--apply` exists, should `CLAUDE.md` replace
     `check`, `exec` and `verify` with one line?~~ **Settled:** for a project with
     baselines, one `verify --apply script.mdl` line replaces the `check`, `exec` and
