@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +48,15 @@ type toolingStamp struct {
 	Built string `json:"built,omitempty"`
 	// Written is the date the stamp was (re)written, YYYY-MM-DD.
 	Written string `json:"written"`
+	// Skills are the skills mxcli has offered the project: written, or found
+	// missing and left so. One on this list and absent from disk was removed or
+	// moved by the project and is not written back; one not on it is new
+	// (ako/mxcli#3212).
+	Skills []string `json:"skills,omitempty"`
+	// SkillDirs are the skill folders mxcli has written, relative to the
+	// project. One on this list and empty or gone was moved away by the
+	// project and is not refilled; one not on it is new.
+	SkillDirs []string `json:"skillDirs,omitempty"`
 }
 
 // currentMxcliVersion is the running binary's version as the stamp records
@@ -77,11 +87,27 @@ func readToolingStamp(projectDir string) *toolingStamp {
 // sync on every session start does not dirty the working tree once a day.
 func writeToolingStamp(projectDir string) (changed bool, err error) {
 	cur := currentMxcliVersion()
-	if old := readToolingStamp(projectDir); old != nil && old.Version == cur {
-		return false, nil
+	old := readToolingStamp(projectDir)
+	skills := embeddedSkillNameList()
+	var dirs []string
+	for _, dest := range skillDests(projectDir) {
+		if !isEmptyOrMissingDir(dest) {
+			dirs = append(dirs, projectRel(projectDir, dest))
+		}
 	}
-	s := toolingStamp{Version: cur, Built: BuildTime, Written: time.Now().UTC().Format("2006-01-02")}
-	data, err := json.MarshalIndent(s, "", "  ")
+	dirs = mergeSorted(nil, dirs)
+	if old != nil {
+		skills = mergeSorted(old.Skills, skills)
+		dirs = mergeSorted(old.SkillDirs, dirs)
+		if old.Version == cur && slices.Equal(old.Skills, skills) && slices.Equal(old.SkillDirs, dirs) {
+			return false, nil
+		}
+	}
+	s := toolingStamp{Version: cur, Built: BuildTime, Written: time.Now().UTC().Format("2006-01-02"), Skills: skills, SkillDirs: dirs}
+	if old != nil && old.Version == cur {
+		s.Built, s.Written = old.Built, old.Written
+	}
+	data, err := jsonMarshalStamp(s)
 	if err != nil {
 		return false, err
 	}
@@ -89,10 +115,26 @@ func writeToolingStamp(projectDir string) (changed bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
 	}
-	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return false, fmt.Errorf("writing %s: %w", path, err)
 	}
 	return true, nil
+}
+
+// jsonMarshalStamp renders a stamp as the file holds it.
+func jsonMarshalStamp(s toolingStamp) ([]byte, error) {
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// mergeSorted is the sorted union of two name lists.
+func mergeSorted(a, b []string) []string {
+	out := append(slices.Clone(a), b...)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // versionKind classifies an mxcli version string.
@@ -236,4 +278,13 @@ func warnIfToolingNewer(w io.Writer, projectPath string) {
 		return
 	}
 	toolingWarnOnce.Do(func() { writeStaleBinaryWarning(w, *s) })
+}
+
+// projectRel is path relative to projectDir, slash-separated.
+func projectRel(projectDir, path string) string {
+	rel, err := filepath.Rel(projectDir, path)
+	if err != nil {
+		return filepath.ToSlash(path)
+	}
+	return filepath.ToSlash(rel)
 }

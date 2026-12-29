@@ -14,7 +14,7 @@ It is quiet when everything is already current.
 
 | Component | Refreshed by `--sync-skills` | What is never touched |
 |-----------|------------------------------|-----------------------|
-| Skills | `.ai-context/skills/` and `.claude/skills/` | skill directories mxcli does not ship |
+| Skills | `.ai-context/skills/` and `.claude/skills/`, while each file is a version mxcli shipped; a skill new to the project is added | a skill file you edited; a skill you deleted or moved elsewhere; skill directories mxcli does not ship |
 | Lint rules | the bundled rules in `.claude/lint-rules/`, while each file is a version mxcli shipped | a bundled rule you edited; any rule file under another name — your own rules |
 | Commands | the bundled slash commands in `.claude/commands/` and `.opencode/commands/` (where that tool folder exists), while each file is a version mxcli shipped; a missing one is written | a bundled command you edited (reported on the first sync by a new mxcli; delete it to take the current version); any command under another name |
 | `CLAUDE.md`, `AGENTS.md` | the part between the `<!-- mxcli:begin … -->` and `<!-- mxcli:end -->` markers | everything outside the markers; a file that does not exist is not created |
@@ -28,6 +28,20 @@ mxcli's updates to the rule. Delete the file to take the current version back.
 Moving an edited rule to a new file name works too. A bundled rule is not
 written while another file in `.claude/lint-rules/` defines its rule ID, so the
 stock copy does not come back beside yours and report the same rule twice.
+
+Skills follow the same rule. An edited skill file is kept and named on the
+first sync by a new mxcli; delete it to take the current version. A skill you
+deleted, or moved out of the skills directory, is not written back: the stamp
+lists the skills mxcli has offered the project, and only one that is not on
+that list is added. A stamp written before that list existed is read by its
+build day, against the day each skill first shipped. A project with **no**
+stamp has no record at all, so the sync lists the shipped skills it lacks
+instead of writing them; `mxcli init --sync-skills --add-missing-skills`
+writes them. A skills folder that does not exist yet, or is empty (such as
+`.claude/skills/` after `mxcli add-tool claude`), gets every skill, unless
+mxcli wrote skills there before: the stamp lists those folders, and one that
+is now empty or gone was moved away by the project, so the sync names it
+instead of refilling it. `--add-missing-skills` restores it.
 
 Prefer the options and overrides in `.claude/lint-config.yaml` where a rule has
 them (`severity`, `options`, or `enabled: false` to switch it off): those keep
@@ -64,12 +78,28 @@ added below the end marker afterwards.
 {
   "version": "v0.25.0",
   "built": "2026-10-01T09:12:44Z",
-  "written": "2026-10-03"
+  "written": "2026-10-03",
+  "skills": ["agents", "alter-page", "…"]
 }
 ```
 
-It is rewritten only when the version changes, so the daily session-start sync
-does not dirty the working tree. Commit it with the rest of the tooling.
+It is rewritten only when the version or the skills list changes, so the daily
+session-start sync does not dirty the working tree. Commit it with the rest of
+the tooling.
+
+**Tooling behind the binary is named.** Any command that opens the project
+(`-p`) prints one note, on stderr, when `--sync-skills` would refresh
+something, naming what:
+
+```
+Note: this project's mxcli tooling is behind this mxcli: 1 bundled lint rule(s) (orphaned_elements.star).
+  Refresh: mxcli init --sync-skills (files the project edited, moved or deleted are kept as they are)
+```
+
+A stale bundled rule can report findings the current rule no longer makes, or
+miss ones it does. The check compares file contents, not versions, so it works
+with development builds, and it never names a file the sync would keep.
+`MXCLI_QUIET=1` or `-q` silences it.
 
 **An older binary warns.** Any command that opens the project (`-p`) with a
 binary older than the stamp prints, once and on stderr, both versions and how

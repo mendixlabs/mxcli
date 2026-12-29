@@ -49,20 +49,16 @@ func skillPath(name string) string { return filepath.Join(name, "SKILL.md") }
 // skills from Tuesday's binary — the files are written once by `mxcli init` and
 // nothing re-wrote them on upgrade. Stale guidance, no warning.
 func TestSyncAIContextSkills_RefreshesStaleGuidance(t *testing.T) {
-	dir := t.TempDir()
 	names := embeddedSkillNames(t)
 
-	// A project initialised by an older binary: the file exists, with content
-	// that binary shipped.
-	skillsDir := filepath.Join(dir, ".ai-context", "skills")
-	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(skillsDir, names[0]), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	// A project initialised by an older binary: every skill exists, and one
+	// holds content that binary shipped.
+	dir, skillsDir := initedProject(t)
+	rel := filepath.ToSlash(skillPath(names[0]))
+	old := []byte("# guidance from an older mxcli\n")
+	markShipped(t, rel, old)
 	stale := filepath.Join(skillsDir, skillPath(names[0]))
-	if err := os.WriteFile(stale, []byte("# guidance from an older mxcli\n"), 0o644); err != nil {
+	if err := os.WriteFile(stale, old, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,7 +73,7 @@ func TestSyncAIContextSkills_RefreshesStaleGuidance(t *testing.T) {
 		t.Errorf("Total = %d, want %d", res.Total, len(names))
 	}
 
-	// Every embedded skill now matches the binary, not just the one that existed.
+	// Every embedded skill now matches the binary.
 	for _, n := range names {
 		want, err := skillsFS.ReadFile("skills/" + n + "/SKILL.md")
 		if err != nil {

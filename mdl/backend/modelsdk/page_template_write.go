@@ -210,7 +210,7 @@ func (b *Backend) UpdatePageTemplate(pt *pages.PageTemplate) error {
 	if storedRaw != nil {
 		contents = carryStoredWidgetLabels(contents, storedRaw)
 	}
-	if err := b.writer.UpdateRawUnit(string(pt.ID), contents); err != nil {
+	if err := b.writer.UpdateRawUnitAuthoredDefaultTabs(string(pt.ID), contents, pt.AuthoredDefaultTabs); err != nil {
 		return fmt.Errorf("UpdatePageTemplate: update: %w", err)
 	}
 	return nil

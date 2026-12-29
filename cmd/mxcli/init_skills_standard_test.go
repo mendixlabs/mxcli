@@ -119,7 +119,9 @@ func TestSyncRetiresLegacyFlatSkillsButKeepsUserFiles(t *testing.T) {
 
 	names := embeddedSkillNames(t)
 	legacy := filepath.Join(skillsDir, names[0]+".md")
-	if err := os.WriteFile(legacy, []byte("# shipped by an older mxcli\n"), 0o644); err != nil {
+	legacyContent := []byte("# shipped by an older mxcli\n")
+	markShipped(t, names[0]+".md", legacyContent)
+	if err := os.WriteFile(legacy, legacyContent, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	mine := filepath.Join(skillsDir, "our-house-conventions.md")

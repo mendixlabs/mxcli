@@ -75,11 +75,10 @@ mxcli verify -p app.mpr [script.mdl...] [--apply] [--through <stage>]
                         [--format text|json]
 ```
 
-**Implemented (steps 2 and 3):** stages `check`, `lint`, `mxcheck`; `--stages`,
-`--fail-fast`, `--fail-on`, `--strict`, baselines, `--format text|json`.
-**Designed here, not yet built (steps 4 and 5):** `--apply`, `--through` and the
-`exec`, `test` and `report` stages (see "How far one call goes"). `--base` is
-step 6 (below); `build`, `smoke` and `--format sarif` come later.
+**Implemented (steps 2 to 7):** every stage in the table below; `--stages`,
+`--through`, `--apply`, `--fail-fast`, `--fail-on`, `--strict`, baselines,
+`--base` and `--format text|json`. **Not built:** `--format sarif` and
+`--dry-run` (open questions).
 
 | Stage | Reuses | Default | Cost |
 |-------|--------|---------|------|
@@ -89,10 +88,10 @@ step 6 (below); `build`, `smoke` and `--format sarif` come later.
 | `mxcheck` | `docker.CheckFindings` (`mx check --json` on a copy) | on | ~8–10 s |
 | `test` | `mxcli test --local` on the suites given or `tests/` | opt-in | ~30 s cold, ~2 s warm |
 | `report` | `mxcli report` as one summary line; **informational, never fails the gate** | opt-in | not measured |
-| `build` | `run --local` build/boot | later | 30–60 s |
-| `smoke` | `playwright check --role X` | later | ~24 s |
+| `build` | the running `run --local --watch` app (`run wait`), else `run --local --detach --db-type hsqldb`, stopped at the end | opt-in | ~40 s boot |
+| `smoke` | `playwright check` (`docker.RunPageCheck`) on `--smoke-page` as `--smoke-role` | opt-in | ~5 s per page set |
 
-The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `report`.
+The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `build`, `smoke`, `report`.
 
 - Stages run in cost order. **Default: run every selected stage** and report all
   new findings in one result. The consumer is an agent, and stopping at the first
@@ -464,8 +463,22 @@ type Stage interface {
    `--base` excludes `--update-baseline` and `--baseline-dir`. Checked on
    FieldService (MxBuild 11.16.1): lint and mx check 38 s cold, 9 s cached; the
    test stage 76 s, both runtime runs included.
-7. **`build` and `smoke` stages.** `smoke` is also the only stage that can reach
-   the runtime-only findings listed under Evidence.
+7. **`build` and `smoke` stages.** **Done.** `build` (exit bit 128) reuses an app
+   already running for the project with `--watch`, waiting for it to apply the
+   model and never stopping it; otherwise it boots one on hsqldb (no PostgreSQL)
+   and the run stops it. An app running without `--watch` is refused rather than
+   restarted. It has no baseline: a project that does not build or boot fails.
+   `smoke` (bit 64) loads the pages in-process with `docker.RunPageCheck`; failing
+   pages are keyed by path and role against `smoke.json`, scoped to the pages
+   checked, and it is skipped when `build` did not pass (`needsPassed`). Both come
+   after `test` and before `report`, so `--through report` is still everything;
+   it now includes the boot. `--base` refuses `smoke`: recording it would boot a
+   second app from the ref. Checked on FieldService (MxBuild 11.16.1, JDK 25):
+   boot, check and stop in 41 s; against a running watched app the stage reuses
+   it and a page that redirects home fails with exit 80; a Java action that does
+   not compile fails `build` with exit 144 (`mx check` passes it) and skips
+   `smoke`. Smoke reaches what an app shows on load; the probing the Evidence
+   section lists (a guest writing a price) still needs a scripted journey.
 
 ## Testing
 

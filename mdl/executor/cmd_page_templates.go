@@ -312,6 +312,7 @@ func execCreatePageTemplate(ctx *ExecContext, s *ast.CreatePageTemplateStmt) err
 	}
 	pt.LayoutName = page.Layout
 	pt.Class, pt.Style, pt.DesignProperties = built.Class, built.Style, built.DesignProperties
+	pt.AuthoredDefaultTabs = built.AuthoredDefaultTabs
 	if existing == nil || s.Folder != "" {
 		pt.ContainerID = built.ContainerID
 	}

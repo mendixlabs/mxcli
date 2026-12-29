@@ -1008,6 +1008,15 @@ func parseWidgetPropertyV3(ctx parser.IWidgetPropertyV3Context, widget *ast.Widg
 			widget.Properties[id.GetText()] = buildParamListV3(plCtx)
 			return
 		}
+		// A pluggable widget's own icon key, `emptyIcon: glyph 57377` /
+		// `markerIcon: image Mod.Images.pin`: the kind is recorded so the
+		// executor writes the matching icon element.
+		if iconCtx := propCtx.WidgetTypedIconV3(); iconCtx != nil {
+			if icon := buildWidgetTypedIconV3(iconCtx); icon != nil {
+				widget.Properties[id.GetText()] = icon
+			}
+			return
+		}
 		// Generic datasource-typed property (e.g. chart series `staticDataSource:
 		// database Module.View`). The executor's object-list builder resolves the
 		// *ast.DataSourceV3 into a widget datasource + entity context. Chart 9a.
@@ -1056,6 +1065,12 @@ func parseWidgetPropertyV3(ctx parser.IWidgetPropertyV3Context, widget *ast.Widg
 		}
 		if plCtx := propCtx.ParamListV3(); plCtx != nil {
 			widget.Properties[kw.GetText()] = buildParamListV3(plCtx)
+			return
+		}
+		if iconCtx := propCtx.WidgetTypedIconV3(); iconCtx != nil {
+			if icon := buildWidgetTypedIconV3(iconCtx); icon != nil {
+				widget.Properties[kw.GetText()] = icon
+			}
 			return
 		}
 		if dsCtx := propCtx.DataSourceExprV3(); dsCtx != nil {
@@ -2278,6 +2293,32 @@ func buildWidgetIconV3(ctx parser.IWidgetIconV3Context) *ast.WidgetIcon {
 	default:
 		icon.Kind = types.MenuIconCollection
 		icon.Name = widgetIconName(c)
+	}
+	return icon
+}
+
+// buildWidgetTypedIconV3 reads the kind-led icon value of a pluggable widget's
+// own icon key onto a typed WidgetIcon — the same element `Icon:` builds.
+func buildWidgetTypedIconV3(ctx parser.IWidgetTypedIconV3Context) *ast.WidgetIcon {
+	c, ok := ctx.(*parser.WidgetTypedIconV3Context)
+	if !ok || c == nil {
+		return nil
+	}
+	icon := &ast.WidgetIcon{}
+	if c.GLYPH() != nil {
+		icon.Kind = types.MenuIconGlyph
+		if n := c.NUMBER_LITERAL(); n != nil {
+			if v, err := strconv.Atoi(n.GetText()); err == nil {
+				icon.Code = v
+			}
+		}
+		return icon
+	}
+	icon.Kind = types.MenuIconImage
+	if qn := c.QualifiedName(); qn != nil {
+		icon.Name = buildQualifiedName(qn).String()
+	} else if str := c.STRING_LITERAL(); str != nil {
+		icon.Name = unquoteStringLit(str)
 	}
 	return icon
 }

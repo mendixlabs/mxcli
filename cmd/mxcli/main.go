@@ -212,6 +212,12 @@ beta language; --mdl 0 starts them in the alpha language, and in the REPL an
 		if cmd != initCmd {
 			projectPath, _ = cmd.Flags().GetString("project")
 			warnIfToolingNewer(os.Stderr, projectPath)
+			// The opposite skew: the project's skills, lint rules or commands
+			// are behind this binary, so a finding (or a missing one) may be
+			// the stale rule's rather than the code's (ako/mxcli#3212).
+			if !shouldSuppressWarning() {
+				warnIfToolingStale(os.Stderr, projectPath)
+			}
 		}
 		globalJSONFlag, _ = cmd.Flags().GetBool("json")
 		globalQuietFlag, _ = cmd.Flags().GetBool("quiet")

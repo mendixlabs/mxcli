@@ -108,3 +108,27 @@ func TestCarryDefaultTab_OnlyTheSameControl(t *testing.T) {
 		t.Errorf("a different control took the stored default: %x", got)
 	}
 }
+
+// A container whose default the statement chose (DefaultTab) is left as
+// written, also when that is the first tab page — the value the writer stores
+// for "none given", which is what the carry otherwise replaces.
+func TestCarryDefaultTab_AuthoredFirstTabIsKept(t *testing.T) {
+	named := func(ctl bson.D) bson.D { return append(ctl, bson.E{Key: "Name", Value: "tcMain"}) }
+	stored := pageWith(t, named(tabControl(id16(1), id16(3), id16(2), id16(3))))
+	written := pageWith(t, named(tabControl(id16(1), id16(2), id16(2), id16(3))))
+
+	// Control: unauthored, the stored second tab is carried (ako/mxcli#1897).
+	if got := defaultPointerOf(t, CarryDefaultTabPages(written, stored)); !bytes.Equal(got, id16(3).Data) {
+		t.Fatalf("control: unauthored default = %x, want the stored second tab", got)
+	}
+	if got := defaultPointerOf(t, CarryDefaultTabPages(written, stored, "tcMain")); !bytes.Equal(got, id16(2).Data) {
+		t.Errorf("authored default = %x, want the written first tab %x", got, id16(2).Data)
+	}
+	if got := defaultPointerOf(t, CarryDefaultTabPages(written, stored, "tcOther")); !bytes.Equal(got, id16(3).Data) {
+		t.Errorf("another container's name changed this one's default: %x", got)
+	}
+	out, _ := Reconcile(written, stored, AuthoredDefaultTabs("tcMain"))
+	if got := defaultPointerOf(t, out); !bytes.Equal(got, id16(2).Data) {
+		t.Errorf("Reconcile with AuthoredDefaultTabs: default = %x, want the written first tab", got)
+	}
+}
