@@ -49,6 +49,7 @@ The Go backend reads Mendix model data from the MPR file and outputs **Mermaid s
 | Microflow | `flowchart LR` | Activities, splits, merge points, sequence flows |
 | Nanoflow | `flowchart LR` | Same as microflow (shares flow rendering) |
 | Page | `block-beta` | Widget tree structure |
+| Workflow | `flowchart TD` | Activities, outcomes, boundary events, parallel paths, sub-processes |
 
 ### Domain Model Example
 
@@ -343,3 +344,4 @@ The `rerender()` function handles direction toggle and details toggle. It builds
 | Domain Model | `erDiagram` | Entity boxes with attributes, association lines with cardinality, generalization arrows, color by entity type (persistent/non-persistent/external/view), legend |
 | Microflow | `flowchart LR/TD` | Activity nodes, decision diamonds, merge circles, loop trapezoids, edge labels for split cases, start node coloring, direction toggle, detail expansion, click-to-popover |
 | Page | `block-beta` | Nested widget tree with container/leaf blocks |
+| Workflow | `flowchart TD` | Activity nodes, outcome edge labels, decision diamonds, parallel split and join, boundary events, jumps, ad-hoc and event sub-processes as subgraphs, AI agent task coloring, detail expansion, click-to-popover |

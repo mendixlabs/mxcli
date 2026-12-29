@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	69 (mendixlabs/mxcli#467): the activities inside an ad-hoc sub-process
+//	    (Mendix 11.18) land in refs and workflow_activities_data and count in
+//	    workflows_data. Without the bump a cached catalog answers "no callers"
+//	    for a microflow only such an activity calls.
 //	68 (ako/mxcli#3230): new authentications table (Authentication$
 //	    Authentication, Mendix 11.18) and AUTHENTICATION in objects. The
 //	    objects view is CREATE VIEW IF NOT EXISTS, so a cached catalog would
@@ -355,7 +359,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "68"
+const CatalogSchemaVersion = "69"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -1382,7 +1386,8 @@ func (c *Catalog) createTables() error {
 
 		// workflow_activities — one row per activity of a workflow, in the
 		// order wfnames.WalkActivities visits them: the main flow, the paths
-		// of its boundary events, then its event sub-processes
+		// of its boundary events and ad-hoc sub-processes, then its event
+		// sub-processes
 		// (ako/mxcli#1295). ActivityType is the activity's kind as
 		// workflows_data counts it, with the two kinds that share a Go type
 		// told apart: MultiUserTask from UserTask, AIAgentTask from

@@ -73,9 +73,10 @@ func Dedup(activities []workflows.WorkflowActivity, taken map[string]bool) {
 }
 
 // SubFlows returns every sub-flow an activity carries: its outcome flows first,
-// then its boundary-event flows. The order matches the depth-first, in-order
-// traversal DESCRIBE and the mutators' @N positional addressing use, so a
-// rename here lands on the activity the author would point at.
+// then its boundary-event flows; for an ad-hoc sub-process, the flows it groups.
+// The order matches the depth-first, in-order traversal DESCRIBE and the
+// mutators' @N positional addressing use, so a rename here lands on the activity
+// the author would point at.
 //
 // An activity type absent from the switch simply has no sub-flows; a new type
 // that gains one has to be added here, or its nested activities silently skip
@@ -127,6 +128,10 @@ func SubFlows(act workflows.WorkflowActivity) []*workflows.Flow {
 		}
 	case *workflows.WaitForNotificationActivity:
 		addBoundaryEvents(a.BoundaryEvents)
+	case *workflows.AdHocSubProcessActivity:
+		for _, f := range a.Flows {
+			add(f)
+		}
 	}
 	return out
 }

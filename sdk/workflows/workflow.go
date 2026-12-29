@@ -313,6 +313,16 @@ type NotificationActivity struct {
 // ActivityType returns the type name.
 func (a *NotificationActivity) ActivityType() string { return "Notification" }
 
+// AdHocSubProcessActivity groups flows that run in any order, each when it is activated, until CompletionCondition is true (Mendix 11.18, beta).
+type AdHocSubProcessActivity struct {
+	BaseWorkflowActivity
+	CompletionCondition string  `json:"completionCondition,omitempty"`
+	Flows               []*Flow `json:"flows,omitempty"`
+}
+
+// ActivityType returns the type name.
+func (a *AdHocSubProcessActivity) ActivityType() string { return "AdHocSubProcess" }
+
 // EventSubProcess is a flow outside the main flow, started by its own start event
 // while the workflow runs. Its flow's first activity is the
 // EventSubProcessStartActivity.

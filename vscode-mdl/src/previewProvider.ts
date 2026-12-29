@@ -110,6 +110,14 @@ export class MdlPreviewProvider {
 	 * Clicking a node highlights the corresponding MDL lines, and vice versa.
 	 */
 	async showDiagramWithSource(elementType: string, qualifiedName: string, originalType?: string): Promise<void> {
+		// A workflow has no ELK renderer: open its MDL, then the Mermaid diagram beside it.
+		if ((originalType || elementType) === 'workflow') {
+			this.cleanupSync();
+			await vscode.commands.executeCommand('mendix.openElement', 'workflow', qualifiedName);
+			await this.showDiagram(elementType, qualifiedName, originalType);
+			return;
+		}
+
 		const mprFile = await findMprFile(this.mprPath);
 		if (!mprFile) {
 			vscode.window.showErrorMessage('No .mpr file found. Set mdl.mprPath in settings.');
