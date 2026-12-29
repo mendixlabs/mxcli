@@ -65,6 +65,10 @@ func validateNanoflowWith(stmt *ast.CreateNanoflowStmt, voids *voidCodeActions) 
 	// MDL-XPATH05: a list in a retrieve's XPath is CE0161 in a nanoflow too,
 	// measured on 11.17.0 (ako/mxcli#3115).
 	v.checkXPathListVariable(stmt.Parameters, stmt.Body)
+	// MDL004: a list returned as an object, measured in a nanoflow too
+	// (check-gap f297, 11.18.0).
+	v.checkReturnListAsObject(stmt.Parameters, stmt.Body)
+	v.checkPathOnPrimitive(stmt.Parameters, stmt.Body)
 	v.checkPrimitiveObjectAction(stmt.Body)
 	v.checkCastPlacement(stmt.Body)
 	v.checkEnumSplitDuplicateValues(stmt.Body)
