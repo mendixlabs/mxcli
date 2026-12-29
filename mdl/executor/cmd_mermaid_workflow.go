@@ -20,7 +20,8 @@ const workflowMermaidLabelMax = 60
 // workflowToMermaid generates a Mermaid flowchart for a workflow. A stored
 // workflow is a tree of flows rather than a graph of sequence flows, so the
 // edges are derived from the nesting: every outcome flow rejoins at the activity
-// after the one that carries it, unless it ends or jumps.
+// after the one that carries it, unless it ends or jumps. A step that runs an
+// agent gets the agent and what it uses attached.
 func workflowToMermaid(ctx *ExecContext, name ast.QualifiedName) error {
 	h, err := getHierarchy(ctx)
 	if err != nil {
@@ -42,7 +43,9 @@ func workflowToMermaid(ctx *ExecContext, name ast.QualifiedName) error {
 		return mdlerrors.NewNotFound("workflow", name.String())
 	}
 
-	out, err := renderWorkflowMermaid(wf)
+	out, err := renderWorkflowMermaid(wf, func() (*workflowAgentSources, error) {
+		return loadWorkflowAgentSources(ctx, h)
+	})
 	if err != nil {
 		return err
 	}
@@ -70,9 +73,13 @@ type workflowMermaid struct {
 	activities map[string]workflows.WorkflowActivity // activity name -> activity
 	rendered   map[string]string                     // activity name -> node ID
 	jumps      []edgeEnd                             // jump node ID and target name
+
+	steps          []workflowStep // steps that run a microflow, in the order drawn
+	agentMap       *workflowAgentMap
+	agentsNotShown string // why the agents could not be read
 }
 
-func renderWorkflowMermaid(wf *workflows.Workflow) (string, error) {
+func renderWorkflowMermaid(wf *workflows.Workflow, loadAgents func() (*workflowAgentSources, error)) (string, error) {
 	r := &workflowMermaid{
 		info:       make(map[string][]string),
 		notes:      make(map[string]string),
@@ -122,6 +129,8 @@ func renderWorkflowMermaid(wf *workflows.Workflow) (string, error) {
 		}
 	}
 
+	r.attachAgents(loadAgents)
+
 	return r.output(start)
 }
 
@@ -136,7 +145,12 @@ func (r *workflowMermaid) output(start string) (string, error) {
 	}
 	var sb strings.Builder
 	sb.WriteString("flowchart TD\n")
-	for _, lines := range [][]string{r.nodes, r.edges} {
+	// Agent nodes follow the workflow's nodes, and their links its edges.
+	var agentNodes, agentLinks []string
+	if r.agentMap != nil {
+		agentNodes, agentLinks = r.agentMap.nodes, r.agentMap.linkLines()
+	}
+	for _, lines := range [][]string{r.nodes, agentNodes, r.edges, agentLinks} {
 		for _, line := range lines {
 			sb.WriteString(line + "\n")
 		}
@@ -146,10 +160,23 @@ func (r *workflowMermaid) output(start string) (string, error) {
 		sb.WriteString("    classDef agent fill:#7E57C2,color:#fff\n")
 		fmt.Fprintf(&sb, "    class %s agent\n", strings.Join(r.agents, ","))
 	}
+	if m := r.agentMap; m != nil {
+		if len(m.agentIDs) > 0 {
+			sb.WriteString("    classDef agentDoc fill:#D1C4E9,stroke:#7E57C2,color:#222\n")
+			fmt.Fprintf(&sb, "    class %s agentDoc\n", strings.Join(m.agentIDs, ","))
+		}
+		if len(m.resourceIDs) > 0 {
+			sb.WriteString("    classDef resource fill:#F5F5F5,stroke:#7E57C2,color:#222\n")
+			fmt.Fprintf(&sb, "    class %s resource\n", strings.Join(m.resourceIDs, ","))
+		}
+	}
 
 	// Metadata for the webview, as renderFlowMermaid emits it.
 	sb.WriteString("\n%% @type flowchart\n")
 	sb.WriteString("%% @direction TD\n")
+	if r.agentsNotShown != "" {
+		sb.WriteString("%% Agents are not shown: " + r.agentsNotShown + "\n")
+	}
 	if len(r.info) > 0 {
 		var buf bytes.Buffer
 		enc := json.NewEncoder(&buf)
@@ -291,6 +318,7 @@ func (r *workflowMermaid) renderActivity(act workflows.WorkflowActivity, entries
 		if a.IsAgent {
 			r.agents = append(r.agents, id)
 		}
+		r.steps = append(r.steps, workflowStep{id: id, microflow: a.Microflow})
 		r.detail(id, "Microflow", a.Microflow)
 		exits := r.renderConditionOutcomes(id, a.Outcomes)
 		r.renderBoundaryEvents(id, a.BoundaryEvents)
@@ -301,6 +329,7 @@ func (r *workflowMermaid) renderActivity(act workflows.WorkflowActivity, entries
 			caption = shortDocName(a.Microflow)
 		}
 		id := draw("[", "Call microflow", caption, "]")
+		r.steps = append(r.steps, workflowStep{id: id, microflow: a.Microflow})
 		r.detail(id, "Microflow", a.Microflow)
 		return r.renderConditionOutcomes(id, a.Outcomes)
 	case *workflows.CallWorkflowActivity:
@@ -501,15 +530,21 @@ func workflowMermaidKind(kind, caption string) string {
 	return kind + ": " + caption
 }
 
-// workflowMermaidLabel makes s safe inside a quoted Mermaid label: whitespace
-// runs become one space, it is cut to workflowMermaidLabelMax runes, and then
-// escaped. Mermaid renders HTML in labels, so angle brackets are escaped too.
-func workflowMermaidLabel(s string) string {
+// workflowMermaidCut makes s one line of at most limit runes: whitespace runs
+// become one space, and a cut ends in an ellipsis.
+func workflowMermaidCut(s string, limit int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if runes := []rune(s); len(runes) > workflowMermaidLabelMax {
-		s = string(runes[:workflowMermaidLabelMax-3]) + "..."
+	if runes := []rune(s); len(runes) > limit {
+		s = string(runes[:limit-3]) + "..."
 	}
-	s = sanitizeMermaidLabel(s)
+	return s
+}
+
+// workflowMermaidLabel makes s safe inside a quoted Mermaid label: it is cut to
+// one line of workflowMermaidLabelMax runes, and then escaped. Mermaid renders
+// HTML in labels, so angle brackets are escaped too.
+func workflowMermaidLabel(s string) string {
+	s = sanitizeMermaidLabel(workflowMermaidCut(s, workflowMermaidLabelMax))
 	s = strings.ReplaceAll(s, "<", "#lt;")
 	return strings.ReplaceAll(s, ">", "#gt;")
 }

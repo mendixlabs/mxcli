@@ -431,8 +431,8 @@ export function getMermaidWebviewContent(mermaidSource: string, title: string, t
 							const detailHtml = details
 								.map(d => '<br/><small>' + d.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '#quot;') + '</small>')
 								.join('');
-							// Insert detail HTML before the closing "]" or "/]"
-							const closeBracket = after.endsWith('/]') ? '/]' : after.endsWith('"]') ? '"]' : ']';
+							// Insert detail HTML inside the label, before its closing quote and bracket
+							const closeBracket = after.endsWith('"/]') ? '"/]' : after.endsWith('/]') ? '/]' : after.endsWith('"]') ? '"]' : ']';
 							const insertPos = line.lastIndexOf(closeBracket);
 							if (insertPos > 0) {
 								lines[i] = line.substring(0, insertPos) + detailHtml + line.substring(insertPos);

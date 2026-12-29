@@ -11,6 +11,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/backend/mock"
 	mdlerrors "github.com/mendixlabs/mxcli/mdl/errors"
 	"github.com/mendixlabs/mxcli/model"
+	"github.com/mendixlabs/mxcli/sdk/agenteditor"
 	"github.com/mendixlabs/mxcli/sdk/workflows"
 )
 
@@ -43,6 +44,8 @@ func wfMermaidBackend(wfs ...*workflows.Workflow) (*ContainerHierarchy, *mock.Mo
 		IsConnectedFunc:   func() bool { return true },
 		ListModulesFunc:   func() ([]*model.Module, error) { return []*model.Module{mod}, nil },
 		ListWorkflowsFunc: func() ([]*workflows.Workflow, error) { return wfs, nil },
+		// No agents, so a diagram is the workflow alone.
+		ListAgentEditorAgentsFunc: func() ([]*agenteditor.Agent, error) { return nil, nil },
 	}
 }
 
