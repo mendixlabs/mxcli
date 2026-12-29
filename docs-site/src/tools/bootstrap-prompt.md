@@ -75,8 +75,8 @@ a longer prompt.
    is no status column to maintain.
 5. **Commits, then boots and verifies** — HTTP 200 at `http://localhost:8080/`, plus
    an optional `run --hub` preview URL.
-6. **Takes the quality baseline** — `mxcli verify --update-baseline` (the lint and
-   `mx check` baselines, committed as `verify-baseline/`) and the scored
+6. **Takes the quality baseline** — `mxcli verify --stages lint,mxcheck,report --update-baseline`
+   (the lint, `mx check` and score baselines, committed as `verify-baseline/`) and the scored
    `mxcli report` on the blank app, recorded in `FINDINGS.md`. Recording the baselines is also
    what puts `verify` on the project's gate list (`mxcli init --sync-skills .` regenerates it). This is the only moment those numbers mean
    "what the template ships with"; afterwards every figure is yours plus the

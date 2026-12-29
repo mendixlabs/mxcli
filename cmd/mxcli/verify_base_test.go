@@ -156,3 +156,15 @@ func TestVerifyBaseRefusesWhatItCannotExport(t *testing.T) {
 		t.Errorf("recorded %d times for exports that cannot exist", f.calls)
 	}
 }
+
+// --base compares the scores too: the base's report.json is recorded with the
+// rest, so the report line says how the score moved since the ref.
+func TestVerifyBaseRecordsTheScores(t *testing.T) {
+	_, project := gitRepoWithProject(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	f := &fakeRecorder{}
+	dir, err := verifyRecordBase(verifyBaseOptions{project: project, ref: "HEAD", stages: []string{verify.StageReport}, record: f.record})
+	if err != nil || f.calls != 1 || !verifyFileExists(filepath.Join(dir, "report.json")) {
+		t.Errorf("report.json at the base: dir %q, %d recordings, %v", dir, f.calls, err)
+	}
+}
