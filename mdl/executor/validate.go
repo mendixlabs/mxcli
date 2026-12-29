@@ -644,6 +644,8 @@ func validateProgramWithWarnings(ctx *ExecContext, prog *ast.Program) ([]error, 
 	// The entities a bulk external-entity import creates come from its
 	// contract, which needs the project to resolve (ako/mxcli#2674).
 	sc.collectBulkImportEntities(ctx, prog)
+	// The associations a `move entity` renames or re-ends (ako/mxcli#3355).
+	sc.collectMovedEntityAssociations(ctx, prog)
 
 	// Validate each statement
 	var errors []error

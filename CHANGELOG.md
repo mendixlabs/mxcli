@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - a page URL with a character outside letters, digits, `_`, `-`, `.`, `/` and a `{Parameter}` placeholder, such as a space (CE0563, MDL122);
   - a not found page with a required parameter, and a home page with one set by `alter navigation` (CE0529, MDL123);
   - a button passing an object of another entity to a microflow's object parameter: `$currentObject` (CE0117) or a page parameter (CE0115).
+- **`check` accepts an association used under its new module after `move entity` in the same script** (ako/mxcli#3355, upstream mendixlabs/mxcli#2271) — `move entity M.Child to Other` takes `M.Child_Parent`, which Child owns, to `Other.Child_Parent`, and a later `retrieve $P from $Child/Other.Child_Parent` was refused by `check --references` and `exec` as "there is no association Other.Child_Parent", although `exec --no-check` wrote the script and `mx check` reported 0 errors. The check now records the moved entity's associations under the names and ends they have after the move. A regression of the ako/mxcli#3079 refusal.
 - **`check` refuses three more microflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
   - returning a list from a microflow that returns one object;
   - a Java action's result set into a variable of another type, when the script creates the action;
