@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` refuses four more page, domain model, security and workflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
+  - a gallery with desktop columns outside 1–12 (MDL-WIDGET61; mxbuild reports "Desktop items must be a number between 1 and 12");
+  - an entity extending itself (CE0082, MDL069);
+  - an access rule with an XPath constraint on a non-persistent entity (CE0006);
+  - a user task due date that is a bare name such as `tomorrow` (CE0117).
 - **`check` refuses six more expression and return mistakes MxBuild rejects, and accepts `toString` of an enumeration** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
   - `toString` of a list, and `getCaption` of a String or an Integer (E005);
   - a `dateTime` hour past 23 or minute past 59 (E005);
