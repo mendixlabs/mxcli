@@ -68,6 +68,7 @@ var categoryMapping = map[string]string{
 	"SEC011":  "Security",
 	"SEC012":  "Security",
 	"SEC013":  "Security",
+	"SEC014":  "Security",
 	"CONV006": "Security",
 	"CONV007": "Security",
 	"CONV008": "Security",
@@ -99,6 +100,9 @@ var categoryMapping = map[string]string{
 	"CONV027": "Quality",
 	"CONV029": "Quality",
 	"CONV030": "Quality",
+	"CONV031": "Quality",
+	"CONV032": "Quality",
+	"CONV033": "Quality",
 
 	// Architecture
 	"ARCH001": "Architecture",

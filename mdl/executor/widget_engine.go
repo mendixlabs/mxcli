@@ -814,6 +814,12 @@ func (e *PluggableWidgetEngine) Build(def *WidgetDefinition, w *ast.WidgetV3) (*
 				continue
 			}
 		}
+		// A typed `glyph N` / `image X` on any other key names nothing that key
+		// stores: the scalar switch below skipped it, and the value was lost
+		// with exec reporting success (ako/mxcli#3377). Same refusal as check.
+		if spec := typedIconValue(propVal); spec != nil && entry.ValueType != "Icon" && entry.ValueType != "Image" {
+			return nil, mdlerrors.NewValidationf("%s", scalarKeyIconMessage(w.Name, propName, entry.ValueType, spec))
+		}
 		// Convert non-string values (bool, int, float) to string for property setting
 		var strVal string
 		switch v := propVal.(type) {

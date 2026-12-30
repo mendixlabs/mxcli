@@ -119,8 +119,10 @@ WorkflowActivityRecord	Caption	0
 WorkflowActivityRecord	MicroflowName	200
 WorkflowActivityRecord	ModelGUID	200
 WorkflowActivityRecord	Outcome	200
+WorkflowActivityRecord	OwnedSubProcessKey	200
 WorkflowActivityRecord	PreviousActivityKey	200
 WorkflowActivityRecord	Reason	0
+WorkflowActivityRecord	SubProcessKey	200
 WorkflowActivityRecord	TaskDescription	0
 WorkflowActivityRecord	TaskKey	200
 WorkflowActivityRecord	TaskName	0

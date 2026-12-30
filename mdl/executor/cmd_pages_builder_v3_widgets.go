@@ -2135,7 +2135,7 @@ func propBool(v any) (bool, error) {
 // meaning. That legacy string form is still accepted here, and not only for
 // scripts: several callers build a WidgetV3 directly.
 func buildWidgetIcon(w *ast.WidgetV3) (*pages.Icon, error) {
-	return buildIconElement(w.Name, widgetIconSpec(w))
+	return buildIconElement(w.Name, "Icon", widgetIconSpec(w))
 }
 
 // pluggableIconValue builds the icon element for a pluggable widget's own
@@ -2158,12 +2158,14 @@ func pluggableIconValue(w *ast.WidgetV3, propName string, v any) (*pages.Icon, e
 			"widget %q: `%s` is an icon — write `%s: 'Module.Collection.Icon'`, `%s: image Module.Images.Name` or `%s: glyph 57377`",
 			w.Name, propName, propName, propName, propName)
 	}
-	return buildIconElement(w.Name, spec)
+	return buildIconElement(w.Name, propName, spec)
 }
 
 // buildIconElement turns an icon spec into the icon element it names, or nil
-// when there is no spec.
-func buildIconElement(widgetName string, spec *ast.WidgetIcon) (*pages.Icon, error) {
+// when there is no spec. key is the property the spec was written under —
+// `Icon`, or a pluggable key such as `emptyIcon` — which the errors name
+// (ako/mxcli#3377).
+func buildIconElement(widgetName, key string, spec *ast.WidgetIcon) (*pages.Icon, error) {
 	if spec == nil {
 		return nil, nil
 	}
@@ -2184,13 +2186,13 @@ func buildIconElement(widgetName string, spec *ast.WidgetIcon) (*pages.Icon, err
 	case types.MenuIconGlyph:
 		if spec.Code == 0 {
 			return nil, mdlerrors.NewValidationf(
-				"widget %q: `Icon: glyph` needs a character code, e.g. `Icon: glyph 57377` — "+
-					"a glyph icon carries no name, so the code is the only thing that identifies it", widgetName)
+				"widget %q: `%s: glyph` needs a character code, e.g. `%s: glyph 57377` — "+
+					"a glyph icon carries no name, so the code is the only thing that identifies it", widgetName, key, key)
 		}
 	default:
 		if spec.Name == "" {
 			return nil, mdlerrors.NewValidationf(
-				"widget %q: `Icon:` needs a qualified name, e.g. `Icon: 'Atlas_Core.Atlas_Filled.pencil'`", widgetName)
+				"widget %q: `%s:` needs a qualified name, e.g. `%s: 'Atlas_Core.Atlas_Filled.pencil'`", widgetName, key, key)
 		}
 	}
 	if icon.TypeName == "" {

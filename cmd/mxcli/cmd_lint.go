@@ -38,6 +38,7 @@ Built-in rules check for:
   - XPath through an unreadable association (SEC011) - a page data source's XPath may cross only associations the roles opening the page can read (at Production the page fails)
   - Reachable page not readable (SEC012) - every page a user role can reach shows only what the role may read (mxbuild CE2729)
   - Security level ignores rules (SEC013) - Off ignores access rules, grants and demo users; Prototype ignores entity XPath constraints
+  - Writable without an input (SEC014) - a role may write an attribute no page it opens edits and no nanoflow it runs sets
   - Un-describable branch structure (MDL-FLOW01) - decision branches that do not nest, so DESCRIBE cannot render them faithfully
 
 Bundled Starlark rules (in .claude/lint-rules/):
@@ -99,6 +100,9 @@ Bundled Starlark rules (in .claude/lint-rules/):
   - Unused Marketplace module (CONV029) - a Marketplace module nothing in the app references or styles with
   - Commit without refresh from a page (CONV030) - a page action's microflow commits an entity the page
       lists from the database without refresh in client, so the list stays stale
+  - Unprotected numbering (CONV031) - a new object numbered as the last stored number + n, with no unique rule
+  - Batch stops on failure (CONV032) - a scheduled flow's loop changes records with no per-record error handling
+  - Enabled during save (CONV033) - a button whose flow commits or deletes has 'Disabled during action' off
   Performance:
   - Query per iteration (PERF002) - a database retrieve, a delete, or a REST, web service, OData or
       database connector call inside a loop: one round trip per item
@@ -674,6 +678,7 @@ func builtinLintRules() []linter.Rule {
 		rules.NewXPathAssociationAccessRule(),    // SEC011 - full catalog (xpath_expressions, permissions)
 		rules.NewReachablePageReadAccessRule(),   // SEC012 - full catalog (refs, navigation, permissions)
 		rules.NewSecurityLevelIgnoresRulesRule(), // SEC013 - security level Off/Prototype ignores the project's rules
+		rules.NewWritableWithoutInputRule(),      // SEC014 - a write grant no page or nanoflow of the role uses
 		rules.NewOverlappingActivitiesRule(),     // MPR008 - requires BSON inspection
 		rules.NewLoopChildContainmentRule(),      // MPR011 - requires BSON inspection
 		rules.NewOverlappingEntitiesRule(),       // MPR016 - reads entity geometry from the domain model
@@ -698,6 +703,9 @@ func builtinLintRules() []linter.Rule {
 		rules.NewDuplicatePageDataSourceRule(),       // CONV028 - the same data source twice on one page or snippet
 		rules.NewUnusedMarketplaceModuleRule(),       // CONV029 - a Marketplace module the app never uses
 		rules.NewCommitWithoutRefreshFromPageRule(),  // CONV030 - a page action commits what the page lists, without refresh
+		rules.NewUnprotectedNumberingRule(),          // CONV031 - last number + n into a new object, no unique rule
+		rules.NewBatchStopsOnFailureRule(),           // CONV032 - a scheduled batch loop with no per-record error handling
+		rules.NewEnabledDuringSaveRule(),             // CONV033 - a saving button not disabled during its action
 		rules.NewQueryPerIterationRule(),             // PERF002 - a round trip per loop item (N+1)
 		rules.NewInMemoryAggregationRule(),           // PERF003 - aggregation in the microflow instead of the database
 		rules.NewNestedLoopJoinRule(),                // PERF004 - two lists matched with nested loops

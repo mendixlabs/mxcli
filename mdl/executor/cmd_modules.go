@@ -623,8 +623,13 @@ func listModules(ctx *ExecContext) error {
 
 	// The System module's enumerations and Java actions are platform
 	// built-ins with no unit; the backend's listings add them, so count them
-	// the same way.
-	for _, e := range meta.BuildSystemEnumerations() {
+	// the same way — for the project's version, as the listing does, or a
+	// System enumeration newer than the project is counted but not listed.
+	var systemAtLeast func(major, minor int) bool
+	if pv := ctx.Backend.ProjectVersion(); pv != nil && pv.MajorVersion != 0 {
+		systemAtLeast = pv.IsAtLeast
+	}
+	for _, e := range meta.BuildSystemEnumerationsIn(systemAtLeast) {
 		enumCounts[h.FindModuleID(e.ContainerID)]++
 	}
 	for _, ja := range meta.BuildSystemJavaActions() {

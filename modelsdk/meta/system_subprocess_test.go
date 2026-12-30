@@ -22,7 +22,7 @@ func TestWorkflowSubProcessMembers(t *testing.T) {
 	if !ok {
 		t.Fatal("System.WorkflowSubProcess is not declared")
 	}
-	want := map[string]string{"Caption": "String", "StartTime": "DateTime", "EndTime": "DateTime", "State": "Enumeration", "Reason": "String"}
+	want := map[string]string{"Caption": "String", "StartTime": "DateTime", "EndTime": "DateTime", "State": "Enumeration", "Reason": "String", "SubProcessType": "Enumeration"}
 	for _, a := range ent.Attributes {
 		if want[a.Name] != a.Type {
 			t.Errorf("WorkflowSubProcess.%s is %s, measured %s", a.Name, a.Type, want[a.Name])

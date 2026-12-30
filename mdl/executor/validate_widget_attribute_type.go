@@ -9,6 +9,7 @@ import (
 
 	"github.com/mendixlabs/mxcli/mdl/ast"
 	"github.com/mendixlabs/mxcli/model"
+	"github.com/mendixlabs/mxcli/modelsdk/meta"
 	"github.com/mendixlabs/mxcli/sdk/domainmodel"
 )
 
@@ -249,7 +250,32 @@ func (ix memberTypeIndex) follow(seg, fromQN string) (assocQN, target string, ok
 			}
 		}
 	}
+	// System.owner / System.changedBy are in no domain model (an entity carries
+	// them as flags), so the lookup above misses them; both lead to System.User.
+	// Unresolved, `System.owner/FullName` went unjudged and built CE1613
+	// (ako/mxcli#3380). Whether the entity stores the member is judged elsewhere.
+	if assoc, isMember := systemMemberAssociationName(seg); isMember {
+		return assoc, "System.User", true
+	}
 	return "", "", false
+}
+
+// systemMemberAssociationName maps a path segment naming System.owner or
+// System.changedBy, bare or qualified, to its stored name.
+func systemMemberAssociationName(seg string) (string, bool) {
+	bare := seg
+	if mod, name, ok := strings.Cut(seg, "."); ok {
+		if !strings.EqualFold(mod, "System") {
+			return "", false
+		}
+		bare = name
+	}
+	for _, m := range []string{meta.SystemMemberOwner, meta.SystemMemberChangedBy} {
+		if strings.EqualFold(bare, m) {
+			return "System." + m, true
+		}
+	}
+	return "", false
 }
 
 // checkMemberTypeIndex builds the index from the project and the script.

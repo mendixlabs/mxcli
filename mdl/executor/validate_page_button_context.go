@@ -25,7 +25,7 @@ func ValidatePageButtonContext(prog *ast.Program) []linter.Violation {
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
 		if label, widgets, ok := documentWidgets(stmt); ok {
-			out = append(out, checkButtonContextTree(widgets, "", false, "", false, label)...)
+			out = append(out, checkButtonContextTree(widgets, "", false, "", false, "", label)...)
 		}
 	}
 	return out
@@ -55,7 +55,12 @@ func ValidatePageButtonContext(prog *ast.Program) []linter.Violation {
 // nearestSelectable says the nearest container is a data grid with a
 // selection: its name then is a variable in its rows too, the selection, which
 // a show page argument may pass (ako/mxcli#2109).
-func checkButtonContextTree(widgets []*ast.WidgetV3, controlBarOf string, inContext bool, nearest string, nearestSelectable bool, locationPrefix string) []linter.Violation {
+//
+// barAbove is, inside a list widget's control bar or a gallery's filters
+// placeholder, the name of the data container around that list widget ("" when
+// not in one). An action argument may name it (ako/mxcli#2109), but an
+// expression may not (ako/mxcli#3382): see checkBarContainerName.
+func checkButtonContextTree(widgets []*ast.WidgetV3, controlBarOf string, inContext bool, nearest string, nearestSelectable bool, barAbove string, locationPrefix string) []linter.Violation {
 	var out []linter.Violation
 	for _, w := range widgets {
 		if w == nil {
@@ -67,22 +72,31 @@ func checkButtonContextTree(widgets []*ast.WidgetV3, controlBarOf string, inCont
 		if nearest != "" {
 			out = append(out, checkOwnContainerName(w, nearest, nearestSelectable, locationPrefix)...)
 		}
+		if barAbove != "" {
+			out = append(out, checkBarContainerName(w, barAbove, locationPrefix)...)
+		}
 		childContext := inContext || isObjectContextContainer(w)
 		childNearest, childSelectable := nearest, nearestSelectable
-		if isObjectContextContainer(w) && w.Name != "" {
-			childNearest, childSelectable = w.Name, selectableDataGrid(w)
+		childBar := barAbove
+		if isObjectContextContainer(w) {
+			childBar = "" // a container inside the bar gives its children its own object
+			if w.Name != "" {
+				childNearest, childSelectable = w.Name, selectableDataGrid(w)
+			}
 		}
 		for _, c := range w.Children {
-			childOf, ctx, near, sel := controlBarOf, childContext, childNearest, childSelectable
+			childOf, ctx, near, sel, bar := controlBarOf, childContext, childNearest, childSelectable, childBar
 			if c != nil && strings.EqualFold(c.Type, "controlbar") {
 				// The control bar's object comes from above the grid, but the
 				// control bar sits INSIDE the grid, so the container above is
 				// an outer one there: `$dataView3` from the filter bar of a
 				// grid in dataView3 is Studio Pro's own spelling and builds
 				// (FactoryManagement OIDC.OIDC_Client_NewEdit, ako/mxcli#2109).
-				childOf, ctx, near, sel = w.Name, inContext, "", false
+				childOf, ctx, near, sel, bar = w.Name, inContext, "", false, nearest
+			} else if c != nil && strings.EqualFold(c.Type, "filter") && strings.EqualFold(w.Type, "gallery") {
+				bar = nearest // a gallery's filters placeholder: the same scope (ako/mxcli#3382)
 			}
-			out = append(out, checkButtonContextTree([]*ast.WidgetV3{c}, childOf, ctx, near, sel, locationPrefix)...)
+			out = append(out, checkButtonContextTree([]*ast.WidgetV3{c}, childOf, ctx, near, sel, bar, locationPrefix)...)
 		}
 	}
 	return out
@@ -161,6 +175,46 @@ func checkOwnContainerName(w *ast.WidgetV3, nearest string, nearestSelectable bo
 	if _, routed := w.Properties["EditableIf"]; !routed {
 		if expr, ok := editableCondition(w); ok {
 			flag("Editable expression", expr, "CE0117")
+		}
+	}
+	return out
+}
+
+// checkBarContainerName flags an expression that reads, by its widget name, the
+// data container around the list widget whose control bar (or gallery filters
+// placeholder) the widget is in: `Visible: $dataView1/IsRuntimeMode` on a
+// button in the control bar of a Data grid 2 inside dataView1 passed check and
+// exec, and mx check 11.18.0 reported CE0117 "Error(s) in expression." at the
+// button; the same in a gallery's filters placeholder too (ako/mxcli#3382).
+// `$currentObject/IsRuntimeMode` there is that container's object and builds,
+// and so does a container one level further out, by name.
+//
+// Only the expression slots are judged: an action argument naming the container
+// is stored as a variable reference and builds (ako/mxcli#2109).
+func checkBarContainerName(w *ast.WidgetV3, container, locationPrefix string) []linter.Violation {
+	var out []linter.Violation
+	flag := func(slot, expr string) {
+		if !exprReadsVariable(expr, container) {
+			return
+		}
+		out = append(out, linter.Violation{
+			RuleID:   "MDL-BUTTON02",
+			Severity: linter.SeverityError,
+			Message: fmt.Sprintf(
+				"%s: `%s` reads `%s` in its %s, but `%s` is the data container around the list widget whose control bar or filters placeholder `%s` is in — there its name is not a variable in an expression (CE0117 \"Error(s) in expression.\")",
+				locationPrefix, w.Name, expr, slot, container, w.Name),
+			Suggestion: fmt.Sprintf(
+				"Use $currentObject, which is the object of `%s` in a control bar (`$currentObject/Attr` for an attribute).", container),
+		})
+	}
+	for _, p := range ownNameExprProps {
+		if v, ok := w.Properties[p.key].(string); ok {
+			flag(p.written+" expression", v)
+		}
+	}
+	if _, routed := w.Properties["EditableIf"]; !routed {
+		if expr, ok := editableCondition(w); ok {
+			flag("Editable expression", expr)
 		}
 	}
 	return out

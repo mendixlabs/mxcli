@@ -338,11 +338,18 @@ not, and what to fix — instead of a score.
   - Unsafe defaults: constants whose default looks like key material or is
     named like a secret, test switches that default to true, demo users at
     Production, guest access, strict mode, password policy.
+  - Triage patterns, each a candidate with a status: lookups a guest can
+    guess (retrieve by equality on a typed value), rules checked only on the
+    page (a client-writable non-persistent member copied into stored data),
+    and unattended deletes (a scheduled or after-startup flow that deletes
+    every row of an entity).
   - Lint security rules grouped, each with a verdict slot (intended, accepted,
     real).
 
 It is a model review, not a penetration test; the page lists what it does not
-cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>.`,
+cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>,
+lookup:<Microflow>:<Entity>, save-side:<Microflow>,
+bulk-delete:<Microflow>:<Entity>.`,
 	example: `  mxcli report security -p app.mpr -o security.html
   mxcli report security -p app.mpr --format json -o sec.json
   mxcli report security --from sec.json --annotations sec-status.yaml -o security.html`,
@@ -385,6 +392,12 @@ cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>.`,
 		} else {
 			warnings = append(warnings, fmt.Sprintf("Project security settings could not be read (%v); the settings checks are skipped.", err))
 		}
+		// The after-startup microflow runs unattended, like a scheduled event
+		// (ako/mxcli#3370).
+		afterStartup := ""
+		if pset, err := exec.Backend().GetProjectSettings(); err == nil && pset != nil && pset.Model != nil {
+			afterStartup = pset.Model.AfterStartupMicroflow
+		}
 		var lint []projectreport.LintFinding
 		if noLint, _ := cmd.Flags().GetBool("no-lint"); !noLint {
 			lint, err = securityLintFindings(exec, projectPath, scopeOptions(cmd))
@@ -393,7 +406,7 @@ cover. Annotation keys: finding:<id>, flow:<Microflow>, rule:<ID>.`,
 			}
 		}
 		data, err := projectreport.CollectSecurity(exec.Catalog(), projectreport.SecurityInput{
-			Scope: scopeOptions(cmd), Settings: settings, Lint: lint,
+			Scope: scopeOptions(cmd), Settings: settings, Lint: lint, AfterStartup: afterStartup,
 		})
 		if err != nil {
 			return nil, err
