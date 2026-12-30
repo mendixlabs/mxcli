@@ -152,6 +152,39 @@ which processes every pair on purpose.
 | **SEC011** | XPath through an unreadable association -- A page data source's XPath crosses an association that a user role allowed on the page may not read on the entity the step starts from (an association is a member of its FROM entity's rules, and of its TO entity's when the owner is Both). At Production security the page fails to open with "No access rights for Module$Entity/Module.Association", while mxbuild reports nothing. Error. Entity access-rule XPaths are not checked: the runtime does not apply member access there (measured, 11.15) |
 | **SEC012** | Reachable page not readable -- Predicts mxbuild's CE2729: a page a user role can reach shows an attribute, or lists an entity, the role may not read. Reached means: a menu item (if the role may view the page), the role's home page (its role-based one, else the profile's; checked even when the role may not view it), and from there show-page actions, snippet calls, and microflows or nanoflows the role may execute, with their sub-microflows. Error. Measured against mxbuild 11.13 and 11.15; association reads, System entities, Marketplace modules and pages reachable only by URL are left out |
 | **SEC013** | Security level ignores rules -- At security level Off the runtime applies none of the project's entity access rules, page or microflow grants, and creates no demo user; at Prototype it guards pages and microflows but not entity access, so XPath constraints on access rules have no effect. Warns when the project's own modules define what the level ignores. Only Production applies entity access |
+| **SEC014** | Writable without an input -- A user role may write an attribute that no page it can open has an input for and no nanoflow it can run sets, so the grant only serves a crafted request. Warning for the anonymous role when guest access is on, info for other roles ([details](#sec014-details)) |
+
+### SEC014 details {#sec014-details}
+
+Entity access is enforced on the server for whatever the client sends, not
+for what the pages show. A write grant with no input behind it is a grant
+nobody needs, and a crafted request can use it: in the benchmark behind
+ako/mxcli#3369 a guest could send a cart's price, or an order's status and
+total, along with a page action. Strict mode does not stop it, because the
+change travels with an object the action already sends.
+
+For each user role the rule takes the attributes its module roles may write
+and removes those it can legitimately write:
+
+- an input widget bound to the attribute on a page one of its module roles may
+  view, or in a snippet such a page places: a text box, text area, date
+  picker, check box, drop-down or radio buttons that is not *Never* editable,
+  or an attribute property of a pluggable widget (Data grid 2 and its filters,
+  galleries and charts aside, which show values rather than edit them);
+- a Create or Change object activity setting it in a nanoflow one of its
+  module roles may execute: a nanoflow change needs the client write grant.
+
+What remains is reported per user role and entity, numbers and enumerations
+first. A microflow does not count as a writer: it needs no grant. A JavaScript
+action that sets a value is not seen. Calculated and AutoNumber attributes,
+and entities of Marketplace modules, are not reported. Non-persistent entities
+are: the client holds those objects too, and a microflow may trust them.
+
+Severity is warning for the anonymous user role when guest access is on, info
+for every other role.
+
+Fix: make those members read-only (or no access) in that module role's access
+rule, and set them in a microflow.
 
 ## Convention Rules
 
@@ -172,6 +205,9 @@ which processes every pair on purpose.
 | **CONV028** | Duplicate page data source -- Two data widgets on one page or snippet, in the same data context, with the same database source (entity, XPath constraint and sort) or the same data-source microflow called with the same arguments; each is a separate query or call on every page load. Also a nested data view whose microflow only fetches what the enclosing object reaches over an association, or that object itself ([details](#conv028-details)) |
 | **CONV029** | Unused Marketplace module -- A Marketplace module nothing in the app uses: no reference to its documents from the app's modules, navigation or settings, none from a Marketplace module the app uses, and none of its CSS classes or of the pluggable widgets it styles on the app's pages ([details](#conv029-details)) |
 | **CONV030** | Commit without refresh from a page -- A button or other client action on a page calls a microflow (directly, through sub-microflows, or through a nanoflow) that commits an object of an entity a database data source on that page lists, without Refresh in client, so the list keeps its old rows until the page is reloaded ([details](#conv030-details)) |
+| **CONV031** | Unprotected numbering -- A microflow sets a member of a new object of a persistent entity to the last stored number plus a constant (a retrieve whose XPath names no variable, or the Maximum or Count over one), and the attribute has no unique rule, so two requests at once can store the same number ([details](#conv031-details)) |
+| **CONV032** | Batch stops on failure -- A loop in a flow a scheduled event runs goes over retrieved records and changes data, with no error handling inside it or in the sub-microflows it calls, so one failing record rolls back the whole run, every run. Info ([details](#conv032-details)) |
+| **CONV033** | Enabled during save -- A button or other client action calls a microflow or nanoflow whose call tree commits or deletes, with *Disabled during action* switched off, so a second click runs it again while the first is busy ([details](#conv033-details)) |
 | **MDL-FLOW01** | Un-describable branch structure -- Decision branches that re-enter each other's paths, so `DESCRIBE MICROFLOW` cannot render them as nested `IF`s without changing what they mean |
 | **MDL-MAP04** | First over an object-rooted import mapping -- An `import from mapping` or `rest call … returns mapping` activity already in the model stores Studio Pro's *First* (`ForceSingleOccurrence` or `Range.SingleObject`) over a mapping that returns one object. `mx check` reports 0 errors; the activity throws `key not found: Path(QName(None,),None,)` when it runs. `mxcli check` refuses the same statement in a script under the same ID; this finds activities written before that check existed, or with `exec --no-check`. A list-rooted mapping's *First* is legitimate and is not reported |
 
@@ -472,6 +508,81 @@ without events, that has no Refresh in client and whose entity the page lists.
 - Sources over an association are not compared, only database sources.
 
 Fix: `commit $Obj refresh;`, or `commit refresh` on the create or change.
+
+### CONV031 details {#conv031-details}
+
+Reading the highest number, adding one and saving the new object is not
+atomic: two requests at the same moment both read 41 and both store 42. With no
+unique validation rule on the attribute nothing refuses the second one. Only
+concurrent use shows it, never a single-user test or a check
+(ako/mxcli#3369).
+
+The rule follows variables inside one microflow:
+
+- **The last number** is a database retrieve whose XPath names no variable
+  (typically `sort by Number desc first`), or the Maximum or Count aggregate
+  over such a list.
+- **The sum** is that variable, or one of its attributes, plus a whole-number
+  constant, anywhere in an expression (so `if $Last = empty then 1 else
+  $Last/Number + 1` counts), directly or through a variable that holds it.
+- **The target** is a member of an object created in the same microflow, of a
+  persistent entity, set on the create or on a later change of it.
+
+Left alone: a retrieve whose XPath names a variable (`[M.Line_Order = $Order]`,
+a number within a parent such as a line number), a counter raised on an
+existing object (quantity, attempts), an attribute with a unique rule, an
+AutoNumber.
+
+Fix: make the attribute an AutoNumber, or lock the counter (change and commit
+a counter object before reading it, in one transaction). Add a unique
+validation rule either way, as the safety net.
+
+### CONV032 details {#conv032-details}
+
+A scheduled event runs its microflow in one transaction. When one record in a
+loop throws and nothing handles the error, the whole transaction rolls back,
+so no record moves; the next run meets the same record first and fails again
+(ako/mxcli#3369).
+
+The rule starts at each scheduled event's microflow and follows microflow
+calls, and Java actions that take a microflow as a typed parameter, at any
+depth. It reports a loop that:
+
+- iterates a database or association retrieve made in the same flow, or a list
+  parameter (a sub-microflow handed the scheduled flow's list);
+- changes data: a Create, Change, Commit or Delete activity in its body, or a
+  call into a microflow whose call tree has one;
+- handles no error: no activity in the body, and none in the call tree of a
+  microflow the body calls, has custom error handling or Continue.
+
+Inside a loop Mendix accepts only Rollback on most activities (CE0644, which
+`mxcli check` reports as MDL006), so per-record handling lives in a
+sub-microflow the loop calls. A call that runs in a task queue is not
+followed: it has its own transaction. A microflow named in a string (a Java
+timer, for example) is not seen; MPR018 reports the name. Only the project's
+own modules are reported. CONV023 is the opposite case, where an error handler
+keeps a partial commit.
+
+Fix: move the loop body into a sub-microflow whose activities catch the error
+(`on error without rollback begin … end error;`) and log the record, or
+process the records in a task queue.
+
+### CONV033 details {#conv033-details}
+
+With *Disabled during action* off, a second click while the first call is
+still running starts the same call again: two orders, two payments, a delete of
+an object the first call is still using. mxcli and Studio Pro both default it
+to on, so the rule only finds an action someone switched off, or one imported
+that way. It is the static half of a double-click check (ako/mxcli#3369).
+
+The rule reads each microflow and nanoflow action on a page or snippet whose
+stored `DisabledDuringExecution` is false, and follows the flow into the
+microflows it calls, at any depth. It reports when one of them commits (a
+Commit activity, or a Create or Change object with Commit Yes or Yes without
+events) or deletes. A button in a snippet is reported once, on the snippet.
+
+Fix: switch the setting back on; in MDL, drop `DisabledDuringExecution: false`
+from the action's `with (…)` list.
 
 ## Running Built-in Rules
 
