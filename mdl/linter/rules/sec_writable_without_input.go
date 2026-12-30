@@ -28,8 +28,9 @@ import (
 //   - an input widget (text box, text area, date picker, check box, drop-down,
 //     radio buttons, or a pluggable widget's attribute property, Data grid 2,
 //     its filters, galleries and charts aside) bound to the attribute on a page
-//     one of U's module roles may view, or in a snippet such a page places,
-//     unless the widget is never editable;
+//     one of U's module roles may view, in its layout (and that layout's
+//     master layouts), or in a snippet any of these places, unless the widget
+//     is never editable;
 //   - a Change or Create object activity setting it in a nanoflow one of U's
 //     module roles may execute: a nanoflow change needs the client write grant.
 //
@@ -92,7 +93,7 @@ func (r *WritableWithoutInputRule) Check(ctx *linter.LintContext) []linter.Viola
 	}
 
 	docIDs := map[string]string{}
-	for _, table := range []string{"pages", "snippets"} {
+	for _, table := range []string{"pages", "snippets", "layouts"} {
 		for qn, d := range catalogDocuments(ctx, table) {
 			docIDs[qn] = d.ID
 		}
@@ -329,9 +330,10 @@ func displayOnlyPluggable(widgetID string) bool {
 	return strings.Contains(id, "datagrid") || strings.Contains(id, "gallery") || strings.Contains(id, "chart")
 }
 
-// editedAttributes is every attribute an input widget in raw, or in a
-// snippet it places, is bound to.
-func editedAttributes(raw map[string]any, snippet func(string) map[string]any) map[string]bool {
+// editedAttributes is every attribute an input widget in raw, in its layout
+// chain, or in a snippet any of them places, is bound to. doc resolves a
+// snippet or layout by qualified name.
+func editedAttributes(raw map[string]any, doc func(string) map[string]any) map[string]bool {
 	out := map[string]bool{}
 	open := map[string]bool{}
 	var walk func(v any, inPluggable bool)
@@ -357,10 +359,10 @@ func editedAttributes(raw map[string]any, snippet func(string) map[string]any) m
 						out[a] = true
 					}
 				}
-			case t == "Forms$SnippetCallWidget" && snippet != nil:
+			case t == "Forms$SnippetCallWidget" && doc != nil:
 				fc, _ := val["FormCall"].(map[string]any)
 				if qn := extractStr(fc["Form"]); qn != "" && !open[qn] {
-					if sraw := snippet(qn); sraw != nil {
+					if sraw := doc(qn); sraw != nil {
 						open[qn] = true
 						walk(sraw, false)
 						delete(open, qn)
@@ -380,21 +382,41 @@ func editedAttributes(raw map[string]any, snippet func(string) map[string]any) m
 			}
 		}
 	}
-	if raw != nil {
-		walk(raw, false)
+	// The widgets of the page's layout, and of the master layouts that one is
+	// built on, are on the page too (ako/mxcli#3384).
+	seen := map[string]bool{}
+	for d := raw; d != nil; {
+		walk(d, false)
+		qn := layoutNameOf(d)
+		if qn == "" || seen[qn] || doc == nil {
+			break
+		}
+		seen[qn] = true
+		d = doc(qn)
 	}
 	return out
 }
 
+// layoutNameOf is the layout a page (FormCall.Form) or a layout
+// (Content.LayoutCall.Form, null when it has no master) is built on.
+func layoutNameOf(raw map[string]any) string {
+	call, _ := raw["FormCall"].(map[string]any)
+	if content, ok := raw["Content"].(map[string]any); ok {
+		call, _ = content["LayoutCall"].(map[string]any)
+	}
+	return extractStr(call["Form"])
+}
+
 // rawMemberChanges is every attribute a stored flow's Create or Change object
-// activities set.
+// activities set. Their items are stored as Microflows$ChangeActionItem, the
+// storage name of what the SDK calls MemberChange (ako/mxcli#3384).
 func rawMemberChanges(raw map[string]any) map[string]bool {
 	out := map[string]bool{}
 	var walk func(v any)
 	walk = func(v any) {
 		switch val := v.(type) {
 		case map[string]any:
-			if extractStr(val["$Type"]) == "Microflows$MemberChange" {
+			if extractStr(val["$Type"]) == "Microflows$ChangeActionItem" {
 				if a := extractStr(val["Attribute"]); a != "" {
 					out[a] = true
 				}

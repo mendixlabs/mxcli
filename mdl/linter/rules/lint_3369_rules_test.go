@@ -280,7 +280,7 @@ func TestEditedAttributes_3369(t *testing.T) {
 func TestRawMemberChanges_3369(t *testing.T) {
 	nf := map[string]any{"$Type": "Microflows$Nanoflow", "ObjectCollection": map[string]any{"Objects": []any{
 		map[string]any{"$Type": "Microflows$ActionActivity", "Action": map[string]any{"$Type": "Microflows$ChangeAction",
-			"Items": []any{map[string]any{"$Type": "Microflows$MemberChange", "Attribute": "Shop.Order.Status"}}}},
+			"Items": []any{map[string]any{"$Type": "Microflows$ChangeActionItem", "Attribute": "Shop.Order.Status"}}}},
 	}}}
 	if got := sortedKeys(rawMemberChanges(nf)); !reflect.DeepEqual(got, []string{"Shop.Order.Status"}) {
 		t.Fatalf("changes = %v", got)
