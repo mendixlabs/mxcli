@@ -278,7 +278,7 @@ func TestVerifyStageSelection(t *testing.T) {
 		{"--through test with --apply", nil, false, "test", true, true, "check,exec,lint,mxcheck,test"},
 		{"test is never a default", nil, false, "", true, true, "check,exec,lint,mxcheck"},
 		{"--stages test alone", []string{"test"}, true, "", false, false, "test"},
-		{"--through report runs everything read-only", nil, false, "report", false, false, "check,lint,mxcheck,test,build,smoke,report"},
+		{"--through report runs everything read-only", nil, false, "report", false, false, "check,lint,mxcheck,test,build,smoke,journeys,report"},
 		{"--stages report alone", []string{"report"}, true, "", false, false, "report"},
 	}
 	for _, c := range cases {

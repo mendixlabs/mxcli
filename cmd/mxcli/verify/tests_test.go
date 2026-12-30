@@ -106,6 +106,9 @@ func TestRunTestStageFailureBit(t *testing.T) {
 	}
 	seen := map[int]string{}
 	for stage, bit := range stageBit {
+		if stage == StageJourneys {
+			continue // shares smoke's bit on purpose (TestBuildAndSmokeExitBits)
+		}
 		if bit&ExitFailedBase != 0 || seen[bit] != "" {
 			t.Errorf("stage %s has bit %d, which collides with the failure base or %q", stage, bit, seen[bit])
 		}
@@ -174,5 +177,23 @@ func TestReportRendersAsALine(t *testing.T) {
 	}
 	if strings.Contains(out, "pre-existing") || strings.Contains(out, "PASSED") {
 		t.Errorf("the report line counts findings or says it passed:\n%s", out)
+	}
+}
+
+// A testflow has no file: the report names it by its qualified name alone. It
+// is filed under one pseudo-file, so a run of the testflows scopes their
+// baseline the way a run of a .test.mdl file scopes that file's.
+func TestJUnitFindingsTestflowsHaveAPseudoFile(t *testing.T) {
+	run, err := JUnitFindings([]byte(`<testsuites><testsuite name="testflows">
+<testcase name="Sales.TF_B"><failure message="expected 3, got 2"></failure></testcase>
+</testsuite></testsuites>`), "/p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(run.Findings) != 1 || run.Findings[0].Document != TestflowsDocument || !run.Files[TestflowsDocument] {
+		t.Errorf("%+v", run)
+	}
+	if !strings.Contains(run.Findings[0].Key, "Sales.TF_B") || strings.Contains(run.Findings[0].Key, "expected") {
+		t.Errorf("key %q", run.Findings[0].Key)
 	}
 }

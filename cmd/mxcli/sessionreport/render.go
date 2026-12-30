@@ -127,7 +127,8 @@ func Render(w io.Writer, r Report) {
 			resolved++
 		}
 	}
-	fmt.Fprintf(w, "failures %d  retry chains %d (%d retry calls, %d resolved)\n", r.Failures, len(r.Chains), r.RetryCalls, resolved)
+	fmt.Fprintf(w, "failed calls %d, error lines in successful calls %d  retry chains %d (%d retry calls, %d resolved)\n",
+		r.FailedCalls, r.ErrorLineCalls, len(r.Chains), r.RetryCalls, resolved)
 	for i, c := range r.Chains {
 		if i == 5 {
 			break

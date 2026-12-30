@@ -222,6 +222,8 @@ type ServeServer struct {
 	// opts are the resolved options it was started with, so Restart starts
 	// the same mxbuild with the same JDK on the same port.
 	opts ServeOptions
+	// childID is its handle in the StopChildren registry.
+	childID int
 }
 
 // verifyMxBuildCache checks the mxbuild cache is complete: the sibling runtime/
@@ -345,6 +347,13 @@ func StartServe(opts ServeOptions) (*ServeServer, error) {
 	resolved := opts
 	resolved.MxBuildPath, resolved.JavaHome, resolved.Host, resolved.Port = mxbuildPath, javaHome, host, port
 	s := &ServeServer{Host: host, Port: port, cmd: cmd, log: log, opts: resolved}
+	// A signal handler that has already swept the children (StopChildren) gets
+	// this one stopped here, not orphaned on its port (ako/mxcli#3361).
+	id, err := trackChild(func() { _ = s.Stop() })
+	if err != nil {
+		return nil, err
+	}
+	s.childID = id
 
 	readyTimeout := opts.ReadyTimeout
 	if readyTimeout == 0 {
@@ -513,6 +522,7 @@ func (s *ServeServer) Log() string { return s.log.String() }
 
 // Stop terminates the serve process (SIGTERM, then SIGKILL after a grace period).
 func (s *ServeServer) Stop() error {
+	untrackChild(s.childID)
 	if s.cmd == nil || s.cmd.Process == nil {
 		return nil
 	}

@@ -51,7 +51,7 @@ func (l *errorListener) SyntaxError(rec antlr.Recognizer, sym any, line, column 
 	if word, ok := unknownStatementWord(rec, sym, msg); ok {
 		msg = unknownStatementMessage(word)
 	}
-	site := errorSite{routineHeader: inRoutineHeader(rec), backslashEscapes: l.backslashEscapes, line: line}
+	site := errorSite{routineHeader: inRoutineHeader(rec), backslashEscapes: l.backslashEscapes, line: line, topic: statementTopic(rec)}
 	enhancedMsg := l.deduplicateHint(enhanceErrorMessageAt(msg, offending, site), line)
 	l.errors = append(l.errors, fmt.Errorf("line %d:%d %s", line, column, enhancedMsg))
 	l.lines[line] = true
@@ -137,6 +137,9 @@ type errorSite struct {
 	// line is the 1-based line the error is on, 0 when unknown; a hint that
 	// points elsewhere on the line names its own line:column with it.
 	line int
+	// topic is the `mxcli syntax` topic of the statement the error is in, ""
+	// when the parser was in no statement it can name (statementTopic).
+	topic string
 }
 
 // inRoutineHeader reports whether the parser was inside the header of a create
@@ -473,8 +476,10 @@ func enhanceErrorMessageAt(msg, offendingLine string, site errorSite) string {
 
 	// Nothing matched a specific pattern — the location is precise but the fix
 	// isn't spelled out. Point at the syntax reference so the correct form is one
-	// command away. (Kept to one line since it can repeat across cascading errors.)
-	return msg + "  [see: mxcli syntax <topic>, e.g. entity | microflow | page]"
+	// command away, naming the failing statement's topic when the parser knows
+	// it (ako/mxcli#3367). (Kept to one line since it can repeat across
+	// cascading errors.)
+	return msg + genericSyntaxHint(site.topic)
 }
 
 // workflowAccessRe matches the removed `grant|revoke execute on workflow`.

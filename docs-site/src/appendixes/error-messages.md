@@ -1046,6 +1046,8 @@ Line 3, Col 42: mismatched input ')' expecting ','
 - Missing semicolons at the end of statements
 - Unmatched parentheses or curly braces
 
+A parse error that none of the hints above explains ends in a pointer to the syntax page of the statement it is in, such as `[see: mxcli syntax domain-model.entity.create]`. Where the parser was in no statement it can name, the pointer is `mxcli syntax cheatsheet`: one working example per common statement and the most common mistakes, on one page.
+
 ### No viable alternative
 
 ```

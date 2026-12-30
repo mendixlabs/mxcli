@@ -100,6 +100,12 @@ next to the project unless `--tests` names files or folders. It boots the app, a
 cold, so it is never a default: `--through test` or `--stages test` asks for it. Without `--apply`,
 `--through test` runs `check`, `lint`, `mxcheck` and `test`, leaving out `exec`.
 
+On Mendix 11.18 and later it also runs the project's native testflows (`mxcli test --testflows`), unless
+`--tests` names an explicit set. Their failures go in the same `test.json`, keyed by the testflow's
+qualified name (`Sales.TF_OrderTotal`), and fail the gate with the same exit bit. A project whose tests
+are all testflows needs no `tests/` folder: the stage runs them instead of being skipped. An excluded
+testflow is not run. Each kind boots its own runtime, so a project with both pays for two boots.
+
 A test that newly fails or throws fails the gate; a test the baseline already records as failing does
 not, and one that passes again is resolved. A test is identified by its file (relative to the project)
 and its `@test` name, never by its message, so renaming a failing test reads as one new failure and
@@ -129,6 +135,40 @@ pages are compared with `smoke.json`, keyed by path and role, so a page that alr
 the gate again. `smoke` is skipped when `build` did not pass; selected alone (`--stages smoke`), it checks
 the app that is already running. `--base` cannot record a smoke baseline, since that would boot a second
 app from the ref.
+
+## The journeys stage
+
+`journeys` runs the project's own end-to-end command — browser journeys, typically — against the same
+app, after `smoke`. You give the command once, when recording:
+
+```bash
+mxcli verify -p app.mpr --stages build,journeys --journeys-cmd "npx playwright test --reporter=junit" --update-baseline
+mxcli verify -p app.mpr --through journeys      # later runs: the recorded command
+```
+
+The command runs with `sh -c` in the project's directory. It gets the app's URL in `MXCLI_APP_URL` and a
+path for a JUnit report in `MXCLI_JUNIT`, also set as `PLAYWRIGHT_JUNIT_OUTPUT_NAME` so Playwright's
+`junit` reporter writes there with no configuration. With a report, each failing journey is a finding,
+keyed by its file (or classname, where Playwright puts the spec file) and its name, and compared with
+`journeys.json`: a journey that already failed does not fail the gate again. Without a report, the exit
+code is the verdict, as one finding for the whole command. A command that cannot be started (exit 126 or
+127) is an error, not a failure.
+
+`journeys.json` keeps the command and its constants with the failures, so a later run needs no flags and
+a baseline is never compared with another command's results: a `--journeys-cmd` that differs from the
+recorded one is refused unless you record again. Without a recorded command the stage is skipped, so a
+project with no journeys pays nothing.
+
+`--journeys-constant Module.Name=value` (repeatable) is passed to the boot as `run --constant`, for a
+journey that needs, say, a fast simulated clock. It only reaches an app verify boots, so with an app
+already running for the project the stage refuses (exit 2) rather than run the journeys on the wrong
+values.
+
+The unlicensed runtime allows six concurrent sessions, and every sign-in holds one. On an app verify
+booted, the journeys start on a fresh runtime; on your running app, the stage clears its sessions first
+(`mxcli run clear-sessions`), so a journey's sign-in is not the seventh. A failing journey shares exit bit
+64 with `smoke` — every bit is in use — and the output names which stage failed. Like `smoke`, it is
+skipped when `build` did not pass, and `--base` cannot record it.
 
 ## The report line
 
@@ -196,7 +236,7 @@ mxcli verify -p app.mpr --update-baseline --accept-errors
 | 0 | nothing new |
 | 1 | usage error |
 | 2 | a stage could not run (no `mx`, ...) and nothing failed |
-| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test`, 64 `smoke`, 128 `build` (18 = lint, 22 = lint and mxcheck, 24 = exec refused, 48 = a test newly fails, 80 = a page newly fails, 144 = the app does not build or boot) |
+| 16 + bits | a stage failed: 1 `check`, 2 `lint`, 4 `mxcheck`, 8 `exec`, 32 `test`, 64 `smoke` or `journeys`, 128 `build` (18 = lint, 22 = lint and mxcheck, 24 = exec refused, 48 = a test newly fails, 80 = a page or journey newly fails, 144 = the app does not build or boot) |
 
 A stage that could not run is never reported as passed.
 

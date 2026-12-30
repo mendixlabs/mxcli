@@ -42,7 +42,7 @@ category: orientation 668 (47%), write 248 (18%), validate 123 (9%), apply 51 (4
 costliest results (tokens × later calls):
    1   2.2k ×443  =  955k  Bash  sed -n 1139,1200p ….go
    …
-failures 124  retry chains 66 (103 retry calls, 57 resolved)
+failed calls 61, error lines in successful calls 63  retry chains 66 (103 retry calls, 57 resolved)
     6 ok   ./bin/mxcli docker check -p …/probe/PedApp.mpr 2>&1 | [error] [CE6083] "Design property …
 errors by retries (retries/chains/failures):
     6/1/6 [error] [CEN] "Design property Spacing bottomx is not supported by your theme. …
@@ -96,6 +96,13 @@ non-zero exit), or — for Bash, where `; echo` or `| tail` can mask the exit
 code — when a line *starts* like an mxcli or test-runner error: `Error:`,
 `Parse error:`, `Reference error:`, `- line N:N`, `[error]`, `FAIL`, `panic:`.
 A grep hit (`file.go:12: Error:`) does not start the line and does not count.
+
+The two are counted apart: **failed calls** are the results marked `is_error`,
+**error lines in successful calls** are those the line rule found. The second
+number includes red tests in a fix loop and real errors behind a pipe alike, so
+read it as a pointer, not as a count of mistakes. A call that only reads —
+every segment orientation, with shell loops (`for …; do mxcli syntax $t; done`)
+and `echo` separators looked through — is never counted, whatever it prints.
 
 A failure opens a **chain** on what the call worked on: the `.mdl` scripts an
 mxcli command was given, the file a Read/Edit/Write touched, a file argument of

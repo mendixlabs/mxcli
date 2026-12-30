@@ -95,10 +95,17 @@ type Report struct {
 	ReReadCost   int64          `json:"reread_cost"`
 	Top          []CostlyResult `json:"top_results"`
 
-	Failures      int           `json:"failed_calls"`
-	RetryCalls    int           `json:"retry_calls"`
-	Chains        []Chain       `json:"retry_chains"`
-	ErrorFamilies []ErrorFamily `json:"error_families"`
+	// Failures is every call counted as failed: FailedCalls + ErrorLineCalls.
+	// Retry chains start at any of them.
+	Failures int `json:"failed_calls"`
+	// FailedCalls are the results the harness marked is_error (for Bash a
+	// non-zero exit); ErrorLineCalls succeeded but printed a line that reads as
+	// an error, which is the masked-exit heuristic (ako/mxcli#3368).
+	FailedCalls    int           `json:"is_error_calls"`
+	ErrorLineCalls int           `json:"error_line_calls"`
+	RetryCalls     int           `json:"retry_calls"`
+	Chains         []Chain       `json:"retry_chains"`
+	ErrorFamilies  []ErrorFamily `json:"error_families"`
 
 	FileReads       int     `json:"file_reads"`
 	RepeatedReads   []Count `json:"repeated_reads"`
@@ -202,6 +209,11 @@ func Analyze(sessions []*Session, opts Options) Report {
 				cats[ci.category]++
 				if ci.Failed {
 					rep.Failures++
+					if ci.IsError {
+						rep.FailedCalls++
+					} else {
+						rep.ErrorLineCalls++
+					}
 				}
 				if ci.category == CatRetry {
 					rep.RetryCalls++

@@ -7,6 +7,11 @@ package catalog
 //
 // History:
 //
+//	72: refs gains `member` edges for what a page or snippet widget's
+//	    visibility expression reads off its context object
+//	    (`$currentObject/IsTruck`), which mxbuild checks for read access
+//	    (CE2729). Without the bump a cached catalog keeps no such edge, so
+//	    SEC012 misses it and `impact` calls the attribute unused.
 //	71 (ako/mxcli#3357): refs gains Via, 'template_expression' for a member
 //	    edge found only in a text template parameter's expression, which
 //	    mxbuild does not check for read access (SEC012 skips it). An older
@@ -367,7 +372,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "71"
+const CatalogSchemaVersion = "72"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.

@@ -317,7 +317,8 @@ func runEndpoint(opts RunOptions, suite *TestSuite, timeout time.Duration, w io.
 	// (ako/mxcli#2063). Held, it waits, and on release finds the model as it
 	// was: the cleanup puts the project file back byte for byte. Released when
 	// this function returns, after that cleanup.
-	if err := docker.HoldWatch(opts.ProjectPath, os.Getpid()); err == nil {
+	held := docker.HoldWatch(opts.ProjectPath, os.Getpid()) == nil
+	if held {
 		defer docker.ReleaseWatch(opts.ProjectPath)
 	}
 
@@ -364,6 +365,20 @@ func runEndpoint(opts RunOptions, suite *TestSuite, timeout time.Duration, w io.
 
 	fmt.Fprintln(w, "Injecting test endpoint into project...")
 
+	// What cleanup needs goes to disk before anything is injected, so a run
+	// that is killed outright (SIGKILL, a container recycled) is repaired by the
+	// next one — RestoreAbandonedEndpoint above — instead of refusing with "no
+	// run of this project is hosting it" (ako/mxcli#3361). A hosting dev loop's
+	// record is its own, and stays.
+	if !state.hosted {
+		if err := writeRestoreRecord(opts.ProjectPath, os.Getpid(), state); err != nil {
+			fmt.Fprintf(w, "  note: could not write the restore record (%v): a run killed from here on leaves the project to repair by hand\n", err)
+		}
+	}
+	// Ctrl-C and SIGTERM reach the cleanup below, not the default exit.
+	guard := guardInterrupts(w)
+	defer guard.release()
+
 	// From here on the project is modified, so every exit runs cleanup.
 	//
 	// cleanupSuite, not the suite captured here: --watch re-parses on every
@@ -380,7 +395,19 @@ func runEndpoint(opts RunOptions, suite *TestSuite, timeout time.Duration, w io.
 		restoreProjectFile(state, cleanupErr, w)
 		reportCleanup(w, cleanupErr, survivingTestFlows(opts.ProjectPath))
 		if cleanupErr == nil {
+			if !state.hosted {
+				removeRestoreRecord(opts.ProjectPath)
+			}
 			fmt.Fprintln(w, "  project restored")
+		}
+		// Released here too, not only on return: a stopped run exits from its
+		// signal handler, and deferred calls do not run then.
+		if held && guard.stopped() {
+			docker.ReleaseWatch(opts.ProjectPath)
+		}
+		guard.markRestored()
+		if guard.stopped() && runErr == nil {
+			runErr = errInterrupted
 		}
 		if runErr != nil {
 			return nil, runErr
@@ -394,13 +421,22 @@ func runEndpoint(opts RunOptions, suite *TestSuite, timeout time.Duration, w io.
 	if err := execMDLScript(opts.ProjectPath, endpointMDL, "mxtest-endpoint-*.mdl"); err != nil {
 		return finish(nil, fmt.Errorf("injecting test endpoint: %w", err))
 	}
+	if guard.stopped() {
+		return finish(nil, errInterrupted)
+	}
 	if err := execMDLScript(opts.ProjectPath, flowsMDL, "mxtest-flows-*.mdl"); err != nil {
 		return finish(nil, fmt.Errorf("injecting test microflows: %w", err))
 	}
 	for _, cmd := range setupCommands(endpointStartupFlow) {
+		if guard.stopped() {
+			return finish(nil, errInterrupted)
+		}
 		if err := execMxcliCmd(opts.ProjectPath, cmd); err != nil {
 			return finish(nil, fmt.Errorf("preparing project for the test run (%s): %w", cmd, err))
 		}
+	}
+	if guard.stopped() {
+		return finish(nil, errInterrupted)
 	}
 	fmt.Fprintln(w, "  "+describeStartup(state.chain(), opts.SkipAppStartup))
 	if state.hosted {
@@ -449,6 +485,9 @@ func runAfterStartup(opts RunOptions, suite *TestSuite, timeout time.Duration, w
 	if err != nil {
 		return nil, fmt.Errorf("capturing project state: %w", err)
 	}
+	// Ctrl-C and SIGTERM reach the cleanup, not the default exit (ako/mxcli#3361).
+	guard := guardInterrupts(w)
+	defer guard.release()
 
 	if err := execMDLScript(opts.ProjectPath, runnerMDL, "mxtest-runner-*.mdl"); err != nil {
 		return nil, fmt.Errorf("injecting test runner: %w", err)
@@ -472,6 +511,7 @@ func runAfterStartup(opts RunOptions, suite *TestSuite, timeout time.Duration, w
 		cleanupErr := cleanup(opts.ProjectPath, state, w)
 		restoreProjectFile(state, cleanupErr, w)
 		reportCleanup(w, cleanupErr, survivingTestFlows(opts.ProjectPath))
+		guard.markRestored()
 		return nil, err
 	}
 
@@ -482,6 +522,7 @@ func runAfterStartup(opts RunOptions, suite *TestSuite, timeout time.Duration, w
 	cleanupErr := cleanup(opts.ProjectPath, state, w)
 	restoreProjectFile(state, cleanupErr, w)
 	reportCleanup(w, cleanupErr, survivingTestFlows(opts.ProjectPath))
+	guard.markRestored()
 
 	PrintResults(w, result, opts.Color)
 
