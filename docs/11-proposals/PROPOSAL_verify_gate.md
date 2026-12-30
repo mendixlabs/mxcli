@@ -90,8 +90,9 @@ mxcli verify -p app.mpr [script.mdl...] [--apply] [--through <stage>]
 | `report` | `mxcli report` as one summary line; **informational, never fails the gate** | opt-in | not measured |
 | `build` | the running `run --local --watch` app (`run wait`), else `run --local --detach --db-type hsqldb`, stopped at the end | opt-in | ~40 s boot |
 | `smoke` | `playwright check` (`docker.RunPageCheck`) on `--smoke-page` as `--smoke-role` | opt-in | ~5 s per page set |
+| `journeys` | the project's own command (`--journeys-cmd`, recorded in `journeys.json`) against that app, JUnit from `$MXCLI_JUNIT` | opt-in, skipped without a command | the command's own |
 
-The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `build`, `smoke`, `report`.
+The stages in pipeline order are `check`, `exec`, `lint`, `mxcheck`, `test`, `build`, `smoke`, `journeys`, `report`.
 
 - Stages run in cost order. **Default: run every selected stage** and report all
   new findings in one result. The consumer is an agent, and stopping at the first
@@ -479,6 +480,20 @@ type Stage interface {
    not compile fails `build` with exit 144 (`mx check` passes it) and skips
    `smoke`. Smoke reaches what an app shows on load; the probing the Evidence
    section lists (a guest writing a price) still needs a scripted journey.
+8. **`journeys` stage** (#3364). **Done.** After `smoke`, it runs the project's
+   own end-to-end command with `sh -c` against the app `build` started or found
+   (`MXCLI_APP_URL`), reading the JUnit it writes to `$MXCLI_JUNIT` (also
+   `PLAYWRIGHT_JUNIT_OUTPUT_NAME`); failing journeys are keyed by file and name
+   against `journeys.json`, which also records the command and its
+   `--journeys-constant`s so later runs need no flags and a different command is
+   refused unless re-recorded. No report → the exit code is the verdict. Every
+   exit bit was taken, so it shares smoke's 64 ("the app in a browser failed").
+   Constants only reach an app verify boots, so a running app is refused when
+   they are set; on a running app the stage clears its sessions first (6-session
+   unlicensed cap). Checked on a fresh 11.18.0 app with a two-journey Playwright
+   script: recorded with one failing journey; unchanged run passes; a third
+   failing journey → exit 80 naming only it; reusing a watched app clears its
+   sessions and leaves it running.
 
 ## Testing
 
