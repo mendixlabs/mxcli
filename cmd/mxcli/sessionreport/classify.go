@@ -625,10 +625,35 @@ func onlyReads(command string) bool {
 	if len(segs) == 0 {
 		return false
 	}
+	read := false
 	for _, s := range segs {
+		// A shell loop's `do X` is X (ako/mxcli#3368): `for t in …; do mxcli
+		// syntax $t; done` only reads.
+		if (s.Program == "do" || s.Program == "then" || s.Program == "else") && len(s.Args) > 1 {
+			inner := ParseBash(strings.Join(s.Args[1:], " "), nil)
+			if len(inner) != 1 {
+				return false
+			}
+			s = inner[0]
+		}
+		if shellPlumbing(s) {
+			continue
+		}
 		if cat, ok := segmentCategory(s); !ok || cat != CatOrientation {
 			return false
 		}
+		read = true
 	}
-	return true
+	return read
+}
+
+// shellPlumbing is a segment that neither reads nor changes anything and
+// prints only what the command itself wrote: a loop header or end, or an echo
+// separating outputs. It hides no exit code of its own.
+func shellPlumbing(s Segment) bool {
+	switch s.Program {
+	case "for", "done", "fi", "echo", "printf", "true":
+		return true
+	}
+	return false
 }

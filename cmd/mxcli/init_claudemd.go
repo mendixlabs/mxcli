@@ -332,6 +332,10 @@ func generateClaudeMDIn(projectDir, projectName, mprFile string) string {
 		w("**" + bt + "lint" + bt + " printing no errors is not a pass** — read the warning count, and read\n")
 		w(bt + "report" + bt + "'s score. A green " + bt + "check" + bt + " proves nothing about behaviour or about how\n")
 		w("a page renders: logic needs " + bt + "test" + bt + ", and anything visual needs the app actually running.\n\n")
+		// Without this line nothing in a project without a baseline said that a
+		// better list exists: the bootstrap skill's step was the only pointer,
+		// and an agent that skipped it never ran verify (ako/mxcli#3363).
+		w(bt + "./mxcli verify -p " + mprPath + " --update-baseline" + bt + " makes exec, lint, docker check one call.\n\n")
 	}
 	w("Set " + bt + "mx" + bt + " up once with " + bt + "./mxcli setup mxbuild -p " + mprPath + bt + ". To call it directly,\n")
 	w("name the version — " + bt + "~/.mxcli/mxbuild/<version>/modeler/mx" + bt + " — because a " + bt + "*" + bt + " glob\n")
@@ -339,7 +343,6 @@ func generateClaudeMDIn(projectDir, projectName, mprFile string) string {
 
 	// ── The reference is the tool ───────────────────────────────────
 	w("## Syntax, rules and skills — ask the tool, not this file\n\n")
-	w("These change every release, and a copy that disagrees with the tool is worse than none.\n\n")
 	w("| To find out | Run |\n")
 	w("|---|---|\n")
 	w("| How to write any MDL — **before any skill** | " + bt + "./mxcli syntax cheatsheet" + bt + ", then " + bt + "syntax <topic>" + bt + " |\n")

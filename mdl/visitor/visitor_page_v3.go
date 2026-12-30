@@ -65,9 +65,10 @@ func (b *Builder) buildPageV3(ctx *parser.CreatePageStatementContext) *ast.Creat
 		}
 	}
 
-	// `folder '…'` after the name (R9); the header's `Folder:` is its alias.
-	if lit := ctx.STRING_LITERAL(); lit != nil {
-		stmt.Folder = unquoteStringLit(lit)
+	// `folder '…'` after the name or after the header (R9, ako/mxcli#3365);
+	// the header's `Folder:` is its alias.
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		stmt.Folder = f
 	}
 
 	// Parse V3 header
@@ -127,7 +128,7 @@ func (b *Builder) parsePageHeaderV3(ctx parser.IPageHeaderV3Context, stmt *ast.C
 			// Folder: 'Pages/Admin' — the alias of `folder '…'` after the name
 			// (R9, MDL-DEPR105). The clause wins when both are written.
 			if str := prop.STRING_LITERAL(); str != nil && page != nil {
-				clause := page.STRING_LITERAL() != nil
+				clause := len(page.AllFolderClause()) > 0
 				if !clause {
 					stmt.Folder = unquoteStringLit(str)
 				}
@@ -2206,6 +2207,15 @@ func (b *Builder) buildLayoutV3(ctx *parser.CreateLayoutStatementContext) *ast.C
 		holder := &ast.WidgetV3{Properties: map[string]any{}}
 		parseWidgetPropertiesV3(props, holder, b)
 		stmt.Properties = holder.Properties
+	}
+	// `folder '…'` after the name or after the property block (ako/mxcli#3365).
+	// The executor reads the folder from the `Folder:` property, which stays
+	// accepted; the clause and the property together state it twice.
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		if _, prop := stmt.Properties["Folder"]; prop {
+			b.refuseFolderTwice(ctx.QualifiedName(), ctx.GetStart().GetLine())
+		}
+		stmt.Properties["Folder"] = f
 	}
 	if bodyCtx := ctx.PageBodyV3(); bodyCtx != nil {
 		// Saved and restored rather than just set: the flag steers the shared

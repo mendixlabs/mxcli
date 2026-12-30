@@ -120,6 +120,8 @@ func (b *Builder) ExitCreateMicroflowStatement(ctx *parser.CreateMicroflowStatem
 	}
 
 	// Parse body
+	b.applyFlowNameFolder(ctx.QualifiedName(), ctx.FolderClause(), ctx.MicroflowOptions(), &stmt.Folder)
+
 	if body := ctx.MicroflowBody(); body != nil {
 		// `$X = call …` onto an existing $X is a re-assignment (ako/mxcli#1257).
 		stmt.Body = ast.LowerCallReassignments(stmt.Parameters, buildMicroflowBody(body))
@@ -182,6 +184,8 @@ func (b *Builder) ExitCreateNanoflowStatement(ctx *parser.CreateNanoflowStatemen
 	}
 
 	// Parse body
+	b.applyFlowNameFolder(ctx.QualifiedName(), ctx.FolderClause(), ctx.MicroflowOptions(), &stmt.Folder)
+
 	if body := ctx.MicroflowBody(); body != nil {
 		// `$X = call …` onto an existing $X is a re-assignment (ako/mxcli#1257).
 		stmt.Body = ast.LowerCallReassignments(stmt.Parameters, buildMicroflowBody(body))
@@ -235,6 +239,8 @@ func (b *Builder) ExitCreateRuleStatement(ctx *parser.CreateRuleStatementContext
 			}
 		}
 	}
+	b.applyFlowNameFolder(ctx.QualifiedName(), ctx.FolderClause(), ctx.MicroflowOptions(), &stmt.Folder)
+
 	if body := ctx.MicroflowBody(); body != nil {
 		stmt.Body = buildMicroflowBody(body)
 	}
@@ -279,6 +285,8 @@ func (b *Builder) ExitCreateTestflowStatement(ctx *parser.CreateTestflowStatemen
 			}
 		}
 	}
+	b.applyFlowNameFolder(ctx.QualifiedName(), ctx.FolderClause(), ctx.MicroflowOptions(), &stmt.Folder)
+
 	if body := ctx.MicroflowBody(); body != nil {
 		stmt.Body = buildMicroflowBody(body)
 	}

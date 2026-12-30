@@ -194,7 +194,7 @@ CREATE PUBLISHED ODATA SERVICE MyModule.CustomerAPI (
 
 | Statement | Syntax | Notes |
 |-----------|--------|-------|
-| Microflow folder | `FOLDER 'path'` (before BEGIN) | `CREATE MICROFLOW ... FOLDER 'ACT' BEGIN ... END;` |
+| Microflow folder | `FOLDER 'path'` (after the name, or before BEGIN) | `CREATE MICROFLOW M.F FOLDER 'ACT' () BEGIN ... END;` |
 | Page folder | `FOLDER 'path'` (after the name) | `CREATE PAGE ... FOLDER 'Pages/Detail' (...) { ... }` |
 | Move to folder | `MOVE <doctype> Module.Name TO FOLDER 'path';` | Folders created automatically. Any top-level doctype, spelled as `DESCRIBE` spells it |
 | Move a mapping / structure | `MOVE IMPORT MAPPING\|EXPORT MAPPING\|JSON STRUCTURE Module.Name TO FOLDER 'path';` | |

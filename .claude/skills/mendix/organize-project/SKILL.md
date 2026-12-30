@@ -355,7 +355,7 @@ drop folder 'Processing' in MyModule;
 ## Validation Checklist
 
 - [ ] Folder paths use `/` separator (not `\`)
-- [ ] FOLDER is a clause after the document name — before BEGIN for microflows, before the `(…)` properties for pages and snippets; a `Folder:` property is deprecated (`MDL-DEPR105`)
+- [ ] FOLDER is a clause right after the document name; flows, actions, pages and layouts also take it before the body (BEGIN, `AS $$`, `{`), never both; a `Folder:` property is deprecated (`MDL-DEPR105`)
 - [ ] Cross-module moves: checked impact with `list impact of` first
 - [ ] Folder naming is consistent across modules
 - [ ] DROP FOLDER: verify folder is empty before dropping

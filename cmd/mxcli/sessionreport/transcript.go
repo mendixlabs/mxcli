@@ -66,7 +66,10 @@ type Call struct {
 	// characters / 4 for text, plus an image estimate (see imageTokens).
 	ResultTokens int
 	Failed       bool
-	ErrorLine    string
+	// IsError is the harness's own mark; Failed without it is an error line
+	// found in a successful result.
+	IsError   bool
+	ErrorLine string
 
 	// resultText is the result's text, used by the failure and error-line
 	// heuristics only.
@@ -316,6 +319,7 @@ func handleLine(line []byte, s *Session, builders map[string]*convBuilder, order
 			call.ResultTokens += imageTokens(img)
 		}
 		call.resultText = text
+		call.IsError = bl.IsError
 		call.Failed, call.ErrorLine = detectFailure(call.Tool, call.Command, bl.IsError, text)
 	}
 }
