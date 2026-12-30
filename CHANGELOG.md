@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - an attribute path on a String, Integer or Boolean parameter, such as `$S/Name` (MDL-PATH01);
   - an object parameter returned from a flow that returns a list, and a list returned from a nanoflow that returns an object (MDL004).
 - **`describe` keeps a specialization after `System.owner`, and `check` judges the attribute past it** (ako/mxcli#3380) — a text parameter `System.owner/Administration.Account/FullName` was described as `System.owner/FullName`, which replays to a binding on System.User and fails the build with CE1613. Describe now prints the stored step, and `check` refuses `System.owner/FullName` because System.User has no such attribute
+- **`check` knows `System.WorkflowSubProcess.SubProcessType` and two sub-process keys on Mendix 11.18** (ako/mxcli#3381) — a data grid column on `SubProcessType` (used by WorkflowCommons 4.13.0) was refused as CE1613, though Mendix 11.18 accepts it. The attribute, its enumeration `System.WorkflowSubProcessType`, and `WorkflowActivityRecord.SubProcessKey` / `OwnedSubProcessKey` are now known, each only from the Mendix version that has it
 
   `toString($Color)` with `$Color` an enumeration parameter was refused by `check -p` as an object; it builds.
 - **`check` refuses four more page and navigation mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:

@@ -19,10 +19,10 @@ description: "Reference for the built-in System module — User, FileDocument, I
 | 275-332 | 3. HTTP / Web Services |
 | 333-359 | 4. Error Handling |
 | 360-383 | 7. Utility Entities |
-| 384-451 | 8. Enumerations |
-| 452-483 | 9. Inheritance Hierarchies |
-| 484-539 | 10. Common Patterns |
-| 540-542 | Source |
+| 384-454 | 8. Enumerations |
+| 455-486 | 9. Inheritance Hierarchies |
+| 487-542 | 10. Common Patterns |
+| 543-545 | Source |
 
 <!-- /skill-index -->
 # Mendix System Module Reference
@@ -442,6 +442,9 @@ refused. `describe` prints them as `--` comment lines for that reason.
 
 ### WorkflowSubProcessState
 `InProgress`, `Aborted`, `Failed`, `Completed`, `Paused`
+
+### WorkflowSubProcessType
+`Event`, `Adhoc`
 
 ### WorkflowUserTaskCompletionType
 `Single`, `Veto`, `Consensus`, `Majority`, `Threshold`, `Microflow`
