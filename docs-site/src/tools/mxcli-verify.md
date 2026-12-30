@@ -100,6 +100,12 @@ next to the project unless `--tests` names files or folders. It boots the app, a
 cold, so it is never a default: `--through test` or `--stages test` asks for it. Without `--apply`,
 `--through test` runs `check`, `lint`, `mxcheck` and `test`, leaving out `exec`.
 
+On Mendix 11.18 and later it also runs the project's native testflows (`mxcli test --testflows`), unless
+`--tests` names an explicit set. Their failures go in the same `test.json`, keyed by the testflow's
+qualified name (`Sales.TF_OrderTotal`), and fail the gate with the same exit bit. A project whose tests
+are all testflows needs no `tests/` folder: the stage runs them instead of being skipped. An excluded
+testflow is not run. Each kind boots its own runtime, so a project with both pays for two boots.
+
 A test that newly fails or throws fails the gate; a test the baseline already records as failing does
 not, and one that passes again is resolved. A test is identified by its file (relative to the project)
 and its `@test` name, never by its message, so renaming a failing test reads as one new failure and
