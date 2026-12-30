@@ -314,11 +314,14 @@ func init() {
 			"create in folder", "organise", "organize", "subfolder",
 			"folder on create", "folder ignored", "document did not move",
 		},
-		Syntax: "-- Every document type takes a folder clause on CREATE. Where it goes\n" +
-			"-- depends on the statement's shape:\n" +
-			"--   Microflows, nanoflows FOLDER 'path'    after the signature, before BEGIN\n" +
-			"--   Everything else       FOLDER 'path'    after the qualified name\n" +
-			"--                                          (pages and snippets included)\n" +
+		Syntax: "-- Every document type takes a folder clause on CREATE, right after the\n" +
+			"-- qualified name:  CREATE MICROFLOW M.F FOLDER 'path' ( … ) BEGIN … END;\n" +
+			"--\n" +
+			"-- Documents with a signature or header — microflows, nanoflows, rules,\n" +
+			"-- testflows, Java and JavaScript actions, pages, layouts, building blocks\n" +
+			"-- and page templates — also take it after that, before the body (BEGIN,\n" +
+			"-- AS $$ or {). Either place is the clause's own; writing it in both is\n" +
+			"-- refused (ako/mxcli#3365).\n" +
 			"--\n" +
 			"-- The Folder: 'path' property that pages, snippets and REST/OData services\n" +
 			"-- also take is a deprecated alias (MDL-DEPR105); fmt --upgrade moves it.\n" +

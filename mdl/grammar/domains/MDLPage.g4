@@ -17,8 +17,9 @@ options { tokenVocab = MDLLexer; }
 // `Folder:` header property is a registered alias.
 createPageStatement
     : PAGE ifNotExists? qualifiedName
-      (FOLDER STRING_LITERAL)?
+      folderClause?
       pageHeaderV3
+      folderClause?
       LBRACE pageBodyV3 RBRACE
     ;
 
@@ -32,7 +33,9 @@ createPageStatement
 // goes into.
 createLayoutStatement
     : LAYOUT ifNotExists? qualifiedName
+      folderClause?
       widgetPropertiesV3?
+      folderClause?
       LBRACE pageBodyV3 RBRACE
     ;
 
@@ -58,8 +61,9 @@ createSnippetStatement
 // DisplayName, Platform (Web | Native), Category and CategoryWeight.
 createBuildingBlockStatement
     : BUILDING BLOCK ifNotExists? qualifiedName
-      (FOLDER STRING_LITERAL)?
+      folderClause?
       widgetPropertiesV3?
+      folderClause?
       LBRACE pageBodyV3 RBRACE
     ;
 
@@ -71,8 +75,9 @@ createBuildingBlockStatement
 // Style; the body is a page body, placeholders included.
 createPageTemplateStatement
     : PAGE TEMPLATE ifNotExists? qualifiedName
-      (FOLDER STRING_LITERAL)?
+      folderClause?
       widgetPropertiesV3?
+      folderClause?
       LBRACE pageBodyV3 RBRACE
     ;
 

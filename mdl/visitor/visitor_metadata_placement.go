@@ -3,6 +3,7 @@
 package visitor
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -263,4 +264,53 @@ func snippetHeaderHasFolder(ctx *parser.CreateSnippetStatementContext) bool {
 		}
 	}
 	return false
+}
+
+// folderFromClauses reads a document's `folder '…'` clauses: one right after
+// the name, one after the signature or header (ako/mxcli#3365). Either place is
+// the clause's own, so neither is reported as an alias. Both at once is refused:
+// one of the two folders would be dropped without a word.
+func (b *Builder) folderFromClauses(name antlr.ParserRuleContext, clauses []parser.IFolderClauseContext) (string, bool) {
+	if len(clauses) == 0 {
+		return "", false
+	}
+	if len(clauses) > 1 {
+		b.refuseFolderTwice(name, clauses[1].GetStart().GetLine())
+	}
+	lit := clauses[len(clauses)-1].(*parser.FolderClauseContext).STRING_LITERAL()
+	if lit == nil {
+		return "", false
+	}
+	return unquoteStringLit(lit), true
+}
+
+// applyFlowNameFolder applies a flow's `folder '…'` written right after its name
+// (ako/mxcli#3365). The flow's options, after the signature, are the clause's
+// other place; both at once is refused like on every other document.
+func (b *Builder) applyFlowNameFolder(name antlr.ParserRuleContext, clause parser.IFolderClauseContext,
+	opts parser.IMicroflowOptionsContext, folder *string) {
+	if clause == nil {
+		return
+	}
+	if o, ok := opts.(*parser.MicroflowOptionsContext); ok && o != nil {
+		for _, opt := range o.AllMicroflowOption() {
+			if oc := opt.(*parser.MicroflowOptionContext); oc.FOLDER() != nil {
+				b.refuseFolderTwice(name, oc.GetStart().GetLine())
+				return
+			}
+		}
+	}
+	if f, ok := b.folderFromClauses(name, []parser.IFolderClauseContext{clause}); ok {
+		*folder = f
+	}
+}
+
+// refuseFolderTwice reports a document that states its folder in both places.
+func (b *Builder) refuseFolderTwice(name antlr.ParserRuleContext, line int) {
+	what := "the statement"
+	if name != nil {
+		what = name.GetText()
+	}
+	b.addError(fmt.Errorf("line %d: %s states its `folder` twice: write `folder '…'` once, after the name or before the body",
+		line, what))
 }

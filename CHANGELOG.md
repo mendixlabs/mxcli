@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`folder '…'` goes right after the name on every document, and before the body too** (ako/mxcli#3365) — the clause was accepted in a different place per kind of document: after the name on pages and Java actions, only after the signature on microflows, nanoflows and rules, and not at all on layouts, so the position learned on one document was a syntax error on the next. Microflows, nanoflows, rules, testflows, Java and JavaScript actions, pages, layouts, building blocks and page templates now take it in both places; writing it in both is refused, where one of the two folders used to win without a word.
 - **`check` refuses four more page, domain model, security and workflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - a gallery with desktop columns outside 1–12 (MDL-WIDGET61; mxbuild reports "Desktop items must be a number between 1 and 12");
   - an entity extending itself (CE0082, MDL069);
