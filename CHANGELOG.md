@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - a `dateTime` hour past 23 or minute past 59 (E005);
   - an attribute path on a String, Integer or Boolean parameter, such as `$S/Name` (MDL-PATH01);
   - an object parameter returned from a flow that returns a list, and a list returned from a nanoflow that returns an object (MDL004).
+- **`describe` keeps a specialization after `System.owner`, and `check` judges the attribute past it** (ako/mxcli#3380) — a text parameter `System.owner/Administration.Account/FullName` was described as `System.owner/FullName`, which replays to a binding on System.User and fails the build with CE1613. Describe now prints the stored step, and `check` refuses `System.owner/FullName` because System.User has no such attribute
 
   `toString($Color)` with `$Color` an enumeration parameter was refused by `check -p` as an object; it builds.
 - **`check` refuses four more page and navigation mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
