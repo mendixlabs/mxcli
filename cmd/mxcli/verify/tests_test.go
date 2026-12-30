@@ -106,6 +106,9 @@ func TestRunTestStageFailureBit(t *testing.T) {
 	}
 	seen := map[int]string{}
 	for stage, bit := range stageBit {
+		if stage == StageJourneys {
+			continue // shares smoke's bit on purpose (TestBuildAndSmokeExitBits)
+		}
 		if bit&ExitFailedBase != 0 || seen[bit] != "" {
 			t.Errorf("stage %s has bit %d, which collides with the failure base or %q", stage, bit, seen[bit])
 		}

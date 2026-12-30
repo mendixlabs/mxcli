@@ -31,13 +31,17 @@ const (
 	// StageSmoke loads pages of that app in a browser (`playwright check`) and
 	// compares the failing ones with its baseline.
 	StageSmoke = "smoke"
+	// StageJourneys runs the project's own end-to-end command (browser
+	// journeys) against that app and compares its failing tests, read from the
+	// JUnit it writes, with its baseline. It shares smoke's exit bit.
+	StageJourneys = "journeys"
 	// StageReport prints the quality report's scores as one line. It is a
 	// summary, not a gate: it never changes the exit code and has no exit bit.
 	StageReport = "report"
 )
 
 // AllStages is the pipeline order the stages run in.
-var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageBuild, StageSmoke, StageReport}
+var AllStages = []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageBuild, StageSmoke, StageJourneys, StageReport}
 
 // Through returns the stages up to and including last, in pipeline order: the
 // caller's answer to "how far should this run?".
@@ -70,12 +74,14 @@ const (
 
 // stageBit is each stage's bit in a failure exit code. 16 is ExitFailedBase
 // itself, so the test stage takes 32: a failed test exits 48, never 16. With
-// smoke 64 and build 128 every stage has a bit and the largest code is 255.
-var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8, StageTest: 32, StageSmoke: 64, StageBuild: 128}
+// smoke 64 and build 128 every bit is taken and the largest code is 255, so
+// journeys shares smoke's 64: both are "the app in a browser failed", and the
+// result names the stage.
+var stageBit = map[string]int{StageCheck: 1, StageLint: 2, StageMxCheck: 4, StageExec: 8, StageTest: 32, StageSmoke: 64, StageJourneys: 64, StageBuild: 128}
 
 // needsPassed maps a stage to the stage that must have passed in this run for it
 // to have anything to judge, when both are selected.
-var needsPassed = map[string]string{StageSmoke: StageBuild}
+var needsPassed = map[string]string{StageSmoke: StageBuild, StageJourneys: StageBuild}
 
 // Finding is one problem a stage reports. Key is the identity a baseline matches
 // on; it must not contain the message or any name that renaming changes.

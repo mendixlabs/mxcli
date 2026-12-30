@@ -70,6 +70,9 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 	if v.mxbuildPath != "" {
 		args = append(args, "--mxbuild-path", v.mxbuildPath)
 	}
+	for _, c := range v.journeysConstants {
+		args = append(args, "--constant", c)
+	}
 	stdout, stderr, err := v.sub(args...)
 	text := strings.TrimSpace(string(stdout))
 	switch exitCodeOf(err) {

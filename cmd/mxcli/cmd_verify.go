@@ -39,6 +39,10 @@ pipeline order, and report only the findings that are new against a baseline.
   smoke     playwright check on --smoke-page pages (default the root) of that
             app, signed in as --smoke-role's demo user, against its baseline;
             skipped when build did not pass
+  journeys  the project's own end-to-end command (--journeys-cmd, recorded in
+            journeys.json) against that app, its failing journeys read from
+            the JUnit it writes to $MXCLI_JUNIT, against its baseline; skipped
+            when build did not pass, or when there is no command
   report    the quality report's scores as one line (mxcli report, ~3s), with
             how each moved since report.json when there is one; a summary,
             not a gate: it never changes the exit code, not even when a score fell
@@ -46,8 +50,8 @@ pipeline order, and report only the findings that are new against a baseline.
 You say how far it runs. --through <stage> runs every stage up to and including
 that one (--through exec is check and exec in one call); --stages names an explicit
 set. Without either it runs lint and mxcheck (check too, if scripts are given), and
-with --apply it runs through mxcheck. The test, build, smoke and report stages are
-never defaults: ask for them with --through or --stages (--through report runs them all). --through without --apply leaves exec out.
+with --apply it runs through mxcheck. The test, build, smoke, journeys and report stages
+are never defaults: ask for them with --through or --stages (--through report runs them all). --through without --apply leaves exec out.
 
 Scripts are applied only with --apply. Without it they are checked and not
 applied, so lint and mxcheck describe the project WITHOUT them, and the result
@@ -72,7 +76,8 @@ Baselines live in --baseline-dir (default verify-baseline/ next to the project):
 lint.json is a ` + "`mxcli lint --baseline`" + ` file, mxcheck.json records mx check's
 findings by their element IDs, test.json the tests that fail, by file and
 @test name (a renamed test is another test), smoke.json the pages that fail,
-by path and --smoke-role, and report.json the scores (optional: without it the
+by path and --smoke-role, journeys.json the journeys that fail, by file and name,
+with the command and its constants, and report.json the scores (optional: without it the
 report line cannot say a score fell). Without one a stage cannot tell what a change
 added from what the project already had, so verify refuses (exit 2) before any
 stage runs, and with --apply nothing is written. Record the current state with
@@ -96,9 +101,9 @@ Exit codes:
   1       usage error
   2       a stage could not run (no mx, ...), and nothing failed
   16+bits a stage failed; the bits say which: 1 check, 2 lint, 4 mxcheck, 8 exec,
-          32 test, 64 smoke, 128 build (18 = lint failed, 22 = lint and mxcheck
+          32 test, 64 smoke or journeys, 128 build (18 = lint failed, 22 = lint and mxcheck
           failed, 24 = exec refused, 48 = a test newly fails, 80 = a page newly
-          fails, 144 = the app does not build or boot)
+          fails or a journey newly fails, 144 = the app does not build or boot)
 
 --format json prints one document: a list of stages with status, duration and
 every new finding of each, and the exit code. The text output lists only the new
@@ -117,6 +122,8 @@ Examples:
   mxcli verify -p app.mpr --stages test --update-baseline   # record which tests fail
   mxcli verify -p app.mpr --through smoke --smoke-page /p/orders   # up to the browser check
   mxcli verify -p app.mpr --stages smoke --update-baseline  # record which pages fail
+  mxcli verify -p app.mpr --through journeys --journeys-cmd "npx playwright test --reporter=junit" --update-baseline
+  mxcli verify -p app.mpr --through journeys                # the recorded command, against its baseline
   mxcli verify -p app.mpr --stages report --update-baseline # record the scores
   mxcli verify -p app.mpr --apply script.mdl --through report  # everything, plus the score
 `,
@@ -126,14 +133,16 @@ Examples:
 }
 
 func init() {
-	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, build, smoke, report (default: lint and mxcheck, and with --apply check and exec first)")
-	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, build, smoke, report (without --apply, exec is left out)")
+	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, build, smoke, journeys, report (default: lint and mxcheck, and with --apply check and exec first)")
+	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, build, smoke, journeys, report (without --apply, exec is left out)")
 	verifyCmd.Flags().Bool("apply", false, "Apply the scripts: check them, and only if they pass, exec them, then run lint and mxcheck on the result. Writes the project")
 	verifyCmd.Flags().Bool("fail-fast", false, "Stop at the first stage that fails instead of running every stage")
 	verifyCmd.Flags().String("fail-on", "error", "Lowest severity of a new finding that fails the gate: error or warning")
 	verifyCmd.Flags().Bool("strict", false, "Also fail on unmasked mx check findings (errors an earlier baseline error was hiding)")
 	verifyCmd.Flags().String("baseline-dir", "", "Where the baselines live (default verify-baseline/ next to the project)")
 	verifyCmd.Flags().StringArray("smoke-page", nil, "A page the smoke stage loads, as a path relative to the app root (/p/customers) or a URL; repeatable (default the app's root)")
+	verifyCmd.Flags().String("journeys-cmd", "", "The journeys stage's command, run with sh -c in the project's directory against the app (MXCLI_APP_URL), writing JUnit to $MXCLI_JUNIT; recorded in journeys.json, so later runs need no flag")
+	verifyCmd.Flags().StringArray("journeys-constant", nil, "Module.Name=value the app is booted with for the journeys (as run --constant); repeatable, recorded with the command")
 	verifyCmd.Flags().String("smoke-role", "", "User role the smoke stage signs in as, as the project's demo user with it (default: a demo user, an administrator first)")
 	verifyCmd.Flags().String("base", "", "Compare with the project as it is at this git ref (branch, tag, commit) instead of verify-baseline/: its baselines are recorded in a temporary worktree and cached per commit")
 	verifyCmd.Flags().Bool("update-baseline", false, "Record the current lint and mx check findings as the baseline instead of comparing")
@@ -161,6 +170,8 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	base, _ := cmd.Flags().GetString("base")
 	smokePages, _ := cmd.Flags().GetStringArray("smoke-page")
 	smokeRole, _ := cmd.Flags().GetString("smoke-role")
+	journeysCmd, _ := cmd.Flags().GetString("journeys-cmd")
+	journeysConstants, _ := cmd.Flags().GetStringArray("journeys-constant")
 
 	usage := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
@@ -188,6 +199,9 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if base != "" && verifyHas(stages, verify.StageSmoke) {
 		return usage("--base cannot record a smoke baseline: it would boot a second app from the ref. Record smoke.json in verify-baseline/ with --stages smoke --update-baseline")
 	}
+	if base != "" && verifyHas(stages, verify.StageJourneys) {
+		return usage("--base cannot record a journeys baseline: it would boot a second app from the ref. Record journeys.json in verify-baseline/ with --stages build,journeys --update-baseline")
+	}
 	if base != "" && baselineDir != "" {
 		return usage("--base and --baseline-dir both say where the baselines come from; give one")
 	}
@@ -205,6 +219,15 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	testPaths, noTests := verifyTestPaths(testsFlag, projectPath)
 	if noTests != "" {
 		skip[verify.StageTest] = noTests
+	}
+	if verifyHas(stages, verify.StageJourneys) {
+		journeysCmd, journeysConstants, err = verifyJourneysConfig(journeysCmd, journeysConstants, update, filepath.Join(baselineDir, "journeys.json"))
+		if err != nil {
+			return usage("%v", err)
+		}
+		if journeysCmd == "" {
+			skip[verify.StageJourneys] = "no journeys command: record one with --journeys-cmd \"<command>\" --update-baseline"
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -246,19 +269,20 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	}
 	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
 	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths,
-		smokePages: smokePages, smokeRole: smokeRole}
+		smokePages: smokePages, smokeRole: smokeRole, journeysCmd: journeysCmd, journeysConstants: journeysConstants}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
 		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
 	}, map[string]verify.Stage{
-		verify.StageCheck:   vr.check,
-		verify.StageExec:    vr.exec,
-		verify.StageLint:    vr.lint,
-		verify.StageMxCheck: vr.mxcheck,
-		verify.StageTest:    vr.test,
-		verify.StageBuild:   vr.build,
-		verify.StageSmoke:   vr.smoke,
-		verify.StageReport:  vr.report,
+		verify.StageCheck:    vr.check,
+		verify.StageExec:     vr.exec,
+		verify.StageLint:     vr.lint,
+		verify.StageMxCheck:  vr.mxcheck,
+		verify.StageTest:     vr.test,
+		verify.StageBuild:    vr.build,
+		verify.StageSmoke:    vr.smoke,
+		verify.StageJourneys: vr.journeys,
+		verify.StageReport:   vr.report,
 	})
 	vr.stopApp()
 	if base != "" {
@@ -354,6 +378,8 @@ func verifyMissingBaselines(stages []string, baselineDir string, update bool) ma
 			name = "test.json"
 		case verify.StageSmoke:
 			name = "smoke.json"
+		case verify.StageJourneys:
+			name = "journeys.json"
 		default:
 			continue
 		}
@@ -418,6 +444,10 @@ type verifyRunner struct {
 	alive     func(pid int) bool
 	pageCheck func(docker.PageCheckOptions) (docker.PageCheckResult, error)
 	booted    bool // the build stage started the app, so the run stops it
+
+	journeysCmd       string   // the project's end-to-end command (journeys stage)
+	journeysConstants []string // Module.Name=value the boot sets for the journeys
+	shell             func(command string, env []string) ([]byte, error)
 }
 
 // sub runs this executable with args and returns its stdout. Its stderr is
