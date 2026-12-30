@@ -2991,6 +2991,13 @@ func (pb *pageBuilder) entityGeneralizations() (map[string]string, error) {
 func (pb *pageBuilder) associationHasEnd(assocQN, entityQN string) (isEnd, known bool) {
 	from, to, ok := pb.associationEndpoints(assocQN)
 	if !ok {
+		// System.owner / System.changedBy are in no domain model, so the lookup
+		// above cannot find them. Their far end is always System.User; a step
+		// arriving anywhere else is a cast to a specialization, which describe
+		// must print or the re-executed path is CE1613 (ako/mxcli#3380).
+		if assocQN == "System."+meta.SystemMemberOwner || assocQN == "System."+meta.SystemMemberChangedBy {
+			return entityQN == "System.User", true
+		}
 		return false, false
 	}
 	return entityQN == from || entityQN == to, true

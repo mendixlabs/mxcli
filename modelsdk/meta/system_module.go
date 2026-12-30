@@ -42,6 +42,11 @@ type SystemAttrDef struct {
 	// an autonumber, refused for that reason). System.User's attributes are not
 	// in an access rule at all — Mendix manages them (see EntityMembersFor).
 	WriteForbidden bool
+
+	// Introduced is the first Mendix version ("major.minor") whose System
+	// module has this attribute, when it is newer than its entity; empty
+	// means wherever the entity exists. Measured differences only.
+	Introduced string
 }
 
 // SystemAttributeWriteForbidden reports whether the System attribute named by
@@ -260,10 +265,29 @@ func ModelerSystemEntitiesIn(atLeast func(major, minor int) bool) []SystemEntity
 	out := make([]SystemEntityDef, 0, len(SystemEntities))
 	for _, e := range SystemEntities {
 		if !e.RuntimeOnly && e.InVersion(atLeast) {
-			out = append(out, e)
+			out = append(out, e.attributesIn(atLeast))
 		}
 	}
 	return out
+}
+
+// attributesIn is e with only the attributes that exist for atLeast. The
+// shared Attributes slice is copied, never filtered in place.
+func (e SystemEntityDef) attributesIn(atLeast func(major, minor int) bool) SystemEntityDef {
+	for i, a := range e.Attributes {
+		if introducedIn(a.Introduced, atLeast) {
+			continue
+		}
+		kept := append([]SystemAttrDef(nil), e.Attributes[:i]...)
+		for _, b := range e.Attributes[i+1:] {
+			if introducedIn(b.Introduced, atLeast) {
+				kept = append(kept, b)
+			}
+		}
+		e.Attributes = kept
+		return e
+	}
+	return e
 }
 
 // ModelerSystemAssociations returns the System associations Studio Pro exposes.
@@ -304,6 +328,12 @@ func ModelerSystemAssociationsIn(atLeast func(major, minor int) bool) []SystemAs
 // WorkflowActivityDetails_WorkflowSubProcess, gone from 11.9.0 on; it is not
 // modelled, as its ends and type were never measured.
 const workflowSubProcessIntroduced = "11.8"
+
+// workflowSubProcessTypeIntroduced is the first Mendix version with
+// System.WorkflowSubProcess.SubProcessType and its enumeration: the name is in
+// the modeler assembly of 11.18.0 and absent from 11.8.0, 11.14.0 and 11.17.0
+// (ako/mxcli#3381).
+const workflowSubProcessTypeIntroduced = "11.18"
 
 // authenticationDataIntroduced is the first Mendix version whose System module
 // has System.AuthenticationData and its associated entities, the result of the
@@ -504,6 +534,9 @@ var SystemEntities = []SystemEntityDef{
 		{Name: "EndTime", Type: "DateTime"},
 		{Name: "State", Type: "Enumeration", EnumQN: "System.WorkflowSubProcessState"},
 		{Name: "Reason", Type: "String"},
+		// ako/mxcli#3381: read from the 11.18.0 model.mdp; in the modeler
+		// assembly of 11.18.0, not of 11.8.0, 11.14.0 or 11.17.0.
+		{Name: "SubProcessType", Type: "Enumeration", EnumQN: "System.WorkflowSubProcessType", Introduced: workflowSubProcessTypeIntroduced},
 	}},
 	{Name: "WorkflowDefinition", Persistable: true, Attributes: []SystemAttrDef{
 		{Name: "Name", Type: "String", Length: 200},
@@ -589,6 +622,12 @@ var SystemEntities = []SystemEntityDef{
 		{Name: "TaskRequiredUsers", Type: "Integer"},
 		{Name: "TaskKey", Type: "String", Length: 200},
 		{Name: "Reason", Type: "String"},
+		// ako/mxcli#3381: read from the 11.18.0 model.mdp, and accepted by mx
+		// check 11.18.0 on a data grid column (13 other members the model.mdp
+		// carries were CE1613, runtime-only). SubProcessKey is in the modeler
+		// assembly from 11.8.0 on, OwnedSubProcessKey only in 11.18.0.
+		{Name: "SubProcessKey", Type: "String", Length: 200, Introduced: workflowSubProcessIntroduced},
+		{Name: "OwnedSubProcessKey", Type: "String", Length: 200, Introduced: workflowSubProcessTypeIntroduced},
 	}},
 	{Name: "WorkflowEvent", Persistable: false, Attributes: []SystemAttrDef{
 		{Name: "EventTime", Type: "DateTime"},
@@ -837,6 +876,10 @@ var SystemEnumerations = []SystemEnumDef{
 	// Measured from the 11.14.0 model.mdp, in its stored order.
 	{Name: "System.WorkflowSubProcessState", Introduced: workflowSubProcessIntroduced, Values: []string{
 		"InProgress", "Aborted", "Failed", "Completed", "Paused",
+	}},
+	// Measured from the 11.18.0 model.mdp, in its stored order (ako/mxcli#3381).
+	{Name: "System.WorkflowSubProcessType", Introduced: workflowSubProcessTypeIntroduced, Values: []string{
+		"Event", "Adhoc",
 	}},
 	{Name: "System.WorkflowCurrentActivityAction", Values: []string{
 		"DoNothing", "JumpTo",
