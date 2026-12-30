@@ -10,13 +10,14 @@ description: "Produce and triage the security review (mxcli report security): wh
 
 | lines | section |
 |---|---|
-| 33-39 | Run it |
-| 40-70 | Triage a client-callable flow |
-| 71-89 | Unsafe defaults |
-| 90-97 | Live probes (only on a local app, only undone through the app) |
-| 98-121 | Statuses |
-| 122-131 | OWASP Top 10 |
-| 132-135 | Related |
+| 34-40 | Run it |
+| 41-71 | Triage a client-callable flow |
+| 72-95 | Triage patterns (candidates, not findings) |
+| 96-114 | Unsafe defaults |
+| 115-122 | Live probes (only on a local app, only undone through the app) |
+| 123-148 | Statuses |
+| 149-158 | OWASP Top 10 |
+| 159-162 | Related |
 
 <!-- /skill-index -->
 # Security Report
@@ -68,6 +69,30 @@ value* in a request is rejected by the runtime ("Hash is invalid"), and with str
 mode `mx.data.get` is refused. A flow that only receives objects through
 associations of an object it already checks is not exposed the same way.
 
+## Triage patterns (candidates, not findings)
+
+Three patterns the model can point at but only a person can judge. Each row has a
+status under its key; "none found" in a column is not "safe".
+
+1. **Guessable lookups** (`lookup:<Microflow>:<Entity>`) — a flow the guest role may
+   call that retrieves by equality on a value the caller types: an order by number
+   and email, a coupon by code. The row shows the attribute (an AutoNumber is
+   sequential) and any attempt counter the flow writes. Ask: **is there a limit, and
+   does it survive a new session?** A counter on the anonymous session starts at zero
+   in a new browser; that was the per-session limit in every app a benchmark read.
+   "No counter found" can still mean a limit at the gateway — ask who runs it.
+   Different messages for "not found" and "expired" tell a guesser the code exists.
+2. **Rules checked on click, not on save** (`save-side:<Microflow>`) — a flow taking a
+   non-persistent object whose members the role may write, copying them into a
+   persistent one. Ask: **is every rule the page enforces repeated here?** A changed
+   confirm request with 8 extras where the page allows 5 was accepted and saved. "A
+   decision reads it" says a check exists, not that it is the right one.
+3. **Unattended deletes without a condition** (`bulk-delete:<Microflow>:<Entity>`) — a
+   scheduled or after-startup flow that retrieves an entity unconstrained and deletes
+   the result. Ask: **should this exist in this environment?** A demo reset is
+   `intended`; check `mxcli report configuration` for which events each environment
+   switches on.
+
 ## Unsafe defaults
 
 The **Settings and defaults** section lists every security setting and every app
@@ -114,6 +139,8 @@ items:
   "flow:Admin.ACT_Reset": {status: intended, note: "admin only, checks role in body via SUB"}
   "rule:CONV007": {status: intended, note: "reference data and admin roles"}
   "rule:SEC010": {status: accepted}
+  "lookup:Shop.ACT_FindOrder:Shop.Order": {status: accepted, note: "rate limited at the gateway, per IP"}
+  "bulk-delete:Demo.SE_Reset:Demo.Row": {status: intended, note: "demo environment only"}
 ```
 
 Statuses: `open`, `fixed`, `accepted`, `intended`, `real`. A finding marked fixed
