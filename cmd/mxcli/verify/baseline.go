@@ -26,8 +26,26 @@ type MxBaseline struct {
 	// baseline is never compared with another command's results.
 	Command   string    `json:"command,omitempty"`
 	Constants []string  `json:"constants,omitempty"`
+	Database  *Database `json:"database,omitempty"`
 	Findings  []Finding `json:"findings"`
 }
+
+// Database is the database the app verify boots runs on, as run --local's
+// --db-* options; the zero value is the built-in database. Password is only
+// ever a reference (@env:VAR, @file:path) when it is recorded.
+type Database struct {
+	Type     string `json:"type,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Name     string `json:"name,omitempty"`
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// IsZero reports whether no database option is set.
+func (d Database) IsZero() bool { return d == Database{} }
+
+// BuiltIn reports whether the app runs on the runtime's built-in database.
+func (d Database) BuiltIn() bool { return d.IsZero() || d.Type == "hsqldb" }
 
 // WriteMxBaseline records findings at path, sorted so that re-recording an
 // unchanged project rewrites the same bytes and a committed baseline diffs only
@@ -77,9 +95,9 @@ func (b *MxBaseline) CheckCompatible(checker, mxVersion string) error {
 	return nil
 }
 
-// SetBaselineCommand records the command and constants a baseline's findings
-// came from, keeping the findings as they are.
-func SetBaselineCommand(path, command string, constants []string) error {
+// SetBaselineJourneys records the command, constants and database a baseline's
+// findings came from, keeping the findings as they are.
+func SetBaselineJourneys(path, command string, constants []string, db *Database) error {
 	b, err := LoadMxBaseline(path)
 	if err != nil {
 		return err
@@ -87,7 +105,7 @@ func SetBaselineCommand(path, command string, constants []string) error {
 	if b == nil {
 		return fmt.Errorf("no baseline at %s", path)
 	}
-	b.Command, b.Constants = command, constants
+	b.Command, b.Constants, b.Database = command, constants, db
 	data, err := json.MarshalIndent(b, "", "  ")
 	if err != nil {
 		return err

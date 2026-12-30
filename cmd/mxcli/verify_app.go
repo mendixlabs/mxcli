@@ -66,7 +66,8 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 			return verify.Outcome{}, fmt.Errorf("mxcli run wait gave no result%s", verifyTail(stderr, err))
 		}
 	}
-	args := []string{"run", "--local", "--detach", "--db-type", "hsqldb", "-p", v.project}
+	args := append([]string{"run", "--local", "--detach"}, verifyDBArgs(v.db)...)
+	args = append(args, "-p", v.project)
 	if v.mxbuildPath != "" {
 		args = append(args, "--mxbuild-path", v.mxbuildPath)
 	}
@@ -78,7 +79,7 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 	switch exitCodeOf(err) {
 	case 0:
 		v.booted = true
-		return verify.Outcome{Note: "booted for this run on the built-in database, stopped at the end: " + firstLineOf(text)}, nil
+		return verify.Outcome{Note: "booted for this run on " + verifyDBName(v.db) + ", stopped at the end: " + firstLineOf(text)}, nil
 	case 1:
 		return verify.Outcome{New: []verify.Finding{v.buildFinding("the app did not build or boot", text, stderr)}}, nil
 	case 2:
@@ -151,4 +152,34 @@ func (v *verifyRunner) smoke() (verify.Outcome, error) {
 	}
 	out.Note = joinVerifyNote(fmt.Sprintf("%d page(s) checked", len(pages)), out.Note)
 	return out, nil
+}
+
+// verifyDBArgs are the run --local options for db: the built-in database when
+// none is set.
+func verifyDBArgs(db verify.Database) []string {
+	if db.IsZero() {
+		return []string{"--db-type", "hsqldb"}
+	}
+	var args []string
+	for _, o := range []struct{ flag, value string }{{"--db-type", db.Type}, {"--db-host", db.Host}, {"--db-name", db.Name}, {"--db-user", db.User}, {"--db-password", db.Password}} {
+		if o.value != "" {
+			args = append(args, o.flag, o.value)
+		}
+	}
+	return args
+}
+
+// verifyDBName says in words which database the app runs on.
+func verifyDBName(db verify.Database) string {
+	if db.IsZero() || db.Type == "hsqldb" {
+		return "the built-in database"
+	}
+	name := "PostgreSQL"
+	if db.Type != "" && db.Type != "postgresql" {
+		name = db.Type
+	}
+	if db.Name != "" {
+		name += " (" + db.Name + ")"
+	}
+	return name
 }

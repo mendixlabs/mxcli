@@ -57,11 +57,12 @@ func TestJourneysBaselineKeepsTheCommand(t *testing.T) {
 	if err := WriteMxBaseline(p, "journeys", "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetBaselineCommand(p, "npx playwright test", []string{"Sim.Clock=fast"}); err != nil {
+	if err := SetBaselineJourneys(p, "npx playwright test", []string{"Sim.Clock=fast"}, &Database{Type: "postgresql", Name: "app", Password: "@env:PGPASS"}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := LoadMxBaseline(p)
-	if err != nil || b.Command != "npx playwright test" || len(b.Constants) != 1 || b.Checker != "journeys" {
+	if err != nil || b.Command != "npx playwright test" || len(b.Constants) != 1 || b.Checker != "journeys" ||
+		b.Database == nil || b.Database.Name != "app" || b.Database.Password != "@env:PGPASS" {
 		t.Errorf("%+v, %v", b, err)
 	}
 }
