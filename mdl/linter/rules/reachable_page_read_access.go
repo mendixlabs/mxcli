@@ -50,6 +50,9 @@ import (
 // Attributes of System entities (their access comes from the platform, see
 // SEC010), attributes read only in a text template parameter's expression
 // (mxbuild does not check those, measured on 11.18.0: ako/mxcli#3357),
+// a visibility expression's read of a data view whose source states no entity
+// (a microflow or nanoflow source; a read off a database, association or
+// parameter source is reported, as mxbuild reports it),
 // associations a widget binds, layouts' own menus, and pages in
 // Marketplace modules. When a page lists several entities an attribute could
 // belong to, it is reported only if the role reads it on none of them.

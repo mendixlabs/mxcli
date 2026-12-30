@@ -277,6 +277,14 @@ func (pb *pageBuilder) buildColumnSpecFromAST(child *ast.WidgetV3) (*backend.Dat
 		ContentParams:     pb.buildClientTemplateParams(child.GetContentParams()),
 		Properties:        columnSpecProperties(child),
 	}
+	// The tooltip's parameters, read as the widget engine reads a column's
+	// `<property>Params` companion on CREATE: without them a `Tooltip: '{1}'`
+	// was stored with no parameter, CE0720 (ako/mxcli#3360).
+	if raw, ok := lookupProperty(child.Properties, "TooltipParams"); ok {
+		if astParams, ok := raw.([]ast.ParamAssignmentV3); ok {
+			col.TooltipParams = pb.buildClientTemplateParams(astParams)
+		}
+	}
 	for _, grandchild := range child.Children {
 		if dataGridFilterWidgetID(grandchild.Type) != "" {
 			// Through the pluggable engine and the filter's own definition, as

@@ -649,6 +649,7 @@ type DataGridColumnSpec struct {
 	ShowContentAs     string                           // "", "attribute" (default), "dynamicText", or "customContent" (auto-inferred when ChildWidgets is non-empty)
 	Content           string                           // Cell body template for ShowContentAs: dynamicText
 	ContentParams     []*pages.ClientTemplateParameter // dynamicText TextTemplate parameters
+	TooltipParams     []*pages.ClientTemplateParameter // tooltip TextTemplate parameters (ako/mxcli#3360)
 	ChildWidgets      []pages.Widget                   // Pre-built child widgets (for custom-content columns)
 	FilterWidget      pages.Widget                     // Pre-built filter widget for the column's filter slot (optional)
 	Properties        map[string]any                   // Column properties (Sortable, Resizable, Visible, etc.)
