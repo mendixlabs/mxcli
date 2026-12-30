@@ -55,6 +55,9 @@ type SecurityInput struct {
 	Scope    ScopeOptions
 	Settings SecuritySettings
 	Lint     []LintFinding
+	// AfterStartup is the project's after-startup microflow: it runs
+	// unattended, like a scheduled event (ako/mxcli#3370).
+	AfterStartup string
 }
 
 // SecurityData is the collected security review.
@@ -74,6 +77,11 @@ type SecurityData struct {
 	// Constants are the app modules' constants with their committed default:
 	// what an environment runs with when nobody overrides it.
 	Constants []ConstantDefault `json:"constants,omitempty"`
+	// The triage patterns (ako/mxcli#3370): candidates for a person to
+	// judge, each with a status from the annotations.
+	Lookups     []GuessableLookup   `json:"lookups,omitempty"`
+	SaveSide    []SaveSideCandidate `json:"saveSide,omitempty"`
+	BulkDeletes []UnattendedDelete  `json:"bulkDeletes,omitempty"`
 }
 
 // ConstantDefault is one constant and the default the model commits.
@@ -248,8 +256,10 @@ func CollectSecurity(q Querier, in SecurityInput) (*SecurityData, error) {
 	}
 	gen := map[string]string{}
 	persistent := map[string]bool{}
+	entityType := map[string]string{}
 	for _, e := range ents {
 		gen[e["QualifiedName"]] = e["Generalization"]
+		entityType[e["QualifiedName"]] = strings.ToUpper(e["EntityType"])
 		if strings.EqualFold(e["EntityType"], "PERSISTENT") {
 			persistent[e["QualifiedName"]] = true
 		}
@@ -362,6 +372,10 @@ func CollectSecurity(q Querier, in SecurityInput) (*SecurityData, error) {
 		return nil, err
 	}
 	if err := collectUnsafeDefaults(q, d, scope); err != nil {
+		return nil, err
+	}
+	if err := collectTriage(q, d, triageInput{app: app, userRolesOf: userRolesOf, isPersistent: isPersistent,
+		entityType: entityType, afterStartup: in.AfterStartup}); err != nil {
 		return nil, err
 	}
 	settingsFindings(d)
@@ -774,6 +788,7 @@ var SecurityMethod = []string{
 	"Client-callable flows: microflows granted to a user role that take a persistent object or list. A flow checks its caller when its body (`CATALOG.SOURCE`) uses `$currentUser` or `[%CurrentUser%]`; a sub-microflow it calls that does so on an entity the flow takes is named as a check to confirm. A flow writes when it or a sub-microflow changes, creates, deletes or commits an entity it takes. With entity access off, a write is high only when the granted roles read every object of that entity: the client can pass only what it may read.",
 	"Unsafe defaults: string constants whose default (or a committed configuration value) looks like key material — base64 of 16/24/32/64 bytes, a 128/192/256-bit hex string, a PEM block — or that are named like a secret; boolean constants named like test switches that default to `true`; the security level, demo users, guest access, strict mode and password policy.",
 	"Lint security rules are grouped per rule with a verdict slot, so the score is explained rather than alarming.",
+	"Triage patterns, from flow bodies (`CATALOG.ACTIVITIES`, `CATALOG.FLOW_EXPRESSIONS`): a guessable lookup is a flow the guest user role may execute that retrieves from the database with an XPath comparing an attribute to a string or number parameter, and an attempt counter an attribute named like one (attempt, count, tries, fail, lock) that it or a sub-microflow changes; a rule checked on click is a create or change in a flow a role may execute that sets a persistent object's member from a member of a non-persistent parameter the role may write, with a decision reading that member shown as a check; an unattended delete is a database retrieve with no XPath whose result (or a loop over it) is deleted in a flow reachable from a scheduled event or the after-startup microflow.",
 	"Each finding and lint security rule is put under its OWASP Top 10 (2025) category by its kind (a flow that trusts its caller under A01 Broken Access Control, a secret-looking default under A04 and A07); the rules that check access is not too narrow (a page a role cannot open) are no vulnerability and have none.",
 }
 
@@ -781,6 +796,7 @@ var SecurityLimits = []string{
 	"This is a model review, not a penetration test. Hosting (HTTPS, headers, TLS), Marketplace module vulnerabilities (`mxcli report dependencies` checks those), rate limiting and the deployment's own constant values are not covered.",
 	"Object parameters versus association values: an object parameter is a plain id, so a caller can substitute any object it may read; a forged association value is rejected by the runtime (\"Hash is invalid\"), and with strict mode `mx.data.get` is refused. Only the first is flagged here — confirm a flagged flow before fixing it.",
 	"A caller check is detected by name (`$currentUser`), in the flow or a sub-microflow it calls; whether that check constrains the object the page passed in is not proven, so a flow checked through a sub names it. A check in a Java action is not seen, and such a flow is shown as trusting its caller.",
+	"Triage patterns are candidates, not findings: a limit on attempts may sit in front of the app (a gateway, a WAF), and a rule may be repeated in a Java action or a sub-microflow that takes the object, which the save-side pattern does not follow. A lookup in a sub-microflow of an anonymous flow, and values copied through a sub-microflow, are not seen. A delete whose retrieve is limited to the first object is still listed.",
 	"Access through Java actions, OQL datasets, published services' own authentication and nanoflows is not analysed.",
 	"Demo accounts: dropping a demo user from the model does not delete its account from an existing database, and the runtime does not reactivate a deactivated demo account. Check each environment's database.",
 }
@@ -812,6 +828,7 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 		{Label: "open high findings", Value: fmt.Sprint(open["high"]), Status: statusIf(open["high"] > 0, false)},
 		{Label: "open medium findings", Value: fmt.Sprint(open["medium"]), Status: statusIf(false, open["medium"] > 0)},
 		{Label: "client-callable flows", Value: fmt.Sprint(len(d.Flows)), Note: fmt.Sprintf("%d to triage", risky), Status: statusIf(false, risky > 0)},
+		{Label: "triage items", Value: fmt.Sprint(len(triageKeys(d))), Note: fmt.Sprintf("%d open", openTriage(d, ann)), Status: statusIf(false, openTriage(d, ann) > 0)},
 		{Label: "security level", Value: levelName(d.Settings), Status: statusIf(d.Settings.Known && d.Settings.Level != "CheckEverything", false)},
 	}
 
@@ -902,6 +919,8 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 	doc.Sections = append(doc.Sections, Section{ID: "flows", Title: "Client-callable flows",
 		Intro:  "Microflows a user role may call that take a persistent object. The page passes the object as a plain id, so the question is what stops a caller substituting another one: a check in the flow's own body, or access rules on the parameter's entity.",
 		Blocks: fbl})
+
+	doc.Sections = append(doc.Sections, triageSection(d, ann))
 
 	// Settings and defaults: every switch the findings judge, also the ones
 	// that are fine, so a reader sees the whole configuration rather than
