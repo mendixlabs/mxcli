@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// TestflowsDocument is the file a native testflow's finding is filed under: the
+// report names a testflow by its qualified name and gives it no file.
+const TestflowsDocument = "(testflows)"
+
 // The JUnit XML `mxcli test --junit` writes: only what the test stage reads.
 type junitReport struct {
 	XMLName xml.Name     `xml:"testsuites"`
@@ -61,6 +65,9 @@ func JUnitFindings(data []byte, projectDir string) (JUnitRun, error) {
 		for _, c := range s.Cases {
 			run.Ran++
 			file := testFileName(c.File, projectDir)
+			if file == "" {
+				file = TestflowsDocument // a native testflow: named by Module.Name, no file
+			}
 			run.Files[file] = true
 			id := file + "\x00" + c.Name
 			seen[id]++

@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mendixlabs/mxcli/cmd/mxcli/docker"
+	"github.com/mendixlabs/mxcli/cmd/mxcli/testrunner"
 	"github.com/mendixlabs/mxcli/cmd/mxcli/verify"
 )
 
@@ -30,8 +31,10 @@ pipeline order, and report only the findings that are new against a baseline.
   exec      apply the scripts; only with --apply, and only if check passed
   lint      mxcli lint on the project, against its baseline
   mxcheck   mx check on a copy of the project, against its baseline
-  test      mxcli test --local on tests/ (or --tests), against its baseline:
-            boots the app (~30s cold), so it runs only when asked for
+  test      mxcli test --local on tests/ (or --tests) and, without --tests, the
+            project's native testflows (Mendix 11.18+, mxcli test --testflows),
+            against one baseline: boots the app (~30s cold per kind), so it runs
+            only when asked for
   build     a local app serving the model as it is now: the running
             run --local --watch app applies it (run wait), or one is booted on
             the built-in database for this run and stopped at the end (~40s).
@@ -216,9 +219,14 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if !apply {
 		skip[verify.StageExec] = "scripts are only applied with --apply"
 	}
-	testPaths, noTests := verifyTestPaths(testsFlag, projectPath)
-	if noTests != "" {
-		skip[verify.StageTest] = noTests
+	var testPaths []string
+	testflows := 0
+	if verifyHas(stages, verify.StageTest) {
+		var noTests string
+		testPaths, testflows, noTests = verifyTestPlan(testsFlag, projectPath, verifyDiscoverTestflows)
+		if noTests != "" {
+			skip[verify.StageTest] = noTests
+		}
 	}
 	if verifyHas(stages, verify.StageJourneys) {
 		journeysCmd, journeysConstants, err = verifyJourneysConfig(journeysCmd, journeysConstants, update, filepath.Join(baselineDir, "journeys.json"))
@@ -269,7 +277,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	}
 	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
 	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths,
-		smokePages: smokePages, smokeRole: smokeRole, journeysCmd: journeysCmd, journeysConstants: journeysConstants}
+		smokePages: smokePages, smokeRole: smokeRole, testflows: testflows, journeysCmd: journeysCmd, journeysConstants: journeysConstants}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
 		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
@@ -435,6 +443,7 @@ type verifyRunner struct {
 	update, acceptErrors                    bool
 	scripts                                 []string
 	tests                                   []string // absolute test files or folders (test stage)
+	testflows                               int      // native testflows the test stage runs (11.18+), 0 for none
 	smokePages                              []string // pages the smoke stage loads; none is the app's root
 	smokeRole                               string   // user role the smoke stage signs in as ("" = the default demo user)
 
@@ -668,14 +677,53 @@ func (v *verifyRunner) againstBaselineIn(label, path, checker, version string, c
 // one that already failed does not. It boots the app (about 30s cold), which is
 // why the stage is never a default.
 func (v *verifyRunner) test() (verify.Outcome, error) {
+	run := verify.JUnitRun{Files: map[string]bool{}}
+	add := func(args ...string) error {
+		r, err := v.junitRun(args...)
+		if err != nil {
+			return err
+		}
+		run.Findings = append(run.Findings, r.Findings...)
+		run.Ran += r.Ran
+		for f := range r.Files {
+			run.Files[f] = true
+		}
+		return nil
+	}
+	var parts []string
+	if len(v.tests) > 0 {
+		if err := add(append([]string{"test"}, v.tests...)...); err != nil {
+			return verify.Outcome{}, err
+		}
+		parts = append(parts, fmt.Sprintf("%d test(s)", run.Ran))
+	}
+	if v.testflows > 0 {
+		before := run.Ran
+		if err := add("test", "--testflows"); err != nil {
+			return verify.Outcome{}, err
+		}
+		parts = append(parts, fmt.Sprintf("%d testflow(s)", run.Ran-before))
+	}
+	inRun := func(f verify.Finding) bool { return run.Files[f.Document] }
+	out, err := v.againstBaselineIn("test", filepath.Join(v.baselineDir, "test.json"), "mxcli test", "", run.Findings, false, inRun)
+	if err != nil {
+		return out, err
+	}
+	out.Note = joinVerifyNote(strings.Join(parts, " and ")+" ran", out.Note)
+	return out, nil
+}
+
+// junitRun runs `mxcli <args> -p <project> --local --junit <tmp>` and reads the
+// report: the .test.mdl suites, or with --testflows the project's native
+// testflows, which the report names by qualified name and no file.
+func (v *verifyRunner) junitRun(args ...string) (verify.JUnitRun, error) {
 	junit, err := os.CreateTemp("", "mxcli-verify-junit-*.xml")
 	if err != nil {
-		return verify.Outcome{}, err
+		return verify.JUnitRun{}, err
 	}
 	junitPath := junit.Name()
 	junit.Close()
 	defer os.Remove(junitPath)
-	args := append([]string{"test"}, v.tests...)
 	args = append(args, "-p", v.project, "--local", "--junit", junitPath)
 	// The run's progress and results table go to our stderr: stdout carries
 	// verify's own report.
@@ -684,23 +732,45 @@ func (v *verifyRunner) test() (verify.Outcome, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		// No report: the suite did not run (a build failure that is not a test's,
 		// no runtime, a test file that does not parse).
-		return verify.Outcome{}, fmt.Errorf("mxcli test produced no results%s", verifyTail(stderr, runErr))
+		return verify.JUnitRun{}, fmt.Errorf("mxcli %s produced no results%s", strings.Join(args[:min(len(args), 2)], " "), verifyTail(stderr, runErr))
 	}
 	projectDir, err := filepath.Abs(filepath.Dir(v.project))
 	if err != nil {
-		return verify.Outcome{}, err
+		return verify.JUnitRun{}, err
 	}
 	run, err := verify.JUnitFindings(data, projectDir)
 	if err != nil {
-		return verify.Outcome{}, fmt.Errorf("mxcli test results could not be read: %v%s", err, verifyTail(stderr, runErr))
+		return verify.JUnitRun{}, fmt.Errorf("mxcli test results could not be read: %v%s", err, verifyTail(stderr, runErr))
 	}
-	inRun := func(f verify.Finding) bool { return run.Files[f.Document] }
-	out, err := v.againstBaselineIn("test", filepath.Join(v.baselineDir, "test.json"), "mxcli test", "", run.Findings, false, inRun)
-	if err != nil {
-		return out, err
+	return run, nil
+}
+
+// verifyDiscoverTestflows lists a project's native testflows; a seam for tests.
+var verifyDiscoverTestflows = testrunner.DiscoverTestflows
+
+// verifyTestPlan decides what the test stage runs: the .test.mdl files or
+// folders (--tests, else tests/ next to the project) and, when --tests does not
+// name an explicit set, the project's native testflows (Mendix 11.18+; an
+// excluded one does not count, and an older project has none). skip says why
+// there is nothing to run, or is "".
+func verifyTestPlan(given []string, projectPath string, discover func(string) ([]testrunner.Testflow, error)) (paths []string, testflows int, skip string) {
+	paths, note := verifyTestPaths(given, projectPath)
+	if len(given) == 0 {
+		if all, err := discover(projectPath); err == nil {
+			for _, t := range all {
+				if !t.Excluded {
+					testflows++
+				}
+			}
+		}
 	}
-	out.Note = joinVerifyNote(fmt.Sprintf("%d test(s) ran", run.Ran), out.Note)
-	return out, nil
+	if note != "" && testflows > 0 {
+		note = "" // the testflows are the tests
+	}
+	if note != "" && len(given) == 0 {
+		note += " and the project has no testflows"
+	}
+	return paths, testflows, note
 }
 
 // report prints the quality report's scores as one line. It runs without mx
