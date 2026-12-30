@@ -32,7 +32,7 @@ func TestWriteSessionReports(t *testing.T) {
 	if err := writeSessionReports(&text, []string{fx}, 5, true, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"session aaaaaaaa (+1 subagents)", "model calls 5 (main 3)", "-c list 1", "check 1", "failures 1"} {
+	for _, want := range []string{"session aaaaaaaa (+1 subagents)", "model calls 5 (main 3)", "-c list 1", "check 1", "failed calls 1, error lines in successful calls 0"} {
 		if !strings.Contains(text.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, text.String())
 		}

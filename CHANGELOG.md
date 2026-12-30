@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`diag session-report` counts failed calls apart from error lines in successful output** (ako/mxcli#3368) — one `failures` number mixed results marked `is_error` with successful Bash calls that only printed a line reading as an error, which a real session showed as 67 for 16 failures. It now prints `failed calls N, error lines in successful calls M` (and `is_error_calls` / `error_line_calls` in JSON). A `mxcli syntax` lookup inside a shell loop or beside an `echo` is a read again and is not checked for error lines.
 - **`folder '…'` goes right after the name on every document, and before the body too** (ako/mxcli#3365) — the clause was accepted in a different place per kind of document: after the name on pages and Java actions, only after the signature on microflows, nanoflows and rules, and not at all on layouts, so the position learned on one document was a syntax error on the next. Microflows, nanoflows, rules, testflows, Java and JavaScript actions, pages, layouts, building blocks and page templates now take it in both places; writing it in both is refused, where one of the two folders used to win without a word.
 - **`check` refuses four more page, domain model, security and workflow mistakes MxBuild rejects** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0:
   - a gallery with desktop columns outside 1–12 (MDL-WIDGET61; mxbuild reports "Desktop items must be a number between 1 and 12");
