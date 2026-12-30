@@ -355,7 +355,7 @@ func (m *Mutator) InsertAfterActivity(activityRef string, atPos int, activities 
 		return err
 	}
 
-	newBsonActs := m.serializeAndDedup(activities, "")
+	newBsonActs := m.serializeAndDedup(activities, nil)
 
 	insertIdx := idx + 1
 	newArr := make([]any, 0, len(acts)+len(newBsonActs))
@@ -375,7 +375,7 @@ func (m *Mutator) InsertBeforeActivity(activityRef string, atPos int, activities
 		return err
 	}
 
-	newBsonActs := m.serializeAndDedup(activities, "")
+	newBsonActs := m.serializeAndDedup(activities, nil)
 
 	newArr := make([]any, 0, len(acts)+len(newBsonActs))
 	newArr = append(newArr, acts[:idx]...)
@@ -399,6 +399,11 @@ func (m *Mutator) ResolveAlterTarget(t backend.AlterTarget) (backend.AlterTarget
 	}
 	var found []bson.D
 	findActivitiesRecursive(flow, backend.WorkflowTargetText(t), &found)
+	if len(found) == 0 {
+		if err := insideAdHocError(flow, backend.WorkflowTargetText(t)); err != nil {
+			return backend.AlterTargetMatch{}, &backend.AlterTargetError{Target: t, Detail: err.Error()}
+		}
+	}
 	candidates := make([]backend.WorkflowActivityCandidate, 0, len(found))
 	for _, d := range found {
 		candidates = append(candidates, backend.WorkflowActivityCandidate{
@@ -430,11 +435,12 @@ func (m *Mutator) ReplaceActivity(activityRef string, atPos int, activities []wo
 		return err
 	}
 
-	// Free the outgoing activity's name for the replacement. It is read off the
-	// resolved element rather than from activityRef, which may be a caption.
-	var outgoing string
+	// Free the names of the outgoing activity, and of everything nested in it,
+	// for the replacement. They are read off the resolved element rather than
+	// from activityRef, which may be a caption.
+	outgoing := map[string]bool{}
 	if old, ok := acts[idx].(bson.D); ok {
-		outgoing = bsonnav.DGetString(old, "Name")
+		collectActivityNames(old, outgoing)
 	}
 	newBsonActs := m.serializeAndDedup(activities, outgoing)
 
@@ -837,6 +843,9 @@ func (m *Mutator) findActivityByCaption(caption string, atPosition int) (bson.D,
 	})
 
 	if len(matches) == 0 {
+		if err := insideAdHocError(flow, caption); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("activity %q not found", caption)
 	}
 	if len(matches) == 1 || atPosition == 0 {
@@ -924,6 +933,51 @@ func getNestedFlows(actDoc bson.D) []bson.D {
 	return flows
 }
 
+// adHocFlows returns the flows of an ad-hoc sub-process (Mendix 11.18), each
+// stored in a container of its own rather than in an outcome. They are not part
+// of getNestedFlows: ALTER WORKFLOW does not address the activities in them,
+// since nothing here holds an edit to the rules such a flow has (MDL-WF27,
+// MDL-WF28).
+func adHocFlows(actDoc bson.D) []bson.D {
+	var flows []bson.D
+	for _, c := range bsonnav.DGetArrayElements(bsonnav.DGet(actDoc, "FlowContainers")) {
+		if cDoc, ok := c.(bson.D); ok {
+			if f := bsonnav.DGetDoc(cDoc, "Flow"); f != nil {
+				flows = append(flows, f)
+			}
+		}
+	}
+	return flows
+}
+
+// insideAdHocError explains a reference that names no activity ALTER WORKFLOW
+// can address but does name one inside an ad-hoc sub-process. It returns nil
+// when there is no such activity either.
+func insideAdHocError(flow bson.D, ref string) error {
+	for _, elem := range bsonnav.DGetArrayElements(bsonnav.DGet(flow, "Activities")) {
+		actDoc, ok := elem.(bson.D)
+		if !ok {
+			continue
+		}
+		for _, f := range adHocFlows(actDoc) {
+			var found []bson.D
+			findActivitiesRecursive(f, ref, &found)
+			if len(found) > 0 {
+				name := bsonnav.DGetString(actDoc, "Name")
+				return fmt.Errorf("activity %q is inside ad-hoc sub-process '%s', and alter workflow cannot change the activities in one: "+
+					"edit the output of `describe workflow` and run it, or replace the whole sub-process with `replace %s with { … }`",
+					ref, name, name)
+			}
+		}
+		for _, f := range getNestedFlows(actDoc) {
+			if err := insideAdHocError(f, ref); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // activityIndexMatch holds a search result for findActivityIndex.
 type activityIndexMatch struct {
 	idx        int
@@ -946,6 +1000,9 @@ func (m *Mutator) findActivityIndex(caption string, atPosition int) (int, []any,
 	})
 
 	if len(matches) == 0 {
+		if err := insideAdHocError(flow, caption); err != nil {
+			return -1, nil, nil, err
+		}
 		return -1, nil, nil, fmt.Errorf("activity %q not found", caption)
 	}
 	pos := 0
@@ -998,12 +1055,19 @@ func collectNamesRecursive(flow bson.D, names map[string]bool) {
 		if !ok {
 			continue
 		}
-		if name := bsonnav.DGetString(actDoc, "Name"); name != "" {
-			names[name] = true
-		}
-		for _, nested := range getNestedFlows(actDoc) {
-			collectNamesRecursive(nested, names)
-		}
+		collectActivityNames(actDoc, names)
+	}
+}
+
+// collectActivityNames adds the names of an activity and of every activity
+// nested in it. Names inside an ad-hoc sub-process count: Mendix keeps names
+// unique in the whole workflow, and one reused from there fails CE0495.
+func collectActivityNames(actDoc bson.D, names map[string]bool) {
+	if name := bsonnav.DGetString(actDoc, "Name"); name != "" {
+		names[name] = true
+	}
+	for _, nested := range append(getNestedFlows(actDoc), adHocFlows(actDoc)...) {
+		collectNamesRecursive(nested, names)
 	}
 }
 
@@ -1014,16 +1078,19 @@ func collectNamesRecursive(flow bson.D, names map[string]bool) {
 // serializeAndDedup serializes workflow activities to BSON, deduplicating their
 // names against the ones already in the workflow.
 //
-// freeName, when non-empty, names an activity that this same operation is
-// removing, so it is not really taken. REPLACE ACTIVITY needs it: the
+// free holds the names of the activities this same operation is removing, so
+// they are not really taken. REPLACE ACTIVITY needs it: the
 // replacement reusing the original's name is the ordinary in-place edit, not a
 // collision, and treating it as one renamed every same-name replace to Name_2 —
 // compounding on each re-run (Name_2_2, Name_2_2_2, ...) so an ALTER that
-// changed nothing still mutated the model (issue #944). INSERT passes "": there
+// changed nothing still mutated the model (issue #944). The activities nested in
+// the original go with it, so their names are free too. INSERT passes nil: there
 // the incoming activity is genuinely additional, and every existing name stands.
-func (m *Mutator) serializeAndDedup(activities []workflows.WorkflowActivity, freeName string) []any {
+func (m *Mutator) serializeAndDedup(activities []workflows.WorkflowActivity, free map[string]bool) []any {
 	taken := m.collectAllActivityNames()
-	delete(taken, freeName) // no-op for ""
+	for name := range free {
+		delete(taken, name)
+	}
 	wfnames.Dedup(activities, taken)
 
 	result := make([]any, 0, len(activities))

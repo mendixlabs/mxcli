@@ -92,7 +92,9 @@ with an activity of several outcomes (CE4325); no `END WORKFLOW`, boundary event
 or nested ad-hoc sub-process inside (CE1844); and a jump stays in its flow
 (CE4324, CE6682). A call to a microflow that returns a Boolean has two
 outcomes, so it cannot end a flow: return nothing, or add an activity after it.
-`ALTER WORKFLOW` cannot yet reach the activities inside an ad-hoc sub-process.
+`ALTER WORKFLOW` cannot yet reach the activities inside an ad-hoc sub-process:
+edit the `DESCRIBE WORKFLOW` output and run it, or replace the whole sub-process with
+`REPLACE <name> WITH { ... }`.
 
 ## Workflow Event Handlers
 
