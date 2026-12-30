@@ -24,6 +24,9 @@ Drill down with multiple arguments: mxcli syntax workflow user-task targeting
 The topic may be given as separate words, as one quoted string, or dotted —
 all three reach the same page, as does the plain-word spelling ("user task").
 
+Start here: mxcli syntax cheatsheet — one example per common statement and the
+most common mistakes, on one page.
+
 Top-level topics:
   domain-model    - Entities, associations, enumerations, constants, keywords, types
   microflow       - Microflow/nanoflow creation and activities
@@ -42,6 +45,7 @@ Top-level topics:
   features        - LIST FEATURES: what a Mendix version supports, and since when
 
 Examples:
+  mxcli syntax cheatsheet                      # The language on one page
   mxcli syntax --json                          # Full index (LLM: cache this)
   mxcli syntax workflow --json                 # All workflow features
   mxcli syntax workflow user-task targeting     # Drill down to targeting
@@ -67,6 +71,16 @@ Examples:
 				return
 			}
 			cmd.Help()
+			return
+		}
+
+		// The whole language on one page (ako/mxcli#3367).
+		if syntax.IsCheatsheet(args) {
+			if jsonFlag {
+				_ = syntax.WriteCheatsheetJSON(out)
+				return
+			}
+			syntax.WriteCheatsheet(out)
 			return
 		}
 
