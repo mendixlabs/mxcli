@@ -186,7 +186,9 @@ func BuildDataGrid2Column(childSer ChildSerializer, col *backend.DataGridColumnS
 					}
 				}
 				if tooltipText != "" {
-					properties = append(properties, buildColumnHeaderProperty(entry, tooltipText))
+					// With its parameters, as the header and dynamicText are:
+					// a `{1}` stored without them is CE0720 (ako/mxcli#3360).
+					properties = append(properties, buildColumnHeaderPropertyWithParams(entry, tooltipText, col.TooltipParams))
 				} else {
 					properties = append(properties, buildColumnEmptyTextTemplateProperty(entry))
 				}

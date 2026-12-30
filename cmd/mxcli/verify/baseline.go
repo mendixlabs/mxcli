@@ -19,8 +19,13 @@ type MxBaseline struct {
 	// Checker names the tool that produced the findings and MxVersion its version
 	// when known: codes and staging differ between checkers and versions, so a
 	// baseline is only compared with a run of the same one.
-	Checker   string    `json:"checker"`
-	MxVersion string    `json:"mxVersion,omitempty"`
+	Checker   string `json:"checker"`
+	MxVersion string `json:"mxVersion,omitempty"`
+	// Command and Constants are what the journeys stage runs and boots the app
+	// with: recorded with its findings, so a later run needs no flags and a
+	// baseline is never compared with another command's results.
+	Command   string    `json:"command,omitempty"`
+	Constants []string  `json:"constants,omitempty"`
 	Findings  []Finding `json:"findings"`
 }
 
@@ -70,4 +75,22 @@ func (b *MxBaseline) CheckCompatible(checker, mxVersion string) error {
 		return fmt.Errorf("the baseline was recorded with mx %s, this run used mx %s; re-record it with --update-baseline", b.MxVersion, mxVersion)
 	}
 	return nil
+}
+
+// SetBaselineCommand records the command and constants a baseline's findings
+// came from, keeping the findings as they are.
+func SetBaselineCommand(path, command string, constants []string) error {
+	b, err := LoadMxBaseline(path)
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		return fmt.Errorf("no baseline at %s", path)
+	}
+	b.Command, b.Constants = command, constants
+	data, err := json.MarshalIndent(b, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
 }

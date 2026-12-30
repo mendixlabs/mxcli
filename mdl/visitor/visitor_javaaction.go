@@ -18,8 +18,8 @@ func (b *Builder) ExitCreateJavaActionStatement(ctx *parser.CreateJavaActionStat
 	if qn := ctx.QualifiedName(); qn != nil {
 		stmt.Name = buildQualifiedName(qn)
 	}
-	if lit := ctx.STRING_LITERAL(); lit != nil {
-		stmt.Folder = unquoteStringLit(lit)
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		stmt.Folder = f
 	}
 
 	// Get parameters
@@ -119,8 +119,8 @@ func (b *Builder) ExitCreateJavaScriptActionStatement(ctx *parser.CreateJavaScri
 	if qn := ctx.QualifiedName(); qn != nil {
 		stmt.Name = buildQualifiedName(qn)
 	}
-	if lit := ctx.STRING_LITERAL(); lit != nil {
-		stmt.Folder = unquoteStringLit(lit)
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		stmt.Folder = f
 	}
 
 	stmt.Parameters = buildJavaActionParams(ctx.JavaActionParameterList())

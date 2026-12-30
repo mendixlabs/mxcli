@@ -22,7 +22,7 @@ options { tokenVocab = MDLLexer; }
  * (mendixlabs/mxcli#1514). The same holds for nanoflows and rules below.
  */
 createMicroflowStatement
-    : MICROFLOW ifNotExists? qualifiedName
+    : MICROFLOW ifNotExists? qualifiedName folderClause?
       (LPAREN microflowParameterList? RPAREN | microflowParameterList)?
       microflowReturnType?
       microflowOptions?
@@ -33,7 +33,7 @@ createMicroflowStatement
  * Nanoflow creation — mirrors microflow syntax but targets client-side execution.
  */
 createNanoflowStatement
-    : NANOFLOW ifNotExists? qualifiedName
+    : NANOFLOW ifNotExists? qualifiedName folderClause?
       (LPAREN microflowParameterList? RPAREN | microflowParameterList)?   // bare: refused
       microflowReturnType?
       microflowOptions?
@@ -49,7 +49,7 @@ createNanoflowStatement
  * no explanation.
  */
 createRuleStatement
-    : RULE ifNotExists? qualifiedName
+    : RULE ifNotExists? qualifiedName folderClause?
       (LPAREN microflowParameterList? RPAREN | microflowParameterList)?   // bare: refused
       microflowReturnType?
       microflowOptions?
@@ -65,7 +65,7 @@ createRuleStatement
  * the others.
  */
 createTestflowStatement
-    : TESTFLOW ifNotExists? qualifiedName (LPAREN RPAREN)?
+    : TESTFLOW ifNotExists? qualifiedName folderClause? (LPAREN RPAREN)?
       microflowOptions?
       BEGIN microflowBody END SEMICOLON? SLASH?
     ;
@@ -75,10 +75,11 @@ createTestflowStatement
  */
 createJavaActionStatement
     : JAVA ACTION ifNotExists? qualifiedName javaActionTypeParameters?
-      (FOLDER STRING_LITERAL)?
+      folderClause?
       LPAREN javaActionParameterList? RPAREN
       javaActionReturnType?
       javaActionExposedClause?
+      folderClause?
       AS sourceCodeText javaActionExtraCode? SEMICOLON?
     ;
 
@@ -161,11 +162,12 @@ exposeBitmapClause
  */
 createJavaScriptActionStatement
     : JAVASCRIPT ACTION ifNotExists? qualifiedName
-      (FOLDER STRING_LITERAL)?
+      folderClause?
       LPAREN javaActionParameterList? RPAREN
       javaActionReturnType?
       javaActionExposedClause?
       javaScriptPlatformClause?
+      folderClause?
       AS sourceCodeText SEMICOLON?
     ;
 
@@ -200,6 +202,14 @@ microflowReturnType
 
 microflowOptions
     : microflowOption+
+    ;
+
+// `folder '…'` on a document (R9). A document takes it right after its name and
+// again after its signature or header, before its body (ako/mxcli#3365): the
+// place learned on one kind of document then works on the next. Written in both
+// places, it is refused by the visitor rather than one silently winning.
+folderClause
+    : FOLDER STRING_LITERAL
     ;
 
 // COMMENT is deliberately absent. It was parsed and dropped — the visitor stored

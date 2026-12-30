@@ -61,6 +61,13 @@ func execSet(ctx *ExecContext, s *ast.SetStmt) error {
 
 // execHelp handles HELP statements. With topic words, queries the syntax registry.
 func execHelp(ctx *ExecContext, s *ast.HelpStmt) error {
+	if len(s.Topic) > 0 && syntax.IsCheatsheet(s.Topic) {
+		if ctx.Format == FormatJSON {
+			return syntax.WriteCheatsheetJSON(ctx.Output)
+		}
+		syntax.WriteCheatsheet(ctx.Output)
+		return nil
+	}
 	if len(s.Topic) > 0 {
 		// Same resolver as `mxcli syntax` — see syntax.Lookup.
 		m := syntax.Lookup(s.Topic)

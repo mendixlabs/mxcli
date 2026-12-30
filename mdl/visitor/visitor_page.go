@@ -32,8 +32,8 @@ func (b *Builder) ExitCreateBuildingBlockStatement(ctx *parser.CreateBuildingBlo
 	if qn := ctx.QualifiedName(); qn != nil {
 		stmt.Name = buildQualifiedName(qn)
 	}
-	if sl := ctx.STRING_LITERAL(); sl != nil {
-		stmt.Folder = unquoteStringLit(sl)
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		stmt.Folder = f
 	}
 	if createStmt := findParentCreateStatement(ctx); createStmt != nil {
 		stmt.IsModify = createStmt.OR() != nil
@@ -57,8 +57,8 @@ func (b *Builder) ExitCreatePageTemplateStatement(ctx *parser.CreatePageTemplate
 	if qn := ctx.QualifiedName(); qn != nil {
 		stmt.Name = buildQualifiedName(qn)
 	}
-	if sl := ctx.STRING_LITERAL(); sl != nil {
-		stmt.Folder = unquoteStringLit(sl)
+	if f, ok := b.folderFromClauses(ctx.QualifiedName(), ctx.AllFolderClause()); ok {
+		stmt.Folder = f
 	}
 	if createStmt := findParentCreateStatement(ctx); createStmt != nil {
 		stmt.IsModify = createStmt.OR() != nil

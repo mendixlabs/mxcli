@@ -38,6 +38,14 @@ func TestBuildAndSmokeExitBits(t *testing.T) {
 	seen := ExitFailedBase
 	for _, s := range AllStages {
 		b := stageBit[s]
+		if s == StageJourneys {
+			// Shares smoke's bit: both are the app in a browser, and every bit
+			// is taken. The output names which stage failed.
+			if b != stageBit[StageSmoke] {
+				t.Errorf("journeys bit %d, smoke %d", b, stageBit[StageSmoke])
+			}
+			continue
+		}
 		if b&seen != 0 {
 			t.Errorf("stage %s bit %d overlaps", s, b)
 		}
@@ -84,7 +92,7 @@ func TestSmokeSkippedWhenBuildDidNotPass(t *testing.T) {
 // The report stays last, so --through report is still "everything, plus the
 // score"; build and smoke come after test.
 func TestBuildAndSmokeOrder(t *testing.T) {
-	want := []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageBuild, StageSmoke, StageReport}
+	want := []string{StageCheck, StageExec, StageLint, StageMxCheck, StageTest, StageBuild, StageSmoke, StageJourneys, StageReport}
 	if strings.Join(AllStages, ",") != strings.Join(want, ",") {
 		t.Errorf("order %v", AllStages)
 	}

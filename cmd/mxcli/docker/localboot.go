@@ -141,6 +141,8 @@ type LocalRuntimeOptions struct {
 
 // LocalRuntime is a booted standalone runtime process plus its admin connection.
 type LocalRuntime struct {
+	// childID is its handle in the StopChildren registry.
+	childID int
 	opts    LocalRuntimeOptions
 	cmd     *exec.Cmd
 	log     *syncBuffer
@@ -566,7 +568,15 @@ func StartLocalRuntime(opts LocalRuntimeOptions) (*LocalRuntime, error) {
 		rt.ctrl.Stdout = opts.Stdout
 	}
 
+	// Registered before the JVM is spawned, so a sweep (StopChildren) during the
+	// boot stops it too (ako/mxcli#3361).
+	id, err := trackChild(func() { _ = rt.Stop() })
+	if err != nil {
+		return nil, err
+	}
+	rt.childID = id
 	if err := rt.spawnAndConfigure(); err != nil {
+		untrackChild(id)
 		return nil, err
 	}
 	if _, err := rt.ctrl.Start(); err != nil {
@@ -772,6 +782,7 @@ func (rt *LocalRuntime) alive() bool {
 // Stop shuts the runtime down gracefully via the admin API, then terminates the
 // process (SIGTERM, SIGKILL after a grace period).
 func (rt *LocalRuntime) Stop() error {
+	untrackChild(rt.childID)
 	_, _ = CallM2EE(rt.m2ee, "shutdown", nil) // best-effort graceful stop
 	return rt.stopProcess()
 }

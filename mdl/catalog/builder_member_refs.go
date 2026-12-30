@@ -38,7 +38,9 @@ import (
 // the exception — an object-typed parameter, a database retrieve's result, a
 // created object and a loop item, so `$Param/Total` resolves (ako/mxcli#2468);
 // a data view's object, a retrieve over an association and a variable the flow
-// receives some other way do not. XPath is different — its context entity is known — and
+// receives some other way do not. In a page or snippet, a widget's visibility
+// expression also resolves `$currentObject` against the data container around
+// it (visibilityContextRefs). XPath is different — its context entity is known — and
 // is handled by xpathRefs below.
 
 // memberRefSourceTypes maps the unit types whose documents are walked to the
@@ -387,6 +389,9 @@ func memberRefsInUnit(contents []byte, sourceType string, idx *memberRefIndex) [
 			})
 		}
 	})
+	if sourceType == RefObjectPage || sourceType == RefObjectSnippet {
+		visibilityContextRefs(doc, idx, &set)
+	}
 	return set.sorted()
 }
 
