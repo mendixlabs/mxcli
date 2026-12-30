@@ -234,7 +234,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 				c := exec.Command(self, args...)
 				var o, e bytes.Buffer
 				c.Stdout, c.Stderr = &o, &e
-				err := c.Run()
+				err := runForwardingSignals(c)
 				os.Stderr.Write(e.Bytes())
 				return o.Bytes(), e.Bytes(), err
 			}})
@@ -430,7 +430,7 @@ func (v *verifyRunner) sub(args ...string) (stdout, stderr []byte, err error) {
 	c := exec.Command(v.self, args...)
 	var o, e bytes.Buffer
 	c.Stdout, c.Stderr = &o, &e
-	err = c.Run()
+	err = runForwardingSignals(c)
 	os.Stderr.Write(e.Bytes())
 	return o.Bytes(), e.Bytes(), err
 }
