@@ -342,7 +342,7 @@ func generateClaudeMDIn(projectDir, projectName, mprFile string) string {
 	w("These change every release, and a copy that disagrees with the tool is worse than none.\n\n")
 	w("| To find out | Run |\n")
 	w("|---|---|\n")
-	w("| How to write any MDL — **before any skill** | " + bt + "./mxcli syntax" + bt + " → " + bt + "./mxcli syntax <topic> [sub]" + bt + " |\n")
+	w("| How to write any MDL — **before any skill** | " + bt + "./mxcli syntax cheatsheet" + bt + ", then " + bt + "syntax <topic>" + bt + " |\n")
 	w("| Which lint rules exist | " + bt + "./mxcli lint -p " + mprPath + " --list-rules" + bt + " |\n")
 	w("| What a command takes | " + bt + "./mxcli help <command>" + bt + " |\n")
 	w("| What this project contains | " + bt + "./mxcli -p " + mprPath + " -c \"DESCRIBE STRUCTURE\"" + bt + " |\n")
