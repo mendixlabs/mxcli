@@ -2064,6 +2064,10 @@ func validatePluggableWidgetProperties(w *ast.WidgetV3, registry *WidgetRegistry
 			out = append(out, *v)
 			continue
 		}
+		if v := scalarKeyIconViolation(w, def, key, lower, locationPrefix); v != nil {
+			out = append(out, *v)
+			continue
+		}
 
 		// A datasource-typed property takes a DATASOURCE, which the engine reads
 		// under the property's own key — `optionsSourceAssociationDataSource:
@@ -2674,6 +2678,73 @@ func pageTemplateWidgets(s *ast.CreatePageTemplateStmt) []*ast.WidgetV3 {
 		}
 	}
 	return out
+}
+
+// scalarKeyIconRule refuses a typed icon (`glyph N`, `image X`) on a pluggable
+// widget's scalar key, which stores no icon: exec skipped the value and
+// reported success (ako/mxcli#3377).
+const scalarKeyIconRule = "MDL-WIDGET62"
+
+// scalarIconlessTypes are the template property types whose value is a scalar.
+var scalarIconlessTypes = map[string]bool{
+	"string": true, "texttemplate": true, "expression": true, "integer": true,
+	"decimal": true, "boolean": true, "enumeration": true,
+}
+
+// typedIconValue is the `glyph N` / `image X` a property value holds, nil for
+// any other value. A collection icon is not one: `icon: bookmark` arrives
+// typed, and on a String key it is the name written as text (ako/mxcli#2180).
+func typedIconValue(v any) *ast.WidgetIcon {
+	var spec *ast.WidgetIcon
+	switch x := v.(type) {
+	case *ast.WidgetIcon:
+		spec = x
+	case ast.WidgetIcon:
+		spec = &x
+	}
+	if spec == nil || (spec.Kind != types.MenuIconGlyph && spec.Kind != types.MenuIconImage) {
+		return nil
+	}
+	return spec
+}
+
+// scalarKeyIconMessage is the refusal check and exec share.
+func scalarKeyIconMessage(widget, key, valueType string, spec *ast.WidgetIcon) string {
+	written := "an icon"
+	switch spec.Kind {
+	case types.MenuIconGlyph:
+		written = "a glyph"
+	case types.MenuIconImage:
+		written = "an image"
+	}
+	return fmt.Sprintf(
+		"widget %q: `%s` is a %s property and holds no icon — %s would be dropped. Write a %s value for `%s`, or put the icon on the widget's icon property",
+		widget, key, valueType, written, valueType, key)
+}
+
+// scalarKeyIconViolation is scalarKeyIconRule for one property, nil when the
+// key is not scalar-typed or its value is not a typed icon.
+func scalarKeyIconViolation(w *ast.WidgetV3, def *WidgetDefinition, key, lower, locationPrefix string) *linter.Violation {
+	raw, ok := lookupProperty(w.Properties, key)
+	if !ok {
+		return nil
+	}
+	spec := typedIconValue(raw)
+	if spec == nil {
+		return nil
+	}
+	t, declared := def.declaredTypes[lower]
+	if !declared {
+		t = widgetPropertyTypes(def.WidgetID)[lower]
+	}
+	if !scalarIconlessTypes[strings.ToLower(t)] {
+		return nil
+	}
+	return &linter.Violation{
+		RuleID:   scalarKeyIconRule,
+		Severity: linter.SeverityError,
+		Message:  locationPrefix + ": " + scalarKeyIconMessage(w.Name, key, t, spec),
+	}
 }
 
 // imageKeyGlyphRule refuses a `glyph N` on a pluggable widget's image-typed
