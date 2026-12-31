@@ -33,8 +33,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"sort"
-	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -74,10 +74,48 @@ func DigestMasking(raw []byte, mask map[string]bool) (string, error) {
 // doc.
 func digestOfDoc(doc bson.D, mask map[string]bool) string {
 	ids := collectElementIDs(doc)
-	var b strings.Builder
-	renderValue(&b, doc, ids, mask)
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:])
+	// The rendering is hashed as it is written, in 4 KB pieces: the whole text of a
+	// large unit is never held, nor copied to bytes to be hashed.
+	w := &digestWriter{h: sha256.New()}
+	renderValue(w, doc, ids, mask)
+	w.flush()
+	return hex.EncodeToString(w.h.Sum(nil))
+}
+
+// digestWriter feeds what renderValue writes to a hash through a small buffer.
+type digestWriter struct {
+	h   hash.Hash
+	n   int
+	buf [4096]byte
+}
+
+func (w *digestWriter) flush() {
+	if w.n > 0 {
+		w.h.Write(w.buf[:w.n])
+		w.n = 0
+	}
+}
+
+func (w *digestWriter) WriteByte(c byte) error {
+	if w.n == len(w.buf) {
+		w.flush()
+	}
+	w.buf[w.n] = c
+	w.n++
+	return nil
+}
+
+func (w *digestWriter) WriteString(s string) (int, error) {
+	total := len(s)
+	for len(s) > 0 {
+		if w.n == len(w.buf) {
+			w.flush()
+		}
+		c := copy(w.buf[w.n:], s)
+		w.n += c
+		s = s[c:]
+	}
+	return total, nil
 }
 
 // collectElementIDs walks containment in a deterministic order and numbers every
@@ -110,7 +148,7 @@ func collectElementIDs(v any) map[string]int {
 
 // renderValue writes a deterministic textual form. Keys are sorted so BSON field
 // order cannot masquerade as a semantic difference.
-func renderValue(b *strings.Builder, v any, ids map[string]int, mask map[string]bool) {
+func renderValue(b *digestWriter, v any, ids map[string]int, mask map[string]bool) {
 	if d, ok := asDoc(v); ok {
 		b.WriteByte('{')
 		for _, k := range sortedKeys(d) {
@@ -134,6 +172,15 @@ func renderValue(b *strings.Builder, v any, ids map[string]int, mask map[string]
 		}
 		b.WriteByte(']')
 		return
+	}
+	if t, ok := v.(string); ok {
+		if _, isID := ids[t]; !isID {
+			// What renderScalar returns for a string that is not an element id, written
+			// without building "s:"+t first.
+			b.WriteString("s:")
+			b.WriteString(t)
+			return
+		}
 	}
 	b.WriteString(renderScalar(v, ids))
 }
@@ -225,10 +272,18 @@ func blobToUUID(b []byte) string {
 	if len(b) != 16 {
 		return hex.EncodeToString(b)
 	}
-	return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-		b[3], b[2], b[1], b[0],
-		b[5], b[4],
-		b[7], b[6],
-		b[8], b[9],
-		b[10], b[11], b[12], b[13], b[14], b[15])
+	// the same rendering as a Sprintf of the 16 bytes in this order, without the
+	// formatter: blobToUUID runs for every $ID and reference of a unit on every write
+	const hexDigits = "0123456789abcdef"
+	var out [36]byte
+	j := 0
+	for i, k := range [16]int{3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15} {
+		if i == 4 || i == 6 || i == 8 || i == 10 {
+			out[j] = '-'
+			j++
+		}
+		out[j], out[j+1] = hexDigits[b[k]>>4], hexDigits[b[k]&15]
+		j += 2
+	}
+	return string(out[:])
 }
