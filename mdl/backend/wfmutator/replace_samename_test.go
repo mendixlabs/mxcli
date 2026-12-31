@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"github.com/mendixlabs/mxcli/mdl/backend/bsonnav"
 	"github.com/mendixlabs/mxcli/sdk/workflows"
 )
@@ -103,5 +105,29 @@ func TestWorkflowMutator_ReplaceActivity_MultipleReplacements(t *testing.T) {
 	}
 	if names[0] == names[1] {
 		t.Errorf("both replacements got %q — a duplicate name is CE0495", fmt.Sprint(names[0]))
+	}
+}
+
+// The activities nested in the outgoing one go with it, so a replacement that
+// repeats them keeps their names too: rewriting a user task from its own
+// describe output renamed every activity in its outcomes and boundary events.
+func TestWorkflowMutator_ReplaceActivity_KeepsNestedNames(t *testing.T) {
+	act := makeWfActivityWithOutcomes("Review", "review", bson.D{
+		{Key: "$Type", Value: "Workflows$UserTaskOutcome"},
+		{Key: "Flow", Value: bson.D{
+			{Key: "$Type", Value: "Workflows$Flow"},
+			{Key: "Activities", Value: bson.A{int32(3), makeWfActivity("Workflows$CallMicroflowActivity", "Remind", "remind")}},
+		}},
+	})
+	m := newMutator(makeWorkflowDoc(act))
+
+	rep := makeTestWorkflowActivity("review", "Review").(*workflows.UserTask)
+	nested := makeTestWorkflowActivity("remind", "Remind")
+	rep.Outcomes = []*workflows.UserTaskOutcome{{Flow: &workflows.Flow{Activities: []workflows.WorkflowActivity{nested}}}}
+	if err := m.ReplaceActivity("review", 0, []workflows.WorkflowActivity{rep}); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Name != "review" || nested.GetName() != "remind" {
+		t.Errorf("names = %q, %q; want review, remind", rep.Name, nested.GetName())
 	}
 }
