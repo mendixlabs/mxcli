@@ -7,6 +7,10 @@ package catalog
 //
 // History:
 //
+//	73: refs gains `notify` and `activate` edges from a microflow to the
+//	    workflow element it targets (WORKFLOW_ACTIVITY). Without the bump a
+//	    cached catalog answers "no references" for such an element, and MDL108
+//	    lets a script edit it away.
 //	72: refs gains `member` edges for what a page or snippet widget's
 //	    visibility expression reads off its context object
 //	    (`$currentObject/IsTruck`), which mxbuild checks for read access
@@ -372,7 +376,7 @@ package catalog
 //	    SnapshotSource / SourceId / SourceBranch / SourceRevision columns
 //	    from every row (issue #576).
 //	1 — initial flat schema with denormalized snapshot columns on every row.
-const CatalogSchemaVersion = "72"
+const CatalogSchemaVersion = "73"
 
 // MetaSchemaVersion is the catalog_meta key that records the schema version
 // the cache was built against.
@@ -2346,12 +2350,12 @@ func (c *Catalog) createTables() error {
 				-- whose ObjectType is NULL. A page's OUT-degree still counts the
 				-- widgets it uses, which is a real dependency.
 				--
-				-- ATTRIBUTE and ENUMERATION_VALUE targets are excluded for the
-				-- same reason: they are members of a document, not documents, and
-				-- listing them as assets would bury the entity or enumeration
-				-- they belong to under its own attributes.
+				-- ATTRIBUTE, ENUMERATION_VALUE and WORKFLOW_ACTIVITY targets are
+				-- excluded for the same reason: they are members of a document,
+				-- not documents, and listing them as assets would bury the
+				-- entity, enumeration or workflow they belong to under them.
 				SELECT TargetName AS Asset, COUNT(*) AS InDeg, 0 AS OutDeg
-				FROM refs WHERE TargetName != '' AND TargetType NOT IN ('WIDGET', 'ATTRIBUTE', 'ENUMERATION_VALUE') GROUP BY TargetName
+				FROM refs WHERE TargetName != '' AND TargetType NOT IN ('WIDGET', 'ATTRIBUTE', 'ENUMERATION_VALUE', 'WORKFLOW_ACTIVITY') GROUP BY TargetName
 				UNION ALL
 				SELECT SourceName AS Asset, 0 AS InDeg, COUNT(*) AS OutDeg
 				FROM refs WHERE SourceName != '' GROUP BY SourceName

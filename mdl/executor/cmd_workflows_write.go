@@ -213,6 +213,44 @@ func execCreateWorkflow(ctx *ExecContext, s *ast.CreateWorkflowStmt) error {
 	}
 	wf.EventHandlers = handlers
 
+	flow, eventSubProcesses, err := buildWorkflowFlows(ctx, s, existingWf)
+	if err != nil {
+		return err
+	}
+	wf.Flow = flow
+	wf.EventSubProcesses = eventSubProcesses
+
+	if existingID != "" {
+		// In-place update: preserve UUID so references and BSON git-diff stay stable.
+		wf.ID = existingID
+		if err := ctx.Backend.UpdateWorkflow(wf); err != nil {
+			return mdlerrors.NewBackend("update workflow", err)
+		}
+		if _, err := applyDocumentFolder(ctx, wf.ID, existingContainer, containerID); err != nil {
+			return err
+		}
+	} else {
+		if err := ctx.Backend.CreateWorkflow(wf); err != nil {
+			return mdlerrors.NewBackend("create workflow", err)
+		}
+	}
+
+	invalidateHierarchy(ctx)
+	// Through ReportMutation, like every other document: a rewrite whose unit
+	// write was elided says "Unchanged", not "Created", on every re-run.
+	verb := "Created"
+	if existingID != "" {
+		verb = "Modified"
+	}
+	ctx.ReportMutation(verb, "workflow: %s.%s", s.Name.Module, s.Name.Name)
+	return nil
+}
+
+// buildWorkflowFlows builds what a CREATE WORKFLOW writes as the workflow's main
+// flow and event sub-processes, every activity named as it is stored: names
+// carried from existing (nil for a new workflow), then deduplicated. MDL108
+// builds with it too, so `check` judges the names exec writes.
+func buildWorkflowFlows(ctx *ExecContext, s *ast.CreateWorkflowStmt, existing *workflows.Workflow) (*workflows.Flow, []*workflows.EventSubProcess, error) {
 	// Build activities with implicit start/end
 	flow := &workflows.Flow{}
 	flow.ID = model.ID(generateWorkflowUUID())
@@ -239,18 +277,18 @@ func execCreateWorkflow(ctx *ExecContext, s *ast.CreateWorkflowStmt) error {
 	// Auto-bind microflow/workflow parameters and sanitize names
 	autoBindWorkflowParameters(ctx, userActivities, s.ParameterVar)
 	if err := adHocFlowEndsBranchingError(userActivities); err != nil {
-		return mdlerrors.NewValidation(err.Error())
+		return nil, nil, mdlerrors.NewValidation(err.Error())
 	}
 
 	// Event sub-processes. Their activities share the workflow's one namespace —
 	// a start event named like a main-flow activity is CE0495 — so they are
 	// deduplicated together with the main flow's.
-	wf.EventSubProcesses = buildEventSubProcesses(s.EventSubProcesses)
+	esps := buildEventSubProcesses(s.EventSubProcesses)
 	// An interrupting boundary path ends in an End where Studio Pro writes one,
 	// before names are carried and deduplicated (ako/mxcli#1712).
-	endBoundaryPathsLikeStudioPro(userActivities, wf.EventSubProcesses)
+	endBoundaryPathsLikeStudioPro(userActivities, esps)
 	named := append([]workflows.WorkflowActivity{}, userActivities...)
-	for _, esp := range wf.EventSubProcesses {
+	for _, esp := range esps {
 		autoBindWorkflowParameters(ctx, esp.Flow.Activities, s.ParameterVar)
 		named = append(named, esp.Flow.Activities...)
 	}
@@ -258,12 +296,12 @@ func execCreateWorkflow(ctx *ExecContext, s *ast.CreateWorkflowStmt) error {
 	// Carry the stored names of the activities describe cannot name (the
 	// implicit start and ends, jumps) before deduplicating, so the carried names
 	// take part in it (#743).
-	if existingWf != nil {
+	if existing != nil {
 		mainFlow := append(append([]workflows.WorkflowActivity{startAct}, userActivities...), endAct)
-		if existingWf.Flow != nil {
-			carryWorkflowActivityNames(mainFlow, existingWf.Flow.Activities)
+		if existing.Flow != nil {
+			carryWorkflowActivityNames(mainFlow, existing.Flow.Activities)
 		}
-		carryEventSubProcessActivityNames(wf.EventSubProcesses, existingWf.EventSubProcesses)
+		carryEventSubProcessActivityNames(esps, existing.EventSubProcesses)
 	}
 
 	// Deduplicate activity names to avoid CE0495
@@ -278,32 +316,7 @@ func execCreateWorkflow(ctx *ExecContext, s *ast.CreateWorkflowStmt) error {
 	flow.Activities = append(flow.Activities, userActivities...)
 	flow.Activities = append(flow.Activities, endAct)
 
-	wf.Flow = flow
-
-	if existingID != "" {
-		// In-place update: preserve UUID so references and BSON git-diff stay stable.
-		wf.ID = existingID
-		if err := ctx.Backend.UpdateWorkflow(wf); err != nil {
-			return mdlerrors.NewBackend("update workflow", err)
-		}
-		if _, err := applyDocumentFolder(ctx, wf.ID, existingContainer, containerID); err != nil {
-			return err
-		}
-	} else {
-		if err := ctx.Backend.CreateWorkflow(wf); err != nil {
-			return mdlerrors.NewBackend("create workflow", err)
-		}
-	}
-
-	invalidateHierarchy(ctx)
-	// Through ReportMutation, like every other document: a rewrite whose unit
-	// write was elided says "Unchanged", not "Created", on every re-run.
-	verb := "Created"
-	if existingID != "" {
-		verb = "Modified"
-	}
-	ctx.ReportMutation(verb, "workflow: %s.%s", s.Name.Module, s.Name.Name)
-	return nil
+	return flow, esps, nil
 }
 
 // execDropWorkflow handles DROP WORKFLOW statements.

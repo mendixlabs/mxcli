@@ -549,8 +549,9 @@ func runCheckFileAgainst(cmd *cobra.Command, filePath, against string) int {
 		// run the verdict exec and diff run, so the three agree.
 		projectViolations := exec.CheckEntityMemberDrops(prog)
 		// MDL108 (MxBuild CE1613/CE0161): a drop of an attribute, entity,
-		// association, microflow, nanoflow, page or enumeration that something
-		// still uses. exec applied it with at most a warning and the project
+		// association, microflow, nanoflow, page, enumeration or workflow that
+		// something still uses, or an edit of a workflow that breaks what a
+		// microflow notifies or activates in it (CE1613, CE3742, CE9109). exec applied it with at most a warning and the project
 		// stopped building (ako/mxcli#2456, #2915). Opens the full catalog, and only for a
 		// script that has such a drop.
 		projectViolations = append(projectViolations, exec.CheckDroppedMemberReferences(prog)...)

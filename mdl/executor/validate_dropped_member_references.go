@@ -12,7 +12,9 @@ import (
 )
 
 // droppedMemberRefRule is the rule ID for "this script drops an attribute, entity,
-// association, microflow, nanoflow, page or enumeration that something still uses".
+// association, microflow, nanoflow, page, enumeration or workflow that something
+// still uses", and for "edits a workflow activity away from a microflow that
+// targets it" (validate_workflow_activity_targets.go).
 const droppedMemberRefRule = "MDL108"
 
 // Dropping an attribute, an entity or an association that a document still uses
@@ -37,6 +39,8 @@ const droppedMemberRefRule = "MDL108"
 //	drop nanoflow behind a page's action button
 //	drop page a microflow shows / only the navigation shows
 //	drop enumeration typing an attribute, or whose value a flow uses
+//	drop workflow a microflow or a workflow calls, or whose activity a
+//	  microflow notifies or activates (11.18.0)
 //
 // `check` passed every rejected case and `exec` applied it, with at most a "may
 // still reference" warning — `drop entity` said nothing at all — so the project
@@ -46,16 +50,23 @@ const droppedMemberRefRule = "MDL108"
 // What is NOT reported: a document the script itself drops, creates, replaces or
 // alters (it may well fix the reference, and a verdict on a half-known result would
 // be a guess); a member the script puts back; a source of a type the build was not
-// measured on (a mapping, a workflow, a navigation). The catalog is a full build, so
-// it is only opened for a script that drops one of these — a script that does not
-// pays nothing.
+// measured on (a mapping). The catalog is a full build, so it is only opened for a
+// script that drops one of these, or that leaves a workflow without an activity a
+// microflow could target (lostWorkflowTargets) — another script pays nothing.
 func (e *Executor) CheckDroppedMemberReferences(prog *ast.Program) []linter.Violation {
-	if e == nil || prog == nil || !scriptDropsReferencedKind(prog) {
+	if e == nil || prog == nil {
+		return nil
+	}
+	drops := scriptDropsReferencedKind(prog)
+	if !drops && !scriptRewritesWorkflow(prog) {
 		return nil
 	}
 	ctx := e.newExecContext(context.Background())
 	defer ctx.releaseCatalog()
 	if !ctx.Connected() {
+		return nil
+	}
+	if !drops && len(lostWorkflowTargets(ctx, prog)) == 0 {
 		return nil
 	}
 	if err := ensureCatalog(ctx, true); err != nil {
@@ -91,11 +102,26 @@ var measuredMicroflowReferenceSources = measuredDocumentReferenceSources +
 	",'SCHEDULED_EVENT','PROJECT_SETTINGS','PUBLISHED_REST_OPERATION','PUBLISHED_REST_SERVICE'," +
 	"'PUBLISHED_ODATA_SERVICE','BUSINESS_EVENT_SERVICE'"
 
+// measuredWorkflowReferenceSources adds, for a dropped workflow, the workflow
+// that calls it — CE1613 at its Call workflow activity (mx check 11.18.0).
+var measuredWorkflowReferenceSources = measuredReferenceSources + ",'WORKFLOW'"
+
+func scriptRewritesWorkflow(prog *ast.Program) bool {
+	for _, stmt := range prog.Statements {
+		switch stmt.(type) {
+		case *ast.CreateWorkflowStmt, *ast.AlterWorkflowStmt:
+			return true
+		}
+	}
+	return false
+}
+
 func scriptDropsReferencedKind(prog *ast.Program) bool {
 	for _, stmt := range prog.Statements {
 		switch s := stmt.(type) {
 		case *ast.DropEntityStmt, *ast.DropAssociationStmt,
-			*ast.DropMicroflowStmt, *ast.DropNanoflowStmt, *ast.DropPageStmt, *ast.DropEnumerationStmt:
+			*ast.DropMicroflowStmt, *ast.DropNanoflowStmt, *ast.DropPageStmt, *ast.DropEnumerationStmt,
+			*ast.DropWorkflowStmt:
 			return true
 		case *ast.AlterEntityStmt:
 			if s.Operation == ast.AlterEntityDropAttribute {
@@ -123,16 +149,18 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			sources      = measuredReferenceSources
 			ce           = "CE1613 \"The selected … no longer exists\" on each (CE0117 where it is in an expression, CE0161 in an XPath)"
 			restored     func(ast.Statement) bool
+			lister       string
 		)
-		// dropped is the case shared by the four document drops: an exact name
-		// (an enumeration's values are named under it, hence its prefix), put
-		// back only by a create of the same kind.
+		// dropped is the case shared by the document drops: an exact name (an
+		// enumeration's values and a workflow's activities are named under it,
+		// hence the prefix), put back only by a create of the same kind.
 		dropped := func(kind string, name ast.QualifiedName, values bool) {
 			target, prefix = name.String(), values
 			what = "drop " + kind + " " + name.String()
 			module, doc, docType = name.Module, name.Name, kind
 			sources = measuredDocumentReferenceSources
 			ce = "CE1613 \"The selected … no longer exists\" on each"
+			lister = "`show references to " + target + "` lists them."
 			restored = func(later ast.Statement) bool {
 				n, ok := createdDocument(later, kind)
 				return ok && strings.EqualFold(n.String(), name.String())
@@ -172,8 +200,16 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			dropped("page", s.Name, false)
 		case *ast.DropEnumerationStmt:
 			dropped("enumeration", s.Name, true)
+		case *ast.DropWorkflowStmt:
+			dropped("workflow", s.Name, true)
+			sources = measuredWorkflowReferenceSources
+			// An activity's users are recorded against the activity.
+			lister = "`show references to " + target + "` lists who calls it, `show references to " + target + ".<activity>` who notifies or activates one of its activities."
 		default:
 			continue
+		}
+		if lister == "" {
+			lister = "`show references to " + target + "` lists them."
 		}
 		put := false
 		for _, later := range prog.Statements[i+1:] {
@@ -185,7 +221,7 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 		if put {
 			continue
 		}
-		users := referencingDocuments(ctx, target, prefix, sources, rewritten)
+		users := referencingDocuments(ctx, target, prefix, "", sources, rewritten)
 		if len(users) == 0 {
 			continue
 		}
@@ -196,10 +232,10 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 				"`%s` leaves %s still using it — mxbuild reports %s, and exec applies the drop",
 				what, describeUsers(users), ce),
 			Location:   linter.Location{Module: module, DocumentType: docType, DocumentName: doc},
-			Suggestion: "Change those first (an `alter` of each, or drop them in this script), or keep what is dropped. `show references to " + target + "` lists them.",
+			Suggestion: "Change those first (an `alter` of each, or drop them in this script), or keep what is dropped. " + lister,
 		})
 	}
-	return out
+	return append(out, checkLostWorkflowTargets(ctx, lostWorkflowTargets(ctx, prog), rewritten)...)
 }
 
 // createdDocument is the name a statement creates a document of kind under.
@@ -213,6 +249,8 @@ func createdDocument(stmt ast.Statement, kind string) (ast.QualifiedName, bool) 
 		return s.Name, kind == "page"
 	case *ast.CreateEnumerationStmt:
 		return s.Name, kind == "enumeration"
+	case *ast.CreateWorkflowStmt:
+		return s.Name, kind == "workflow"
 	}
 	return ast.QualifiedName{}, false
 }
@@ -239,13 +277,16 @@ func restoresAttribute(stmt ast.Statement, entity ast.QualifiedName, attr string
 type referenceUser struct{ kind, name string }
 
 // referencingDocuments is every source of a measured kind that refers to target
-// (or, for an entity or enumeration, to one of its members) and that the script
-// does not touch.
-func referencingDocuments(ctx *ExecContext, target string, prefix bool, sources string, rewritten map[string]bool) []referenceUser {
+// (or, for an entity, enumeration or workflow, to one of its members) and that
+// the script does not touch. refKind narrows to one kind of reference; "" is any.
+func referencingDocuments(ctx *ExecContext, target string, prefix bool, refKind, sources string, rewritten map[string]bool) []referenceUser {
 	esc := escapeSQLString(target)
 	where := fmt.Sprintf("lower(TargetName) = lower('%s')", esc)
 	if prefix {
 		where = fmt.Sprintf(`(%s or lower(TargetName) like lower('%s.%%') escape '\')`, where, escapeSQLString(escapeSQLLike(target)))
+	}
+	if refKind != "" {
+		where += " and RefKind = '" + escapeSQLString(refKind) + "'"
 	}
 	// A view entity's query (an ENTITY source with a `retrieve` or `member`
 	// edge, the only ones an entity makes) breaks the same way: measured on
@@ -333,6 +374,12 @@ func rewrittenDocuments(prog *ast.Program) map[string]bool {
 			add("entity", s.Name)
 		case *ast.AlterEntityStmt:
 			add("entity", s.Name)
+		case *ast.CreateWorkflowStmt:
+			add("workflow", s.Name)
+		case *ast.AlterWorkflowStmt:
+			add("workflow", s.Name)
+		case *ast.DropWorkflowStmt:
+			add("workflow", s.Name)
 		case *ast.CreateNavigationStmt:
 			nav(s.ProfileName)
 		case *ast.AlterNavigationStmt:

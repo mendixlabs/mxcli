@@ -269,6 +269,8 @@ $Notified = NOTIFY WORKFLOW $Workflow TARGET HR.Leave.Withdrawn;
 
 The target is required — a notify without one fails the build (CE0166). It may name a notification activity, a notification boundary event, a wait for notification, or the start of a notification-started event sub-process; mxcli works out which, and refuses anything a notification cannot reach.
 
+Dropping or renaming that element later, or replacing it by another kind, breaks the microflow (CE1613). `check -p` reports it as MDL108 and names the microflow; `SHOW REFERENCES TO HR.Leave.Withdrawn` lists every microflow that targets the element.
+
 ## Event Sub-Processes
 
 A flow outside the main flow, started by its own start event while the workflow runs. Written after the main body, before `END WORKFLOW`:

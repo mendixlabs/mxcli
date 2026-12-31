@@ -456,11 +456,11 @@ workflow / its tasks (on a page, a task is finished with `complete task`, above)
   named outcome, when completing it is part of other work a microflow does; the
   outcome branches still record which one was chosen.
 - `$Notified = notify workflow $Wf target Module.Workflow.Name;` resumes the element
-  it names — a notification-started event sub-process, a notification activity, a
-  notification boundary event or a wait for notification. **The target is
-  required**: a notify without one fails the build (CE0166, MDL-WF16). Name the
-  element as `Module.Workflow.ElementName`; mxcli works out which kind it is and
-  refuses one a notification cannot reach (a timer start, a user task).
+  it names: an event sub-process, notification activity, notification boundary event
+  or wait for notification; mxcli refuses any other. **The target is required** (CE0166,
+  MDL-WF16). Before you drop, rename or replace an element, `show references to
+  Module.Workflow.Name` lists the microflows that target it; `check -p` reports the
+  ones left behind (MDL108).
 - `open user task $Task`, `lock workflow $WfDef`, and
   `workflow operation abort|pause|restart|retry|continue $Wf` are also statements (an abort's `reason 'By {1}' with ({1} = $N)` is a text template).
   A lock or unlock names its workflow definition (`$WfDef` or `Module.Workflow`);
