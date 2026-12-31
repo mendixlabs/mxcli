@@ -154,15 +154,31 @@ keyed by its file (or classname, where Playwright puts the spec file) and its na
 code is the verdict, as one finding for the whole command. A command that cannot be started (exit 126 or
 127) is an error, not a failure.
 
-`journeys.json` keeps the command and its constants with the failures, so a later run needs no flags and
+`journeys.json` keeps the command, its constants and the database with the failures, so a later run needs no flags and
 a baseline is never compared with another command's results: a `--journeys-cmd` that differs from the
 recorded one is refused unless you record again. Without a recorded command the stage is skipped, so a
 project with no journeys pays nothing.
 
 `--journeys-constant Module.Name=value` (repeatable) is passed to the boot as `run --constant`, for a
-journey that needs, say, a fast simulated clock. It only reaches an app verify boots, so with an app
-already running for the project the stage refuses (exit 2) rather than run the journeys on the wrong
-values.
+journey that needs, say, a fast simulated clock. A value is recorded as given, so give a secret one as
+`Module.Name=@env:VAR`. An app already running for the project is used only when it was started with
+the same constants; otherwise the stage refuses (exit 2) and names the difference. The run state stores a
+literal constant value redacted, so for those only the name can be compared, and the result says so; a
+value given as `@env:VAR` on both sides is compared exactly.
+
+The app verify boots runs on the built-in database unless you say otherwise, with the options
+`run --local` has: `--db-type postgresql`, `--db-host`, `--db-name`, `--db-user`, `--db-password`. They are
+recorded in `journeys.json` with the command, so later runs boot on the same database, and they apply to
+every stage that uses the booted app. The password is recorded only as a reference (`@env:VAR`,
+`@file:path`); a literal one is used for the run and never written to the file. A running app is used only
+when its database type is the recorded one. When journeys fail on the built-in database, the result says
+the database may be the cause: some journeys that pass on PostgreSQL fail there (a `SELECT ... FOR UPDATE`
+row lock, SQL dialect), so boot on PostgreSQL to rule it out.
+
+```bash
+mxcli verify -p app.mpr --stages build,journeys --journeys-cmd "npx playwright test --reporter=junit" \
+  --db-type postgresql --db-name app_e2e --db-password @env:PGPASS --journeys-constant Sim.Speed=10 --update-baseline
+```
 
 The unlicensed runtime allows six concurrent sessions, and every sign-in holds one. On an app verify
 booted, the journeys start on a fresh runtime; on your running app, the stage clears its sessions first

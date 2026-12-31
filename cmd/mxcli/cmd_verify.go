@@ -45,7 +45,10 @@ pipeline order, and report only the findings that are new against a baseline.
   journeys  the project's own end-to-end command (--journeys-cmd, recorded in
             journeys.json) against that app, its failing journeys read from
             the JUnit it writes to $MXCLI_JUNIT, against its baseline; skipped
-            when build did not pass, or when there is no command
+            when build did not pass, or when there is no command. The app
+            verify boots uses the built-in database unless --db-type and the
+            other --db-* options say otherwise; they are recorded with the
+            command (a password only as @env:VAR or @file:path)
   report    the quality report's scores as one line (mxcli report, ~3s), with
             how each moved since report.json when there is one; a summary,
             not a gate: it never changes the exit code, not even when a score fell
@@ -146,6 +149,11 @@ func init() {
 	verifyCmd.Flags().StringArray("smoke-page", nil, "A page the smoke stage loads, as a path relative to the app root (/p/customers) or a URL; repeatable (default the app's root)")
 	verifyCmd.Flags().String("journeys-cmd", "", "The journeys stage's command, run with sh -c in the project's directory against the app (MXCLI_APP_URL), writing JUnit to $MXCLI_JUNIT; recorded in journeys.json, so later runs need no flag")
 	verifyCmd.Flags().StringArray("journeys-constant", nil, "Module.Name=value the app is booted with for the journeys (as run --constant); repeatable, recorded with the command")
+	verifyCmd.Flags().String("db-type", "", "Database the build stage boots the app on: hsqldb (the built-in one, the default) or postgresql; recorded with the journeys")
+	verifyCmd.Flags().String("db-host", "", "With --db-type postgresql: host:port (as run --local)")
+	verifyCmd.Flags().String("db-name", "", "With --db-type postgresql: database name (as run --local)")
+	verifyCmd.Flags().String("db-user", "", "With --db-type postgresql: database user (as run --local)")
+	verifyCmd.Flags().String("db-password", "", "With --db-type postgresql: password, best as @env:VAR or @file:path, which journeys.json records; a literal one is never recorded")
 	verifyCmd.Flags().String("smoke-role", "", "User role the smoke stage signs in as, as the project's demo user with it (default: a demo user, an administrator first)")
 	verifyCmd.Flags().String("base", "", "Compare with the project as it is at this git ref (branch, tag, commit) instead of verify-baseline/: its baselines are recorded in a temporary worktree and cached per commit")
 	verifyCmd.Flags().Bool("update-baseline", false, "Record the current lint and mx check findings as the baseline instead of comparing")
@@ -175,6 +183,11 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	smokeRole, _ := cmd.Flags().GetString("smoke-role")
 	journeysCmd, _ := cmd.Flags().GetString("journeys-cmd")
 	journeysConstants, _ := cmd.Flags().GetStringArray("journeys-constant")
+	dbType, _ := cmd.Flags().GetString("db-type")
+	dbHost, _ := cmd.Flags().GetString("db-host")
+	dbName, _ := cmd.Flags().GetString("db-name")
+	dbUser, _ := cmd.Flags().GetString("db-user")
+	dbPassword, _ := cmd.Flags().GetString("db-password")
 
 	usage := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
@@ -228,11 +241,20 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 			skip[verify.StageTest] = noTests
 		}
 	}
-	if verifyHas(stages, verify.StageJourneys) {
-		journeysCmd, journeysConstants, err = verifyJourneysConfig(journeysCmd, journeysConstants, update, filepath.Join(baselineDir, "journeys.json"))
+	db := verify.Database{Type: dbType, Host: dbHost, Name: dbName, User: dbUser, Password: dbPassword}
+	if db.Type != "" && db.Type != "postgresql" && db.Type != "hsqldb" {
+		return usage("--db-type takes postgresql or hsqldb, not %q", db.Type)
+	}
+	if verifyHas(stages, verify.StageJourneys) || verifyHas(stages, verify.StageBuild) {
+		// The journeys' recorded constants and database are what the build
+		// stage boots with, so they load for either stage.
+		jc, err := verifyJourneysConfig(journeysConfig{Cmd: journeysCmd, Constants: journeysConstants, DB: db}, update, filepath.Join(baselineDir, "journeys.json"))
 		if err != nil {
 			return usage("%v", err)
 		}
+		journeysCmd, journeysConstants, db = jc.Cmd, jc.Constants, jc.DB
+	}
+	if verifyHas(stages, verify.StageJourneys) {
 		if journeysCmd == "" {
 			skip[verify.StageJourneys] = "no journeys command: record one with --journeys-cmd \"<command>\" --update-baseline"
 		}
@@ -277,7 +299,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	}
 	noBaseline := verifyMissingBaselines(stagesToBaseline, baselineDir, update)
 	vr := &verifyRunner{self: self, project: projectPath, baselineDir: baselineDir, update: update, acceptErrors: acceptErrors, mxbuildPath: mxbuildPath, scripts: scripts, tests: testPaths,
-		smokePages: smokePages, smokeRole: smokeRole, testflows: testflows, journeysCmd: journeysCmd, journeysConstants: journeysConstants}
+		smokePages: smokePages, smokeRole: smokeRole, testflows: testflows, journeysCmd: journeysCmd, journeysConstants: journeysConstants, db: db}
 	res := verify.Run(verify.Options{
 		Project: projectPath, Stages: stages, FailFast: failFast, FailOn: failOn, Strict: strict, Skip: skip,
 		Apply: apply, ScriptsGiven: len(scripts) > 0, NoBaseline: noBaseline,
@@ -454,8 +476,9 @@ type verifyRunner struct {
 	pageCheck func(docker.PageCheckOptions) (docker.PageCheckResult, error)
 	booted    bool // the build stage started the app, so the run stops it
 
-	journeysCmd       string   // the project's end-to-end command (journeys stage)
-	journeysConstants []string // Module.Name=value the boot sets for the journeys
+	journeysCmd       string          // the project's end-to-end command (journeys stage)
+	journeysConstants []string        // Module.Name=value the boot sets for the journeys
+	db                verify.Database // the database the build stage boots on; zero is the built-in one
 	shell             func(command string, env []string) ([]byte, error)
 }
 

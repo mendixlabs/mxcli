@@ -148,19 +148,19 @@ func TestJourneysSessionsAndConstants(t *testing.T) {
 // --update-baseline would compare one command's results with another's.
 func TestVerifyJourneysConfig(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "journeys.json")
-	if cmd, _, err := verifyJourneysConfig("", nil, false, p); err != nil || cmd != "" {
-		t.Errorf("nothing recorded, no flag: %q, %v", cmd, err)
+	if c, err := verifyJourneysConfig(journeysConfig{}, false, p); err != nil || c.Cmd != "" {
+		t.Errorf("nothing recorded, no flag: %+v, %v", c, err)
 	}
 	_ = verify.WriteMxBaseline(p, journeysChecker, "", nil)
-	_ = verify.SetBaselineCommand(p, "npx playwright test", []string{"Sim.Clock=fast"})
-	if cmd, cs, err := verifyJourneysConfig("", nil, false, p); err != nil || cmd != "npx playwright test" || len(cs) != 1 {
-		t.Errorf("from the baseline: %q %v, %v", cmd, cs, err)
+	_ = verify.SetBaselineJourneys(p, "npx playwright test", []string{"Sim.Clock=fast"}, nil)
+	if c, err := verifyJourneysConfig(journeysConfig{}, false, p); err != nil || c.Cmd != "npx playwright test" || len(c.Constants) != 1 {
+		t.Errorf("from the baseline: %+v, %v", c, err)
 	}
-	if _, _, err := verifyJourneysConfig("npm run e2e", nil, false, p); err == nil {
+	if _, err := verifyJourneysConfig(journeysConfig{Cmd: "npm run e2e"}, false, p); err == nil {
 		t.Error("a different command was compared with the recorded one's results")
 	}
-	if cmd, _, err := verifyJourneysConfig("npm run e2e", nil, true, p); err != nil || cmd != "npm run e2e" {
-		t.Errorf("re-recording with a new command: %q, %v", cmd, err)
+	if c, err := verifyJourneysConfig(journeysConfig{Cmd: "npm run e2e"}, true, p); err != nil || c.Cmd != "npm run e2e" {
+		t.Errorf("re-recording with a new command: %+v, %v", c, err)
 	}
 }
 

@@ -30,15 +30,25 @@ func (v *verifyRunner) journeys() (verify.Outcome, error) {
 	if st == nil || (st.URL == "" && st.AppPort == 0) {
 		return verify.Outcome{}, fmt.Errorf("no app is running for this project: run journeys with the build stage (--through journeys) or start one with `mxcli run --local --watch --detach -p %s`", v.project)
 	}
-	if !v.booted && len(v.journeysConstants) > 0 {
-		return verify.Outcome{}, fmt.Errorf("the journeys need constants (%s) that only reach an app verify boots, and an app is already running for this project: stop it (`mxcli run stop -p %s`) so the build stage boots one with them",
-			strings.Join(v.journeysConstants, ", "), v.project)
+	builtIn := v.db.BuiltIn()
+	var notes []string
+	if !v.booted {
+		// The developer's app: usable when it runs with what the journeys were
+		// recorded with, since verify cannot change a running app's constants or
+		// database.
+		unchecked, err := v.sameRunningApp(st.Args)
+		if err != nil {
+			return verify.Outcome{}, err
+		}
+		if len(unchecked) > 0 {
+			notes = append(notes, fmt.Sprintf("the running app's value of %s is not stored with the run (a literal value is redacted), so only the name was compared: start it with Module.Name=@env:VAR to have the value checked too", strings.Join(unchecked, ", ")))
+		}
+		builtIn = runArgValue(st.Args, "--db-type") == "hsqldb"
 	}
 	url := st.URL
 	if url == "" {
 		url = fmt.Sprintf("http://localhost:%d", st.AppPort)
 	}
-	var notes []string
 	if !v.booted {
 		// The developer's app holds their sign-ins, and the unlicensed runtime
 		// allows six: free them so a journey's sign-in is not the seventh.
@@ -86,13 +96,26 @@ func (v *verifyRunner) journeys() (verify.Outcome, error) {
 		notes = append([]string{"no JUnit report at $MXCLI_JUNIT, so the exit code is the verdict"}, notes...)
 	}
 
+	if len(run.Findings) > 0 && builtIn {
+		notes = append(notes, "the app runs on the built-in database, where some journeys that pass on PostgreSQL fail (row locks such as SELECT ... FOR UPDATE, SQL dialect): boot it with --db-type postgresql to rule that out")
+	}
+
 	path := filepath.Join(v.baselineDir, "journeys.json")
 	out, err := v.againstBaselineIn("journeys", path, journeysChecker, "", run.Findings, false, nil)
 	if err != nil {
 		return out, err
 	}
 	if out.Recorded {
-		if err := verify.SetBaselineCommand(path, v.journeysCmd, v.journeysConstants); err != nil {
+		var db *verify.Database
+		if !v.db.IsZero() {
+			d := v.db
+			if d.Password != "" && !strings.HasPrefix(d.Password, "@env:") && !strings.HasPrefix(d.Password, "@file:") {
+				d.Password = "" // a literal password is never written to a committed file
+				notes = append(notes, "the database password was not recorded: give it as --db-password @env:VAR (or @file:path) to record it, or pass it on every run")
+			}
+			db = &d
+		}
+		if err := verify.SetBaselineJourneys(path, v.journeysCmd, v.journeysConstants, db); err != nil {
 			return out, err
 		}
 	}
@@ -123,29 +146,113 @@ func (v *verifyRunner) runShell(command string, env []string) ([]byte, error) {
 	return buf.Bytes(), err
 }
 
-// verifyJourneysConfig settles the journeys command and constants: the flags
-// when given, else what journeys.json recorded. A flag that differs from the
-// recorded command is refused unless the baseline is being re-recorded: the
-// baseline holds that command's failures, not this one's.
-func verifyJourneysConfig(cmd string, constants []string, update bool, path string) (string, []string, error) {
+// journeysConfig is what the journeys run with: the command, the constants and
+// database the app is booted with.
+type journeysConfig struct {
+	Cmd       string
+	Constants []string
+	DB        verify.Database
+}
+
+// verifyJourneysConfig settles the journeys configuration: the flags when given,
+// else what journeys.json recorded (constants and database each on their own).
+// A command that differs from the recorded one is refused unless the baseline
+// is being re-recorded: the baseline holds that command's failures, not this
+// one's.
+func verifyJourneysConfig(flags journeysConfig, update bool, path string) (journeysConfig, error) {
 	b, err := verify.LoadMxBaseline(path)
 	if err != nil {
-		return "", nil, err
+		return journeysConfig{}, err
 	}
 	if b == nil || b.Command == "" {
-		return cmd, constants, nil
+		return flags, nil
 	}
-	if cmd == "" {
-		if len(constants) == 0 {
-			constants = b.Constants
+	if flags.Cmd != "" && flags.Cmd != b.Command {
+		if !update {
+			return journeysConfig{}, fmt.Errorf("--journeys-cmd %q is not the command the journeys baseline was recorded with (%q): record it again with --update-baseline", flags.Cmd, b.Command)
 		}
-		return b.Command, constants, nil
+		return flags, nil
 	}
-	if cmd != b.Command && !update {
-		return "", nil, fmt.Errorf("--journeys-cmd %q is not the command the journeys baseline was recorded with (%q): record it again with --update-baseline", cmd, b.Command)
+	out := journeysConfig{Cmd: b.Command, Constants: slices.Clone(flags.Constants), DB: flags.DB}
+	if len(out.Constants) == 0 {
+		out.Constants = slices.Clone(b.Constants)
 	}
-	if len(constants) == 0 && cmd == b.Command {
-		constants = b.Constants
+	if out.DB.IsZero() && b.Database != nil {
+		out.DB = *b.Database
 	}
-	return cmd, slices.Clone(constants), nil
+	return out, nil
+}
+
+// sameRunningApp refuses a running app whose constants or database type are not
+// the ones the journeys run with, naming the difference. The run state stores a
+// literal constant value redacted, so for those only the name can be compared:
+// they are returned, to be said in the result.
+func (v *verifyRunner) sameRunningApp(args []string) (unchecked []string, err error) {
+	running := runArgValues(args, "--constant")
+	want := slices.Clone(v.journeysConstants)
+	slices.Sort(running)
+	slices.Sort(want)
+	same := len(running) == len(want)
+	if same {
+		have := map[string]string{}
+		for _, c := range running {
+			n, val, _ := strings.Cut(c, "=")
+			have[n] = val
+		}
+		for _, c := range want {
+			n, val, _ := strings.Cut(c, "=")
+			got, ok := have[n]
+			switch {
+			case !ok:
+				same = false
+			case got == redactedValue:
+				unchecked = append(unchecked, n)
+			case got != val:
+				same = false
+			}
+		}
+	}
+	if !same {
+		return nil, fmt.Errorf("the app running for this project has constants [%s], the journeys need [%s]: stop it (`mxcli run stop -p %s`) so the build stage boots one with them, or start it with those",
+			strings.Join(running, ", "), strings.Join(want, ", "), v.project)
+	}
+	if !v.db.IsZero() {
+		have := runArgValue(args, "--db-type")
+		if have == "" {
+			have = "postgresql"
+		}
+		want := v.db.Type
+		if want == "" {
+			want = "postgresql"
+		}
+		if have != want {
+			return nil, fmt.Errorf("the app running for this project uses the %s database, the journeys run on %s: stop it (`mxcli run stop -p %s`) so the build stage boots one on it", have, want, v.project)
+		}
+	}
+	return unchecked, nil
+}
+
+// runArgValues are the values of every flag in a recorded run's arguments, as
+// "--flag value" or "--flag=value".
+func runArgValues(args []string, flag string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == flag && i+1 < len(args):
+			out = append(out, args[i+1])
+			i++
+		case strings.HasPrefix(args[i], flag+"="):
+			out = append(out, strings.TrimPrefix(args[i], flag+"="))
+		}
+	}
+	return out
+}
+
+// runArgValue is the last value of flag in a recorded run's arguments, or "".
+func runArgValue(args []string, flag string) string {
+	vs := runArgValues(args, flag)
+	if len(vs) == 0 {
+		return ""
+	}
+	return vs[len(vs)-1]
 }

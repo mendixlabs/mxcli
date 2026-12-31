@@ -494,6 +494,13 @@ type Stage interface {
    script: recorded with one failing journey; unchanged run passes; a third
    failing journey → exit 80 naming only it; reusing a watched app clears its
    sessions and leaves it running.
+   **Follow-up (#3385):** the boot takes `run --local`'s `--db-*` options, recorded
+   in `journeys.json` (a password only as a reference), because a Java action using
+   `SELECT ... FOR UPDATE` failed 23 of 72 journeys on HSQLDB and none on
+   PostgreSQL. A running app is accepted when its constants and database type
+   match; its run state redacts literal constant values, so those are compared by
+   name and the result says so. Journeys failing on the built-in database say it
+   may be the cause.
 
 ## Testing
 
