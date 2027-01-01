@@ -335,6 +335,7 @@ rather than trusting a list here:
 | `type` | attribute, parameter or variable typed as an enumeration; an entity named as a type (an action's result variable, a created list, an entity-type argument to a Java or JavaScript action) |
 | `value` | expression names an enumeration value; an `ENUMERATION` target when the value named does not exist, so the document is rebuilt when it is added |
 | `widget` | page or snippet uses a pluggable / custom widget |
+| `notify` / `activate` | microflow notifies a workflow element, or activates an ad-hoc sub-process activity: a `WORKFLOW_ACTIVITY` target, `Module.Workflow.Activity`. Neither starts the workflow, so neither is a `call` of it |
 
 `change`, `delete` and `commit` act on a *variable*, so the entity is resolved
 within the flow — from a parameter, a create or retrieve output, or a loop

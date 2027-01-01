@@ -55,6 +55,8 @@ const (
 	RefKindQueue       = "queue"        // A task queue runs a microflow or Java action a call places in it
 	RefKindEnqueue     = "enqueue"      // A microflow places a call in a task queue: the caller uses the queue (ako/mxcli#2503)
 	RefKindRead        = "read"         // A document reads a constant: `@Module.Constant` in an expression, or a setting that names it (ako/mxcli#2799); a flow reads an authentication document (ako/mxcli#3230)
+	RefKindNotify      = "notify"       // A microflow notifies an element of a workflow (`notify workflow … target`); the target is a WORKFLOW_ACTIVITY
+	RefKindActivate    = "activate"     // A microflow activates the first activity of an ad-hoc sub-process path (Mendix 11.18); the target is a WORKFLOW_ACTIVITY
 	// A change data capture service publishes an entity's changes, and names
 	// the attributes and associations it publishes. The service is an EXIT from
 	// the model — nothing in the app calls it — so without these edges an
@@ -87,7 +89,8 @@ var RefKinds = []string{
 	RefKindValue, RefKindMapping, RefKindSplit, RefKindSnippetCall,
 	RefKindMappingCall, RefKindStructure, RefKindTool, RefKindModel,
 	RefKindKey, RefKindEndpoint, RefKindByName, RefKindQueue,
-	RefKindEnqueue, RefKindExpose, RefKindRead,
+	RefKindEnqueue, RefKindExpose, RefKindRead, RefKindNotify,
+	RefKindActivate,
 }
 
 // Object types recorded in refs.SourceType and refs.TargetType — the catalog's
@@ -107,11 +110,15 @@ const (
 	RefObjectRule        = "RULE"
 	// A testflow (Mendix 11.18) only ever points: the test runner starts one,
 	// nothing calls it (ako/mxcli#3225).
-	RefObjectTestflow               = "TESTFLOW"
-	RefObjectPage                   = "PAGE"
-	RefObjectSnippet                = "SNIPPET"
-	RefObjectLayout                 = "LAYOUT"
-	RefObjectWorkflow               = "WORKFLOW"
+	RefObjectTestflow = "TESTFLOW"
+	RefObjectPage     = "PAGE"
+	RefObjectSnippet  = "SNIPPET"
+	RefObjectLayout   = "LAYOUT"
+	RefObjectWorkflow = "WORKFLOW"
+	// A named element of a workflow, as a microflow targets it:
+	// Module.Workflow.Element. Like an ATTRIBUTE it is a member of a document,
+	// never a document of its own.
+	RefObjectWorkflowActivity       = "WORKFLOW_ACTIVITY"
 	RefObjectNavigation             = "NAVIGATION"
 	RefObjectMenu                   = "MENU"
 	RefObjectWidget                 = "WIDGET"
@@ -213,6 +220,7 @@ var (
 		RefObjectSnippet,
 		RefObjectLayout,
 		RefObjectWorkflow,
+		RefObjectWorkflowActivity,
 		RefObjectWidget,
 		RefObjectJavaAction,
 		RefObjectJavaScriptAction,
@@ -354,6 +362,19 @@ func microflowActionRef(action microflows.MicroflowAction) (targetType, targetNa
 		// referenced" (Evora: AltairIntegration.WF_ScheduleTechnicianAppointment).
 		if a.Workflow != "" {
 			return RefObjectWorkflow, a.Workflow, RefKindCall, true
+		}
+	case *microflows.NotifyWorkflowAction:
+		// The element, not the workflow: a notify starts nothing, so it is no
+		// call of the workflow. Before Mendix 11.7 the action names it directly.
+		if a.Target != nil && a.Target.Name != "" {
+			return RefObjectWorkflowActivity, a.Target.Name, RefKindNotify, true
+		}
+		if a.Activity != "" {
+			return RefObjectWorkflowActivity, a.Activity, RefKindNotify, true
+		}
+	case *microflows.ActivateAdHocSubProcessActivityAction:
+		if a.TargetActivity != "" {
+			return RefObjectWorkflowActivity, a.TargetActivity, RefKindActivate, true
 		}
 	case *microflows.CreateObjectAction:
 		if a.EntityQualifiedName != "" {

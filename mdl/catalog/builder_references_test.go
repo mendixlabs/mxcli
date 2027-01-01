@@ -256,6 +256,29 @@ func TestMicroflowActionRef(t *testing.T) {
 			wantOK:     true,
 			targetType: "WORKFLOW", targetName: "M.WF_Approve", refKind: RefKindCall,
 		},
+		{
+			// What `notify workflow … target` names. Without the edge, `show
+			// references to M.WF.waitPay` answered "no references found".
+			name: "NotifyWorkflowAction",
+			action: &microflows.NotifyWorkflowAction{Target: &microflows.NotifyTarget{
+				TypeName: "Workflows$NotifyWaitForNotificationActivityTarget", Name: "M.WF.waitPay"}},
+			wantOK:     true,
+			targetType: "WORKFLOW_ACTIVITY", targetName: "M.WF.waitPay", refKind: RefKindNotify,
+		},
+		{
+			name:       "NotifyWorkflowAction before Mendix 11.7",
+			action:     &microflows.NotifyWorkflowAction{Activity: "M.WF.waitPay"},
+			wantOK:     true,
+			targetType: "WORKFLOW_ACTIVITY", targetName: "M.WF.waitPay", refKind: RefKindNotify,
+		},
+		{name: "NotifyWorkflowAction with no target", action: &microflows.NotifyWorkflowAction{}, wantOK: false},
+		{
+			name:       "ActivateAdHocSubProcessActivityAction",
+			action:     &microflows.ActivateAdHocSubProcessActivityAction{TargetActivity: "M.WF.requestPhotos"},
+			wantOK:     true,
+			targetType: "WORKFLOW_ACTIVITY", targetName: "M.WF.requestPhotos", refKind: RefKindActivate,
+		},
+		{name: "ActivateAdHocSubProcessActivityAction with no target", action: &microflows.ActivateAdHocSubProcessActivityAction{}, wantOK: false},
 		{name: "empty WorkflowCallAction", action: &microflows.WorkflowCallAction{}, wantOK: false},
 		// Actions whose target is a local variable (no resolvable document QN) must
 		// not emit a ref.

@@ -85,6 +85,10 @@ A microflow starts a flow by naming its first activity:
 $Activated = ACTIVATE ADHOC ACTIVITY $Workflow TARGET Claims.WF_ResolveClaim.requestPhotos;
 ```
 
+An edit that removes that activity (CE1613), puts another one before it in its
+path (CE3742) or takes it out of the sub-process (CE9109) breaks the microflow;
+`check -p` reports it as MDL108.
+
 `check` holds an ad-hoc sub-process to the rules `mx check` 11.18 reports: the
 completion condition is required (CE0126); a flow holds at least one activity
 (CE4318), does not start or end with a jump (CE4322, CE4330) and does not end
