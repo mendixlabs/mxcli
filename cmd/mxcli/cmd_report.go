@@ -25,7 +25,7 @@ conventions. The report includes category scores, recommendations, and
 detailed findings.
 
 For reports that answer one question rather than score, use a kind — or
-'mxcli report all -o <folder>' for every kind and an overview page:
+'mxcli report all -o <folder>' for most kinds and an overview page:
   mxcli report architecture   module layers, coupling, bounded contexts, cycles
   mxcli report tests          test results and measured microflow coverage
   mxcli report security       access grid, caller-trusting flows, unsafe defaults
@@ -33,6 +33,7 @@ For reports that answer one question rather than score, use a kind — or
   mxcli report traceability   requirements per milestone: built, partial, proven
   mxcli report map            interactive guide: modules, data, flows, page flows, index
   mxcli report release        what deploying this model does to production data
+  mxcli report agents         AI agents and MCP servers: what each tool can reach
   mxcli report dependencies   Mendix release line, Marketplace modules, widgets, Java library vulnerabilities and licences
 
 Output formats:

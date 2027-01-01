@@ -47,7 +47,8 @@ Inputs go to the kinds they are for:
   --ui-role                  layout, palette, visual consistency): ui. Start
                              it first ('mxcli run --local --detach')
 
-Performance, release and ui run only when given their inputs.
+Performance, release and ui run only when given their inputs. The agents
+report is not part of this: run 'mxcli report agents'.
 A kind that cannot run is listed on the overview with the reason; a
 <kind>.json already in the folder from an earlier run is linked instead.
 
