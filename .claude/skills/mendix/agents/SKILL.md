@@ -10,13 +10,14 @@ description: "Author Mendix AI agent documents in MDL — Model, Knowledge Base,
 
 | lines | section |
 |---|---|
-| 24-50 | Overview |
-| 51-195 | Syntax |
-| 196-222 | Altering existing documents |
-| 223-296 | Gotchas |
-| 297-319 | Common Patterns |
-| 320-387 | Calling Agents from Microflows |
-| 388-390 | AI agent documents |
+| 25-51 | Overview |
+| 52-196 | Syntax |
+| 197-223 | Altering existing documents |
+| 224-297 | Gotchas |
+| 298-302 | Check what an agent can reach |
+| 303-325 | Common Patterns |
+| 326-393 | Calling Agents from Microflows |
+| 394-396 | AI agent documents |
 
 <!-- /skill-index -->
 # Agents
@@ -293,6 +294,11 @@ drop ai model Module.MyModel;
 
 ### Association between BSON and MDL names
 The feature uses `CustomBlobDocument` BSON type with a `Contents` field holding the JSON payload. The `$type` field is always `"AgentEditorCommons$CustomBlobDocument"`. The document type is identified by the `readableTypeName` inside `Metadata`.
+
+## Check what an agent can reach
+
+`mxcli report agents -p app.mpr -o agents.html` follows every tool through its calls and
+lists what it reads, saves, deletes and sends out; see `report-agents`.
 
 ## Common Patterns
 
