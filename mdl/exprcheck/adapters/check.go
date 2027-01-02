@@ -142,6 +142,11 @@ func (c *CheckAdapter) walkFlow(body []ast.MicroflowStatement, params []ast.Micr
 	if c.callResult != nil {
 		scope.recordCallResults(body, c.callResult)
 	}
+	var attrKind func(entity, attr string) (exprcheck.TypeKind, bool)
+	if c.catalog != nil {
+		attrKind = c.catalog.AttributeKind
+	}
+	scope.recordAggregates(body, attrKind)
 	c.entities = entityScope{vars: scope.entities, assoc: c.assoc}
 	c.kinds = kindScope(scope.kinds)
 	defer func() { c.entities, c.kinds, c.returnKind, c.returnRef = nil, nil, exprcheck.KindUnknown, "" }()
