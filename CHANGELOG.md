@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`check` compares a `show page` argument with the page parameter's type** (ako/mxcli#3399). In a microflow or nanoflow, an Integer, an enumeration or a String passed to a page parameter of another primitive or enumeration type passed `check -p` and failed the build with CE0117. The rules are the same as for a call argument: an Integer into a Decimal parameter is accepted.
+- **MDL108 counts uses the script itself creates** (ako/mxcli#3403). Dropping a microflow or nanoflow that a flow or page button in the same script calls, or an attribute that a new page binds or a new flow changes, passed `check` and failed the build with CE1613. Uses are read from the script's final state, so re-creating the dropped element, dropping the user first, or replacing it without the use stays accepted.
 - **`check` refuses four more page mistakes the build rejects** (ako/mxcli#3398, #3400, #3401, #3402). Each passed `check -p` and `exec` and failed MxBuild 11.18.0:
   - A container's dynamic classes that are not text: an Integer, a Boolean, or an enumeration compared with a quoted string (CE0117). This applies on pages and in snippets.
   - An undefined variable in a widget's dynamic classes or visible condition (CE0117), or in a list view, data grid or gallery `where` (CE0161). MDL098 now covers pages and snippets.
