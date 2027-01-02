@@ -17,6 +17,7 @@ the kinds below answer specific questions instead of scoring.
 | `configuration` | What must each environment supply, and what does the model fix so no environment can change it? |
 | `ui` | Is the text in the running app readable, in light and dark mode — which colours do not follow dark mode or the theme palette, what is cut off, covered, overlapping or too small at desktop, tablet and phone width — and how consistent is each page? |
 | `translations` | How far is each configured language translated, what is missing, and which translations lose a placeholder? |
+| `agents` | What can each AI agent and published MCP server read, change and send out through its tools, and what stands in the way? |
 | `readiness` | Taken together, is it ready for production — what blocks, what is a risk, what was not assessed? |
 
 ## All reports at once
@@ -41,7 +42,7 @@ Each input goes to the reports it is for:
 The functional log and a performance run are different files: a functional log has
 one record per journey, which performance would read as one step per journey.
 
-Writes every kind into one folder — `<kind>.html` and `<kind>.json`, the scored report
+Writes every kind into one folder (`agents` only for an app that has one) — `<kind>.html` and `<kind>.json`, the scored report
 as `quality.html` — and `index.html`, an overview with a card per report: its verdict
 and headline numbers, linked. Every page links the others. A `<kind>-annotations.yaml`
 in the folder — or in `--annotations-dir`, for a project that keeps them elsewhere —
@@ -146,7 +147,9 @@ defaulting to true, demo users, guest access, strict mode, password policy), and
 the lint security rules grouped with a verdict slot. Each finding and lint rule
 carries its OWASP Top 10 (2025) category, and a coverage table counts the open ones
 per category and says, for the categories a model review cannot see (supply chain,
-injection, integrity, logging, error handling), where to look instead.
+injection, integrity, logging, error handling), where to look instead. An app with an
+AI agent or a published MCP server gets one line under the findings: how many tools
+can save or delete data and send data out, pointing to the `agents` report.
 
 ```bash
 mxcli report security -p app.mpr -o security.html
@@ -588,6 +591,36 @@ a language that ships incomplete with `language:<code>` (status `accepted`), and
 placeholder mismatches with `placeholders:<code>`. In readiness both are risks, never
 blocking.
 
+## agents
+
+For every AI agent document, every microflow that registers functions with GenAI
+Commons, and every published MCP server: its tools, and what each can reach through
+the whole call chain — what it reads, saves, deletes and sends out, which workflows it
+starts, and which Java or JavaScript it runs. A tool that runs another agent is followed
+into that agent's tools. Each effect comes with the path that leads to it:
+
+```text
+AskB deletes Lab.Note: Lab.Tool_AskB → Lab.AgentB → Lab.Tool_Purge → Lab.Note
+  (on this path Lab.AgentB is set to ask the user before Purge)
+```
+
+```bash
+mxcli report agents -p app.mpr -o agents.html
+```
+
+Beside each tool are the facts that bear on protection: whether it asks the user
+first, whether its microflow applies entity access, whether a flow on the way
+mentions the current user, and where access rules limit an entity's rows per user but
+are not applied. The page states facts only: no score and no verdict. An annotations
+file can set its title and summary; it has no item keys.
+
+**What it cannot see.** Agent Commons can also keep an agent and its tools in the
+database. The model does not hold those, so the page names the microflows that run one
+instead of listing its tools; an app with no agents on the page may still have them.
+What a remote MCP server's tools do is not in the model either. Nothing is run against
+the app or a model. `report all` writes this kind only when the app has an agent, a published MCP server or
+a flow that runs a stored agent; readiness does not read it.
+
 ## readiness
 
 One go/no-go page rolled up from the other reports, with its verdict rule stated:
@@ -615,6 +648,7 @@ Sign a blocking item off with `readiness:<key>`, status `signed off`, and a note
 Each kind has a skill with the judgement the command cannot make and the traps found
 building the reports by hand: `report-architecture`, `report-tests`,
 `report-security`, `report-performance`, `report-traceability`, `report-map`,
-`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-translations`, `report-readiness`.
+`report-release`, `report-dependencies`, `report-configuration`, `report-ui`, `report-translations`,
+`report-agents`, `report-readiness`.
 The scored report has `report-quality`, and `assess-quality` combines all of them
 with the manual review no rule can do.
