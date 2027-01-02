@@ -24,6 +24,20 @@ func validateSnippetCallArgumentOrder(ctx *ExecContext, prog *ast.Program) []err
 	if prog == nil {
 		return nil
 	}
+	// Each statement's widget lists, once: a script without a snippet call has
+	// nothing to judge, and listing the snippets decodes every one of them —
+	// 13% of a one-microflow exec on a real app (ako/mxcli#3393).
+	lists := make([][][]*ast.WidgetV3, len(prog.Statements))
+	anyCall := false
+	for i, stmt := range prog.Statements {
+		lists[i] = snippetOrderWidgetLists(stmt)
+		for _, ws := range lists[i] {
+			anyCall = anyCall || hasSnippetCall(ws)
+		}
+	}
+	if !anyCall {
+		return nil
+	}
 	sigs := map[string][]string{}
 	if ctx != nil && ctx.Connected() {
 		if h, err := getHierarchy(ctx); err == nil && h != nil {
@@ -63,21 +77,11 @@ func validateSnippetCallArgumentOrder(ctx *ExecContext, prog *ast.Program) []err
 			walk(w.Children)
 		}
 	}
-	for _, stmt := range prog.Statements {
-		if _, widgets, ok := documentWidgets(stmt); ok {
-			walk(widgets)
+	for i, stmt := range prog.Statements {
+		for _, ws := range lists[i] {
+			walk(ws)
 		}
-		switch s := stmt.(type) {
-		case *ast.AlterPageStmt:
-			for _, op := range s.Operations {
-				switch o := op.(type) {
-				case *ast.InsertWidgetOp:
-					walk(o.Widgets)
-				case *ast.ReplaceWidgetOp:
-					walk(o.NewWidgets)
-				}
-			}
-		case *ast.CreateSnippetStmtV3:
+		if s, ok := stmt.(*ast.CreateSnippetStmtV3); ok {
 			// Its own calls were judged above, against what came before it; the
 			// statements after it see its parameters.
 			var names []string
@@ -88,4 +92,34 @@ func validateSnippetCallArgumentOrder(ctx *ExecContext, prog *ast.Program) []err
 		}
 	}
 	return errs
+}
+
+// snippetOrderWidgetLists is every widget list of stmt that can hold a snippet
+// call: the document a statement writes, and what an ALTER PAGE inserts or
+// replaces.
+func snippetOrderWidgetLists(stmt ast.Statement) [][]*ast.WidgetV3 {
+	var lists [][]*ast.WidgetV3
+	if _, widgets, ok := documentWidgets(stmt); ok {
+		lists = append(lists, widgets)
+	}
+	if s, ok := stmt.(*ast.AlterPageStmt); ok {
+		for _, op := range s.Operations {
+			switch o := op.(type) {
+			case *ast.InsertWidgetOp:
+				lists = append(lists, o.Widgets)
+			case *ast.ReplaceWidgetOp:
+				lists = append(lists, o.NewWidgets)
+			}
+		}
+	}
+	return lists
+}
+
+func hasSnippetCall(ws []*ast.WidgetV3) bool {
+	for _, w := range ws {
+		if w != nil && (strings.EqualFold(w.Type, "snippetcall") || hasSnippetCall(w.Children)) {
+			return true
+		}
+	}
+	return false
 }

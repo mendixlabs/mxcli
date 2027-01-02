@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - an entity extending itself (CE0082, MDL069);
   - an access rule with an XPath constraint on a non-persistent entity (CE0006);
   - a user task due date that is a bare name such as `tomorrow` (CE0117).
+- **`exec` no longer decodes every snippet of the project for a script without a snippet call** (ako/mxcli#3393) — the check that judges snippet-call arguments in script order listed all snippets first, about 13% of a one-microflow exec on a large app; it now returns before the listing when the script calls no snippet.
 - **`check` refuses six more expression and return mistakes MxBuild rejects, and accepts `toString` of an enumeration** (ako/mxcli#1258). Each passed `check -p` and `exec` and failed the build on MxBuild 11.18.0 with CE0117:
   - `toString` of a list, and `getCaption` of a String or an Integer (E005);
   - a `dateTime` hour past 23 or minute past 59 (E005);
