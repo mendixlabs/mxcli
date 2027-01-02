@@ -15,7 +15,7 @@ description: "Provision a Mendix project in a repo that has none — interview, 
 | 135-273 | Provision |
 | 274-344 | If this is a solution (several apps in one repo) |
 | 345-434 | Then propose the model — do not build it yet |
-| 435-504 | After bootstrap — the inner loop |
+| 435-512 | After bootstrap — the inner loop |
 
 <!-- /skill-index -->
 # Bootstrap a Mendix App in an Empty Repo
@@ -449,6 +449,14 @@ Run them **once per change, not per edit** — a change being a coherent unit of
 not a single statement and not a file write. Iterate with `exec` until the script is
 right, then run the gates once over the result. The whole list after every edit costs
 ~55s and five calls each time and proves nothing the one run at the end does not.
+
+With baselines recorded and the app running (`run --local --watch`), iterate with
+`verify --quick --apply change.mdl` instead of `exec`: it checks, applies and has the
+running app build the change, a few seconds where the full `verify --apply` pays
+mx check's start-up every time. The quick check reports no warnings and misses some
+errors mx check finds, so it is the check after each change and the full gate the
+one before calling the change done. Without a watched app it says so and runs the
+full gate.
 
 The list below is the one a project with recorded baselines gets. Until step 9 has
 recorded them (and in any project that never does), `CLAUDE.md` lists `mxcli check`, `mxcli exec`,

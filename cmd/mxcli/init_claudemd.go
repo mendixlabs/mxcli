@@ -315,8 +315,16 @@ func generateClaudeMDIn(projectDir, projectName, mprFile string) string {
 	w("**They are the definition of done, not a menu** — a change is finished when they have\n")
 	w("all been run and you have said what each one reported.\n\n")
 	w("**Once per change, not per edit** — a change being a coherent unit of work, not a\n")
-	w("statement and not a file write. Iterate with " + bt + "exec" + bt + ", then run the gates once over the\n")
-	w("result: the whole list after every edit proves nothing the one run at the end does not.\n")
+	if verifyMode {
+		// The quick check rides the running watched app's warm mxbuild: seconds
+		// per change where the full gate pays mx check's start-up (#3391).
+		w("statement and not a file write. Iterate with " + bt + "verify --quick --apply" + bt + " (seconds, with the app\n")
+		w("running), then run the gates once over the result: the whole list after every edit\n")
+		w("proves nothing the one run at the end does not.\n")
+	} else {
+		w("statement and not a file write. Iterate with " + bt + "exec" + bt + ", then run the gates once over the\n")
+		w("result: the whole list after every edit proves nothing the one run at the end does not.\n")
+	}
 	if verifyMode {
 		w(bt + "verify --apply" + bt + " takes every script of the change; if " + bt + "check" + bt + " fails it writes nothing.\n")
 	}
