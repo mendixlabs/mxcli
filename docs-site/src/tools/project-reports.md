@@ -147,7 +147,9 @@ defaulting to true, demo users, guest access, strict mode, password policy), and
 the lint security rules grouped with a verdict slot. Each finding and lint rule
 carries its OWASP Top 10 (2025) category, and a coverage table counts the open ones
 per category and says, for the categories a model review cannot see (supply chain,
-injection, integrity, logging, error handling), where to look instead.
+injection, integrity, logging, error handling), where to look instead. An app with an
+AI agent or a published MCP server gets one line under the findings: how many tools
+can save or delete data and send data out, pointing to the `agents` report.
 
 ```bash
 mxcli report security -p app.mpr -o security.html

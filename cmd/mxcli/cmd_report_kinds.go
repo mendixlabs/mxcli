@@ -411,6 +411,12 @@ bulk-delete:<Microflow>:<Entity>.`,
 		if err != nil {
 			return nil, err
 		}
+		// One line pointing to the agents report, for an app that has an agent.
+		if sum, err := agentsSummary(exec, scopeOptions(cmd)); err != nil {
+			warnings = append(warnings, "AI agents could not be read: "+err.Error())
+		} else {
+			data.Agents = sum
+		}
 		return projectreport.NewEnvelope("security", reportProjectName(projectPath), reportNow(), version, data,
 			projectreport.SecurityMethod, projectreport.SecurityLimits, warnings)
 	},

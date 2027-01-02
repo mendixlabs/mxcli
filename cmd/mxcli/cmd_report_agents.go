@@ -57,6 +57,25 @@ func init() {
 	reportCmd.AddCommand(reportAgentsCmd)
 }
 
+// agentsSummary is the agents report's headline for the security page, nil
+// when the app has no agent or published MCP server.
+func agentsSummary(exec *executor.Executor, scope projectreport.ScopeOptions) (*projectreport.AgentsSummary, error) {
+	in, err := readAgentModel(exec)
+	if err != nil {
+		return nil, err
+	}
+	in.Scope = scope
+	data, err := projectreport.CollectAgents(exec.Catalog(), in)
+	if err != nil {
+		return nil, err
+	}
+	if len(data.Agents) == 0 {
+		return nil, nil
+	}
+	sum := projectreport.SummarizeAgents(*data)
+	return &sum, nil
+}
+
 // readAgentModel reads what the catalog does not hold: the tools microflows
 // register, the tool names of published MCP services and which documents are
 // excluded. The collector keeps the app modules' ones.

@@ -1256,6 +1256,60 @@ func unseenSections(d AgentsData) []Section {
 	return []Section{{ID: "unseen", Title: "Agents this report cannot see", Blocks: blocks}}
 }
 
+// AgentsSummary is the headline count of an agents report, which the agents
+// page leads with and the security page repeats in one line.
+type AgentsSummary struct {
+	Agents         int `json:"agents"`
+	MCPServers     int `json:"mcpServers"`
+	Tools          int `json:"tools"`
+	KnowledgeBases int `json:"knowledgeBases"`
+	Disabled       int `json:"disabled,omitempty"`
+	// SaveOrDelete counts tools that save or delete an entity; UnknownOnly
+	// those that only commit or delete objects of unknown type.
+	SaveOrDelete int `json:"saveOrDelete"`
+	UnknownOnly  int `json:"unknownOnly,omitempty"`
+	SendOut      int `json:"sendOut"`
+}
+
+// SummarizeAgents counts an agents report's entries and tools.
+func SummarizeAgents(d AgentsData) AgentsSummary {
+	var s AgentsSummary
+	for _, a := range d.Agents {
+		if a.Kind == KindMCPServer {
+			s.MCPServers++
+		} else {
+			s.Agents++
+		}
+		for _, x := range a.Tools {
+			if x.Type == toolKnowledgeBase {
+				s.KnowledgeBases++
+			} else {
+				s.Tools++
+			}
+			if x.Disabled && x.Type != toolKnowledgeBase {
+				s.Disabled++
+			}
+			switch known, unknown := stores(x); {
+			case known:
+				s.SaveOrDelete++
+			case unknown:
+				s.UnknownOnly++
+			}
+			if hasEffect(x, EffectSends) {
+				s.SendOut++
+			}
+		}
+	}
+	return s
+}
+
+// Line is the security page's one line on the app's agents.
+func (s AgentsSummary) Line() string {
+	return fmt.Sprintf("AI agents: %s and %s with %s; %d can save or delete data and %d can send data out. What each tool reaches: `mxcli report agents`.",
+		countOf(s.Agents, "agent", "agents"), countOf(s.MCPServers, "MCP server", "MCP servers"),
+		countOf(s.Tools, "tool", "tools"), s.SaveOrDelete, s.SendOut)
+}
+
 // RenderAgents builds the agents page.
 func RenderAgents(env *Envelope, ann *Annotations) (Doc, error) {
 	var d AgentsData
@@ -1263,33 +1317,9 @@ func RenderAgents(env *Envelope, ann *Annotations) (Doc, error) {
 		return Doc{}, err
 	}
 	doc := Doc{Title: "AI agents", Subtitle: "What each agent's tools can reach"}
-	var agents, servers, tools, knowledge, disabled, writing, unknownOnly, sending int
-	for _, a := range d.Agents {
-		if a.Kind == KindMCPServer {
-			servers++
-		} else {
-			agents++
-		}
-		for _, x := range a.Tools {
-			if x.Type == toolKnowledgeBase {
-				knowledge++
-			} else {
-				tools++
-			}
-			if x.Disabled && x.Type != toolKnowledgeBase {
-				disabled++
-			}
-			switch known, unknown := stores(x); {
-			case known:
-				writing++
-			case unknown:
-				unknownOnly++
-			}
-			if hasEffect(x, EffectSends) {
-				sending++
-			}
-		}
-	}
+	sum := SummarizeAgents(d)
+	agents, servers, tools, knowledge := sum.Agents, sum.MCPServers, sum.Tools, sum.KnowledgeBases
+	disabled, writing, unknownOnly, sending := sum.Disabled, sum.SaveOrDelete, sum.UnknownOnly, sum.SendOut
 	toolNote := ""
 	if disabled > 0 {
 		toolNote = fmt.Sprintf("%d disabled", disabled)
