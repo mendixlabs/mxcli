@@ -82,7 +82,7 @@ func TestBuildFailures(t *testing.T) {
 	f := &fakeApp{state: &docker.RunState{Phase: docker.PhaseRunning, Watch: true, PID: 7}, codes: map[string]int{"run wait": 1},
 		out: map[string]string{"run wait": "failed: build #4 (build): Build failed\n  [CE0109] x\n"}}
 	out, err := f.runner().build()
-	if err != nil || len(out.New) != 1 || out.New[0].Severity != "error" || !strings.Contains(out.New[0].Message, "CE0109") {
+	if err != nil || len(out.New) != 1 || out.New[0].Severity != "error" || out.New[0].Code != "CE0109" || !strings.Contains(out.Note, "Build failed") {
 		t.Errorf("a failed apply: %+v, %v", out, err)
 	}
 	// A booted app that did not come up: a finding, and nothing to stop.
