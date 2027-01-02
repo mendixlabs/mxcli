@@ -12,12 +12,12 @@ import (
 // slower than the default it replaces.
 func TestVerifyQuickPlan(t *testing.T) {
 	cases := []struct {
-		name                 string
-		quick, watched       bool
-		apply, scripts       bool
-		stagesSet            bool
-		through              string
-		want, note           string // note: a substring, "" for none
+		name           string
+		quick, watched bool
+		apply, scripts bool
+		stagesSet      bool
+		through        string
+		want, note     string // note: a substring, "" for none
 	}{
 		{"quick with a watched app", true, true, true, true, false, "", "check,exec,build", ""},
 		{"quick without --apply", true, true, false, true, false, "", "check,build", ""},
