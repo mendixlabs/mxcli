@@ -125,7 +125,10 @@ on the runtime's built-in database (`--db-type hsqldb`, so no PostgreSQL is need
 run ends; that takes about 40 seconds. An app running without `--watch` serves the model it booted with,
 so `build` refuses it (exit 2) rather than restart it. There is no build baseline: an app that does not
 build or boot, a Java action that does not compile included, fails the gate. This is what `mxcheck`
-cannot see: mx check does not compile Java or start the app.
+cannot see: mx check does not compile Java or start the app. Each model error the build reports is its own finding, with
+its code, document and element written the way `mxcheck` writes them
+(`CE0117 MyFirstModule.Microflow 'MF_Qty' / End event: Error(s) in expression.`); a failure with no coded
+error, such as Java that does not compile, is one `BUILD` finding with the reason and the end of the log.
 
 `smoke` loads pages of that app in a headless browser, as `mxcli playwright check` does: the app's root
 unless `--smoke-page` names pages, signed in as a demo user (`--smoke-role` picks the user role). A page
