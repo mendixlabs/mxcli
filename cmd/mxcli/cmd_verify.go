@@ -59,6 +59,14 @@ set. Without either it runs lint and mxcheck (check too, if scripts are given), 
 with --apply it runs through mxcheck. The test, build, smoke, journeys and report stages
 are never defaults: ask for them with --through or --stages (--through report runs them all). --through without --apply leaves exec out.
 
+--quick is the check after each change, and the default the one before calling
+it done. With a run --local --watch app running, --quick runs check, exec (with
+--apply) and build: the app applies the change through the mxbuild it keeps
+warm, in a few seconds where mx check pays ~8 s of start-up on every call. A
+build reports no warnings and misses some errors mx check finds, so it does not
+replace mxcheck. Without a watched app --quick says so and runs the default
+stages; the default stages, run while one is up, print a note naming --quick.
+
 Scripts are applied only with --apply. Without it they are checked and not
 applied, so lint and mxcheck describe the project WITHOUT them, and the result
 says so. With --apply a failed check writes nothing and skips everything after it,
@@ -121,6 +129,7 @@ Examples:
   mxcli verify -p app.mpr                       # lint + mx check against it
   mxcli verify -p app.mpr script.mdl            # also check the script (not applied)
   mxcli verify -p app.mpr --apply script.mdl    # check, exec, lint, mx check in one call
+  mxcli verify -p app.mpr --quick --apply script.mdl   # after each change, with run --local --watch up
   mxcli verify -p app.mpr --apply script.mdl --through exec   # check and exec only
   mxcli verify -p app.mpr --stages lint --format json
   mxcli verify -p app.mpr --base main           # what this branch made worse than main
@@ -140,6 +149,7 @@ Examples:
 
 func init() {
 	verifyCmd.Flags().StringSlice("stages", nil, "Stages to run, as an explicit set: check, exec, lint, mxcheck, test, build, smoke, journeys, report (default: lint and mxcheck, and with --apply check and exec first)")
+	verifyCmd.Flags().Bool("quick", false, "The check after each change: check, exec (with --apply) and build against the running run --local --watch app, in seconds; without one, the default stages. It reports no warnings and misses some errors mx check finds, so run the default before calling a change done")
 	verifyCmd.Flags().String("through", "", "Run every stage up to and including this one, in pipeline order: check, exec, lint, mxcheck, test, build, smoke, journeys, report (without --apply, exec is left out)")
 	verifyCmd.Flags().Bool("apply", false, "Apply the scripts: check them, and only if they pass, exec them, then run lint and mxcheck on the result. Writes the project")
 	verifyCmd.Flags().Bool("fail-fast", false, "Stop at the first stage that fails instead of running every stage")
@@ -169,6 +179,7 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	format := resolveFormat(cmd, "text")
 	stagesFlag, _ := cmd.Flags().GetStringSlice("stages")
 	through, _ := cmd.Flags().GetString("through")
+	quick, _ := cmd.Flags().GetBool("quick")
 	apply, _ := cmd.Flags().GetBool("apply")
 	failFast, _ := cmd.Flags().GetBool("fail-fast")
 	failOn, _ := cmd.Flags().GetString("fail-on")
@@ -202,9 +213,13 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 	if failOn != "error" && failOn != "warning" {
 		return usage("--fail-on takes error or warning, not %q", failOn)
 	}
-	stages, err := verifyStageSelection(stagesFlag, cmd.Flags().Changed("stages"), through, apply, len(scripts) > 0)
+	watched := verifyWatchedApp(projectPath)
+	stages, quickNote, err := verifyQuickPlan(quick, watched, stagesFlag, cmd.Flags().Changed("stages"), through, apply, len(scripts) > 0, projectPath)
 	if err != nil {
 		return usage("%v", err)
+	}
+	if quick && base != "" {
+		return usage("--quick compares with no baseline, so --base has nothing to give it; drop one")
 	}
 	if apply && update {
 		return usage("--apply and --update-baseline cannot be combined: apply the change, review it, then record the baseline")
@@ -315,6 +330,9 @@ func runVerify(cmd *cobra.Command, scripts []string) int {
 		verify.StageReport:   vr.report,
 	})
 	vr.stopApp()
+	if quickNote != "" {
+		res.Notes = append(res.Notes, quickNote)
+	}
 	if base != "" {
 		res.Base = base
 		res.Notes = append(res.Notes, "compared with "+base+" (--base), not with "+defaultVerifyBaselineDir(projectPath))

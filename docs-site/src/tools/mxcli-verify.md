@@ -93,6 +93,27 @@ any, the output ends with the command that accepts them, scoped to the stages th
 (`--stages lint --update-baseline`), because `--update-baseline` records every selected stage.
 Review them first: re-recording is how a finding becomes accepted.
 
+## The quick check
+
+With a `run --local --watch` app running, `verify --quick` runs `check`, `exec` (with `--apply`) and
+`build`: the app applies the change through the `mxbuild --serve` it keeps warm. On a 749-unit app that
+is about 4 seconds against 20 for the default stages, most of which is `mx check` starting up (7.6 s on
+an empty project). It needs no baselines.
+
+It is the check after each change, not the last one. A build reports no warnings, where `mx check` lists
+them, and it misses some errors `mx check` finds: over 89 broken projects they disagreed once, a
+workflow passing an object of the wrong entity to a microflow (CE0117 in `mx check`, a clean build). So
+run the default stages before calling a change done.
+
+```bash
+mxcli verify -p app.mpr --quick --apply change.mdl   # after each change (seconds)
+mxcli verify -p app.mpr --apply change.mdl           # before calling it done
+```
+
+Without a watched app `--quick` says so and runs the default stages: booting one for the run takes
+longer than what it replaces. The default stages, run while one is up, print a note naming `--quick`.
+`--quick` cannot be combined with `--stages`, `--through` or `--base`.
+
 ## The test stage
 
 `test` runs the microflow tests on mxcli's own runtime (`mxcli test --local`), the `tests/` folder
