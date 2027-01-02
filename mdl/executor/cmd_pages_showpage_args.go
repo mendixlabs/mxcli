@@ -23,7 +23,10 @@ import (
 //
 // So the argument is honoured only when it names the context object, either as
 // $currentObject or by the name of the variable the enclosing data widget is bound
-// to. Anything else is refused by the caller rather than silently re-pointed.
+// to. Any other variable is refused by the caller rather than silently
+// re-pointed. A literal or a path is not the context object and is not inferred:
+// it is stored as an explicit Argument expression with a null Variable, which is
+// Studio Pro's own shape and builds (ako/mxcli#3388).
 //
 // Three states, not two, and the third is what mendixlabs/mxcli#1029 reported:
 //
@@ -424,4 +427,35 @@ func validateShowPageArguments(w *ast.WidgetV3, c pageArgContext, locationPrefix
 		})
 	}
 	return out
+}
+
+// completeAssociationPathArgument adds the entity step to a show page argument
+// whose path ends at an association, `$currentObject/M.Ord_Cust`: stored as
+// an Argument expression that is CE0117 "Error(s) in expression" (mx check
+// 11.18.0), while `$currentObject/M.Ord_Cust/M.Cust` builds. The step is the
+// end of the association opposite to the entity the path stands on there —
+// the entity step before it, or the enclosing data container's entity when
+// the association is the first step. Anything else is returned unchanged
+// (ako/mxcli#3388).
+func (pb *pageBuilder) completeAssociationPathArgument(value string) string {
+	segs := strings.Split(value, "/")
+	if len(segs) < 2 || !strings.HasPrefix(segs[0], "$") {
+		return value
+	}
+	for i := range segs {
+		segs[i] = strings.TrimSpace(segs[i])
+	}
+	last := segs[len(segs)-1]
+	if !attributePathSegmentRe.MatchString(last) || !strings.Contains(last, ".") {
+		return value
+	}
+	from := pb.entityContext
+	if len(segs) > 2 {
+		from = segs[len(segs)-2]
+	}
+	dest := pb.resolveAssociationDestination(last, from)
+	if dest == "" {
+		return value
+	}
+	return strings.Join(segs, "/") + "/" + dest
 }

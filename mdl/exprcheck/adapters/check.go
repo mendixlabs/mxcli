@@ -142,6 +142,11 @@ func (c *CheckAdapter) walkFlow(body []ast.MicroflowStatement, params []ast.Micr
 	if c.callResult != nil {
 		scope.recordCallResults(body, c.callResult)
 	}
+	var attrKind func(entity, attr string) (exprcheck.TypeKind, bool)
+	if c.catalog != nil {
+		attrKind = c.catalog.AttributeKind
+	}
+	scope.recordAggregates(body, attrKind)
 	c.entities = entityScope{vars: scope.entities, assoc: c.assoc}
 	c.kinds = kindScope(scope.kinds)
 	defer func() { c.entities, c.kinds, c.returnKind, c.returnRef = nil, nil, exprcheck.KindUnknown, "" }()
@@ -226,6 +231,15 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			// CHANGE member names its attribute (ako/mxcli#2096).
 			for _, a := range n.Arguments {
 				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.MicroflowName.String(), a.Name), mf, r)
+			}
+		case *ast.ShowPageStmt:
+			// A page's primitive and enumeration parameters are declared under
+			// ShowPageArgumentFlow, so its arguments meet the call-argument
+			// rule (ako/mxcli#3399); an undeclared page leaves them unchecked.
+			if n.PageName.Module != "" {
+				for _, a := range n.Arguments {
+					c.checkExpr(a.Value, exprcheck.CallArgumentSlot(ShowPageArgumentFlow(n.PageName.String()), a.ParamName), mf, r)
+				}
 			}
 		case *ast.CallNanoflowStmt:
 			for _, a := range n.Arguments {
@@ -621,3 +635,9 @@ func (c *CheckAdapter) setTargetKind(target string) exprcheck.TypeKind {
 	}
 	return k
 }
+
+// ShowPageArgumentFlow is the name a page's parameters are declared under in
+// the catalog reader's flow-parameter table. It cannot collide with a flow's
+// qualified name, and it reads as the subject of the call-argument message:
+// "Parameter $Tab of page Tx.OrdPage is a String …".
+func ShowPageArgumentFlow(pageQN string) string { return "page " + pageQN }

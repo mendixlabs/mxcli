@@ -226,6 +226,9 @@ func validateFlowArguments(ctx *ExecContext, params []ast.PageParameter, widgets
 			sigs[name] = sig
 		}
 	}
+	for name, sig := range menuPageSignatures(ctx, sc) {
+		sigs[showPageSigPrefix+name] = sig
+	}
 	if len(sigs) == 0 {
 		return nil
 	}
@@ -535,6 +538,101 @@ func actionArgErrors(
 				w.Name, na.Action.Type, na.Action.Target, na.Property,
 				plural(len(unknown), "parameter", "parameters"),
 				quoteJoin(unknown), quoteJoin(sig.paramNames())))
+		}
+	}
+	out = append(out, showPageArgErrors(w, sigs, enclosing, row, compatible, controlBarOf)...)
+	return out
+}
+
+// showPageSigPrefix keys a page's signature in the signature map, apart from
+// the flows: a page and a microflow may share a qualified name.
+const showPageSigPrefix = "page:"
+
+// showPageArgErrors is CE1571 for a widget's show page action (ako/mxcli#3389):
+// a required page parameter that no argument fills and the data context around
+// the widget does not supply. Measured on MxBuild 11.18.0, one project per case:
+//
+//	in a data view, `show page P(Ord = $currentObject)`, $Tab: String left out   CE1571 for Tab
+//	the same with no arguments at all                                            CE1571 for Tab only
+//	the same in a list view row                                                  CE1571 for Tab
+//	a snippet's top-level button, no arguments                                   CE1571 for Ord and Tab
+//	a page's top-level button, no arguments, the page taking $Ord itself         CE1571 for Ord
+//	in a control bar, no arguments                                               CE1571 for Ord
+//	in a data view of another entity, no arguments                               CE1571 for Ord
+//
+// and clean: $Tab declared optional and left out, an object-only page with no
+// arguments in a data view of its entity, the page parameter passed by name, and
+// `create object Tx.Ord then show page P` with P taking only $Ord — at top level
+// and in a control bar. The same chain with $Tab left out is CE1571 for Tab; with
+// an object of another entity it is CE7411, which MDL140 reports, so after a
+// create only the primitive parameters are judged here.
+// So an object parameter comes from the nearest data container and a primitive
+// never does, as for a flow call. A list parameter is not judged (unmeasured),
+// nor is a page whose parameters cannot be read; passing a parameter the page
+// does not have is another rule's.
+func showPageArgErrors(
+	w *ast.WidgetV3,
+	sigs map[string]*flowSignature,
+	enclosing, row dataContext,
+	compatible func(contextQN, paramQN string) bool,
+	controlBarOf string,
+) []string {
+	if w == nil || len(w.Properties) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(w.Properties))
+	for k := range w.Properties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []string
+	for _, k := range keys {
+		a, ok := w.Properties[k].(*ast.ActionV3)
+		if !ok {
+			continue
+		}
+		created := "" // the entity a preceding `create object` in this chain made
+		for ; a != nil; a = a.ThenAction {
+			if a.Type == "create" {
+				created = a.Target
+				continue
+			}
+			if a.Type != "showPage" || a.Target == "" {
+				continue
+			}
+			sig, known := sigs[showPageSigPrefix+strings.ToLower(a.Target)]
+			if !known || sig == nil {
+				continue
+			}
+			judged := &flowSignature{}
+			for _, p := range sig.Params {
+				// After `create object E`, the new object is what the page
+				// opens on; whether E fits is MDL140's (CE7411), so only the
+				// primitive parameters are judged there.
+				if !p.List && (created == "" || !p.Object) {
+					judged.Params = append(judged.Params, p)
+				}
+			}
+			judgedIn := enclosing
+			if isRowAction(w, k) {
+				judgedIn = row
+			}
+			missing, _, missingEntity := argDiff(a.Args, judged, judgedIn, compatible)
+			if len(missing) == 0 {
+				continue
+			}
+			msg := fmt.Sprintf(
+				"widget '%s': show page %s (%s:) has no argument for %s %s, and the data context around the widget does not supply it — "+
+					"mxbuild reports CE1571 \"No argument has been selected for parameter '%s' and no default is available.\" "+
+					"Pass it, as `show page %s(%s = …)`, or declare the page parameter optional",
+				w.Name, a.Target, k, plural(len(missing), "parameter", "parameters"), quoteJoin(missing),
+				missing[0], a.Target, missing[0])
+			if hint := controlBarHint(controlBarOf); hint != "" {
+				msg += hint
+			} else if hint := contextHint(judgedIn, missingEntity); hint != "" && missingEntity != "" {
+				msg += hint
+			}
+			out = append(out, msg)
 		}
 	}
 	return out

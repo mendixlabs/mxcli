@@ -93,6 +93,27 @@ any, the output ends with the command that accepts them, scoped to the stages th
 (`--stages lint --update-baseline`), because `--update-baseline` records every selected stage.
 Review them first: re-recording is how a finding becomes accepted.
 
+## The quick check
+
+With a `run --local --watch` app running, `verify --quick` runs `check`, `exec` (with `--apply`) and
+`build`: the app applies the change through the `mxbuild --serve` it keeps warm. On a 749-unit app that
+is about 4 seconds against 20 for the default stages, most of which is `mx check` starting up (7.6 s on
+an empty project). It needs no baselines.
+
+It is the check after each change, not the last one. A build reports no warnings, where `mx check` lists
+them, and it misses some errors `mx check` finds: over 89 broken projects they disagreed once, a
+workflow passing an object of the wrong entity to a microflow (CE0117 in `mx check`, a clean build). So
+run the default stages before calling a change done.
+
+```bash
+mxcli verify -p app.mpr --quick --apply change.mdl   # after each change (seconds)
+mxcli verify -p app.mpr --apply change.mdl           # before calling it done
+```
+
+Without a watched app `--quick` says so and runs the default stages: booting one for the run takes
+longer than what it replaces. The default stages, run while one is up, print a note naming `--quick`.
+`--quick` cannot be combined with `--stages`, `--through` or `--base`.
+
 ## The test stage
 
 `test` runs the microflow tests on mxcli's own runtime (`mxcli test --local`), the `tests/` folder
@@ -125,7 +146,10 @@ on the runtime's built-in database (`--db-type hsqldb`, so no PostgreSQL is need
 run ends; that takes about 40 seconds. An app running without `--watch` serves the model it booted with,
 so `build` refuses it (exit 2) rather than restart it. There is no build baseline: an app that does not
 build or boot, a Java action that does not compile included, fails the gate. This is what `mxcheck`
-cannot see: mx check does not compile Java or start the app.
+cannot see: mx check does not compile Java or start the app. Each model error the build reports is its own finding, with
+its code, document and element written the way `mxcheck` writes them
+(`CE0117 MyFirstModule.Microflow 'MF_Qty' / End event: Error(s) in expression.`); a failure with no coded
+error, such as Java that does not compile, is one `BUILD` finding with the reason and the end of the log.
 
 `smoke` loads pages of that app in a headless browser, as `mxcli playwright check` does: the app's root
 unless `--smoke-page` names pages, signed in as a demo user (`--smoke-role` picks the user role). A page

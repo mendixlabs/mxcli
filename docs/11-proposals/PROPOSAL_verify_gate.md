@@ -502,6 +502,15 @@ type Stage interface {
    name and the result says so. Journeys failing on the built-in database say it
    may be the cause.
 
+9. **`--quick`** (#3391). **Done.** `check`, `exec` (with `--apply`) and `build`
+   against a running `run --local --watch` app: its warm `mxbuild --serve` checks a
+   change in ~4 s on a 749-unit app, where the default stages take ~20 s, most of
+   it `mx check` starting up. A build reports no warnings and missed one CE0117
+   `mx check` finds over 89 broken projects, so it is the check after each change
+   and the default stages the one before done. Without a watched app it says so
+   and runs the default; the default, run with one up, names `--quick`. The
+   generated `CLAUDE.md` (verify mode) iterates with it instead of `exec`.
+
 ## Testing
 
 - Unit: finding keys are IDs, not text (same finding, different message or name → same

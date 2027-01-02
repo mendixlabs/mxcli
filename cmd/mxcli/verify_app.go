@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/mendixlabs/mxcli/cmd/mxcli/docker"
@@ -59,7 +60,8 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 		case 0:
 			return verify.Outcome{Note: "running app: " + firstLineOf(text)}, nil
 		case 1:
-			return verify.Outcome{New: []verify.Finding{v.buildFinding("the running app did not apply the model", text, stderr)}}, nil
+			fs, note := buildFindings("the running app did not apply the model", text, stderr, v.project)
+			return verify.Outcome{New: fs, Note: note}, nil
 		case 3:
 			// It stopped between the state read and the wait: boot one below.
 		default:
@@ -81,7 +83,8 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 		v.booted = true
 		return verify.Outcome{Note: "booted for this run on " + verifyDBName(v.db) + ", stopped at the end: " + firstLineOf(text)}, nil
 	case 1:
-		return verify.Outcome{New: []verify.Finding{v.buildFinding("the app did not build or boot", text, stderr)}}, nil
+		fs, note := buildFindings("the app did not build or boot", text, stderr, v.project)
+		return verify.Outcome{New: fs, Note: note}, nil
 	case 2:
 		v.booted = true // still starting in the background: stop it with the run
 		return verify.Outcome{}, fmt.Errorf("the app was still starting when the boot limit passed%s", verifyTail(stderr, err))
@@ -90,19 +93,69 @@ func (v *verifyRunner) build() (verify.Outcome, error) {
 	}
 }
 
-func (v *verifyRunner) buildFinding(what, stdout string, stderr []byte) verify.Finding {
-	// The first line is the reason (`failed: initial build failed: ...`); the
-	// rest is the end of the run log, which a long compiler message can fill.
+// buildProblemLine is one error line of a failed build, as `run wait` and a
+// failed boot print it: "[CE0117] Error(s) in expression. — at Module /
+// Document / Element" (docker.BuildResult.ErrorSummary).
+var buildProblemLine = regexp.MustCompile(`^\s*\[([A-Z]{2}\d{4})\]\s+(.*?)(?:\s+— at\s+(.+?))?\s*$`)
+
+// mxcliBanner is the warning every mxcli command prints on stderr; it is not
+// part of any build's output.
+const mxcliBanner = "WARNING: This is a vibe-coded PoC"
+
+// buildFindings turns a failed build's output into findings: one per coded
+// error, with its code, document (Module.Document, as the mxcheck stage writes
+// it) and element, the reason in the note. A failure with no coded error (a
+// Java action that does not compile, a runtime that did not start) is one BUILD
+// finding carrying the reason and the end of the log.
+func buildFindings(what, stdout string, stderr []byte, project string) ([]verify.Finding, string) {
+	var fs []verify.Finding
+	seen := map[string]bool{}
+	for _, line := range strings.Split(stdout, "\n") {
+		m := buildProblemLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		code, msg, doc, element := m[1], m[2], "", ""
+		if parts := strings.Split(m[3], " / "); m[3] != "" {
+			doc = parts[0]
+			if len(parts) > 1 {
+				doc += "." + parts[1]
+			}
+			if len(parts) > 2 {
+				element = strings.Join(parts[2:], " / ")
+			}
+		}
+		key := "build\x00" + code + "\x00" + doc + "\x00" + element + "\x00" + msg
+		if seen[key] {
+			continue // the reason and the log tail can print the same error
+		}
+		seen[key] = true
+		fs = append(fs, verify.Finding{Stage: verify.StageBuild, Code: code, Severity: "error", Document: doc,
+			Element: element, Message: msg, Key: key, MxStage: -1})
+	}
+	if len(fs) > 0 {
+		note := what
+		if first := firstLineOf(stdout); first != "" {
+			note += ": " + first
+		}
+		return fs, note
+	}
+
 	msg := what
 	if first := firstLineOf(stdout); first != "" {
 		msg += ": " + first
 	}
-	rest := strings.TrimSpace(strings.TrimPrefix(stdout, firstLineOf(stdout)) + "\n" + string(stderr))
-	if rest != "" {
-		msg += "\n" + verifyTailText(rest, 1200)
+	var rest []string
+	for _, line := range strings.Split(strings.TrimPrefix(stdout, firstLineOf(stdout))+"\n"+string(stderr), "\n") {
+		if strings.TrimSpace(line) != "" && !strings.Contains(line, mxcliBanner) {
+			rest = append(rest, line)
+		}
 	}
-	return verify.Finding{Stage: verify.StageBuild, Code: "BUILD", Severity: "error", Document: v.project,
-		Message: msg, Key: "build\x00" + v.project, MxStage: -1}
+	if len(rest) > 0 {
+		msg += "\n" + verifyTailText(strings.TrimSpace(strings.Join(rest, "\n")), 1200)
+	}
+	return []verify.Finding{{Stage: verify.StageBuild, Code: "BUILD", Severity: "error", Document: project,
+		Message: msg, Key: "build\x00" + project, MxStage: -1}}, ""
 }
 
 // stopApp stops the app the build stage booted, and nothing else.

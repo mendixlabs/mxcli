@@ -82,6 +82,9 @@ type SecurityData struct {
 	Lookups     []GuessableLookup   `json:"lookups,omitempty"`
 	SaveSide    []SaveSideCandidate `json:"saveSide,omitempty"`
 	BulkDeletes []UnattendedDelete  `json:"bulkDeletes,omitempty"`
+	// Agents is the agents report's headline, nil when the app has no agent
+	// or MCP server: the page points to that report in one line.
+	Agents *AgentsSummary `json:"agents,omitempty"`
 }
 
 // ConstantDefault is one constant and the default the model commits.
@@ -850,6 +853,9 @@ func RenderSecurity(env *Envelope, ann *Annotations) (Doc, error) {
 	fb := []Block{ft}
 	if len(d.Controls) > 0 {
 		fb = append(fb, Para{Text: "Controls that hold:"}, Bullets{Items: d.Controls})
+	}
+	if d.Agents != nil {
+		fb = append(fb, Para{Text: d.Agents.Line()})
 	}
 	doc.Sections = append(doc.Sections, Section{ID: "findings", Title: "Findings",
 		Intro: "Most severe first, each with its OWASP Top 10 (2025) category. Record a status per finding with `--annotations` (`open`, `fixed`, `accepted`, with a note); a fixed finding that comes back is shown open again.", Blocks: fb})

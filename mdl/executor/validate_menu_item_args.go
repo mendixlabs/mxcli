@@ -177,10 +177,15 @@ func menuItemArgMessage(c menuItemCall, missing []string, sig *flowSignature) st
 // menuPageSignatures maps each page (lower-cased qualified name) to its REQUIRED
 // parameters as a signature argDiff can judge: the stored pages, overlaid with
 // what the script declares and with its alter page add/drop parameter edits.
+// An object parameter carries its entity, so a button's show page can take it
+// from the data context around the button (ako/mxcli#3389); a menu item has no
+// context, so for a menu that changes nothing.
 func menuPageSignatures(ctx *ExecContext, sc *scriptContext) map[string]*flowSignature {
 	type param struct {
 		name     string
 		required bool
+		entity   string // the object parameter's entity, "" for a primitive
+		list     bool   // a list parameter
 	}
 	decls := map[string][]param{}
 	if h, err := getHierarchy(ctx); err == nil && h != nil {
@@ -196,7 +201,7 @@ func menuPageSignatures(ctx *ExecContext, sc *scriptContext) map[string]*flowSig
 				ps := []param{}
 				for _, pp := range p.Parameters {
 					if pp != nil {
-						ps = append(ps, param{pp.Name, pp.IsRequired})
+						ps = append(ps, param{pp.Name, pp.IsRequired, pp.EntityName, strings.Contains(pp.TypeName, "List")})
 					}
 				}
 				decls[key] = ps
@@ -207,7 +212,7 @@ func menuPageSignatures(ctx *ExecContext, sc *scriptContext) map[string]*flowSig
 		for key, params := range sc.pageParamDecls {
 			ps := []param{}
 			for _, p := range params {
-				ps = append(ps, param{p.Name, !p.Optional})
+				ps = append(ps, param{p.Name, !p.Optional, scriptPageParamEntity(key, p), p.Type.Kind == ast.TypeListOf})
 			}
 			decls[key] = ps
 		}
@@ -219,7 +224,7 @@ func menuPageSignatures(ctx *ExecContext, sc *scriptContext) map[string]*flowSig
 			for _, op := range edits {
 				switch o := op.(type) {
 				case *ast.AddParameterOp:
-					ps = append(ps, param{o.Parameter.Name, !o.Parameter.Optional})
+					ps = append(ps, param{o.Parameter.Name, !o.Parameter.Optional, scriptPageParamEntity(key, o.Parameter), o.Parameter.Type.Kind == ast.TypeListOf})
 				case *ast.DropParameterOp:
 					kept := ps[:0:0]
 					for _, p := range ps {
@@ -238,10 +243,17 @@ func menuPageSignatures(ctx *ExecContext, sc *scriptContext) map[string]*flowSig
 		sig := &flowSignature{}
 		for _, p := range ps {
 			if p.required {
-				sig.Params = append(sig.Params, flowParam{Name: p.name})
+				sig.Params = append(sig.Params, flowParam{Name: p.name, Entity: p.entity, Object: p.entity != "" || p.list, List: p.list})
 			}
 		}
 		out[key] = sig
 	}
 	return out
+}
+
+// scriptPageParamEntity is a script-declared page parameter's entity, qualified
+// in the module of pageKey (a lower-cased page qualified name), or "".
+func scriptPageParamEntity(pageKey string, p ast.PageParameter) string {
+	module, _, _ := strings.Cut(pageKey, ".")
+	return pageParameterEntity(module, p)
 }

@@ -21,7 +21,7 @@ import (
 // Performance, release and ui need inputs (journeys, a deployed revision, a
 // running app) and run only when they are given; an earlier run's JSON in the
 // folder is linked instead.
-var reportAllKinds = []string{"quality", "architecture", "security", "configuration", "dependencies", "tests", "traceability", "performance", "release", "ui", "translations", "map"}
+var reportAllKinds = []string{"quality", "architecture", "security", "agents", "configuration", "dependencies", "tests", "traceability", "performance", "release", "ui", "translations", "map"}
 
 var reportAllCmd = &cobra.Command{
 	Use:   "all",
@@ -47,7 +47,9 @@ Inputs go to the kinds they are for:
   --ui-role                  layout, palette, visual consistency): ui. Start
                              it first ('mxcli run --local --detach')
 
-Performance, release and ui run only when given their inputs.
+Performance, release and ui run only when given their inputs. Agents is
+left out of the folder and the overview when the app has no agent, no
+published MCP server and no flow that runs a stored agent.
 A kind that cannot run is listed on the overview with the reason; a
 <kind>.json already in the folder from an earlier run is linked instead.
 
@@ -146,6 +148,11 @@ func runReportAll(cmd *cobra.Command, projectPath, dir string, skip map[string]b
 			continue
 		}
 		env, err := collectKind(cmd, rk, projectPath)
+		if err == nil && kind == "agents" && !projectreport.AgentsFound(env) {
+			// Most apps have no agent: a page saying so is noise on the overview.
+			fmt.Fprintln(log, "  no agent or MCP server found, left out")
+			continue
+		}
 		if err != nil {
 			p.missing, p.failed = err.Error(), true
 		} else {

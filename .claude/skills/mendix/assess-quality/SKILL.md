@@ -10,15 +10,15 @@ description: "Write a full quality assessment of a Mendix project: the mxcli rep
 
 | lines | section |
 |---|---|
-| 31-117 | Step 1: Run the reports |
-| 118-272 | Step 2: Manual review |
-| 273-279 | Step 3: Write the assessment |
-| 280-282 | Summary |
-| 283-294 | Measured |
-| 295-297 | Reviewed by hand |
-| 298-300 | Recommendations |
-| 301-305 | Not assessed |
-| 306-312 | Sources |
+| 31-118 | Step 1: Run the reports |
+| 119-273 | Step 2: Manual review |
+| 274-280 | Step 3: Write the assessment |
+| 281-283 | Summary |
+| 284-295 | Measured |
+| 296-298 | Reviewed by hand |
+| 299-301 | Recommendations |
+| 302-306 | Not assessed |
+| 307-313 | Sources |
 
 <!-- /skill-index -->
 # Assess Mendix Project Quality
@@ -30,7 +30,7 @@ structure make sense, whether error handling is designed or accidental.
 
 ## Step 1: Run the reports
 
-`mxcli report all -p app.mpr -o docs/reports` runs every report below into one folder
+`mxcli report all -p app.mpr -o docs/reports` runs the reports below into one folder (`agents` only when the app has one)
 with an overview page. Give it the evidence, each to the reports it is for:
 `--journeys`/`--spans` (the functional journeys) and `--junit` or `--run` (microflow
 test results) feed tests and traceability; `--perf-journeys`/`--perf-spans` (a
@@ -52,6 +52,7 @@ Or run them one by one:
 | What must each environment supply? | `mxcli report configuration` | `report-configuration` |
 | Is the text in the running app readable? | `mxcli report ui` | `report-ui` |
 | Is every configured language translated? | `mxcli report translations` | `report-translations` |
+| What can its AI agents and MCP tools reach? | `mxcli report agents` (in `report all` only when the app has an agent) | `report-agents` |
 | Taken together: go or no-go? | `mxcli report readiness` (also written by `report all`) | `report-readiness` |
 | Does it build? | `mxcli report` (its **Builds** line), or `mxcli docker check` | `report-quality`, `/validate-project` |
 

@@ -238,6 +238,8 @@ func KindLabel(kind string) string {
 		return "Tests"
 	case "map":
 		return "Software map"
+	case "agents":
+		return "AI agents"
 	case "ui":
 		return "UI"
 	default:

@@ -33,6 +33,7 @@ For reports that answer one question rather than score, use a kind — or
   mxcli report traceability   requirements per milestone: built, partial, proven
   mxcli report map            interactive guide: modules, data, flows, page flows, index
   mxcli report release        what deploying this model does to production data
+  mxcli report agents         AI agents and MCP servers: what each tool can reach
   mxcli report dependencies   Mendix release line, Marketplace modules, widgets, Java library vulnerabilities and licences
 
 Output formats:

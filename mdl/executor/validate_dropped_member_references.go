@@ -43,9 +43,10 @@ const droppedMemberRefRule = "MDL108"
 // stopped building and only `mx check` said why. The catalog already holds the
 // references (`show references to`), so this reads them.
 //
-// What is NOT reported: a document the script itself drops, creates, replaces or
-// alters (it may well fix the reference, and a verdict on a half-known result would
-// be a guess); a member the script puts back; a source of a type the build was not
+// What is NOT reported: a stored document the script itself drops, creates, replaces
+// or alters (it may well fix the reference, and a verdict on a half-known result
+// would be a guess — a document the script creates is judged from the script
+// instead, see validate_dropped_script_users.go); a member the script puts back; a source of a type the build was not
 // measured on (a mapping, a workflow, a navigation). The catalog is a full build, so
 // it is only opened for a script that drops one of these — a script that does not
 // pays nothing.
@@ -186,6 +187,16 @@ func CheckDroppedMemberReferences(ctx *ExecContext, prog *ast.Program) []linter.
 			continue
 		}
 		users := referencingDocuments(ctx, target, prefix, sources, rewritten)
+		// A user the script itself creates is not in the catalog yet
+		// (ako/mxcli#3403): read it from the script's final state.
+		switch s := stmt.(type) {
+		case *ast.DropMicroflowStmt:
+			users = append(users, scriptDocUsers(prog, "microflow", s.Name.String(), "", "")...)
+		case *ast.DropNanoflowStmt:
+			users = append(users, scriptDocUsers(prog, "nanoflow", s.Name.String(), "", "")...)
+		case *ast.AlterEntityStmt:
+			users = append(users, scriptDocUsers(prog, "attribute", "", s.Name.String(), s.AttributeName)...)
+		}
 		if len(users) == 0 {
 			continue
 		}

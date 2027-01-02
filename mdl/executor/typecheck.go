@@ -69,6 +69,7 @@ func (e *Executor) TypeCheckProgram(prog *ast.Program) []linter.Violation {
 
 	declareScriptTypes(reader, prog)
 	declareJavaActionParams(ctx, reader, prog)
+	declareShowPageParams(ctx, reader, prog)
 
 	// microflowExprSource falls back to rendering the AST when the visitor did
 	// not attach source text, which it does for some slots and not others. The

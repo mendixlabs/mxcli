@@ -148,3 +148,32 @@ func TestRenderShowPageAction_ExplicitMappingWins(t *testing.T) {
 		t.Errorf("an explicit mapping was overwritten:\n got: %s\nwant: %s", got, want)
 	}
 }
+
+// ako/mxcli#3388: the recovery infers the context object, which is always an
+// object, so it fills in only entity parameters the model stores no mapping
+// for. A String parameter with none is not passed `$currentObject` — that
+// described an argument nobody wrote, and exec'ing it stored nothing. A
+// stored literal mapping is printed beside the inferred object.
+func TestRenderShowPageAction_InfersOnlyUnmappedEntityParameters(t *testing.T) {
+	ctx := pageParamFixture(t, "Race", "Tab")
+	pgs, _ := ctx.Backend.ListPages()
+	pgs[0].Parameters[1].TypeName = "DataTypes$StringType"
+
+	if got, want := renderClientActionMDL(ctx, showPageAction("Formula1Frontend.Race_Weekend", nil)),
+		"show page Formula1Frontend.Race_Weekend(Race = $currentObject)"; got != want {
+		t.Errorf("a String parameter was given the context object:\n got: %s\nwant: %s", got, want)
+	}
+
+	mappings := []any{
+		int32(3),
+		map[string]any{
+			"$Type":     "Forms$PageParameterMapping",
+			"Parameter": "Formula1Frontend.Race_Weekend.Tab",
+			"Argument":  "'x'",
+		},
+	}
+	if got, want := renderClientActionMDL(ctx, showPageAction("Formula1Frontend.Race_Weekend", mappings)),
+		"show page Formula1Frontend.Race_Weekend(Race = $currentObject, Tab = 'x')"; got != want {
+		t.Errorf("the inferred object was lost beside a stored literal:\n got: %s\nwant: %s", got, want)
+	}
+}

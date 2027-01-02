@@ -367,6 +367,8 @@ func ValidateProgram(prog *ast.Program, projectPath string) []linter.Violation {
 	// Flag control-bar buttons that pass $currentObject — a control bar is
 	// not row-scoped, so the argument is unbound (CE1571) at build time.
 	violations = append(violations, ValidatePageButtonContext(prog)...)
+	violations = append(violations, ValidateTopLevelCurrentObject(prog)...)
+	violations = append(violations, ValidatePageUndefinedVariables(prog)...)
 
 	// Flag a database-connection TYPE Studio Pro does not offer. mxcli writes
 	// the string through and mxbuild does not check it, so a wrong value

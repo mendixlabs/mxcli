@@ -80,3 +80,29 @@ func TestSnippetCall3175_CheckFollowsScriptOrder(t *testing.T) {
 		t.Errorf("snippet-first order was reported: %v", got)
 	}
 }
+
+// ako/mxcli#3393: the check decoded every snippet of the project on every
+// exec, also for a script without a single snippet call — 13% of a one-
+// microflow exec on a real app. With no snippet call there is nothing to judge.
+func TestSnippetCall3393_NoSnippetCallListsNoSnippets(t *testing.T) {
+	ctx := snippetOrder3175Ctx(t)
+	mb := ctx.Backend.(*mock.MockBackend)
+	calls := 0
+	list := mb.ListSnippetsFunc
+	mb.ListSnippetsFunc = func() ([]*pages.Snippet, error) { calls++; return list() }
+
+	const mf = "create or modify microflow MyFirstModule.MF_X ()\nbegin\n  declare $x integer = 1;\nend;\n"
+	if got := validateSnippetCallArgumentOrder(ctx, parseMDL(t, "mdl 1;\n"+mf)); len(got) != 0 {
+		t.Fatalf("unexpected errors: %v", got)
+	}
+	if calls != 0 {
+		t.Errorf("a script without a snippet call listed the snippets %d time(s)", calls)
+	}
+	// Control: a script that calls a snippet still lists them and is judged.
+	if got := validateSnippetCallArgumentOrder(ctx, parseMDL(t, "mdl 1;\n"+page3175)); len(got) != 1 {
+		t.Errorf("snippet call against the stored snippet: got %v, want one error naming $L", got)
+	}
+	if calls != 1 {
+		t.Errorf("a script with a snippet call listed the snippets %d time(s), want 1", calls)
+	}
+}

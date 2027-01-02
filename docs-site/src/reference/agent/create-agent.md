@@ -260,4 +260,4 @@ CREATE OR MODIFY AGENT MyModule."ResearchAssistant" (
 
 ## See Also
 
-[CREATE AI MODEL](create-model.md), [CREATE KNOWLEDGE BASE](create-knowledge-base.md), [CREATE CONSUMED MCP SERVICE](create-consumed-mcp-service.md)
+[CREATE AI MODEL](create-model.md), [CREATE KNOWLEDGE BASE](create-knowledge-base.md), [CREATE CONSUMED MCP SERVICE](create-consumed-mcp-service.md), [report agents](../../tools/project-reports.md#agents) (what an agent's tools can reach)
