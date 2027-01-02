@@ -179,6 +179,7 @@ func (v *attributeScopeValidator) walk(w *ast.WidgetV3, enclosing dataContext) {
 	v.checkInputBinding(w, enclosing)
 	v.checkTemplateParams(w, enclosing)
 	v.checkAssocListSource(w, enclosing)
+	v.checkAssocObjectSource(w, enclosing)
 	v.checkViewAssocReverse(w, enclosing)
 	v.checkAssocHopStart(w, enclosing)
 	v.checkReactUnsupported(w)
