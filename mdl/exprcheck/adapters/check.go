@@ -232,6 +232,15 @@ func (c *CheckAdapter) walkBodyWithScope(body []ast.MicroflowStatement, mf strin
 			for _, a := range n.Arguments {
 				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.MicroflowName.String(), a.Name), mf, r)
 			}
+		case *ast.ShowPageStmt:
+			// A page's primitive and enumeration parameters are declared under
+			// ShowPageArgumentFlow, so its arguments meet the call-argument
+			// rule (ako/mxcli#3399); an undeclared page leaves them unchecked.
+			if n.PageName.Module != "" {
+				for _, a := range n.Arguments {
+					c.checkExpr(a.Value, exprcheck.CallArgumentSlot(ShowPageArgumentFlow(n.PageName.String()), a.ParamName), mf, r)
+				}
+			}
 		case *ast.CallNanoflowStmt:
 			for _, a := range n.Arguments {
 				c.checkExpr(a.Value, exprcheck.CallArgumentSlot(n.NanoflowName.String(), a.Name), mf, r)
@@ -626,3 +635,9 @@ func (c *CheckAdapter) setTargetKind(target string) exprcheck.TypeKind {
 	}
 	return k
 }
+
+// ShowPageArgumentFlow is the name a page's parameters are declared under in
+// the catalog reader's flow-parameter table. It cannot collide with a flow's
+// qualified name, and it reads as the subject of the call-argument message:
+// "Parameter $Tab of page Tx.OrdPage is a String …".
+func ShowPageArgumentFlow(pageQN string) string { return "page " + pageQN }
