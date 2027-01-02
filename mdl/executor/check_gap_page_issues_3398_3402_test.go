@@ -102,6 +102,8 @@ func TestPageIssues3398To3402(t *testing.T) {
 		{"dynamic classes a container two levels up", pgiPage(true, pgiDV("dataview d2 (datasource: $Ord) { container c (dynamicclasses: $dv/Note) { dynamictext t (content: 'x') } }"))},
 		{"snippet call with the parameter, button in a data view", pgiPage(true, "snippetcall sc (snippet: PGI.Snip, params: (Ord = $Ord)) "+
 			pgiDV("actionbutton b (caption: 'x', action: call microflow PGI.One(Ord = $currentObject))"))},
+		{"a gallery's own on-click passing $currentObject", pgiPage(false, "gallery g (datasource: database from PGI.Ord, selection: None, "+
+			"onClick: call nanoflow PGI.NOne(Ord = $currentObject)) { dynamictext t (content: 'x') }")},
 		{"snippet call with $currentObject in a data view", pgiPage(true, pgiDV("snippetcall sc (snippet: PGI.Snip, params: (Ord = $currentObject))"))},
 		{"where a page parameter", pgiPage(true, "listview lv (datasource: database PGI.Line where [PGI.Line_Ord = $Ord]) { dynamictext t (content: 'x') }")},
 		{"where a snippet parameter", pgiSnippet("listview lv (datasource: database PGI.Line where [PGI.Line_Ord = $Ord]) { dynamictext t (content: 'x') }")},

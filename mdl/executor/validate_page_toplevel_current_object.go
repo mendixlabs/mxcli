@@ -25,10 +25,13 @@ const topLevelCurrentObjectRule = "MDL-BUTTON03"
 //	page, top level:    call microflow Tx.One(Ord = $currentObject) CE0117 "Error(s) in expression."
 //	page, top level:    call nanoflow Tx.NOne(Ord = $currentObject) CE0117
 //
-// and clean: the page parameter by name (`Ord = $Ord`), and $currentObject
-// inside a data view, for both the snippet call and the button. A control bar
+// and clean: the page parameter by name (`Ord = $Ord`), $currentObject inside
+// a data view for both the snippet call and the button, and a gallery's own
+// on-click call passing $currentObject. A control bar
 // is MDL-BUTTON01's and a show page MDL-PAGEARG01's, so neither is judged here;
 // below a pluggable or custom widget the context is not known and nothing is.
+// A list widget's own on-click action (a gallery's, a data grid's) runs on the
+// clicked item and is not judged either.
 func ValidateTopLevelCurrentObject(prog *ast.Program) []linter.Violation {
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
@@ -43,11 +46,16 @@ func ValidateTopLevelCurrentObject(prog *ast.Program) []linter.Violation {
 				if w == nil {
 					continue
 				}
-				out = append(out, topLevelCurrentObjectArgs(w, label, params)...)
+				// A gallery's or grid's own on-click action runs on the clicked
+				// item, so $currentObject there is that item: only a widget
+				// without its own data source is judged.
+				if !isObjectContextContainer(w) && w.GetDataSource() == nil && !isPluggableWidgetType(w.Type) {
+					out = append(out, topLevelCurrentObjectArgs(w, label, params)...)
+				}
 				switch t := strings.ToLower(w.Type); {
 				case isObjectContextContainer(w), w.GetDataSource() != nil:
 					continue // its children have an object
-				case t == "pluggablewidget", t == "customwidget", t == "controlbar":
+				case isPluggableWidgetType(t), t == "controlbar":
 					continue
 				}
 				walk(w.Children)
@@ -101,4 +109,9 @@ func topLevelCurrentObjectArgs(w *ast.WidgetV3, label string, params []string) [
 		}
 	}
 	return out
+}
+
+func isPluggableWidgetType(t string) bool {
+	t = strings.ToLower(t)
+	return t == "pluggablewidget" || t == "customwidget"
 }
