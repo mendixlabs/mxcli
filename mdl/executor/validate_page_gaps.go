@@ -118,7 +118,7 @@ func (v *attributeScopeValidator) checkBooleanConditions(w *ast.WidgetV3, enclos
 func (v *attributeScopeValidator) checkEnumStringConditions(w *ast.WidgetV3, enclosing dataContext) {
 	for _, kv := range widgetExpressionTexts(w) {
 		key := kv[0]
-		if key != "VisibleIf" && key != "EditableIf" && key != "Editable" {
+		if key != "VisibleIf" && key != "EditableIf" && key != "Editable" && key != "DynamicClasses" {
 			continue
 		}
 		e, ok := visitor.ParseExpressionText(kv[1])
@@ -126,7 +126,13 @@ func (v *attributeScopeValidator) checkEnumStringConditions(w *ast.WidgetV3, enc
 			continue
 		}
 		prop := "visible"
-		if key != "VisibleIf" {
+		switch key {
+		case "DynamicClasses":
+			// The same comparison inside a class list's if … then … else is
+			// CE0117 too (ako/mxcli#3398, MxBuild 11.18.0).
+			prop = "dynamic classes"
+		case "VisibleIf":
+		default:
 			prop = "editable"
 		}
 		walkEnumStringComparisons(e, func(p *ast.AttributePathExpr, lit string) {
@@ -160,6 +166,10 @@ func walkEnumStringComparisons(e ast.Expression, hit func(*ast.AttributePathExpr
 		for _, a := range x.Arguments {
 			walkEnumStringComparisons(a, hit)
 		}
+	case *ast.IfThenElseExpr:
+		walkEnumStringComparisons(x.Condition, hit)
+		walkEnumStringComparisons(x.ThenExpr, hit)
+		walkEnumStringComparisons(x.ElseExpr, hit)
 	case *ast.BinaryExpr:
 		if x.Operator == "=" || x.Operator == "!=" {
 			l, r := unwrapExpr(x.Left), unwrapExpr(x.Right)
