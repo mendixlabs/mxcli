@@ -452,7 +452,7 @@ create page TaskMgmt.Task_Overview
           controlbar {
             actionbutton btnNew (
               caption: 'New Task',
-              action: show page TaskMgmt.Task_Detail,
+              action: create object TaskMgmt.task then show page TaskMgmt.Task_Detail,
               buttonstyle: primary
             )
             actionbutton btnComplete (
