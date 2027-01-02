@@ -442,3 +442,70 @@ func (s *flowScope) recordCallResults(body []ast.MicroflowStatement, kindOf func
 	}
 	walk(body)
 }
+
+// recordAggregates types a list aggregate's result, so the rules that judge a
+// variable's kind see it (ako/mxcli#3390). Measured on MxBuild 11.18.0, each
+// result put where a value of another type goes:
+//
+//	count                         Integer   (into a String: CE0117; an Integer, clean)
+//	average, of any attribute     Decimal   (of an Integer, into an Integer: CE0117)
+//	sum, maximum, minimum         the attribute's own type — sum of an Integer
+//	                              into an Integer builds, of a Decimal is CE0117
+//
+// A result with no attribute (the expression form) is typed only where the
+// operation fixes it, and all, any and reduce are left alone. A type found
+// nowhere is left Unknown, which every rule tolerates.
+func (s *flowScope) recordAggregates(body []ast.MicroflowStatement, attrKind func(entity, attr string) (exprcheck.TypeKind, bool)) {
+	forEachScopeStatement(body, func(st ast.MicroflowStatement) {
+		n, ok := st.(*ast.AggregateListStmt)
+		if !ok {
+			return
+		}
+		out := strings.TrimPrefix(n.OutputVariable, "$")
+		if out == "" {
+			return
+		}
+		if _, typed := s.kinds[out]; typed {
+			return
+		}
+		switch n.Operation {
+		case ast.AggregateCount:
+			s.kinds[out] = exprcheck.KindInteger
+		case ast.AggregateAverage:
+			s.kinds[out] = exprcheck.KindDecimal
+		case ast.AggregateSum, ast.AggregateMinimum, ast.AggregateMaximum:
+			if n.IsExpression || n.Attribute == "" || attrKind == nil {
+				return
+			}
+			entity := s.entities[strings.TrimPrefix(n.InputVariable, "$")]
+			if entity == "" {
+				return
+			}
+			switch k, ok := attrKind(entity, n.Attribute); {
+			case !ok:
+			case k == exprcheck.KindInteger, k == exprcheck.KindLong, k == exprcheck.KindDecimal:
+				s.kinds[out] = k
+			}
+		}
+	})
+}
+
+// forEachScopeStatement visits every statement of a flow body in order,
+// descending into loops, ifs, whiles and custom error handlers.
+func forEachScopeStatement(body []ast.MicroflowStatement, visit func(ast.MicroflowStatement)) {
+	for _, st := range body {
+		visit(st)
+		switch n := st.(type) {
+		case *ast.LoopStmt:
+			forEachScopeStatement(n.Body, visit)
+		case *ast.IfStmt:
+			forEachScopeStatement(n.ThenBody, visit)
+			forEachScopeStatement(n.ElseBody, visit)
+		case *ast.WhileStmt:
+			forEachScopeStatement(n.Body, visit)
+		}
+		if eb := errorHandlerBody(st); eb != nil {
+			forEachScopeStatement(eb, visit)
+		}
+	}
+}
