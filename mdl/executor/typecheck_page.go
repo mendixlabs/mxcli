@@ -51,11 +51,22 @@ var pageVariableKinds = map[string]exprcheck.TypeKind{
 
 func programCreatesPage(prog *ast.Program) bool {
 	for _, stmt := range prog.Statements {
-		if _, ok := stmt.(*ast.CreatePageStmtV3); ok {
+		switch stmt.(type) {
+		case *ast.CreatePageStmtV3, *ast.CreateSnippetStmtV3:
 			return true
 		}
 	}
 	return false
+}
+
+// exprDocument is the part of a page or a snippet the expression walk reads.
+type exprDocument struct {
+	kind       string
+	name       ast.QualifiedName
+	params     []ast.PageParameter
+	variables  []ast.PageVariable
+	widgets    []*ast.WidgetV3
+	placeholds []*ast.PagePlaceholderV3
 }
 
 func pageExpressionViolations(ctx *ExecContext, adapter *adapters.CheckAdapter, prog *ast.Program) []linter.Violation {
@@ -70,21 +81,24 @@ func pageExpressionViolations(ctx *ExecContext, adapter *adapters.CheckAdapter, 
 	}
 	var out []linter.Violation
 	for _, stmt := range prog.Statements {
-		s, ok := stmt.(*ast.CreatePageStmtV3)
-		if !ok {
-			continue
+		// A snippet's expressions are typed the same way: an Integer as its
+		// dynamic classes is CE0117 there too (ako/mxcli#3398, MxBuild 11.18.0).
+		switch s := stmt.(type) {
+		case *ast.CreatePageStmtV3:
+			out = append(out, checkPageExpressions(adapter, exprDocument{"page", s.Name, s.Parameters, s.Variables, s.Widgets, s.Placeholders}, sigs)...)
+		case *ast.CreateSnippetStmtV3:
+			out = append(out, checkPageExpressions(adapter, exprDocument{"snippet", s.Name, s.Parameters, s.Variables, s.Widgets, nil}, sigs)...)
 		}
-		out = append(out, checkPageExpressions(adapter, s, sigs)...)
 	}
 	return out
 }
 
-func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV3, sigs map[string]*flowSignature) []linter.Violation {
-	page := s.Name.String()
+func checkPageExpressions(adapter *adapters.CheckAdapter, s exprDocument, sigs map[string]*flowSignature) []linter.Violation {
+	page := s.name.String()
 	kinds := map[string]exprcheck.TypeKind{}
 	entities := map[string]string{}
 	pageParams := map[string]string{}
-	for _, p := range s.Parameters {
+	for _, p := range s.params {
 		if qn := p.EntityType.String(); qn != "" && qn != "." {
 			entities[p.Name] = qn
 			pageParams[strings.ToLower(p.Name)] = qn
@@ -94,12 +108,12 @@ func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV
 			kinds[p.Name] = k
 		}
 	}
-	for _, v := range s.Variables {
+	for _, v := range s.variables {
 		if k, ok := pageVariableKinds[strings.ToLower(strings.TrimSpace(v.DataType))]; ok {
 			kinds[v.Name] = k
 		}
 	}
-	loc := linter.Location{Module: s.Name.Module, DocumentType: "page", DocumentName: s.Name.Name}
+	loc := linter.Location{Module: s.name.Module, DocumentType: s.kind, DocumentName: s.name.Name}
 	var out []linter.Violation
 	// report turns the checker's hints into page findings. A target mismatch
 	// (E009) is reworded for the page — the checker's text speaks of a
@@ -120,13 +134,13 @@ func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV
 			out = append(out, linter.Violation{
 				RuleID:     h.Code,
 				Severity:   linter.SeverityError,
-				Message:    fmt.Sprintf("page %s: %s: %s", page, what, msg),
+				Message:    fmt.Sprintf("%s %s: %s: %s", s.kind, page, what, msg),
 				Suggestion: h.Fix,
 				Location:   loc,
 			})
 		}
 	}
-	for _, v := range s.Variables {
+	for _, v := range s.variables {
 		target, ok := kinds[v.Name]
 		if !ok || strings.TrimSpace(v.DefaultValue) == "" {
 			continue
@@ -143,11 +157,11 @@ func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV
 		}
 		for _, kv := range widgetExpressionTexts(w) {
 			key := kv[0]
-			if key != "VisibleIf" && key != "EditableIf" && key != "Editable" {
+			if key != "VisibleIf" && key != "EditableIf" && key != "Editable" && key != "DynamicClasses" {
 				continue
 			}
 			src := strings.TrimSpace(kv[1])
-			if e, ok := visitor.ParseExpressionText(src); ok {
+			if e, ok := visitor.ParseExpressionText(src); ok && key != "DynamicClasses" {
 				if _, single := unwrapExpr(e).(*ast.AttributePathExpr); single {
 					continue // checkBooleanConditions' case
 				}
@@ -159,6 +173,16 @@ func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV
 					scope[k] = v
 				}
 				scope["currentObject"] = enclosing.entities[len(enclosing.entities)-1]
+			}
+			if key == "DynamicClasses" {
+				// The class list is text: an Integer or a Boolean there, and an
+				// enumeration compared with a quoted string inside it, are
+				// CE0117 (ako/mxcli#3398, measured on MxBuild 11.18.0); a String
+				// attribute and a comparison with the enumeration's value build.
+				report(pageConditionCodes, fmt.Sprintf("%s `%s`: dynamic classes: %s", w.Type, w.Name, src),
+					"the class list is %s, not a String — convert it with toString(...) or build the text with if … then … else",
+					adapter.CheckExpression(src, "Page.DynamicClasses", page, exprcheck.KindString, kinds, scope))
+				continue
 			}
 			prop := "visible"
 			if key != "VisibleIf" {
@@ -179,10 +203,10 @@ func checkPageExpressions(adapter *adapters.CheckAdapter, s *ast.CreatePageStmtV
 			walk(c, inner)
 		}
 	}
-	for _, w := range s.Widgets {
+	for _, w := range s.widgets {
 		walk(w, dataContext{})
 	}
-	for _, ph := range s.Placeholders {
+	for _, ph := range s.placeholds {
 		if ph == nil {
 			continue
 		}
