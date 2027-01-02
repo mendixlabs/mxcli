@@ -2264,7 +2264,8 @@ func formSettingsToGen(pageName string) element.Element {
 }
 
 // pageSettingsWithMappings is formSettingsToGen for a show page action, adding
-// the mappings whose argument is a page or snippet parameter bound by name.
+// the mappings whose argument is a page or snippet parameter bound by name, or
+// an expression (pageExpressionMappingToGen).
 //
 // Studio Pro stores such an argument as an explicit Forms$PageParameterMapping:
 // Argument "" and a Forms$PageVariable naming the parameter (ako/TestApp
@@ -2279,6 +2280,10 @@ func pageSettingsWithMappings(pageName string, mappings []*pages.PageClientParam
 	assignID(ps)
 	ps.SetPageQualifiedName(pageName)
 	for _, pm := range mappings {
+		if pm != nil && pm.VariableKind == "" && pm.Expression != "" {
+			ps.AddParameterMappings(pageExpressionMappingToGen(pageName, pm))
+			continue
+		}
 		if pm == nil || pm.VariableKind == "" || pm.Variable == "" {
 			continue
 		}
@@ -2302,6 +2307,22 @@ func pageSettingsWithMappings(pageName string, mappings []*pages.PageClientParam
 		ps.AddParameterMappings(m)
 	}
 	return ps
+}
+
+// pageExpressionMappingToGen is a show page argument that is an expression —
+// a literal for a primitive page parameter, an attribute path, an object over
+// an association: Argument holds it and Variable stays null. That is Studio
+// Pro's own shape for a button (ako/TestApp WorkflowCommons, a Data grid 2
+// column passing `$currentObject/…/System.WorkflowSubProcess`), and mx check
+// 11.18.0 builds it at 0 errors beside a context-object parameter that is
+// still inferred. Dropping it, as the writer did, was CE1571 (ako/mxcli#3388).
+func pageExpressionMappingToGen(pageName string, pm *pages.PageClientParameterMapping) element.Element {
+	m := genPg.NewPageParameterMapping()
+	m.SetTypeName("Forms$PageParameterMapping")
+	assignID(m)
+	m.SetParameterQualifiedName(pageName + "." + pm.ParameterName)
+	m.SetArgument(pm.Expression)
+	return m
 }
 
 // A static address stores AttributeRef as null: 21 of 21 static

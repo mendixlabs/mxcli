@@ -8,6 +8,7 @@ import (
 	"github.com/mendixlabs/mxcli/mdl/visitor"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -2036,26 +2037,67 @@ func getPageQualifiedName(ctx *ExecContext, pageID model.ID) string {
 // DESCRIBE is what you reach for once you have stopped trusting the model, so a
 // lossy DESCRIBE is costliest exactly when it is most used.
 func pageActionParameters(ctx *ExecContext, settings map[string]any, pageName string) string {
-	if explicit := extractPageParameters(ctx, settings); explicit != "" {
-		return explicit
+	explicit := pageParameterArguments(ctx, settings)
+	// A required entity parameter with no stored mapping is bound to the row
+	// object the enclosing widget supplies. An optional one (11.5+) with no
+	// mapping is simply not passed — a menu item opens such a page with no
+	// argument, and inventing `= $currentObject` there made the description
+	// one exec refuses (MDL-PAGEARG01, mendixlabs/mxcli#1640). Nor is a
+	// primitive one: the context object is never a String, and printing it
+	// for one described an argument nobody wrote (ako/mxcli#3388). The
+	// inferred object is filled in beside stored mappings too — a button that
+	// passes a literal for `Tab` still infers `Ord`, which mx check builds.
+	params := targetPageParameters(ctx, pageName)
+	if params == nil {
+		return joinPageArguments(explicit)
 	}
-	// No stored mapping: the target page's own required parameters are the
-	// mapping, each bound to the row object the enclosing widget supplies. An
-	// optional one (11.5+) with no mapping is simply not passed — a menu item
-	// opens such a page with no argument, and inventing `= $currentObject`
-	// there made the description one exec refuses (MDL-PAGEARG01,
-	// mendixlabs/mxcli#1640).
-	var params []string
-	for _, name := range targetPageParameterNames(ctx, pageName) {
-		params = append(params, visitor.ParameterNameSpelling(name)+" = $currentObject")
+	mapped := make(map[string]bool, len(explicit))
+	for _, a := range explicit {
+		mapped[strings.ToLower(a.name)] = true
 	}
-	return strings.Join(params, ", ")
+	var out []pageArgument
+	for _, p := range params {
+		if mapped[strings.ToLower(p.Name)] || !p.IsRequired || p.TypeName != "" {
+			continue
+		}
+		out = append(out, pageArgument{name: p.Name, value: "$currentObject"})
+	}
+	if len(out) == 0 {
+		return joinPageArguments(explicit)
+	}
+	// Declaration order, with a stored mapping for a parameter the page no
+	// longer declares kept at the end rather than lost.
+	order := make(map[string]int, len(params))
+	for i, p := range params {
+		order[strings.ToLower(p.Name)] = i
+	}
+	out = append(out, explicit...)
+	sort.SliceStable(out, func(i, j int) bool {
+		oi, iok := order[strings.ToLower(out[i].name)]
+		oj, jok := order[strings.ToLower(out[j].name)]
+		if iok != jok {
+			return iok
+		}
+		return oi < oj
+	})
+	return joinPageArguments(out)
 }
 
-// targetPageParameterNames returns the required parameter names declared by a
-// page, by qualified name. Returns nil when the page cannot be resolved — a
+// pageArgument is one `Name = value` of a show page argument list.
+type pageArgument struct{ name, value string }
+
+func joinPageArguments(args []pageArgument) string {
+	parts := make([]string, 0, len(args))
+	for _, a := range args {
+		parts = append(parts, visitor.ParameterNameSpelling(a.name)+" = "+a.value)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// targetPageParameters returns the parameters declared by a page, by
+// qualified name. Returns nil when the page cannot be resolved — a
 // description that omits an argument is better than one that invents a name.
-func targetPageParameterNames(ctx *ExecContext, qualifiedName string) []string {
+func targetPageParameters(ctx *ExecContext, qualifiedName string) []*pages.PageParameter {
 	module, name, ok := strings.Cut(qualifiedName, ".")
 	if !ok || module == "" || name == "" {
 		return nil
@@ -2075,13 +2117,13 @@ func targetPageParameterNames(ctx *ExecContext, qualifiedName string) []string {
 		if !strings.EqualFold(h.GetModuleName(h.FindModuleID(p.ContainerID)), module) {
 			continue
 		}
-		var names []string
+		params := []*pages.PageParameter{}
 		for _, param := range p.Parameters {
-			if param != nil && param.Name != "" && param.IsRequired {
-				names = append(names, param.Name)
+			if param != nil && param.Name != "" {
+				params = append(params, param)
 			}
 		}
-		return names
+		return params
 	}
 	return nil
 }
@@ -2089,12 +2131,17 @@ func targetPageParameterNames(ctx *ExecContext, qualifiedName string) []string {
 // extractPageParameters extracts page parameter mappings from a FormSettings/PageSettings object.
 // Returns formatted string like "Product = $currentObject" or empty string if no params.
 func extractPageParameters(ctx *ExecContext, settings map[string]any) string {
+	return joinPageArguments(pageParameterArguments(ctx, settings))
+}
+
+// pageParameterArguments is extractPageParameters before joining.
+func pageParameterArguments(ctx *ExecContext, settings map[string]any) []pageArgument {
 	mappings := getBsonArrayElements(settings["ParameterMappings"])
 	if len(mappings) == 0 {
-		return ""
+		return nil
 	}
 
-	var params []string
+	var params []pageArgument
 	for _, mapping := range mappings {
 		mappingMap, ok := mapping.(map[string]any)
 		if !ok {
@@ -2139,11 +2186,11 @@ func extractPageParameters(ctx *ExecContext, settings map[string]any) string {
 		}
 
 		if value != "" {
-			params = append(params, visitor.ParameterNameSpelling(paramName)+" = "+value)
+			params = append(params, pageArgument{name: paramName, value: value})
 		}
 	}
 
-	return strings.Join(params, ", ")
+	return params
 }
 
 // extractMicroflowParameters extracts microflow parameter mappings from a MicroflowSettings object.

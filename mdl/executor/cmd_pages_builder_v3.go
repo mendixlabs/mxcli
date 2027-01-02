@@ -2022,11 +2022,16 @@ func (pb *pageBuilder) buildClientActionV3Base(action *ast.ActionV3) (pages.Clie
 				mapping.Variable = explicitVar
 				mapping.VariableKind = explicitKind
 			} else if strVal, ok := arg.Value.(string); ok {
-				if strings.HasPrefix(strVal, "$") {
-					// Variable reference (including $currentObject)
+				if strings.HasPrefix(strVal, "$") && !strings.Contains(strVal, "/") {
+					// The context object ($currentObject or its variable name):
+					// inferred, so the writer stores no mapping for it (#296).
 					mapping.Variable = strVal
 				} else {
-					mapping.Expression = strVal
+					// A literal or a path is an Argument expression, stored as
+					// Studio Pro does — dropping it was CE1571, and a path that
+					// stops at an association is CE0117 without its entity step
+					// (ako/mxcli#3388).
+					mapping.Expression = pb.completeAssociationPathArgument(strVal)
 				}
 			}
 
