@@ -30,7 +30,7 @@ structure make sense, whether error handling is designed or accidental.
 
 ## Step 1: Run the reports
 
-`mxcli report all -p app.mpr -o docs/reports` runs the reports below, except `agents`, into one folder
+`mxcli report all -p app.mpr -o docs/reports` runs the reports below into one folder (`agents` only when the app has one)
 with an overview page. Give it the evidence, each to the reports it is for:
 `--journeys`/`--spans` (the functional journeys) and `--junit` or `--run` (microflow
 test results) feed tests and traceability; `--perf-journeys`/`--perf-spans` (a
@@ -52,7 +52,7 @@ Or run them one by one:
 | What must each environment supply? | `mxcli report configuration` | `report-configuration` |
 | Is the text in the running app readable? | `mxcli report ui` | `report-ui` |
 | Is every configured language translated? | `mxcli report translations` | `report-translations` |
-| What can its AI agents and MCP tools reach? | `mxcli report agents` (not part of `report all`) | `report-agents` |
+| What can its AI agents and MCP tools reach? | `mxcli report agents` (in `report all` only when the app has an agent) | `report-agents` |
 | Taken together: go or no-go? | `mxcli report readiness` (also written by `report all`) | `report-readiness` |
 | Does it build? | `mxcli report` (its **Builds** line), or `mxcli docker check` | `report-quality`, `/validate-project` |
 

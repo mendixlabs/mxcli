@@ -42,7 +42,7 @@ Each input goes to the reports it is for:
 The functional log and a performance run are different files: a functional log has
 one record per journey, which performance would read as one step per journey.
 
-Writes every kind but `agents` into one folder — `<kind>.html` and `<kind>.json`, the scored report
+Writes every kind into one folder (`agents` only for an app that has one) — `<kind>.html` and `<kind>.json`, the scored report
 as `quality.html` — and `index.html`, an overview with a card per report: its verdict
 and headline numbers, linked. Every page links the others. A `<kind>-annotations.yaml`
 in the folder — or in `--annotations-dir`, for a project that keeps them elsewhere —
@@ -616,7 +616,8 @@ file can set its title and summary; it has no item keys.
 database. The model does not hold those, so the page names the microflows that run one
 instead of listing its tools; an app with no agents on the page may still have them.
 What a remote MCP server's tools do is not in the model either. Nothing is run against
-the app or a model. `report all` and readiness leave this kind out; run it on its own.
+the app or a model. `report all` writes this kind only when the app has an agent, a published MCP server or
+a flow that runs a stored agent; readiness does not read it.
 
 ## readiness
 

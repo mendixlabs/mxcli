@@ -15,8 +15,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Not in reportAllKinds: most apps have no agents, and the page has no verdict
-// for the overview or readiness to show.
+// In reportAllKinds, but `report all` leaves it out when nothing is found
+// (projectreport.AgentsFound): most apps have no agents.
 var reportAgentsCmd = newReportKindCmd(reportKindSpec{
 	name:  "agents",
 	short: "AI agents and MCP servers: their tools and what each tool can reach",

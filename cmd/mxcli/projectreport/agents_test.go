@@ -722,3 +722,29 @@ func TestAgentsNoneFound(t *testing.T) {
 	md, _ := renderAgentsBoth(t, collectShop(t, f))
 	mustContain(t, md, "No agent was found in the model", "AgentCommons", "not a statement that the app has none")
 }
+
+// `report all` shows the agents page only for an app that has something on
+// it: an agent, an MCP server, or a flow that runs a stored agent.
+func TestAgentsFound(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		data AgentsData
+		want bool
+	}{
+		{"nothing", AgentsData{}, false},
+		{"an agent", AgentsData{Agents: []AgentEntry{{Name: "M.A", Kind: KindAgent}}}, true},
+		{"an MCP server", AgentsData{Agents: []AgentEntry{{Name: "M.S", Kind: KindMCPServer}}}, true},
+		{"a stored agent's caller", AgentsData{RuntimeCallers: []string{"M.Run"}}, true},
+	} {
+		env, err := NewEnvelope("agents", "P", "now", "v", c.data, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := AgentsFound(env); got != c.want {
+			t.Errorf("%s: AgentsFound = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if AgentsFound(nil) {
+		t.Error("no envelope: nothing found")
+	}
+}

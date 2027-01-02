@@ -33,8 +33,8 @@ mxcli report agents -p app.mpr --format json -o docs/reports/agents.json
 mxcli report agents --from docs/reports/agents.json -o docs/reports/agents.md
 ```
 
-`mxcli report all` does not write it, and readiness does not read it: run it on its
-own. An annotations file can set the page's title and summary; there are no item
+`mxcli report all` writes it only when the app has an agent, a published MCP server
+or a flow that runs a stored agent; readiness does not read it. An annotations file can set the page's title and summary; there are no item
 keys to accept.
 
 ## Reading it, in this order

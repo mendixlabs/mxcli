@@ -423,6 +423,20 @@ func extend(path []string, s string) []string {
 	return append(append(make([]string, 0, len(path)+1), path...), s)
 }
 
+// AgentsFound says whether an agents report has anything to show: an agent,
+// an MCP server, or a flow that runs an agent stored in the database. `report
+// all` leaves the page out otherwise.
+func AgentsFound(env *Envelope) bool {
+	if env == nil {
+		return false
+	}
+	var d AgentsData
+	if err := env.Decode(&d); err != nil {
+		return false
+	}
+	return len(d.Agents) > 0 || len(d.RuntimeCallers) > 0
+}
+
 // CollectAgents lists every agent and MCP server the app defines, with what
 // each tool can reach.
 func CollectAgents(q Querier, in AgentsInput) (*AgentsData, error) {
