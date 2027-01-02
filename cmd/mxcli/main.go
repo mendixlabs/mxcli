@@ -184,6 +184,7 @@ beta language; --mdl 0 starts them in the alpha language, and in the REPL an
 `,
 	Version: version,
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		applyOneShotGCPercent(cmd)
 		projectPath, _ := cmd.Flags().GetString("project")
 		// A command with a --no-project opt-out (check) skips auto-detection
 		// when it is given: run from a project directory, `check script.mdl`

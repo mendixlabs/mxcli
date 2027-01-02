@@ -2,12 +2,43 @@ package tui
 
 import (
 	"bytes"
+	"embed"
 	"strings"
+	"sync"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
+)
+
+// chromaDefs holds the one lexer and the one style the TUI uses, copied from
+// chroma. Importing chroma's lexers and styles packages instead builds a
+// registry of every embedded definition at package init — about 15 ms of
+// every mxcli command, TUI or not (ako/mxcli#3393). These are built on first
+// use.
+//
+//go:embed chromadefs/sql.xml chromadefs/monokai.xml
+var chromaDefs embed.FS
+
+var (
+	sqlLexer = sync.OnceValue(func() chroma.Lexer {
+		l, err := chroma.NewXMLLexer(chromaDefs, "chromadefs/sql.xml")
+		if err != nil {
+			return nil
+		}
+		return l
+	})
+	monokaiStyle = sync.OnceValue(func() *chroma.Style {
+		f, err := chromaDefs.Open("chromadefs/monokai.xml")
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		st, err := chroma.NewXMLStyle(f)
+		if err != nil {
+			return nil
+		}
+		return st
+	})
 )
 
 var ndslLexer = chroma.MustNewLexer(
@@ -40,7 +71,7 @@ func highlight(content string, lexer chroma.Lexer) string {
 	if formatter == nil {
 		return content
 	}
-	style := styles.Get("monokai")
+	style := monokaiStyle()
 	if style == nil {
 		return content
 	}
@@ -59,7 +90,7 @@ func highlight(content string, lexer chroma.Lexer) string {
 
 // HighlightMDL highlights MDL content using the SQL lexer as a base.
 func HighlightMDL(content string) string {
-	lexer := lexers.Get("sql")
+	lexer := sqlLexer()
 	if lexer == nil {
 		return content
 	}
@@ -68,7 +99,7 @@ func HighlightMDL(content string) string {
 
 // HighlightSQL highlights standard SQL content.
 func HighlightSQL(content string) string {
-	lexer := lexers.Get("sql")
+	lexer := sqlLexer()
 	if lexer == nil {
 		return content
 	}
